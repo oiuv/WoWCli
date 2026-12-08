@@ -50,6 +50,7 @@ import zlib
 import faulthandler
 
 from wowcli import session
+from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, services, talents, trade, world_view
@@ -1175,6 +1176,7 @@ class WorldClient:
         self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
         self.battle_pet_journal_body = None
         self.event_log = None
+        self.plugins = None
         self.wild_battle = pet_battle.WildBattle()
         self.casts = casting.CastConfirmation()
         self.client_catalog = ClientCatalog()
@@ -1195,6 +1197,8 @@ class WorldClient:
         print(" ".join(parts), flush=True)
         if self.event_log is not None:
             self.event_log.write(kind, fields)
+        if self.plugins is not None:
+            self.plugins.receive(self, kind, fields)
 
     def resolve_target(self, arg):
         """Verb argument -> raw guid: a known group member name, or an integer
@@ -4129,7 +4133,13 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "help":
         if rest:
             raise ValueError("help does not take arguments")
-        session.emit_data(w, "command_help", {"commands": session.COMMAND_HELP})
+        commands = dict(session.COMMAND_HELP)
+        if w.plugins is not None:
+            commands["Plugins"] = [usage for plugin in w.plugins.describe() for usage in plugin["commands"]]
+        session.emit_data(w, "command_help", {"commands": commands})
+        return
+    if verb in plugins.COMMANDS:
+        plugins.execute(w, w.plugins, verb, rest, lambda action: run_verb(w, args_cli, action, strict=True))
         return
     if verb == "wait":
         if len(rest) != 1:
@@ -9929,6 +9939,8 @@ def main():
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
     ap.add_argument("--interactive", action="store_true", help="read commands from stdin in the active play session")
     ap.add_argument("--event-log", help="write gameplay events to a new JSON Lines file")
+    ap.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
+                    help="enable an optional Python plugin for this play session (repeatable)")
     ap.add_argument("--step", action="append", default=[],
                     help="one verb line to run after login; repeatable, runs in order given. "
                          "#470 start-zone verbs: "
@@ -9962,6 +9974,12 @@ def main():
         ap.error("--interactive requires --cmd play")
     if not args.account or args.password is None:
         ap.error("no account: pass --account and --password (or set MOP_ACCOUNT / MOP_PASSWORD)")
+    if args.plugin and args.cmd != "play":
+        ap.error("--plugin requires --cmd play")
+    try:
+        args.plugin_host = plugins.load(args.plugin)
+    except ValueError as exc:
+        ap.error(str(exc))
     if not args.event_log:
         return _run_client(args)
     if args.cmd != "play":
@@ -9989,6 +10007,7 @@ def _run_client(args, event_log=None):
 
     w = WorldClient(args.host, args.world_port, K, args.account)
     w.event_log = event_log
+    w.plugins = args.plugin_host
     if args.log_movement:
         # #747: MOVEPKT capture (see MoveLog); the summary is printed however the run ends
         atexit.register(attach_movement_log(w, args.log_movement, args.log_movement_out).summary)

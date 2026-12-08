@@ -7,7 +7,7 @@ import time
 
 
 COMMAND_HELP = {
-    "Session": ["help", "state", "wait SECONDS", "exit"],
+    "Session": ["help", "state", "wait SECONDS", "plugins", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
                "accept GIVER_ENTRY QUEST_ID", "abandon QUEST_ID [timeout=SECONDS]",
@@ -45,6 +45,16 @@ COMMAND_HELP = {
 }
 
 
+def event_fields(fields):
+    data = {key: value for key, value in fields.items() if key != "account"}
+    if isinstance(data.get("data"), str):
+        try:
+            data["data"] = json.loads(data["data"])
+        except ValueError:
+            pass
+    return data
+
+
 class EventLog:
     """Record the same gameplay events as stdout, with structured fields."""
 
@@ -53,14 +63,8 @@ class EventLog:
         self.started = time.monotonic()
 
     def write(self, event, fields):
-        data = {key: value for key, value in fields.items() if key != "account"}
-        if isinstance(data.get("data"), str):
-            try:
-                data["data"] = json.loads(data["data"])
-            except ValueError:
-                pass
         row = {"time_ms": int((time.monotonic() - self.started) * 1000),
-               "event": event, "fields": data}
+               "event": event, "fields": event_fields(fields)}
         print(json.dumps(row, ensure_ascii=True, separators=(",", ":")), file=self.stream, flush=True)
 
 
