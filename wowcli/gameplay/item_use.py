@@ -41,19 +41,29 @@ def execute(world, equipment_field, args, options):
 
     guid, entry, equipped = _item_at(world, bag, slot, equipment_field)
     initial_count = world.play.item_count(entry)
-    world.inventory_failure = None
-    with world.casts.expect(item_guid=guid) as sequence:
-        world.use_item(bag, slot, guid, sequence=sequence)
-        world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid), timeout)
-        result = world.casts.result or _inventory_rejection(world, guid)
-        if result and result["status"] == "executed":
-            # The bag update can follow the cast confirmation.
-            world.pump(0.5)
+    active = world.play.combat.blocking_cooldown(world.char_guid, item_id=entry)
+    sequence = None
+    if active:
+        result = {"status": "cooldown", "cooldown": active}
+    else:
+        world.inventory_failure = None
+        with world.casts.expect(item_guid=guid) as sequence:
+            world.use_item(bag, slot, guid, sequence=sequence)
+            world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid), timeout)
+            result = world.casts.result or _inventory_rejection(world, guid)
+            if result and result["status"] == "executed":
+                world.play.combat.observe_item_cast(world.char_guid, entry, result["spell_id"], world.client_catalog)
+                # The bag update can follow the cast confirmation.
+                world.pump(0.5)
 
     remaining = world.play.item_count(entry)
     consumed = max(0, initial_count - remaining)
     if result is None:
         result = {"status": "consumed" if consumed else "timed_out"}
+        if not consumed:
+            estimates = world.play.combat.cooldown_snapshot(world.char_guid, item_id=entry)["estimated_items"]
+            if estimates:
+                result["estimated_cooldown"] = max(estimates, key=lambda row: row["remaining_ms"])
     summary = inventory.describe_item(world, guid, entry, initial_count)
     emit_data(world, "item_use_result",
               dict(result, item_id=entry, item_guid=str(guid), name=summary["name"], bag=bag, slot=slot,

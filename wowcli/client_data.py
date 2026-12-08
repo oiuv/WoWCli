@@ -239,6 +239,20 @@ class ClientCatalog:
         row = table.records.get(specialization_id)
         return table.text(row, 11) if row is not None else None
 
+    def item_use_cooldown(self, item_id, spell_id):
+        table, _ = self._table("item")
+        row = table.records.get(item_id)
+        if row is None:
+            return None
+        for column in range(5):
+            if table.number(row, 69 + column) == spell_id and table.number(row, 74 + column) == 0:
+                spell_ms = max(0, table.signed_number(row, 84 + column))
+                category = max(0, table.signed_number(row, 89 + column))
+                category_ms = max(0, table.signed_number(row, 94 + column))
+                if spell_ms or category_ms:
+                    return category, spell_ms, category_ms
+        return None
+
     def spell_global_recovery(self, spell_id):
         spell, _ = self._table("spell")
         row = spell.records.get(spell_id)

@@ -27,6 +27,42 @@ class CombatObservationTests(unittest.TestCase):
         combat.handle(combat_state.CLEAR_COOLDOWN, ByteReader(clear), lambda guid: guid == 2)
         self.assertEqual(combat.snapshot(2)["observed_cooldowns"], [])
 
+    def test_login_history_preserves_item_category_and_infinite_hold(self):
+        bits = BitWriter()
+        bits.bits(2, 19)
+        bits.bits(0, 2)
+        payload = bits.flush() + struct.pack("<10I", 60_000, 6948, 45_000, 1176, 8690, 0x80000000, 0, 1, 10, 88)
+        combat = combat_state.CombatState()
+        with patch.object(combat_state.time, "monotonic", return_value=30.0):
+            combat.receive_history(2, ByteReader(payload))
+        with patch.object(combat_state.time, "monotonic", return_value=40.0):
+            item = combat.blocking_cooldown(2, item_id=6948)
+            hold = combat.blocking_cooldown(2, spell_id=88)
+            self.assertEqual((item["spell_id"], item["spell_remaining_ms"], item["category_remaining_ms"]),
+                             (8690, 35000, 50000))
+            self.assertTrue(hold["on_hold"])
+            self.assertIsNone(hold["remaining_ms"])
+            self.assertFalse(combat.cooldown_snapshot(3)["history_received"])
+            # The event for spell 88 starts the real cooldown but carries no duration.
+            event = struct.pack("<BIB", 0x04, 88, 3)
+            combat.handle(combat_state.COOLDOWN_EVENT, ByteReader(event), lambda guid: guid == 2)
+            self.assertIsNone(combat.blocking_cooldown(2, spell_id=88))
+
+    def test_server_modifier_reduces_spell_and_item_category_deadlines(self):
+        combat = combat_state.CombatState()
+        payload = b"\x00\x00\x20" + struct.pack("<5I", 60000, 6948, 50000, 1176, 8690)
+        with patch.object(combat_state.time, "monotonic", return_value=30.0):
+            combat.receive_history(2, ByteReader(payload))
+        with patch.object(combat_state.time, "monotonic", return_value=40.0):
+            modifier = struct.pack("<BiBI", 0x20, -5000, 3, 8690)
+            combat.handle(combat_state.MODIFY_COOLDOWN, ByteReader(modifier), lambda guid: guid == 2)
+            row = combat.cooldown_snapshot(2)["observed"][0]
+            self.assertEqual((row["remaining_ms"], row["spell_remaining_ms"], row["category_remaining_ms"]),
+                             (45000, 35000, 45000))
+            clear = b"\x14\x00\x03" + struct.pack("<I", 8690)
+            combat.handle(combat_state.CLEAR_COOLDOWN, ByteReader(clear), lambda guid: guid == 2)
+            self.assertEqual(combat.cooldown_snapshot(2)["observed"], [])
+
     def test_estimated_global_cooldown_uses_the_cast_start_and_expires(self):
         combat = combat_state.CombatState()
         catalog = Mock()

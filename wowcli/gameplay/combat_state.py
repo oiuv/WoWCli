@@ -2,6 +2,7 @@
 
 import struct
 import time
+from typing import NamedTuple
 
 from wowcli.packet import PacketGuid
 
@@ -9,6 +10,7 @@ from wowcli.packet import PacketGuid
 POWER_UPDATE = 0x109F
 AURA_UPDATE = 0x0072
 SPELL_COOLDOWN = 0x0452
+SPELL_HISTORY, MODIFY_COOLDOWN, COOLDOWN_EVENT = 0x0050, 0x1E2E, 0x1163
 CLEAR_COOLDOWN = 0x162A
 CLEAR_COOLDOWNS = 0x1458
 
@@ -119,12 +121,62 @@ def decode_clear_cooldowns(reader):
     return guid.value(), spells
 
 
+class Cooldown(NamedTuple):
+    item_id: int
+    category: int
+    spell_end: float
+    category_end: float
+    on_hold: bool = False
+
+
+def decode_spell_history(reader):
+    count = reader.read_bits(19)
+    if count * 20 > reader.remaining():
+        raise ValueError("invalid spell history count")
+    for _ in range(count):
+        if reader.read_bit():
+            raise ValueError("unexpected spell history extra data")
+    if reader.remaining() != count * 20:
+        raise ValueError("invalid spell history payload")
+    rows = {}
+    for _ in range(count):
+        category_ms, item_id, spell_ms, category, spell_id = (reader.read_u32() for _ in range(5))
+        rows[spell_id] = (item_id, category, spell_ms, category_ms, category_ms == 0x80000000)
+    return rows
+
+
+def decode_modify_cooldown(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (2, 1, 0, 4, 7, 3, 6, 5))
+    guid.seqs(reader, (4, 1))
+    delta = reader.read_i32()
+    guid.seqs(reader, (3, 6, 7, 5, 0))
+    spell = reader.read_u32()
+    guid.seqs(reader, (2,))
+    if reader.remaining():
+        raise ValueError("invalid cooldown change trailer")
+    return guid.value(), spell, delta
+
+
+def decode_cooldown_event(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (4, 7, 1, 5, 6, 0, 2, 3))
+    guid.seqs(reader, (5, 7))
+    spell = reader.read_u32()
+    guid.seqs(reader, (3, 1, 2, 4, 6, 0))
+    if reader.remaining():
+        raise ValueError("invalid cooldown event trailer")
+    return guid.value(), spell
+
+
 class CombatState:
     def __init__(self):
         self.power = {}
         self.auras = {}
         self.complete_auras = set()
         self.cooldowns = {}
+        self.history = {}
+        self.item_estimates = {}
         self.last_cast_failure = None
         self.global_cooldowns = {}
 
@@ -133,7 +185,86 @@ class CombatState:
         self.auras.pop(guid, None)
         self.complete_auras.discard(guid)
         self.cooldowns.pop(guid, None)
+        self.history.pop(guid, None)
+        self.item_estimates.pop(guid, None)
         self.global_cooldowns.pop(guid, None)
+
+    def receive_history(self, guid, reader):
+        rows = decode_spell_history(reader)
+        now = time.monotonic()
+        self.history[guid] = {
+            spell: Cooldown(item_id, category, now + spell_ms / 1000, now + category_ms / 1000, hold)
+            for spell, (item_id, category, spell_ms, category_ms, hold) in rows.items()
+        }
+        self.cooldowns.pop(guid, None)
+        self.item_estimates.pop(guid, None)
+
+    def observe_item_cast(self, guid, item_id, spell_id, catalog):
+        try:
+            data = catalog.item_use_cooldown(item_id, spell_id)
+        except (OSError, ValueError, struct.error):
+            return
+        if data is None:
+            return
+        category, spell_ms, category_ms = data
+        now = time.monotonic()
+        self.item_estimates.setdefault(guid, {})[spell_id] = Cooldown(
+            item_id, category, now + (spell_ms or category_ms) / 1000, now + category_ms / 1000)
+
+    def _clear_cooldown(self, guid, spell):
+        self.cooldowns.get(guid, {}).pop(spell, None)
+        self.history.get(guid, {}).pop(spell, None)
+        self.item_estimates.get(guid, {}).pop(spell, None)
+
+    def _modify_cooldown(self, guid, spell, delta):
+        now = time.monotonic()
+        history = self.history.get(guid, {})
+        entry = history.get(spell)
+        explicit = self.cooldowns.get(guid, {})
+        end = explicit.get(spell, entry.spell_end if entry else 0)
+        if (entry and entry.on_hold) or end <= now:
+            return
+        updated = end + delta / 1000
+        if updated <= now:
+            self._clear_cooldown(guid, spell)
+        else:
+            if spell in explicit:
+                explicit[spell] = updated
+            if entry:
+                category_end = entry.category_end + delta / 1000 if entry.category else entry.category_end
+                history[spell] = entry._replace(spell_end=updated, category_end=category_end)
+
+    def cooldown_snapshot(self, guid, *, item_id=None, spell_id=None):
+        now = time.monotonic()
+        history = dict(self.history.get(guid, {}))
+        for spell, end in self.cooldowns.get(guid, {}).items():
+            if end > now:
+                row = history.get(spell, Cooldown(0, 0, end, 0))
+                history[spell] = row._replace(spell_end=end, on_hold=False)
+
+        def rows(entries):
+            active = []
+            for spell, row in sorted(entries.items()):
+                if ((item_id is not None and row.item_id != item_id)
+                        or (spell_id is not None and spell != spell_id)):
+                    continue
+                direct = max(0, int((row.spell_end - now) * 1000))
+                category = max(0, int((row.category_end - now) * 1000))
+                if row.on_hold or direct or category:
+                    active.append({"spell_id": spell, "item_id": row.item_id or None,
+                                   "category": row.category or None, "on_hold": row.on_hold,
+                                   "remaining_ms": None if row.on_hold else max(direct, category),
+                                   "spell_remaining_ms": None if row.on_hold else direct,
+                                   "category_remaining_ms": None if row.on_hold else category})
+            return active
+
+        return {"history_received": guid in self.history, "observed": rows(history),
+                "estimated_items": rows(self.item_estimates.get(guid, {}))}
+
+    def blocking_cooldown(self, guid, **filters):
+        observed = self.cooldown_snapshot(guid, **filters)["observed"]
+        return max((row for row in observed if row["on_hold"] or row["remaining_ms"]),
+                   key=lambda row: row["remaining_ms"] or 0, default=None)
 
     def observe_cast_start(self, guid, cast, catalog):
         if not cast["cast_sequence"] or cast["flags"] & 1:  # CAST_FLAG_PENDING
@@ -167,6 +298,15 @@ class CombatState:
                         observed.pop(slot, None)
                     else:
                         observed[slot] = (now, aura)
+        elif opcode == MODIFY_COOLDOWN:
+            guid, spell, delta = decode_modify_cooldown(reader)
+            if is_visible(guid):
+                self._modify_cooldown(guid, spell, delta)
+        elif opcode == COOLDOWN_EVENT:
+            guid, spell = decode_cooldown_event(reader)
+            history = self.history.get(guid, {})
+            if is_visible(guid) and spell in history and history[spell].on_hold:
+                self._clear_cooldown(guid, spell)
         else:
             if opcode == SPELL_COOLDOWN:
                 guid, spells = decode_cooldowns(reader)
@@ -182,9 +322,13 @@ class CombatState:
                         del observed[spell]
                 for spell, delay in spells.items():
                     if delay > 0:
-                        observed[spell] = now + delay / 1000
+                        end = now + delay / 1000
+                        observed[spell] = end
+                        history = self.history.get(guid, {})
+                        if spell in history:
+                            history[spell] = history[spell]._replace(spell_end=end, on_hold=False)
                     else:
-                        observed.pop(spell, None)
+                        self._clear_cooldown(guid, spell)
 
     def snapshot(self, guid):
         now = time.monotonic()
@@ -209,4 +353,5 @@ class CombatState:
                 "auras": auras, "observed_cooldowns": cooldowns}
 
 
-OPCODES = {POWER_UPDATE, AURA_UPDATE, SPELL_COOLDOWN, CLEAR_COOLDOWN, CLEAR_COOLDOWNS}
+OPCODES = {POWER_UPDATE, AURA_UPDATE, SPELL_COOLDOWN, CLEAR_COOLDOWN, CLEAR_COOLDOWNS,
+           MODIFY_COOLDOWN, COOLDOWN_EVENT}

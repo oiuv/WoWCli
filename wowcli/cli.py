@@ -4290,6 +4290,15 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         w.combat_log.execute(w, positional, options)
         return
+    if verb == "cooldowns":
+        positional, options = _kv_split(rest)
+        if positional or len(options) > 1 or options.keys() - {"item", "spell"}:
+            raise ValueError("usage: cooldowns [item=ID|spell=ID]")
+        ids = {key + "_id": int(value) for key, value in options.items()}
+        if any(value <= 0 for value in ids.values()):
+            raise ValueError("cooldown filter IDs must be positive")
+        session.emit_data(w, "cooldowns", w.play.combat.cooldown_snapshot(w.char_guid, **ids))
+        return
     if verb == "combat-state":
         if len(rest) > 1:
             raise ValueError("usage: combat-state [GUID]")
@@ -7108,6 +7117,8 @@ class PlayState:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
                 self.pending_run_speeds.append((counter, speed))
+        elif op == combat_state.SPELL_HISTORY:
+            self.combat.receive_history(w.char_guid, ByteReader(body))
         elif op in combat_state.OPCODES:
             self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
         elif op == SMSG_DESTROY_OBJECT:

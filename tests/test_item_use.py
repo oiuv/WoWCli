@@ -4,8 +4,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import run_verb
+from wowcli.cli import ByteReader, run_verb
 from wowcli.gameplay.casting import CastConfirmation
+from wowcli.gameplay.combat_state import CombatState
 
 
 ITEM_GUID = 4611686018444644096
@@ -14,10 +15,11 @@ ITEM_GUID = 4611686018444644096
 class ItemUseTests(unittest.TestCase):
     def build_world(self):
         player = SimpleNamespace(objs={}, inventory=Mock(return_value=[(255, 28, ITEM_GUID, 117, 3)]),
-                                 item_count=Mock(return_value=3))
+                                 item_count=Mock(return_value=3), combat=CombatState())
         world = SimpleNamespace(play=player, casts=CastConfirmation(), char_guid=71,
                                 inventory_failure=(23, (0, 0)), use_item=Mock(), pump=Mock(), emit=Mock(),
-                                client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Tough Jerky"}))
+                                client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Tough Jerky"},
+                                                               item_use_cooldown=lambda *_: None))
         return world
 
     def test_item_match_uses_its_own_source_guid_and_sequence(self):
@@ -63,6 +65,26 @@ class ItemUseTests(unittest.TestCase):
         result = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((result["status"], result["reason"], result["consumed"]), ("rejected", 70, 0))
         world.pump.assert_not_called()
+
+    def test_history_blocks_an_item_without_sending_a_cast(self):
+        world = self.build_world()
+        packed = b"\x00\x00\x20" + struct.pack("<5I", 30000, 117, 30000, 11, 433)
+        world.play.combat.receive_history(world.char_guid, ByteReader(packed))
+        run_verb(world, None, "use-item-confirm 255 28", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["cast_sequence"], result["consumed"]), ("cooldown", None, 0))
+        self.assertGreater(result["cooldown"]["remaining_ms"], 27000)
+        world.use_item.assert_not_called()
+
+    def test_estimate_explains_timeout_without_blocking_the_request(self):
+        world = self.build_world()
+        world.client_catalog.item_use_cooldown = lambda *_: (11, 10_000, 10_000)
+        world.play.combat.observe_item_cast(world.char_guid, 117, 433, world.client_catalog)
+        world.play._wait = lambda predicate, _: predicate()
+        run_verb(world, None, "use-item-confirm 255 28", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["estimated_cooldown"]["spell_id"]), ("timed_out", 433))
+        world.use_item.assert_called_once_with(255, 28, ITEM_GUID, sequence=2)
 
     def test_consumption_alone_is_distinct_from_confirmed_spell_execution(self):
         world = self.build_world()

@@ -82,7 +82,32 @@ milliseconds. The client matches the spell and request sequence, and verifies th
 success packet. A spell can execute and still miss its target. The result exposes
 both hit GUIDs and miss reasons when supplied by the realm.
 
+## Check spell and item cooldowns
+
+Use `cooldowns` to see active cooldowns for the current character. Use
+`cooldowns spell=59544` or `cooldowns item=6948` to filter the report. The
+`history_received` field confirms receipt of the realm's login snapshot.
+`observed` includes the spell and shared category timers, in milliseconds,
+along with the item ID when reported. The `on_hold` field identifies a
+cooldown that is waiting for a server event.
+
+After a confirmed item cast, `estimated_items` tracks the base duration
+from the extracted client data. `use-item-confirm` may include that estimate
+if the ensuing request times out. When a cooldown for the requested spell
+or item is confirmed by the realm, `cast-confirm` and `use-item-confirm`
+return `cooldown` with the observed timer and an empty cast sequence.
+
 ## Live check
+
+A draenei test character used Gift of the Naaru (59544), logged out and
+signed back in with the local data tables disabled. The realm's history
+reported about 156 seconds of remaining cooldown. A later `cast-confirm`
+during that same cooldown returned `cooldown` immediately, without reserving
+a sequence, and the timer continued to count down. Using a Hearthstone
+recorded a 30-minute item estimate from the client table. The test realm's
+next login snapshot contained no Hearthstone entry. Item-specific blocking
+and explicit cooldown modifications are covered by regression tests.
+
 
 A level 3 paladin applied *Seal of Command* (105361). The realm added the aura and sent
 a mana update. Attempting *Crusader Strike* (35395) immediately after the seal returned code 70 (not ready). A targetless attempt after the cooldown returned code 13 (bad targets).

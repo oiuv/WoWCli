@@ -312,4 +312,9 @@ class CastConfirmation:
         target = world.resolve_target(args[1]) if len(args) == 2 else None
         if len(args) == 2 and target is None:
             raise ValueError("could not resolve target")
-        emit_data(world, "cast_result", self.run(world, spell, target, timeout))
+        cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=spell)
+        if cooldown is None:
+            result = self.run(world, spell, target, timeout)
+        else:
+            result = {"status": "cooldown", "spell_id": spell, "cast_sequence": None, "cooldown": cooldown}
+        emit_data(world, "cast_result", result)
