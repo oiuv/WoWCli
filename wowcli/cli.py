@@ -1982,8 +1982,10 @@ class WorldClient:
         elif op in (dialogue_text.NPC_TEXT_UPDATE, dialogue_text.DB_REPLY):
             try:
                 self.conversation.text.receive(op, ByteReader(body))
+                if op == dialogue_text.DB_REPLY:
+                    self.loot_state.receive_item_flags(ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
-                log("NPC dialogue text decode failed for 0x%04X: %s" % (op, exc))
+                log("client data reply decode failed for 0x%04X: %s" % (op, exc))
 
     def logout(self, timeout=30.0):
         """#8 (wave27): end the session like a real client. A bare socket close leaves the character IN the
@@ -4344,6 +4346,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in fishing.COMMANDS:
         w.fishing.execute(w, BitWriter, UF_PLAYER_COINAGE, verb, rest)
         return
+    if verb == "open-item":
+        positional, options = _kv_split(rest)
+        loot.open_item(w, BitWriter, UF_ITEM_DYNAMIC_FLAGS, positional, options)
+        return
     if verb in loot.COMMANDS:
         loot.execute(w, BitWriter, verb, rest, UF_PLAYER_COINAGE)
         return
@@ -6412,6 +6418,7 @@ UF_DYNAMIC_FLAGS = 0x006
 UF_ITEM_OWNER = UF_OBJECT_END + 0x000
 UF_ITEM_CONTAINED = UF_OBJECT_END + 0x002
 UF_ITEM_STACK = UF_OBJECT_END + 0x008
+UF_ITEM_DYNAMIC_FLAGS = UF_OBJECT_END + 0x00F
 UF_ITEM_DURABILITY = UF_OBJECT_END + 0x039
 UF_ITEM_MAX_DURABILITY = UF_OBJECT_END + 0x03A
 UF_ITEM_END = UF_OBJECT_END + 0x03D

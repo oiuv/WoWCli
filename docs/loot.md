@@ -23,6 +23,20 @@ through `slot_type`. Direct collection uses item slots marked
 `available: true`. The `currencies` list shows currency drops alongside the
 items and copper.
 
+## Open a carried container
+
+Find the container's bag and slot with `inventory-state`, then run
+`open-item BAG SLOT [timeout=SECONDS]`. The `open_item` event contains the
+matching loot window once the realm opens it. The client checks the realm's
+item template and can read the extracted item table if the template reply is
+unavailable. A wrapped gift reports `unwrapped` when the revealed item
+appears.
+
+Use the window's loot GUID and slot with `loot-take`, or collect its
+contents with `loot-all`. To leave contents for later, use
+`loot-close SOURCE_GUID`. The realm removes an emptied container from the
+bag.
+
 ## Build 18414 protocol
 
 The source GUID identifies a corpse or container. The loot GUID and slot
@@ -45,3 +59,12 @@ Two additional nearby corpses opened together in one area-loot action.
 The client read both windows, claimed five stacks and collected the two
 10-copper payouts. Both windows closed and all items and copper persisted
 after logging back in.
+
+In Northshire Valley, Aldric used the realm's item metadata to open
+Imported Supplies with the extracted client data disabled. A second open
+reported `already_open`. Closing the window left the supplies in the bag.
+After signing back in, Aldric reopened the same container and took the same
+seven Cocoa Beans by loot slot. The realm removed the empty container and
+closed the window automatically. Another login preserved the seven Cocoa
+Beans and the container's removal. Wrapped gifts and changed inventory slots
+are covered by regression tests.

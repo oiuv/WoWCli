@@ -37,7 +37,7 @@ COMMAND_HELP = {
         "auction-cancel AUCTIONEER_ENTRY AUCTION_ID", "auction-bids AUCTIONEER_ENTRY",
         "auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT", "auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT",
     ],
-    "Loot": ["loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
+    "Loot": ["open-item BAG SLOT [timeout=SECONDS]", "loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
              "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]"],
     "Death recovery": ["death-state", "release-spirit", "corpse-location",
                        "corpse-return [timeout=SECONDS]", "corpse-reclaim"],

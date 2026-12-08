@@ -44,6 +44,7 @@ REJECTION_REASONS = {
     30: "not_a_bag",
     36: "item_locked",
     38: "player_dead",
+    39: "item_unavailable",
     49: "loot_gone",
     50: "inventory_full",
     51: "bank_full",

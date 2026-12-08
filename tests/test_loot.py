@@ -1,9 +1,10 @@
+import json
 import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, run_verb
 from wowcli.gameplay import loot, loot_packets as packets
 
 
@@ -32,6 +33,83 @@ class LootTests(unittest.TestCase):
         item, = view["items"]
         self.assertEqual((item["slot"], item["entry"], item["count"], item["available"]), (5, 159, 2, False))
         self.assertEqual(view["currencies"], [{"slot": 6, "currency_id": 396, "count": 100, "slot_type": 4}])
+
+    def test_open_item_queries_the_realm_and_matches_the_bag_source(self):
+        guid = 0x4000000000000002
+        state = loot.LootSession()
+        player = SimpleNamespace(inventory=lambda: [(255, 24, guid, 68689, 1)],
+                                 objs={}, _wait=lambda predicate, _: predicate())
+        world = SimpleNamespace(play=player, loot_state=state, inventory_failure=None,
+                                send_packet=Mock(), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+
+        def receive(op, body):
+            if op != packets.OPEN_ITEM:
+                payload = struct.pack("<7I", 68689, 0, packets.ITEM_SPARSE_HASH, 12, 68689, 1, 4)
+                state.receive_item_flags(ByteReader(payload))
+            else:
+                self.assertEqual(body, bytes((255, 24)))
+                self.assertEqual(state.requested, guid)
+                state._opened(world, {"source_guid": guid, "loot_guid": 6,
+                                      "permitted": True, "items": [], "money_copper": 0,
+                                      "loot_type": 1, "personal": True, "area": False, "currencies": []})
+
+        world.send_packet.side_effect = receive
+        run_verb(world, None, "open-item 255 24", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["windows"][0]["loot_guid"]), ("opened", "6"))
+        run_verb(world, None, "open-item 255 24", strict=True)
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "already_open")
+        self.assertEqual(world.send_packet.call_count, 2)
+
+    def test_item_flags_from_the_realm_override_static_loot_flags(self):
+        state = loot.LootSession()
+        state.item_flags[117] = 0
+        player = SimpleNamespace(inventory=lambda: [(255, 24, 42, 117, 1)], objs={})
+        world = SimpleNamespace(play=player, loot_state=state, send_packet=Mock(),
+                                client_catalog=SimpleNamespace(lookup=Mock(return_value={"opens_loot": True})))
+        with self.assertRaisesRegex(ValueError, "does not open a loot window"):
+            run_verb(world, None, "open-item 255 24", strict=True)
+        world.send_packet.assert_not_called()
+
+    def test_open_rechecks_slot_after_closing_another_loot_window(self):
+        state = loot.LootSession()
+        state.item_flags[68689] = 4
+        state.windows[56] = {"source_guid": 57}
+        current = (255, 24, 42, 68689, 1)
+        player = SimpleNamespace(inventory=lambda: [current], objs={}, _wait=lambda predicate, _: predicate())
+
+        def close(source):
+            nonlocal current
+            state._released(source, 56)
+            current = (255, 24, 43, 117, 3)
+
+        world = SimpleNamespace(play=player, loot_state=state, send_packet=Mock(), loot_release=Mock(side_effect=close))
+        with self.assertRaisesRegex(ValueError, "requested slot changed"):
+            run_verb(world, None, "open-item 255 24", strict=True)
+        world.loot_release.assert_called_once_with(57)
+        world.send_packet.assert_not_called()
+
+    def test_unwraps_an_observed_gift_without_closing_another_window(self):
+        state = loot.LootSession()
+        state.windows[56] = {"source_guid": 57}
+        gift = SimpleNamespace(entry=5043, u32=Mock(return_value=8))
+        player = SimpleNamespace(inventory=lambda: [(255, 28, 42, gift.entry, 1)],
+                                 objs={42: gift}, _wait=lambda predicate, _: predicate())
+        world = SimpleNamespace(play=player, loot_state=state, inventory_failure=None, send_packet=Mock(),
+                                emit=Mock(), loot_release=Mock())
+
+        def unwrap_request(_op, _body):
+            gift.entry = 117
+            gift.u32.return_value = 0
+
+        world.send_packet.side_effect = unwrap_request
+        run_verb(world, None, "open-item 255 28", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["unwrapped_item_id"], result["windows"]), ("unwrapped", 117, []))
+        world.send_packet.assert_called_once_with(packets.OPEN_ITEM, bytes((255, 28)))
+        world.loot_release.assert_not_called()
+        self.assertIn(56, state.windows)
 
     def test_item_is_confirmed_after_both_slot_removal_and_bag_update(self):
         window = {"loot_guid": 44, "source_guid": 30, "removed": set()}

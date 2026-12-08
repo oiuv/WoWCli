@@ -8,6 +8,8 @@ from wowcli.packet import PacketGuid
 RESPONSE, REMOVED, RELEASED, RELEASE_ALL = 0x128A, 0x0C3E, 0x123F, 0x0E2B
 MONEY_CLEARED, MONEY_NOTIFY, AREA_TARGETS = 0x1632, 0x14C0, 0x0C32
 OPEN, RELEASE, STORE, MONEY = 0x1CE2, 0x0840, 0x0354, 0x02F6
+OPEN_ITEM = 0x1D10
+ITEM_SPARSE_HASH = 0x919BE54E
 AVAILABLE = {3, 4}
 
 
@@ -130,6 +132,18 @@ def decode_money_notify(reader):
     copper = reader.read_u32()
     _exact(reader)
     return {"received_copper": copper, "shared": shared}
+
+
+def decode_item_flags(reader):
+    entry = reader.read_u32()
+    reader.skip(4)  # Hotfix timestamp.
+    if reader.read_u32() != ITEM_SPARSE_HASH:
+        return None
+    length = reader.read_u32()
+    if length != reader.remaining() or length < 12 or reader.read_u32() != entry:
+        raise ValueError("invalid item template reply")
+    reader.skip(4)  # Quality.
+    return entry, reader.read_u32()
 
 
 def decode_area_count(reader):

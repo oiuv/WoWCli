@@ -384,7 +384,8 @@ class ClientCatalog:
             result.update(name=table.text(row, 1), description=table.text(row, 3))
         elif kind == "item":
             result.update(name=table.text(row, 100), quality=table.number(row, 1),
-                          item_level=table.number(row, 13), required_level=table.number(row, 14))
+                          item_level=table.number(row, 13), required_level=table.number(row, 14),
+                          opens_loot=bool(table.number(row, 2) & 0x04))
         elif kind == "skill":
             result.update(category=table.number(row, 1), name=table.text(row, 2))
         elif kind == "area":

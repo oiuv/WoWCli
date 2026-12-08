@@ -1,13 +1,15 @@
 """Observe active loot windows and confirm ordinary item and coin collection."""
 
 import math
+import struct
 from collections import Counter, deque
 
-from wowcli.gameplay import inventory, loot_packets as packets
+from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets
 from wowcli.session import emit_data
 
 
 LOOTABLE = 0x02
+HAS_LOOT, WRAPPED = 0x04, 0x08
 COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close"}
 REPLIES = {packets.RESPONSE, packets.REMOVED, packets.RELEASED, packets.RELEASE_ALL,
            packets.MONEY_CLEARED, packets.MONEY_NOTIFY, packets.AREA_TARGETS}
@@ -21,6 +23,13 @@ class LootSession:
         self.response = None
         self.pending_windows = 0
         self.payouts = deque(maxlen=512)
+        self.item_flags = {}
+
+    def receive_item_flags(self, reader):
+        header = packets.decode_item_flags(reader)
+        if header is not None:
+            entry, flags = header
+            self.item_flags[entry] = flags
 
     def clear_windows(self):
         self.windows.clear()
@@ -230,6 +239,94 @@ def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False)
 def take_all(world, writer_type, wait, money_field):
     result = collect_all(world, writer_type, wait, money_field)
     return sum(row["status"] == "taken" for row in result["items"])
+
+
+def _carried_at(player, bag, slot):
+    return next((item for item in player.inventory() if item[:2] == (bag, slot)), None)
+
+
+def _wrapped(world, guid, field):
+    item = world.play.objs.get(guid)
+    return bool(item and item.u32(field) & WRAPPED)
+
+
+def _openable(world, writer_type, guid, entry):
+    state = world.loot_state
+    if entry not in state.item_flags:
+        world.send_packet(dialogue_text.REQUEST_HOTFIX,
+                          dialogue_text.encode_hotfix(writer_type, guid, entry, packets.ITEM_SPARSE_HASH))
+        world.play._wait(lambda: entry in state.item_flags, 3.0)
+    if entry in state.item_flags:
+        return bool(state.item_flags[entry] & HAS_LOOT)
+    try:
+        record = world.client_catalog.lookup("item", entry)
+    except (OSError, ValueError, struct.error):
+        record = None
+    if record is None:
+        raise ValueError("item template flags unavailable from realm and client data")
+    return record["opens_loot"]
+
+
+def open_item(world, writer_type, dynamic_field, args, options):
+    if len(args) != 2 or options.keys() - {"timeout"}:
+        raise ValueError("usage: open-item BAG SLOT [timeout=SECONDS]")
+    bag, slot = map(int, args)
+    if not 0 <= bag <= 255 or not 0 <= slot <= 255:
+        raise ValueError("bag and slot must fit in one byte")
+    timeout = float(options.get("timeout", 5))
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("open-item timeout must be finite and positive")
+    player, state = world.play, world.loot_state
+    carried = _carried_at(player, bag, slot)
+    if carried is None or not carried[3]:
+        raise ValueError("no loaded item at the requested bag and slot")
+    _, _, guid, entry, _ = carried
+    identity = {"item_id": entry, "item_guid": str(guid), "bag": bag, "slot": slot}
+
+    def windows():
+        return [state._view(world, row) for row in state.windows.values() if row["source_guid"] == guid]
+
+    if windows():
+        emit_data(world, "open_item", dict(identity, status="already_open", windows=windows()))
+        return
+    wrapped = _wrapped(world, guid, dynamic_field)
+    if not wrapped:
+        if not _openable(world, writer_type, guid, entry):
+            raise ValueError("this item does not open a loot window")
+        closed = _close(world, {window["source_guid"] for window in state.windows.values()})
+        if closed == "unconfirmed":
+            raise ValueError("the previous loot window is still open")
+    current = _carried_at(player, bag, slot)
+    if current is None or current[2:4] != (guid, entry) or _wrapped(world, guid, dynamic_field) != wrapped:
+        raise ValueError("the item in the requested slot changed")
+
+    def rejection():
+        failure = world.inventory_failure
+        if failure and failure[0] and (guid in failure[1] or failure[1] == (0, 0)):
+            return inventory.failure_details(failure[0])
+        return None
+
+    def unwrapped():
+        item = player.objs.get(guid)
+        return item if wrapped and item and item.entry and not item.u32(dynamic_field) & WRAPPED else None
+
+    world.inventory_failure = None
+    if not wrapped:
+        state.request(guid)
+    world.send_packet(packets.OPEN_ITEM, bytes((bag, slot)))
+    player._wait(lambda: (not wrapped and state.response is not None) or rejection() or unwrapped(), timeout)
+    error, gift = rejection(), unwrapped()
+    if gift is not None:
+        result = {"status": "unwrapped", "unwrapped_item_id": gift.entry}
+    elif error:
+        result = dict(error, status="rejected")
+    else:
+        result = {"status": state.response if not wrapped and state.response else "unconfirmed"}
+    if state.requested == guid:
+        state.requested = None
+        if state.source_guid == guid:
+            state.source_guid = None
+    emit_data(world, "open_item", dict(identity, **result, windows=windows()))
 
 
 def execute(world, writer_type, command, args, money_field):

@@ -51,7 +51,7 @@ def decode_hotfix(reader):
     return record_id, variants
 
 
-def encode_hotfix(writer, guid, record):
+def encode_hotfix(writer, guid, record, table_hash=BROADCAST_TEXT_HASH):
     parts = guid.to_bytes(8, "little")
     bits = writer()
     bits.bits(1, 21)
@@ -61,7 +61,7 @@ def encode_hotfix(writer, guid, record):
     def seq(order):
         return bytes(parts[index] ^ 1 for index in order if parts[index])
 
-    return (struct.pack("<I", BROADCAST_TEXT_HASH) + bits.flush() + seq((1,))
+    return (struct.pack("<I", table_hash) + bits.flush() + seq((1,))
             + struct.pack("<I", record) + seq((0, 5, 6, 4, 7, 2, 3)))
 
 
