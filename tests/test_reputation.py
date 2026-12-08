@@ -1,0 +1,93 @@
+import json
+import struct
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli.cli import BitWriter, ByteReader
+from wowcli.client_data import ClientCatalog, ClientTable
+from wowcli.gameplay import reputation
+
+
+def _initial():
+    records = [struct.pack("<Bi", 0, 0) for _ in range(256)]
+    records[19] = struct.pack("<Bi", 1, 100)
+    records[23] = struct.pack("<Bi", 6, -250)
+    bonuses = bytearray(32)
+    bonuses[19 // 8] = 0x80 >> (19 % 8)
+    return ByteReader(b"".join(records) + bytes(bonuses))
+
+
+def _changed():
+    header = BitWriter()
+    header.bit(1)
+    header.bits(1, 21)
+    return ByteReader(header.flush() + struct.pack("<iIff", 150, 19, 0, 0))
+
+
+def _catalog_with_factions():
+    rows = [
+        {0: 72, 1: 19, 2: 1, 3: 2, 10: 4000, 11: -42000, 23: 1},
+        {0: 100, 1: 23, 6: 8, 10: -3000, 23: 11},
+        {0: 101, 1: 24, 10: 7000, 23: 11},
+        {0: 102, 1: -1, 23: 11},
+    ]
+    strings = b"\x00Stormwind\x00Other\x00"
+    header = struct.pack("<4s4I", b"WDBC", len(rows), 28, 28 * 4, len(strings))
+    data = b"".join(struct.pack("<28I", *(row.get(i, 0) & 0xFFFFFFFF for i in range(28))) for row in rows)
+    catalog = ClientCatalog()
+    catalog.tables["faction"] = (ClientTable(header + data + strings), "Faction.dbc")
+    return catalog
+
+
+class ReputationTests(unittest.TestCase):
+    def test_initial_snapshot_preserves_signed_values_and_bonus_bits(self):
+        states = reputation.decode_initial(_initial())
+        self.assertEqual(len(states), 256)
+        self.assertEqual(states[19], reputation.Standing(1, 100, True))
+        self.assertEqual(states[23], reputation.Standing(6, -250, False))
+        self.assertEqual(states[255], reputation.Standing(0, 0, False))
+
+    def test_class_race_base_is_matched_in_order_and_signed(self):
+        catalog = _catalog_with_factions()
+        self.assertEqual(catalog.reputation_factions(1, 1)[19]["base_standing"], 4000)
+        by_index = catalog.reputation_factions(2, 4)
+        self.assertEqual(by_index[19]["base_standing"], -42000)
+        self.assertEqual(by_index[23]["base_standing"], -3000)
+        self.assertEqual(by_index[24]["base_standing"], 0)
+        self.assertNotIn(-1, by_index)
+
+    def test_standing_update_replaces_offset_and_reports_only_actual_change(self):
+        tracker = reputation.Reputation()
+        world = SimpleNamespace(client_catalog=_catalog_with_factions(), char_race=1, char_class=1, emit=Mock())
+        tracker.receive(world, reputation.INITIALIZE, _initial())
+        initial = tracker.query(world, [])["factions"]
+        self.assertEqual([(row["faction_id"], row["standing"]) for row in initial], [(72, 4100)])
+        self.assertEqual(tracker.query(world, ["index=23"])["factions"][0]["standing"], -250)
+
+        tracker.receive(world, reputation.STANDING, _changed())
+        tracker.receive(world, reputation.STANDING, _changed())
+
+        world.emit.assert_called_once()
+        self.assertEqual(world.emit.call_args.args[0], "reputation_changed")
+        response = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertTrue(response["show_increase"])
+        row, = response["factions"]
+        self.assertEqual((row["change"], row["standing"], row["rank"]), (50, 4150, "Friendly"))
+        self.assertEqual(row["rank_progress"], {"current": 1150, "total": 6000})
+        self.assertEqual(tracker.query(world, ["Stormwind"])["factions"][0]["standing"], 4150)
+
+    def test_visibility_does_not_reset_standing(self):
+        tracker = reputation.Reputation()
+        world = SimpleNamespace(client_catalog=_catalog_with_factions(), char_race=1, char_class=1, emit=Mock())
+        tracker.receive(world, reputation.INITIALIZE, _initial())
+        tracker.receive(world, reputation.VISIBLE, ByteReader(struct.pack("<I", 24)))
+        self.assertEqual([row["index"] for row in tracker.query(world, [])["factions"]], [19, 24])
+        self.assertEqual(tracker.query(world, ["index=24"])["factions"][0]["standing_offset"], 0)
+
+    def test_rank_thresholds_match_the_server(self):
+        for standing, expected in ((-42000, "Hated"), (-6001, "Hated"), (-6000, "Hostile"), (-1, "Unfriendly"),
+                                   (0, "Neutral"), (3000, "Friendly"), (9000, "Honored"),
+                                   (21000, "Revered"), (42000, "Exalted"), (42999, "Exalted")):
+            with self.subTest(standing=standing):
+                self.assertEqual(reputation.rank_progress(standing)["rank"], expected)

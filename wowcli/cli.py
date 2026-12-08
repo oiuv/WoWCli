@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, services, spellbook, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, spellbook, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1184,6 +1184,7 @@ class WorldClient:
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
         self.quest_sharing = quest_sharing.QuestSharing()
+        self.reputation = reputation.Reputation()
         self.npc_services = services.NpcServices()
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
@@ -1605,6 +1606,11 @@ class WorldClient:
                 self.quest_sharing.receive_result(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest share decode failed for 0x%04X: %s" % (op, exc))
+        elif op in reputation.REPLIES:
+            try:
+                self.reputation.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("reputation decode failed for 0x%04X: %s" % (op, exc))
         elif op == spellbook.ACTION_BUTTONS:
             try:
                 self.player_actions.receive(self, ByteReader(body))
@@ -4190,6 +4196,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
         world_view.execute(w, unit, positional, options)
+        return
+    if verb == "reputation":
+        session.emit_data(w, "reputation", w.reputation.query(w, rest))
         return
     if verb in spellbook.COMMANDS:
         spellbook.execute(w, verb, rest)

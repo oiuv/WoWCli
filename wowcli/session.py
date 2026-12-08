@@ -16,6 +16,7 @@ COMMAND_HELP = {
                "quest-share-decline [QUEST_ID]"],
     "Character": ["inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID",
+                  "reputation [NAME_OR_ID|index=N|all=1]",
                   "spellbook [NAME_OR_ID]", "action-bar [SLOT]", "action-set SLOT SPELL_ID", "action-clear SLOT",
                   "action-cast SLOT [GUID] [timeout=SECONDS]"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",

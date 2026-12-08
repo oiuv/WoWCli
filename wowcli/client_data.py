@@ -20,6 +20,7 @@ TABLES = {
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "quest-v2": "QuestV2.dbc",
+    "faction": "Faction.dbc",
     "talent": "Talent.dbc",
     "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
@@ -73,6 +74,9 @@ class ClientTable:
     def number(self, row, column):
         return struct.unpack_from("<I", self.data, row + column * 4)[0]
 
+    def signed_number(self, row, column):
+        return struct.unpack_from("<i", self.data, row + column * 4)[0]
+
     def float(self, row, column):
         return struct.unpack_from("<f", self.data, row + column * 4)[0]
 
@@ -101,6 +105,28 @@ class ClientCatalog:
                 raise FileNotFoundError(f"{name} not found under {base}")
             self.tables[kind] = (ClientTable(path.read_bytes()), path.relative_to(self.directory).as_posix())
         return self.tables[kind]
+
+    def reputation_factions(self, race, class_id):
+        table, _ = self._table("faction")
+        if table.fields != 28:
+            raise ValueError("expected the 28-column Faction.dbc from build 18414")
+        race_mask = 1 << (race - 1) if race and 1 <= race <= 32 else 0
+        class_mask = 1 << (class_id - 1) if class_id and 1 <= class_id <= 32 else 0
+        factions = {}
+        for faction, row in table.records.items():
+            index = table.signed_number(row, 1)
+            if index < 0:
+                continue
+            base = None
+            if race_mask and class_mask:
+                base = 0
+                for slot in range(4):
+                    races, classes = table.number(row, 2 + slot), table.number(row, 6 + slot)
+                    if (races & race_mask or (not races and classes)) and (not classes or classes & class_mask):
+                        base = table.signed_number(row, 10 + slot)
+                        break
+            factions[index] = {"faction_id": faction, "name": table.text(row, 23), "base_standing": base}
+        return factions
 
     def area_triggers(self):
         table, _ = self._table("area-trigger")
