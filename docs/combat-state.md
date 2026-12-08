@@ -12,11 +12,22 @@ the player. GUIDs are decimal strings.
   clear messages. General cast-triggered cooldown and global cooldown reconciliation
   are pending.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
-  Matching arbitrary success packets to requests is pending. An observed aura change
-  can confirm a successful buff.
+  An observed aura change can confirm a successful buff.
+
+## Confirm a cast
+
+Use `cast-confirm SPELL_ID [GUID] [timeout=SECONDS]` to wait for the realm's result.
+`cast_result` reports `executed`, `rejected` with a reason code, or `timed_out`.
+The client matches the spell and request sequence, and verifies the caster on a
+success packet. A spell can execute and still miss its target. The result exposes
+both hit GUIDs and miss reasons when supplied by the realm.
 
 ## Live check
 
 A level 3 paladin applied *Seal of Command* (105361). The realm added the aura and sent
 a mana update. Attempting *Crusader Strike* (35395) immediately after the seal returned code 70 (not ready). A targetless attempt after the cooldown returned code 13 (bad targets).
 The tests also cover aura and explicit cooldown additions and removals.
+
+The same character ran the confirmation command with sequence 2 for the seal and
+sequence 3 for the targetless strike. The realm confirmed execution of the seal,
+including its caster and remaining mana, and rejected the strike with code 13.

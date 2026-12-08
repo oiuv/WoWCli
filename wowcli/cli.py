@@ -51,7 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import combat_state, inventory, quests, services
+from wowcli.gameplay import casting, combat_state, inventory, quests, services
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1189,6 +1189,7 @@ class WorldClient:
         self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
         self.battle_pet_journal_body = None
         self.wild_battle = pet_battle.WildBattle()
+        self.casts = casting.CastConfirmation()
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.npc_services = services.NpcServices()
@@ -1704,6 +1705,7 @@ class WorldClient:
             else:
                 self.emit("duel_winner", fled="?")
         elif op == SMSG_CAST_FAILED:
+            self.casts.receive_failure(body)
             # Spell.cpp:4401-: spellId(4) + result(4) + cast_count(1), diagnostic only - not decoding
             # the result-specific trailing payload some failure codes append.
             try:
@@ -1723,6 +1725,10 @@ class WorldClient:
             except struct.error as exc:
                 log("SMSG_CAST_FAILED parse failed: %s" % exc)
         elif op == SMSG_SPELL_GO:
+            try:
+                self.casts.receive_success(self.char_guid, ByteReader(body))
+            except (IndexError, struct.error, ValueError) as exc:
+                log("spell result decode failed: %s" % exc)
             # Spell.cpp:4873-5358 SendSpellGo (bit-packed, variable length). The spellId is a uint32
             # near the END of the packet, followed by [elevation float if ADJUST_MISSILE] and the
             # non-zero bytes of casterUnitGuid[0,3,4] and casterGuid[7] (5343-5351). For a self-cast
@@ -3370,7 +3376,7 @@ class WorldClient:
         log("sent CMSG_CAST_SPELL (self-cast) spell=%d (%d bytes)" % (spell_id, len(body)))
         self.emit("cast", spell=spell_id)
 
-    def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None):
+    def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None, *, sequence=1):
         """CMSG_CAST_SPELL with a real TARGET, for the player-facing "use this spell on that
         NPC" mechanic (issue #207: the Hot Rod's 61178 Grab Passenger on Ace/Izzy/Gobber).
 
@@ -3459,7 +3465,7 @@ class WorldClient:
             tail += struct.pack("<f", float(speed))
         if elevation is not None:
             tail += struct.pack("<f", float(elevation))
-        body = bw.flush() + bytes(tail) + struct.pack("<BI", 1, int(spell_id))
+        body = bw.flush() + bytes(tail) + struct.pack("<BI", sequence, int(spell_id))
         self.send_packet(CMSG_CAST_SPELL, body)
         if dest is not None:
             log("sent CMSG_CAST_SPELL spell=%d dest=(%.2f,%.2f,%.2f) target=%s elev=%s speed=%s (%d bytes)"
@@ -4522,6 +4528,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         if rest:
             raise ValueError("inventory-state does not take arguments")
         session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS))
+        return
+    if verb == "cast-confirm":
+        w.casts.execute(w, rest)
         return
     if verb == "combat-state":
         if len(rest) > 1:
