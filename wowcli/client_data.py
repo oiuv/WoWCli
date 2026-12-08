@@ -13,11 +13,17 @@ TABLES = {
     "item": "Item-sparse.db2",
     "pet": "BattlePetSpecies.db2",
     "taxi-node": "TaxiNodes.dbc",
+    "skill": "SkillLine.dbc",
 }
-SPELL_TIMING_TABLES = {
+LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
+    "skill-abilities": "SkillLineAbility.dbc",
+    "spell-effects": "SpellEffect.dbc",
+    "spell-reagents": "SpellReagents.db2",
 }
+ITEM_CREATION_EFFECTS = {24, 157}
+RECIPE_EFFECTS = ITEM_CREATION_EFFECTS | {53, 54, 59, 92, 156}
 
 
 def default_data_dir():
@@ -79,7 +85,7 @@ class ClientCatalog:
 
     def _table(self, kind):
         if kind not in self.tables:
-            name = TABLES.get(kind) or SPELL_TIMING_TABLES[kind]
+            name = TABLES.get(kind) or LINKED_TABLES[kind]
             base = self.directory / "dbc"
             candidates = [base / self.locale / name] if self.locale else []
             candidates.extend((base / name, base / "enUS" / name))
@@ -113,6 +119,62 @@ class ClientCatalog:
             return None
         return categories.number(category_row, 8), duration
 
+    def profession_recipes(self, skill_id, known_spells):
+        abilities, _ = self._table("skill-abilities")
+        minimum_ranks = {}
+        for row in abilities.records.values():
+            if abilities.number(row, 1) != skill_id:
+                continue
+            spell_id = abilities.number(row, 2)
+            if spell_id in known_spells:
+                rank = abilities.number(row, 5)
+                minimum_ranks[spell_id] = min(rank, minimum_ranks.get(spell_id, rank))
+        if not minimum_ranks:
+            return []
+
+        effects, _ = self._table("spell-effects")
+        products = {}
+        for row in effects.records.values():
+            spell_id = effects.number(row, 27)
+            if spell_id not in minimum_ranks or effects.number(row, 1) != 0:
+                continue
+            effect = effects.number(row, 2)
+            if effect in RECIPE_EFFECTS:
+                recipe_products = products.setdefault(spell_id, set())
+                item_id = effects.number(row, 11)
+                if effect in ITEM_CREATION_EFFECTS and item_id:
+                    recipe_products.add(item_id)
+
+        spells, _ = self._table("spell")
+        recipes = []
+        for spell_id, items in sorted(products.items()):
+            row = spells.records.get(spell_id)
+            if row is None:
+                continue
+            recipes.append({
+                "spell_id": spell_id,
+                "name": spells.text(row, 1),
+                "minimum_rank": minimum_ranks[spell_id],
+                "materials": self._recipe_materials(spells.number(row, 19)),
+                "product_item_ids": sorted(items),
+            })
+        return recipes
+
+    def _recipe_materials(self, entry):
+        if not entry:
+            return []
+        reagents, _ = self._table("spell-reagents")
+        row = reagents.records.get(entry)
+        if row is None:
+            raise ValueError(f"spell reagent record {entry} is missing")
+        counts = {}
+        for slot in range(8):
+            item_id = reagents.number(row, 1 + slot)
+            count = reagents.number(row, 9 + slot)
+            if 0 < item_id < 0x80000000 and count:
+                counts[item_id] = counts.get(item_id, 0) + count
+        return [{"item_id": item_id, "required_count": count} for item_id, count in counts.items()]
+
     def lookup(self, kind, record_id):
         table, source = self._table(kind)
         row = table.records.get(record_id)
@@ -124,6 +186,8 @@ class ClientCatalog:
         elif kind == "item":
             result.update(name=table.text(row, 100), quality=table.number(row, 1),
                           item_level=table.number(row, 13), required_level=table.number(row, 14))
+        elif kind == "skill":
+            result.update(category=table.number(row, 1), name=table.text(row, 2))
         elif kind == "taxi-node":
             result.update(name=table.text(row, 5), map=table.number(row, 1),
                           position=[table.float(row, column) for column in (2, 3, 4)])

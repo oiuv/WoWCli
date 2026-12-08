@@ -51,7 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import casting, combat_state, inventory, quests, services, world_view
+from wowcli.gameplay import casting, combat_state, inventory, professions, quests, services, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4543,6 +4543,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
         world_view.execute(w, unit, positional, options)
         return
+    if verb in professions.COMMANDS:
+        professions.execute(w, UF_PLAYER_SKILLS, verb, rest)
+        return
     if verb == "inventory-state":
         if rest:
             raise ValueError("inventory-state does not take arguments")
@@ -6686,6 +6689,7 @@ UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSE
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
+UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_GO_FLAGS = UF_OBJECT_END + 0x003
 UF_GO_BYTES_1 = UF_OBJECT_END + 0x00A
 UF_CORPSE_OWNER = UF_OBJECT_END + 0x000

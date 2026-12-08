@@ -32,3 +32,30 @@ class ClientTableTests(unittest.TestCase):
                 header = struct.pack("<4sIIII", b"WDBC", 1, len(fields), len(fields) * 4, 0)
                 (dbc / (table + ".dbc")).write_bytes(header + struct.pack(f"<{len(fields)}I", *fields))
             self.assertEqual(ClientCatalog(root).spell_global_recovery(105361), (133, 1000))
+
+
+    def test_profession_recipes_join_only_learned_recipe_spells(self):
+        def dbc(rows, strings=b""):
+            count, fields = len(rows), len(rows[0])
+            header = struct.pack("<4s4I", b"WDBC", count, fields, fields * 4, len(strings))
+            data = b"".join(struct.pack(f"<{fields}I", *row) for row in rows)
+            return ClientTable(header + data + strings)
+
+        catalog = ClientCatalog()
+        spell = [0] * 25
+        spell[0], spell[1], spell[19] = 3275, 1, 105
+        cast = [0] * 30
+        cast[0], cast[2], cast[11], cast[27] = 1029, 24, 1251, 3275
+        reagent = [0] * 19
+        reagent[0], reagent[1], reagent[9] = 105, 2589, 1
+        catalog.tables = {
+            "spell": (dbc([spell], b"\x00Linen Bandage\x00"), "Spell.dbc"),
+            "spell-effects": (dbc([cast]), "SpellEffect.dbc"),
+            "spell-reagents": (dbc([reagent]), "SpellReagents.db2"),
+            "skill-abilities": (dbc([[1838, 129, 3275, 0, 0, 1] + [0] * 7]), "SkillLineAbility.dbc"),
+        }
+        self.assertEqual(catalog.profession_recipes(129, {3273}), [])
+        self.assertEqual(catalog.profession_recipes(129, {3273, 3275}), [
+            {"spell_id": 3275, "name": "Linen Bandage", "minimum_rank": 1,
+             "materials": [{"item_id": 2589, "required_count": 1}], "product_item_ids": [1251]},
+        ])
