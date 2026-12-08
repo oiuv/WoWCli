@@ -50,6 +50,8 @@ import zlib
 import faulthandler
 
 from wowcli import session
+from wowcli.client_data import ClientCatalog
+from wowcli.gameplay import quests
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1167,6 +1169,8 @@ class WorldClient:
         self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
         self.battle_pet_journal_body = None
         self.wild_battle = pet_battle.WildBattle()
+        self.client_catalog = ClientCatalog()
+        self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
 
     # --- S1a: common EVT output (kept identical to headless335.py) --------
@@ -1571,7 +1575,12 @@ class WorldClient:
     # --- housekeeping -----------------------------------------------------
     def auto(self, op, body):
         self.play.on_packet(op, body)
-        if op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
+        if op in quests.DECODERS:
+            try:
+                self.quest_discovery.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("quest data decode failed for 0x%04X: %s" % (op, exc))
+        elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:
             self.wild_battle.receive(op, body)
@@ -4469,6 +4478,13 @@ def run_verb(w, args_cli, line):
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
+        return
+    if verb in quests.COMMANDS:
+        try:
+            w.quest_discovery.execute(w, BitWriter, verb, rest, nav_module() if verb == "quest-go" else None)
+        except (ValueError, IndexError, struct.error, RuntimeError) as exc:
+            w.emit("quest_command_error", command=verb, reason=json.dumps(str(exc)))
+            raise SystemExit(str(exc)) from None
         return
     if verb in pet_battle.COMMANDS:
         try:

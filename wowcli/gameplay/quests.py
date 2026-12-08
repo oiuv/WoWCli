@@ -1,0 +1,439 @@
+"""Quest and creature queries used by a normal 5.4.8 player session."""
+
+import math
+import struct
+
+from wowcli.session import emit_data
+
+
+CREATURE_QUERY, CREATURE_REPLY = 0x0842, 0x048B
+GAME_OBJECT_QUERY, GAME_OBJECT_REPLY = 0x1461, 0x06BF
+QUEST_QUERY, QUEST_REPLY = 0x02D5, 0x0276
+QUEST_LIST = 0x02D4
+QUEST_STATUS_QUERY, QUEST_STATUS_REPLY = 0x02F1, 0x06CE
+QUEST_POI_QUERY, QUEST_POI_REPLY = 0x10C2, 0x067F
+AVAILABLE, TURN_IN, IN_PROGRESS = 0x0994, 0x3648, 0x0020
+COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go"}
+
+
+def _read_text(reader, length):
+    if reader.remaining() < length:
+        raise ValueError("truncated text")
+    return reader.read_string(length).decode("utf-8", errors="replace")
+
+
+def _skip_words(reader, count):
+    if reader.remaining() < count * 4:
+        raise ValueError("truncated quest fields")
+    reader.read_string(count * 4)
+
+
+def decode_creature(reader):
+    entry = reader.read_u32()
+    if not reader.read_bit():
+        return {"entry": entry, "found": False}
+    title_len = reader.read_bits(11)
+    item_count = reader.read_bits(22)
+    reader.read_bits(11)
+    name_len = reader.read_bits(11)
+    reader.read_bits(77)
+    leader = bool(reader.read_bit())
+    icon_len = reader.read_bits(6)
+
+    first_credit = reader.read_u32()
+    models = [reader.read_u32(), reader.read_u32()]
+    expansion, family_type = reader.read_u32(), reader.read_u32()
+    reader.read_f32()
+    flags, flags2, rank, movement = (reader.read_u32() for _ in range(4))
+    name = _read_text(reader, name_len).rstrip("\x00")
+    title = _read_text(reader, title_len).rstrip("\x00")
+    models.extend((reader.read_u32(), reader.read_u32()))
+    # Empty icon names are encoded with a length of one but no byte on this core.
+    icon = _read_text(reader, icon_len).rstrip("\x00") if icon_len > 1 else ""
+    quest_items = [reader.read_u32() for _ in range(item_count)]
+    second_credit = reader.read_u32()
+    reader.read_f32()
+    return {
+        "entry": entry, "found": True, "name": name, "title": title, "type": family_type,
+        "rank": rank, "family": reader.read_u32(), "flags": flags, "flags2": flags2,
+        "models": models, "movement": movement, "expansion": expansion, "leader": leader,
+        "icon": icon, "kill_credit": [first_credit, second_credit], "quest_items": quest_items,
+    }
+
+
+def decode_game_object(reader):
+    found = bool(reader.read_bit())
+    entry = reader.read_u32()
+    if not found:
+        return {"entry": entry, "found": False}
+    size = reader.read_u32()
+    if size != reader.remaining():
+        raise ValueError("invalid game object size")
+    result = {"entry": entry, "found": True}
+    if not size:
+        return result
+    result["type"] = reader.read_u32()
+    result["display_id"] = reader.read_u32()
+    result["name"] = reader.read_cstr().decode("utf-8", errors="replace")
+    for _ in range(3):
+        reader.read_cstr()  # Unused alternative names
+    result["icon"] = reader.read_cstr().decode("utf-8", errors="replace")
+    result["cast_bar_caption"] = reader.read_cstr().decode("utf-8", errors="replace")
+    reader.read_cstr()  # Reserved string
+    _skip_words(reader, 32)  # Type-specific fields
+    result["scale"] = reader.read_f32()
+    result["quest_items"] = [reader.read_u32() for _ in range(reader.read_u8())]
+    reader.read_u32()
+    if reader.remaining():
+        raise ValueError("invalid game object trailer")
+    return result
+
+
+def decode_giver_list(reader):
+    _skip_words(reader, 2)
+    guid = bytearray(8)
+    guid[2] = reader.read_bit()
+    greeting_len = reader.read_bits(11)
+    guid[6], guid[0] = reader.read_bit(), reader.read_bit()
+    headers = [(bool(reader.read_bit()), reader.read_bits(9)) for _ in range(reader.read_bits(19))]
+    for index in (1, 3, 4, 5, 7):
+        guid[index] = reader.read_bit()
+
+    for index in (1, 0, 6, 7):
+        guid[index] = reader.read_byte_seq(guid[index])
+    entries = []
+    for repeatable, title_len in headers:
+        flags, quest = reader.read_u32(), reader.read_u32()
+        title = _read_text(reader, title_len)
+        flags_ex, icon, level = (reader.read_u32() for _ in range(3))
+        entries.append({"quest": quest, "title": title, "level": level, "icon": icon,
+                        "repeatable": repeatable, "flags": flags, "flags_ex": flags_ex})
+    for index in (5, 3, 2):
+        guid[index] = reader.read_byte_seq(guid[index])
+    greeting = _read_text(reader, greeting_len)
+    guid[4] = reader.read_byte_seq(guid[4])
+    return {"guid": int.from_bytes(guid, "little"), "greeting": greeting, "quests": entries}
+
+
+def _decode_quest_rewards(reader, text_lengths):
+    # The query reply interleaves reward slots and localized strings.
+    choice_ids, choice_counts = [0] * 6, [0] * 6
+    fixed_ids, fixed_counts = [0] * 4, [0] * 4
+    _skip_words(reader, 1)
+    choice_ids[4], fixed_ids[3], fixed_counts[1], choice_counts[2] = (
+        reader.read_u32() for _ in range(4)
+    )
+    currencies = [{"id": reader.read_u32(), "count": reader.read_u32()} for _ in range(4)]
+    _skip_words(reader, 3 + 5 * 3)  # Miscellaneous fields and reputation triplets
+    money = reader.read_i32()
+    choice_counts[4], choice_counts[1], flags_ex = (reader.read_u32() for _ in range(3))
+    area = _read_text(reader, text_lengths["area"])
+    choice_ids[1] = reader.read_u32()
+    _skip_words(reader, 1)
+    fixed_ids[0] = reader.read_u32()
+    completion = _read_text(reader, text_lengths["completion"])
+    choice_ids[3] = reader.read_u32()
+    _skip_words(reader, 1)
+    _read_text(reader, text_lengths["giver_text"])
+    summary = _read_text(reader, text_lengths["summary"])
+    _skip_words(reader, 1)
+    choice_ids[5] = reader.read_u32()
+    suggested_players = reader.read_u32()
+    _skip_words(reader, 2)
+    fixed_ids[1] = reader.read_u32()
+    min_level = reader.read_i32()
+    _skip_words(reader, 2)
+    level = reader.read_i32()
+    _skip_words(reader, 2)
+    xp_difficulty = reader.read_u32()
+    description = _read_text(reader, text_lengths["description"])
+    fixed_counts[0], choice_counts[5], fixed_counts[2] = (reader.read_u32() for _ in range(3))
+    _skip_words(reader, 2)
+    _read_text(reader, text_lengths["turnin_name"])
+    _skip_words(reader, 4)
+    title = _read_text(reader, text_lengths["title"])
+    category = reader.read_u32()
+    _skip_words(reader, 4)
+    next_quest = reader.read_u32()
+    choice_ids[0] = reader.read_u32()
+    _read_text(reader, text_lengths["giver_name"])
+    _skip_words(reader, 3)
+    choice_ids[2] = reader.read_u32()
+    _skip_words(reader, 1)
+    fixed_counts[3] = reader.read_u32()
+    _skip_words(reader, 1)
+    fixed_ids[2] = reader.read_u32()
+    _skip_words(reader, 2)
+    _read_text(reader, text_lengths["turnin_text"])
+    choice_counts[3] = reader.read_u32()
+    _skip_words(reader, 1)
+    zone_or_sort = reader.read_i32()
+    _skip_words(reader, 1)
+    choice_counts[0] = reader.read_u32()
+    reward_spell = reader.read_u32()
+    _skip_words(reader, 3)
+    flags, package_id, source_item = (reader.read_u32() for _ in range(3))
+
+    return {
+        "title": title, "summary": summary, "description": description,
+        "completion": completion, "area_description": area, "flags": flags, "flags_ex": flags_ex,
+        "min_level": min_level, "level": level, "category": category, "zone_or_sort": zone_or_sort,
+        "suggested_players": suggested_players, "next_quest": next_quest, "source_item": source_item,
+        "rewards": {
+            "money": money, "spell": reward_spell, "xp_difficulty": xp_difficulty, "package": package_id,
+            "items": [{"id": item, "count": count} for item, count in zip(fixed_ids, fixed_counts) if item],
+            "choices": [{"id": item, "count": count} for item, count in zip(choice_ids, choice_counts) if item],
+            "currencies": [currency for currency in currencies if currency["id"]],
+        },
+    }
+
+
+def decode_quest(reader):
+    quest = reader.read_u32()
+    if not reader.read_bit():
+        return {"quest": quest, "found": False}
+    text_lengths = {
+        key: reader.read_bits(bits) for key, bits in (
+            ("turnin_text", 10), ("title", 9), ("completion", 11), ("description", 12),
+            ("turnin_name", 8), ("giver_name", 8), ("giver_text", 10), ("area", 9),
+        )
+    }
+    objective_count = reader.read_bits(19)
+    text_lengths["summary"] = reader.read_bits(12)
+    headers = [(reader.read_bits(8), reader.read_bits(22)) for _ in range(objective_count)]
+    objectives = []
+    for desc_len, visual_count in headers:
+        amount, objective = reader.read_i32(), reader.read_u32()
+        description = _read_text(reader, desc_len)
+        flags = reader.read_u32()
+        storage = reader.read_u8()
+        kind, object_id = reader.read_u8(), reader.read_u32()
+        effects = [reader.read_u32() for _ in range(visual_count)]
+        objectives.append({
+            "id": objective, "type": kind, "object": object_id, "amount": amount,
+            "storage": storage if storage < 128 else storage - 256, "description": description,
+            "flags": flags, "visual_effects": effects,
+        })
+    result = _decode_quest_rewards(reader, text_lengths)
+    result.update(quest=quest, found=True, objectives=objectives)
+    if reader.remaining():
+        raise ValueError("unexpected data after quest reply")
+    return result
+
+
+def decode_poi(reader):
+    count = reader.read_bits(20)
+    sizes = [[reader.read_bits(21) for _ in range(reader.read_bits(18))] for _ in range(count)]
+    result = {}
+    for blobs in sizes:
+        markers = []
+        for length in blobs:
+            floor = reader.read_u32()
+            points = [[reader.read_i32(), reader.read_i32()] for _ in range(length)]
+            index, blob_id, objective = reader.read_i32(), reader.read_u32(), reader.read_u32()
+            _skip_words(reader, 1)
+            map_id, repeated, area_id = (reader.read_u32() for _ in range(3))
+            if repeated != length:
+                raise ValueError("quest POI point count differs from header")
+            _skip_words(reader, 1)
+            flags, priority = reader.read_u32(), reader.read_u32()
+            markers.append({"floor": floor, "points": points, "objective_index": index,
+                            "blob": blob_id, "objective": objective, "map": map_id,
+                            "area": area_id, "flags": flags, "priority": priority})
+        quest = reader.read_u32()
+        if reader.read_u32() != len(blobs):
+            raise ValueError("quest POI blob count differs from header")
+        result[quest] = markers
+    if reader.read_u32() != count or reader.remaining():
+        raise ValueError("invalid quest POI trailer")
+    return result
+
+
+DECODERS = {
+    CREATURE_REPLY: decode_creature, GAME_OBJECT_REPLY: decode_game_object,
+    QUEST_LIST: decode_giver_list,
+    QUEST_REPLY: decode_quest, QUEST_POI_REPLY: decode_poi,
+}
+
+
+class QuestDiscovery:
+    def __init__(self, catalog):
+        self.creatures = {}
+        self.game_objects = {}
+        self.quests = {}
+        self.pois = {}
+        self.menu = None
+        self.catalog = catalog
+
+    def receive(self, op, reader):
+        result = DECODERS[op](reader)
+        if op == CREATURE_REPLY:
+            self.creatures[result["entry"]] = result
+        elif op == GAME_OBJECT_REPLY:
+            self.game_objects[result["entry"]] = result
+        elif op == QUEST_REPLY:
+            self.quests[result["quest"]] = result
+        elif op == QUEST_LIST:
+            self.menu = result
+        else:
+            self.pois.update(result)
+
+    def creature(self, world, entry):
+        if entry not in self.creatures:
+            world.send_packet(CREATURE_QUERY, struct.pack("<I", entry))
+            world.play._wait(lambda: entry in self.creatures, 4.0)
+        return self.creatures.get(entry)
+
+    def game_object(self, world, entry):
+        if entry not in self.game_objects:
+            world.send_packet(GAME_OBJECT_QUERY, struct.pack("<I", entry) + b"\x00")
+            world.play._wait(lambda: entry in self.game_objects, 4.0)
+        return self.game_objects.get(entry)
+
+    def quest(self, world, quest):
+        if quest not in self.quests:
+            world.send_packet(QUEST_QUERY, struct.pack("<I", quest) + b"\x00")
+            world.play._wait(lambda: quest in self.quests, 4.0)
+        return self.quests.get(quest)
+
+    def nearby(self, world, radius):
+        world.send_packet(QUEST_STATUS_QUERY, b"")
+        if not world.pump(4.0, stop_on=(QUEST_STATUS_REPLY,)):
+            raise ValueError("quest giver status reply not received")
+        visible = []
+        for guid, status in world.play.qg_status.items():
+            obj = world.play.objs.get(guid)
+            if not (obj and obj.position()):
+                continue
+            distance = math.dist(world.pos, obj.position())
+            if distance <= radius and status & (AVAILABLE | TURN_IN | IN_PROGRESS):
+                visible.append((distance, obj, status))
+        return [
+            {
+                "guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
+                "name": ((self.creature if obj.kind == "unit" else self.game_object)(world, obj.entry)
+                         or {}).get("name"),
+                "position": obj.position(), "distance": round(distance, 1), "status": status,
+                "available": bool(status & AVAILABLE), "turn_in": bool(status & TURN_IN),
+                "in_progress": bool(status & IN_PROGRESS),
+            }
+            for distance, obj, status in sorted(visible, key=lambda row: row[0])
+        ]
+
+    def list_at(self, world, entry):
+        player = world.play
+        npc = player.goto_object("quest-list", [str(entry)], entry, ("unit",), 3.5, 90.0, 15.0)
+        self.menu = None
+        world.gossip = None
+        player.quest_details = None
+        player.questgiver_hello(npc.guid)
+        player._wait(lambda: (self.menu is not None and self.menu["guid"] == npc.guid)
+                     or (world.gossip is not None and world.gossip["guid"] == npc.guid)
+                     or player.quest_details is not None, 5.0)
+        if self.menu is not None and self.menu["guid"] == npc.guid:
+            return self.menu["quests"]
+        if world.gossip is not None and world.gossip["guid"] == npc.guid:
+            return [{**quest, "quest": quest["id"]} for quest in world.gossip["quests"]]
+        if player.quest_details is not None:
+            quest = self.quest(world, player.quest_details)
+            return [{"quest": player.quest_details, "title": quest.get("title") if quest else None}]
+        raise ValueError("no quest dialog received from this NPC")
+
+    def lookup_markers(self, world, writer, quest):
+        self.pois.pop(quest, None)
+        bits = writer()
+        bits.bits(1, 22)
+        world.send_packet(QUEST_POI_QUERY, bits.flush() + struct.pack("<I", quest))
+        if not world.play._wait(lambda: quest in self.pois, 4.0):
+            raise ValueError("quest map reply not received")
+        return self.pois[quest]
+
+    def go(self, world, writer, nav, quest, objective_index):
+        if nav is None:
+            raise ValueError("quest-go requires the local navigation helper")
+        centers = []
+        for marker in self.lookup_markers(world, writer, quest):
+            points = marker["points"]
+            if marker["map"] == world.map_id and marker["objective_index"] == objective_index and points:
+                centers.append(tuple(sum(coords) / len(coords) for coords in zip(*points)))
+        if not centers:
+            raise ValueError("no matching quest marker on the current map")
+        x, y = min(centers, key=lambda center: math.dist(center, world.pos[:2]))
+        z = nav.height(world.map_id, x, y, z=world.pos[2])
+        if z is None:
+            raise ValueError("no navigable surface at the quest marker")
+        destination = x, y, z
+        command_args = [str(quest), str(objective_index)]
+        status = world.play.walk_to(lambda: destination, 4.0, "quest-go", command_args,
+                                    timeout=120.0, stuck_s=15.0)
+        if status != "ok":
+            raise ValueError(f"could not reach quest marker ({status})")
+        return {"quest": quest, "objective_index": objective_index, "destination": destination,
+                "position": world.pos}
+
+    def describe(self, world, quest_id):
+        info = self.quest(world, quest_id)
+        if not info or not info["found"]:
+            raise ValueError("quest details unavailable")
+        result = dict(info)
+        result["status"] = world.play.quest_status(quest_id)
+        objectives = []
+        log_entry = world.play.quest_log().get(quest_id)
+        counts = log_entry["counts"] if log_entry else []
+        for objective in info["objectives"]:
+            objective = dict(objective)
+            storage = objective["storage"]
+            objective["progress"] = counts[storage] if 0 <= storage < len(counts) else None
+            if objective["type"] in (0, 3, 11):  # Creature, talk-to, battle pet trainer
+                if objective["object"] > 0:
+                    creature = self.creature(world, objective["object"]) or {}
+                    objective["name"] = creature.get("name")
+            elif objective["type"] == 2 and objective["object"] > 0:
+                game_object = self.game_object(world, objective["object"]) or {}
+                objective["name"] = game_object.get("name")
+            elif objective["type"] == 1:
+                try:
+                    item = self.catalog.lookup("item", objective["object"])
+                except (OSError, ValueError, struct.error):
+                    item = None
+                if item:
+                    objective["name"] = item["name"]
+            objectives.append(objective)
+        result["objectives"] = objectives
+        return result
+
+    def execute(self, world, writer, command, args, navigation=None):
+        if command == "quest-go":
+            if not 1 <= len(args) <= 2:
+                raise ValueError("usage: quest-go QUEST_ID [OBJECTIVE_INDEX]")
+            quest_id = int(args[0])
+            objective_index = int(args[1]) if len(args) > 1 else -1
+            if not 0 < quest_id <= 0xFFFFFFFF:
+                raise ValueError("quest ID is out of range")
+            data = self.go(world, writer, navigation, quest_id, objective_index)
+        elif command == "quest-nearby":
+            if len(args) > 1:
+                raise ValueError("usage: quest-nearby [RADIUS]")
+            radius = float(args[0]) if args else 100.0
+            if not math.isfinite(radius) or radius <= 0:
+                raise ValueError("radius must be positive")
+            data = {"givers": self.nearby(world, radius)}
+        else:
+            if len(args) != 1:
+                raise ValueError(f"{command} requires one numeric ID")
+            entry = int(args[0])
+            if not 0 < entry <= 0xFFFFFFFF:
+                raise ValueError("ID is out of range")
+            if command in ("creature-info", "object-info"):
+                query = self.creature if command == "creature-info" else self.game_object
+                data = query(world, entry)
+                if data is None:
+                    raise ValueError(f"{command} query reply not received")
+            elif command == "quest-list":
+                data = {"entry": entry, "quests": self.list_at(world, entry)}
+            elif command == "quest-info":
+                data = self.describe(world, entry)
+            else:
+                data = {"quest": entry, "markers": self.lookup_markers(world, writer, entry)}
+        emit_data(world, command.replace("-", "_"), data)
+        return data

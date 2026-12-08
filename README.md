@@ -132,7 +132,7 @@ python -m wowcli data lookup taxi-node 582
 ```
 
 Results are JSON with the record ID and source table. Pet records include their creature
-entry.
+entry. Use `creature-info ENTRY` in a live session to resolve the localized creature name.
 
 ## Requirements
 
@@ -219,6 +219,8 @@ Watch for `EVT ... session_ready` before sending the first command. The client e
 request ID in `command_result`. A `dispatched` result means the client processed the command.
 Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
+
+[Quest discovery and navigation](docs/quest-discovery.md)
 
 ## Step verbs
 
