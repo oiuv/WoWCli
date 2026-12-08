@@ -18,6 +18,20 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
+## Cancel a beneficial aura
+
+Run `aura-cancel SPELL_ID_OR_NAME` to request removal of a beneficial aura
+observed on your character. Use the spell ID shown in `combat-state` or an
+exact aura name from the extracted spell table. Names containing spaces can
+be quoted.
+
+The `aura_cancel_result` event reports whether the request was sent and the
+matching aura slots before and after it. `removed` means the realm's aura
+updates removed the matching spell from the client's view. An aura can also
+expire during that wait. `unconfirmed` means an aura remains after the wait.
+Harmful and known passive effects are skipped. The realm decides which
+beneficial auras can be removed.
+
 ## Combat log
 
 Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill]` during play.
@@ -192,3 +206,9 @@ The realm reported 269 damage, including 210 overkill, for Mortal Strike
 A starter priest's Shadow Word: Pain (589) ticked for 17 damage. The final tick
 reported 9 overkill and 8 effective damage. Gift of the Naaru (59544) on a
 full-health priest reported 4 overheal per tick and zero effective healing.
+
+A level 5 paladin removed *Seal of Command* with `aura-cancel "Seal of Command"`
+and, after reapplying it, with `aura-cancel 105361`. Both requests removed the
+aura from its observed slot. A repeat returned `not_active` without sending
+another request. A fresh login confirmed that the aura stayed removed, after
+which the paladin reapplied the seal to restore the starting state.

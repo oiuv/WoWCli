@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4326,6 +4326,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         if any(value <= 0 for value in ids.values()):
             raise ValueError("cooldown filter IDs must be positive")
         session.emit_data(w, "cooldowns", w.play.combat.cooldown_snapshot(w.char_guid, **ids))
+        return
+    if verb == "aura-cancel":
+        aura_cancel.execute(w, BitWriter, rest)
         return
     if verb == "combat-state":
         if len(rest) > 1:
