@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, merchant, professions, quests, services, talents, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, mail_send, merchant, professions, quests, services, talents, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4626,6 +4626,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in merchant.COMMANDS:
         merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
                          UF_PLAYER_BUYBACK_PRICE, verb, rest)
+        return
+    if verb == "mail-send":
+        mail_send.execute(w, BitWriter, line, UF_PLAYER_COINAGE)
         return
     if verb in mail.COMMANDS:
         positional, options = _kv_split(rest)

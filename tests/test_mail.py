@@ -69,3 +69,30 @@ class MailTests(unittest.TestCase):
         world.send_packet.assert_called_once_with(0x06FA, expected)
         self.assertEqual(outcome, {"mail_id": 12, "money_copper": 300, "status": "taken"})
         self.assertEqual(steps, ["receipt", "balance"])
+
+    def test_cod_collection_waits_for_item_and_payment(self):
+        balance, count = 4, 0
+        me = SimpleNamespace(u64=lambda _: balance)
+        replies = {}
+        steps = []
+
+        def wait(predicate, _timeout):
+            nonlocal balance, count
+            self.assertFalse(predicate())
+            if not steps:
+                steps.append("ack")
+                replies[mail.RESULT] = {"mail_id": 12, "action": mail.ITEM_TAKEN,
+                                         "attachment_id": 30, "error_code": 0, "count": 1}
+            else:
+                steps.append("inventory and wallet")
+                count += 1
+                self.assertFalse(predicate())
+                balance -= 3
+            return predicate()
+
+        world = SimpleNamespace(play=SimpleNamespace(me=lambda: me, item_count=lambda _: count, _wait=wait),
+                                npc_services=SimpleNamespace(replies=replies), send_packet=Mock())
+        item = {"attachment_id": 30, "entry": 159, "count": 1}
+        result = mail._take(world, packed_guid, SimpleNamespace(guid=27), {"mail_id": 12, "cod_copper": 3}, item, 1)
+        self.assertEqual((result["status"], result["spent_copper"]), ("taken", 3))
+        self.assertEqual(steps, ["ack", "inventory and wallet"])

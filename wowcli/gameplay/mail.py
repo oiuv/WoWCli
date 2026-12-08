@@ -10,6 +10,7 @@ MAILBOX_TYPE = 19
 LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
 TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
 MONEY_TAKEN, ITEM_TAKEN = 1, 2
+MAX_COD_COPPER = 2_147_483_647
 COMMANDS = {"mail-list", "mail-take", "mail-money"}
 
 
@@ -97,7 +98,7 @@ def _read(world, encode_guid, box):
     return result
 
 
-def _request_result(world, opcode, body, mail_id, action, attachment_id=None):
+def request_result(world, opcode, body, mail_id, action, attachment_id=None):
     replies = world.npc_services.replies
     replies.pop(RESULT, None)
     world.send_packet(opcode, body)
@@ -118,16 +119,30 @@ def _claim_status(world, reply, observed):
     return {"status": "taken" if world.play._wait(observed, 5.0) else "unconfirmed"}
 
 
-def _take(world, encode_guid, box, message, attachment):
+def _take(world, encode_guid, box, message, attachment, money_field):
     identifier, mail_id = attachment["attachment_id"], message["mail_id"]
     entry, count = attachment["entry"], attachment["count"]
-    before = world.play.item_count(entry)
+    player = world.play
+    cod = message["cod_copper"]
+    if cod > MAX_COD_COPPER:
+        raise ValueError("cash-on-delivery price exceeds the supported limit")
+    me = player.me() if cod else None
+    if cod and me is None:
+        raise ValueError("player state has not arrived yet")
+    balance = me.u64(money_field) if cod else 0
+    before = player.item_count(entry)
     guid = encode_guid(box.guid, (6, 5, 2, 3, 0, 1, 4, 7), (0, 1, 4, 2, 5, 6, 3, 7))
     body = struct.pack("<II", mail_id, identifier) + guid
-    reply = _request_result(world, TAKE_ITEM, body, mail_id, ITEM_TAKEN, identifier)
-    status = _claim_status(world, reply, lambda: reply["count"] == count and world.play.item_count(entry) - before == count)
+    reply = request_result(world, TAKE_ITEM, body, mail_id, ITEM_TAKEN, identifier)
+
+    def observed():
+        return (reply["count"] == count and player.item_count(entry) - before == count
+                and (not cod or balance - me.u64(money_field) == cod))
+
+    status = _claim_status(world, reply, observed)
     return {"mail_id": mail_id, "attachment_id": identifier, "entry": entry,
-            "count": count, "cod_copper": message["cod_copper"], **status}
+            "count": count, "cod_copper": cod, "spent_copper": balance - me.u64(money_field) if cod else 0,
+            **status}
 
 
 def take_money_packet(encode_guid, mailbox, mail_id, amount):
@@ -144,9 +159,21 @@ def _take_money(world, encode_guid, box, message, money_field):
         raise ValueError("player state has not arrived yet")
     before = player.u64(money_field)
     body = take_money_packet(encode_guid, box.guid, mail_id, amount)
-    reply = _request_result(world, TAKE_MONEY, body, mail_id, MONEY_TAKEN)
+    reply = request_result(world, TAKE_MONEY, body, mail_id, MONEY_TAKEN)
     status = _claim_status(world, reply, lambda: player.u64(money_field) - before == amount)
     return {"mail_id": mail_id, "money_copper": amount, **status}
+
+
+def open_box(world, command, args, entry):
+    if world.play.is_dead():
+        raise ValueError("the player must be alive")
+    template = world.quest_discovery.game_object(world, entry)
+    if not template or template.get("type") != MAILBOX_TYPE:
+        raise ValueError("the realm has not identified that entry as a mailbox")
+    box = world.play.goto_object(command, args, entry, ("go",), 4.0, 90.0, 15.0)
+    if box is None:
+        raise ValueError("mailbox is no longer visible")
+    return box
 
 
 def execute(world, encode_guid, command, pos, options, money_field):
@@ -159,15 +186,8 @@ def execute(world, encode_guid, command, pos, options, money_field):
     identifiers = [int(value) for value in pos]
     if any(not 0 < value <= 0xFFFFFFFF for value in identifiers):
         raise ValueError("mailbox, mail and attachment IDs must be positive")
-    if world.play.is_dead():
-        raise ValueError("the player must be alive")
     entry = identifiers[0]
-    template = world.quest_discovery.game_object(world, entry)
-    if not template or template.get("type") != MAILBOX_TYPE:
-        raise ValueError("the realm has not identified that entry as a mailbox")
-    box = world.play.goto_object(command, pos, entry, ("go",), 4.0, 90.0, 15.0)
-    if box is None:
-        raise ValueError("mailbox is no longer visible")
+    box = open_box(world, command, pos, entry)
     result = _read(world, encode_guid, box)
     if not listing:
         mail_id = identifiers[1]
@@ -181,7 +201,7 @@ def execute(world, encode_guid, command, pos, options, money_field):
                 raise ValueError("attachment is not present in that message")
             if message["cod_copper"] != int(options.get("cod", 0)):
                 raise ValueError(f"confirm the cash-on-delivery payment with cod={message['cod_copper']}")
-            result = _take(world, encode_guid, box, message, attachment)
+            result = _take(world, encode_guid, box, message, attachment, money_field)
         else:
             result = _take_money(world, encode_guid, box, message, money_field)
 

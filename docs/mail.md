@@ -8,9 +8,10 @@ Run `mail-take MAILBOX_ENTRY MAIL_ID ATTACHMENT_ID` at the mailbox to put an
 attachment in your bags. Use the attachment ID from the message. If the message
 has a cash-on-delivery charge, pass the exact copper amount as `cod=N`.
 
-The `mail_take` event reports `taken` after the realm acknowledges the request
-and the item count increases in the player's bags. For a refusal it includes the
-mail error code and any inventory error. Use `mail-list` to refresh the inbox.
+The `mail_take` event reports `taken` after the realm acknowledges the request,
+the item count increases in the player's bags and any COD charge is deducted.
+It reports the observed charge as `spent_copper`. A refusal includes the mail
+error code and any inventory error. Use `mail-list` to refresh the inbox.
 
 The attachment's `unlocked` field describes its item lock flag. The realm
 confirms collection in a separate result.
@@ -33,3 +34,42 @@ and the player's copper balance increases by that amount.
 Cancelling a listing with a 250-copper bid generated a refund message. The
 buyer used `mail-money` and verified that the balance returned to its value
 before the bid.
+
+## Send mail
+
+Type commands like these in an interactive game session.
+
+```text
+mail-send 197134 Recipient "A delivery for you" body="Meet me at the inn." money=11
+mail-send 197134 Recipient "Extra supplies" items=255:27,19:2
+mail-send 197134 Recipient "Order for pickup" items=255:27 cod=5
+```
+
+Use `inventory-state` to find the bag and slot for an attachment. Each
+position sends the whole stack. Use `item-split` first to send part of a
+stack. A message holds up to 12 attachments and costs 30 copper per attached
+stack, with a minimum postage of 30 copper. The `money` and `cod` options
+take copper amounts. Choose `money` to enclose coins or `cod` to request
+payment. A cash-on-delivery message requires at least one attachment.
+
+The `mail_send` event reports the recipient, subject, postage, observed
+amount spent and attachments. A `sent` result requires a realm acknowledgment,
+the matching wallet change and the removal of the attached items from the
+sender's bags. The realm can delay messages with items sent across accounts.
+Check the recipient's mailbox before repeating an `unconfirmed` send.
+
+## Live sending check
+
+Two ordinary characters on different accounts exchanged a message in
+Stormwind. The recipient saw the Chinese subject and body and collected the
+11 enclosed copper. The sender paid 41 copper including postage. The realm
+also rejected a separate attempt to send mail to the active character, and
+the player's balance stayed the same.
+
+Two characters on the same account tested a cash-on-delivery message sent
+from Stormwind to Kharanos. The sender split two units of Refreshing Spring
+Water into separate attachments and paid 60 copper in postage. The recipient
+paid the requested 3 copper when collecting the first attachment and
+collected the second without an additional charge. Both items and the
+recipient's balance persisted after logging back in. The sender collected
+the 3-copper payment from the resulting message.
