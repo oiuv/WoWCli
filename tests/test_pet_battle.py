@@ -1,8 +1,16 @@
 import struct
 import unittest
 
-from headless import BitWriter, ByteReader
-from pet_battle import MOVE_CAST, MOVE_CATCH, MOVE_SWAP_OR_PASS, battle_input, decode_final, decode_round, wild_request
+from wowcli.cli import BitWriter, ByteReader
+from wowcli.gameplay.pets.battle import (
+    MOVE_CAST,
+    MOVE_CATCH,
+    MOVE_SWAP_OR_PASS,
+    battle_input,
+    decode_final,
+    decode_round,
+    wild_request,
+)
 
 
 class WildPetBattleTests(unittest.TestCase):

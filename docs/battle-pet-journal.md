@@ -5,7 +5,7 @@ player session. It reports the collection and all battle loadout slots, includin
 empty slots. This operation is separate from the combat-pet commands for hunters and warlocks.
 
 ```powershell
-python .\headless.py --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --step pet-journal
+python -m wowcli --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --step pet-journal
 ```
 
 Set `MOP_PASSWORD` in the current process as described in the [connection settings](../README.md#pointing-it-at-a-server).

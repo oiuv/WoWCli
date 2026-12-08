@@ -5,7 +5,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 evaluating AI agents and testing gameplay. Collected gameplay and protocol data can also support
 mobile client development.
 
-The current `headless.py` client uses Python 3 and connects directly over TCP. It performs SRP6
+The built-in game client uses Python 3 and connects directly over TCP. It performs SRP6
 account authentication, the world-server handshake, character selection, and entry into the world.
 It can run scripted gameplay actions such as quests, grouping, LFG, and duels. Navigation uses
 the included `navpath` tool and separately extracted `mmaps`. Login, entry into the world,
@@ -32,8 +32,9 @@ optional plugins make gameplay more convenient or support more capable autonomou
 | Basic gameplay | Build in ordinary movement, NPC and object interaction, combat, and quest actions. A session with no plugins can use all built-in gameplay. |
 | Optional plugins | Extend the client through shared observations and gameplay actions. Examples include quest planning, combat assistance, and scenario logging. Plugins are a planned extension model. |
 
-Keep existing commands, scripts, configuration, and documented outputs compatible as the client
-evolves. Add capabilities without changing the meaning of existing commands.
+WoWCli is an independent project in its foundation phase. Establish the CLI, configuration, and
+event contracts as the package takes shape. Update callers, tests, and documentation together
+when a foundation interface changes. Preserve public contracts once they are declared stable.
 
 Develop toward agents that can observe the game, make multi-step plans, act, check outcomes, and
 recover when a plan fails. A shared set of gameplay actions and structured events gives more
@@ -53,11 +54,11 @@ capable strategies room to improve while the basic client remains usable on its 
 
 ## Quick start
 
-The repository contains the complete initial headless client from
+The game client was originally ported from
 [LoA-Pandaria-Playerbots at 847d6744](https://github.com/oiuv/LoA-Pandaria-Playerbots/tree/847d6744e6f82735d73d8bef3f25cb7bde581e3e/contrib/headless-client).
 The bundled Detour sources and their license are in `third_party/recastnavigation/`.
 
-Run `python headless.py --help` for the client commands.
+Run `python -m wowcli --help` from the repository root for the client commands.
 
 For automatic navigation, [prepare the map data](#prepare-navigation-data) first.
 
@@ -145,8 +146,8 @@ There is no built-in account or password.
 | `--server-log` | `MOP_SERVER_LOG` | `Server.log` (read by `wait-for-server-pos`) |
 
 Precedence is: command line, then environment variable, then an optional local JSON file, then
-the default above. The JSON file is `headless.local.json` next to the script, or the path in
-`MOP_HEADLESS_DEFAULTS`. It holds the same keys in lower case (`account`, `password`, `host`,
+the default above. The JSON file is `wowcli.local.json` in the repository root, or the path in
+`WOWCLI_CONFIG`. It holds the same keys in lower case (`account`, `password`, `host`,
 `auth_port`, `world_port`, `soap_host`, `soap_port`, `soap_user`, `soap_pass`, `server_log`).
 It is ignored by git; keep credentials out of version control.
 
@@ -154,23 +155,23 @@ It is ignored by git; keep credentials out of version control.
 
 ```
 # auth handshake only
-python headless.py --account TESTACC --password PASS --cmd test
+python -m wowcli --account TESTACC --password PASS --cmd test
 
 # log in, stay in the world for 60 s
-python headless.py --account TESTACC --password PASS --cmd play --hold 60
+python -m wowcli --account TESTACC --password PASS --cmd play --hold 60
 
 # queue for Warsong Gulch (battleground type 2), accept the invite, stay 5 minutes
-python headless.py --cmd play --queue 2 --accept --hold 300
+python -m wowcli --cmd play --queue 2 --accept --hold 300
 
 # create a character from the character-select screen
-python headless.py --cmd create --create-name Testone --create-race 2 --create-class 1
+python -m wowcli --cmd create --create-name Testone --create-race 2 --create-class 1
 
 # log in and run steps in order
-python headless.py --cmd play --hold 120 \
+python -m wowcli --cmd play --hold 120 \
     --step "invite Somebot" --step "wait-for group members=2 timeout=30" --step "say hello"
 
 # same, steps read from a file (one verb line per line)
-python headless.py --cmd play --script steps.txt
+python -m wowcli --cmd play --script steps.txt
 ```
 
 `--cmd` is one of `test` (auth only), `login` (auth + world handshake), `play` (log a character
@@ -190,7 +191,7 @@ gate (`wait-for-server-pos`) or a session timeout.
 
 A step is one line: a verb followed by its arguments. `npc` in an argument means the guid cached
 by the last `npcguid` verb. The exact argument forms are documented in comments next to each
-verb in `headless.py`.
+verb in `wowcli/cli.py`.
 
 | Area | Verbs |
 |---|---|
@@ -347,5 +348,5 @@ can see.
 ## Logging out
 
 By default the character stays in the world until the server times the socket out, so a test
-driver can keep using it after the script exits. Set `HEADLESS_LOGOUT=1` to send a clean logout
+driver can keep using it after the script exits. Set `WOWCLI_LOGOUT=1` to send a clean logout
 when the session ends.

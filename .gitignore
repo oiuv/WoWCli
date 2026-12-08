@@ -3,7 +3,7 @@ __pycache__/
 .venv/
 .env
 .env.*
-/headless.local.json
+/wowcli.local.json
 /data/
 /build/
 /navpath/build/

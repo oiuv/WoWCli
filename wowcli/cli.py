@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""headless.py - minimal REAL WoW 5.4.8 client (SkyFire/Trinity family) for this core.
+"""WoWCli command-line client for World of Warcraft 5.4.8 (build 18414).
 
 Logs in over a genuine TCP socket exactly like the game client does: SRP6 against the
 auth server, then the world handshake, then character login. Because the resulting
@@ -7,15 +7,15 @@ session is a real socket session, the engine treats it like a manually logged-in
 player (walked by Map::Update) - unlike the injected socketless PlayerbotMgr::LoginBot
 sessions that the engine never dispatches for.
 
-Typical use (see README.md next to this file):
-  python headless.py --account ACC --password PASS --cmd test
-  python headless.py --account ACC --password PASS --cmd play --queue 9 --accept --hold 300
-  python headless.py --account ACC --password PASS --cmd play --queue 9   # just queue, no accept
+Typical use from the repository root (see README.md):
+  python -m wowcli --account ACC --password PASS --cmd test
+  python -m wowcli --account ACC --password PASS --cmd play --queue 9 --accept --hold 300
+  python -m wowcli --account ACC --password PASS --cmd play --queue 9   # just queue, no accept
 
 Connection settings come from, in order: the command line, environment variables
 (MOP_ACCOUNT, MOP_PASSWORD, MOP_CHAR_GUID, MOP_HOST, MOP_AUTH_PORT, MOP_WORLD_PORT, MOP_SOAP_HOST,
 MOP_SOAP_PORT, MOP_SOAP_USER, MOP_SOAP_PASSWORD, MOP_SERVER_LOG), an optional JSON file of local
-defaults (MOP_HEADLESS_DEFAULTS, else headless.local.json next to this script), then neutral
+defaults (WOWCLI_CONFIG, else wowcli.local.json in the repository root), then neutral
 built-ins (127.0.0.1, ports 3724/8085/7878). There is no built-in account or password.
 
 Protocol facts (verified against the SkyFire/Trinity 5.4.8 sources):
@@ -49,8 +49,10 @@ import threading
 import zlib
 import faulthandler
 
-import battle_pet
-import pet_battle
+from wowcli.gameplay.pets import battle as pet_battle
+from wowcli.gameplay.pets import journal as battle_pet
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # Stall watchdog: a verb that spins without pumping the socket shows nothing in the log. When pump() has not run for
@@ -6451,7 +6453,7 @@ def attach_movement_log(w, spec, out_path=""):
 # Read-only lookups (spawn positions from the world DB, see db_spawns) are optional hints only.
 # ===========================================================================
 
-NAVPATH_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "navpath")
+NAVPATH_DIR = os.path.join(PROJECT_ROOT, "navpath")
 
 SMSG_DESTROY_OBJECT = 0x14C2
 SMSG_MONSTER_MOVE = 0x1A07
@@ -10068,11 +10070,10 @@ def exec_steps(w, args_cli, steps, state):
 
 
 def _load_local_defaults():
-    """Optional JSON file of local defaults: $MOP_HEADLESS_DEFAULTS, else headless.local.json next to
-    this script. Keys: account, password, host, auth_port, world_port, soap_host, soap_port, soap_user,
+    """Optional JSON file of local defaults at WOWCLI_CONFIG or wowcli.local.json in the repository.
+    Keys: account, password, host, auth_port, world_port, soap_host, soap_port, soap_user,
     soap_pass, server_log. Missing or unreadable file = no local defaults."""
-    path = os.environ.get("MOP_HEADLESS_DEFAULTS") or os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "headless.local.json")
+    path = os.environ.get("WOWCLI_CONFIG") or os.path.join(PROJECT_ROOT, "wowcli.local.json")
     try:
         with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
@@ -10092,7 +10093,7 @@ def _default(env, key, fallback, local):
 def main():
     _stall_watchdog_start()
     local = _load_local_defaults()
-    ap = argparse.ArgumentParser(description="headless 5.4.8 real-client login")
+    ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)")
     ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
@@ -10127,7 +10128,7 @@ def main():
     ap.add_argument("--create-race", type=int, default=0, help="--cmd create: race id (2=Orc)")
     ap.add_argument("--create-class", type=int, default=0, help="--cmd create: class id (1=Warrior)")
     ap.add_argument("--create-gender", type=int, default=0, help="--cmd create: 0=male, 1=female")
-    # S1a: common CLI (issue #165) - identical on headless.py and headless335.py.
+    # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
     ap.add_argument("--step", action="append", default=[],
                     help="one verb line to run after login; repeatable, runs in order given. "
@@ -10218,7 +10219,7 @@ def main():
     if not w.player_login(char_guid):
         log("ERROR: player login did not reach SMSG_LOGIN_VERIFY_WORLD")
         return 1
-    _PUMP_CLIENT = w   # #8: SOAP calls pump this session; HEADLESS_LOGOUT=1 logs it out at exit
+    _PUMP_CLIENT = w   # #8: SOAP calls pump this session; WOWCLI_LOGOUT=1 logs it out at exit
     print("LOGIN-OK map=%d pos=(%.1f, %.1f, %.1f)" %
           (w.map_id, w.pos[0], w.pos[1], w.pos[2]), flush=True)
     # Perf harness: time from process start of main() to a fully-loaded world session.
@@ -10336,24 +10337,23 @@ def main():
 
 
 def _graceful_logout():
-    """#8 (wave27): opt-in (HEADLESS_LOGOUT=1) clean logout when the run ends, so the character does not linger
+    """#8 (wave27): opt-in (WOWCLI_LOGOUT=1) clean logout when the run ends, so the character does not linger
     in the world for the server's 60 s disconnect tolerance answering nothing (3 'possible cheater' lines per
     client exit). Off by default: drivers that touch the master after the client exits rely on it staying online."""
     global _PUMP_CLIENT
     w, _PUMP_CLIENT = _PUMP_CLIENT, None   # once only
-    if w is None or os.environ.get("HEADLESS_LOGOUT", "0") != "1":
+    if w is None or os.environ.get("WOWCLI_LOGOUT", "0") != "1":
         return
     w.logout()
 
 
-if __name__ == "__main__":
-    rc = 130
+def run():
+    """Run the game client and close its world session when requested."""
     try:
-        rc = main()
+        return main()
     except KeyboardInterrupt:
-        pass
+        return 130
     except SystemExit as exc:
-        rc = exc.code
+        return exc.code
     finally:
         _graceful_logout()
-    sys.exit(rc)

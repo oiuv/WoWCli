@@ -4,7 +4,9 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 ## Project layout
 
-- `headless.py` contains authentication, the world session, command dispatch, and gameplay actions.
+- Run `python -m wowcli` from the repository root. `wowcli/__main__.py` is the package entry point.
+- `wowcli/cli.py` currently hosts authentication, the world session, command dispatch, and gameplay actions that have yet to move into their own modules.
+- `wowcli/gameplay/pets/` contains the built-in Battle Pet Journal and wild pet battle modules.
 - `navpath/` contains the native Detour pathfinding tool, its Python wrapper, and the offline route validator.
 - `third_party/recastnavigation/` contains the vendored Detour source and license. Keep ordinary client changes in this repository and preserve the dependency's license and notices.
 
@@ -19,21 +21,21 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - Treat the headless client as the AI-facing game client within the WoWCli toolkit. Organize connection, session, state, gameplay actions, and event output as modules with clear responsibilities.
 - Keep core modules and basic gameplay built in. A player or an AI agent must be able to use built-in gameplay with zero plugins enabled.
 - Develop enhancements as opt-in plugins that use the client's documented observations, actions, and events. Keep core gameplay independent of plugin installation and availability.
-- Keep existing CLI flags, `--step` and `--script` behavior, configuration keys and defaults, and documented output compatible. Extend public interfaces additively and preserve them when refactoring.
+- WoWCli defines its own interfaces during the foundation phase. When a foundational CLI, configuration, or event contract changes, update its callers, tests, and documentation together. Preserve interfaces once the project has declared them stable.
 - Support increasingly capable AI planning, decision-making, and recovery through the same gameplay operations. Verify protocol changes against the 18414 server implementation.
 
 ## Client behavior and local data
 
 - Keep game commands usable with an ordinary player account. The existing GM and SOAP commands are test helpers.
 - Use `data/mmaps/` or set `MOP_NAV_DATA` to the parent directory of `mmaps/`. Extract compatible data with the tools and client version described in [Prepare navigation data](README.md#prepare-navigation-data).
-- Keep extracted assets, build output, credentials, and `headless.local.json` local.
+- Keep extracted assets, build output, credentials, and `wowcli.local.json` local.
 
 ## Verification
 
 Run the relevant commands from the project root. For navigation changes on Windows, build the native helper before running the validator.
 
 ```powershell
-python -B .\headless.py --help
+python -B -m wowcli --help
 .\navpath\build.cmd
 python -B .\navpath\validate.py
 ```

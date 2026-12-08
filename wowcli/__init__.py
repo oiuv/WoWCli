@@ -1,0 +1,1 @@
+"""WoWCli client package."""

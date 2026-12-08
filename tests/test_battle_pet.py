@@ -1,8 +1,8 @@
 import struct
 import unittest
 
-from battle_pet import decode_journal
-from headless import ByteReader
+from wowcli.gameplay.pets.journal import decode_journal
+from wowcli.cli import ByteReader
 
 
 # Two pets and three loadout slots. The first pet has every optional field
