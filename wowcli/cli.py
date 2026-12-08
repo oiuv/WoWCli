@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import casting, combat_state, inventory, professions, quests, services, talents, world_view
+from wowcli.gameplay import bank, casting, combat_state, inventory, professions, quests, services, talents, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4600,6 +4600,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in services.COMMANDS:
         w.npc_services.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
         return
+    if verb in bank.COMMANDS:
+        bank.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
+        return
     if verb in pet_battle.COMMANDS:
         try:
             if verb == "pet-battle-start":
@@ -7248,18 +7251,25 @@ class PlayState:
         return "%d:%s%s" % (qid, st, cnt)
 
     def inventory(self):
-        """[(bag, slot, item guid, entry, count)] for the backpack and the four bags (CMSG_USE_ITEM bag/slot)."""
+        """[(bag, slot, item guid, entry, count)] for the backpack and the four bags."""
+        return self._storage_items(range(23, 39), range(19, 23))
+
+    def bank_inventory(self):
+        """Occupied slots in the personal bank and its equipped bags."""
+        return self._storage_items(inventory.BANK_SLOTS, inventory.BANK_BAG_SLOTS)
+
+    def _storage_items(self, main_slots, bag_slots):
         me = self.me()
         items = []
         if me is None:
             return items
-        for slot in range(23, 39):
+        for slot in main_slots:
             g = me.u64(UF_PLAYER_INV_SLOTS + 2 * slot)
             if g:
                 it = self.objs.get(g)
                 items.append((INVENTORY_SLOT_BAG_0, slot, g, it.entry if it else 0,
                               max(1, it.u32(UF_ITEM_STACK)) if it else 1))
-        for bslot in range(19, 23):
+        for bslot in bag_slots:
             bg = me.u64(UF_PLAYER_INV_SLOTS + 2 * bslot)
             bag = self.objs.get(bg) if bg else None
             if bag is None:

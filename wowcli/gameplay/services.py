@@ -3,6 +3,7 @@
 import math
 import struct
 
+from wowcli.gameplay import bank
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -108,7 +109,7 @@ def decode_new_node(_reader):
 DECODERS = {
     TRAINER_LIST: decode_trainer, TRAINER_BUY_FAILED: decode_trainer_failure,
     TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
-    VENDOR_LIST: decode_vendor,
+    VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
 }
 
 
@@ -129,12 +130,12 @@ class NpcServices:
                 continue
             flags = obj.u32(field)
             distance = math.dist(world.pos, obj.position())
-            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | VENDOR_FLAG):
+            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | VENDOR_FLAG | bank.BANKER_FLAG):
                 continue
             found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
                           "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
-                          "vendor": bool(flags & VENDOR_FLAG)})
+                          "vendor": bool(flags & VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG)})
         for item in found:
             item["name"] = (world.quest_discovery.creature(world, item["entry"]) or {}).get("name")
         return sorted(found, key=lambda item: item["distance"])
