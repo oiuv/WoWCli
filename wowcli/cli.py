@@ -49,6 +49,7 @@ import threading
 import zlib
 import faulthandler
 
+from wowcli import session
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1197,7 +1198,7 @@ class WorldClient:
         while len(out) < n:
             chunk = self.s.recv(n - len(out))
             if not chunk:
-                raise RuntimeError("world connection closed")
+                raise ConnectionError("world connection closed")
             out += chunk
         return out
 
@@ -4453,6 +4454,22 @@ def run_verb(w, args_cli, line):
     if not parts:
         return
     verb, rest = parts[0].lower(), parts[1:]
+    if verb == "state":
+        if rest:
+            raise SystemExit("state does not take arguments")
+        me = w.play.me()
+        if me is None:
+            raise SystemExit("player state has not arrived yet")
+        session.emit_data(w, "player_state", {
+            "character": w.char_name, "guid": str(w.char_guid), "map": w.map_id, "position": w.pos,
+            "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
+            "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
+            "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
+            "dead": w.play.is_dead(), "ghost": w.play.is_ghost(),
+            "known_spells": sorted(w.play.known_spells),
+            "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
+        })
+        return
     if verb in pet_battle.COMMANDS:
         try:
             if verb == "pet-battle-start":
@@ -10102,7 +10119,7 @@ def main():
     ap.add_argument("--account", default=_default("MOP_ACCOUNT", "account", None, local))
     ap.add_argument("--password", default=_default("MOP_PASSWORD", "password", None, local))
     ap.add_argument("--char", default=os.environ.get("MOP_CHAR_GUID", "auto"),
-                    help="character guid (the DB `characters.guid` counter); 'auto'/'0' picks the first enumerated character")
+                    help="character name or guid (the DB `characters.guid` counter); 'auto'/'0' picks the first enumerated character")
     ap.add_argument("--realm", type=int, default=1)
     ap.add_argument("--queue", type=int, default=0, help="battleground type id to queue")
     ap.add_argument("--accept", action="store_true", help="accept the popup and enter")
@@ -10130,6 +10147,7 @@ def main():
     ap.add_argument("--create-gender", type=int, default=0, help="--cmd create: 0=male, 1=female")
     # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
+    ap.add_argument("--interactive", action="store_true", help="read commands from stdin in the active play session")
     ap.add_argument("--step", action="append", default=[],
                     help="one verb line to run after login; repeatable, runs in order given. "
                          "#470 start-zone verbs: "
@@ -10159,6 +10177,8 @@ def main():
     ap.add_argument("--server-log", default=_default("MOP_SERVER_LOG", "server_log", "Server.log", local),
                     help="Server.log path to read [PROBE] lines from for wait-for-server-pos")
     args = ap.parse_args()
+    if args.interactive and args.cmd != "play":
+        ap.error("--interactive requires --cmd play")
     if not args.account or args.password is None:
         ap.error("no account: pass --account and --password (or set MOP_ACCOUNT / MOP_PASSWORD)")
     global TRACE, _PUMP_CLIENT
@@ -10213,8 +10233,14 @@ def main():
         log("auto-selected first character: guid=%d name=%s level=%d" %
             (chosen["guid"], chosen["name"], chosen["level"]))
         char_guid = chosen["guid"]
-    else:
+    elif args.char.isdecimal():
         char_guid = int(args.char)
+    else:
+        chosen = next((char for char in chars if char["name"].casefold() == args.char.casefold()), None)
+        if chosen is None:
+            log("ERROR: no character named %s on this account" % args.char)
+            return 1
+        char_guid = chosen["guid"]
 
     if not w.player_login(char_guid):
         log("ERROR: player login did not reach SMSG_LOGIN_VERIFY_WORLD")
@@ -10258,6 +10284,20 @@ def main():
             steps = [ln for ln in (l.split("#", 1)[0].strip() for l in fh) if ln] + steps
     if steps:
         run_steps(w, args, steps)
+
+    if args.interactive:
+        try:
+            return session.run_interactive(w, lambda command: run_verb(w, args, command), sys.stdin)
+        finally:
+            _PUMP_CLIENT = None
+            if w.s.fileno() != -1:
+                try:
+                    confirmed = w.logout()
+                except OSError:
+                    confirmed = False
+                finally:
+                    w.s.close()
+                session.emit_data(w, "session_logout", {"confirmed": confirmed})
 
     if args.cmd == "botchecks":
         # Bot-checks mode: run whatever was requested, then ALWAYS write a JSON

@@ -1,0 +1,73 @@
+"""Persistent command input for one authenticated WoWCli play session."""
+
+import json
+import queue
+import threading
+
+
+def emit_data(world, event, data):
+    world.emit(event, data=json.dumps(data, ensure_ascii=True, separators=(",", ":")))
+
+
+def _command(line, number):
+    if not line.startswith("{"):
+        return number, line
+    payload = json.loads(line)
+    if not isinstance(payload, dict):
+        raise ValueError("a command request must be an object")
+    request_id = payload.get("id", number)
+    command = payload.get("command")
+    if not isinstance(request_id, (int, str)):
+        raise ValueError("command id must be a string or integer")
+    if not isinstance(command, str) or not command.strip() or "\n" in command or "\r" in command:
+        raise ValueError("command must be a non-empty single line")
+    return request_id, command.strip()
+
+
+def _read_commands(stream, pending):
+    for number, raw in enumerate(stream, 1):
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            request_id, command = _command(line, number)
+        except ValueError as exc:
+            pending.put((number, None, str(exc)))
+            continue
+        pending.put((request_id, command, None))
+        if command == "exit":
+            return
+    pending.put(None)
+
+
+def run_interactive(world, dispatch, stream):
+    """Read commands while the session thread services incoming game packets."""
+    pending = queue.Queue(maxsize=16)
+    threading.Thread(target=_read_commands, args=(stream, pending), daemon=True).start()
+    emit_data(world, "session_ready", {"interactive": True})
+    try:
+        while True:
+            try:
+                request = pending.get_nowait()
+            except queue.Empty:
+                world.pump(0.25)
+                continue
+            if request is None:
+                return 0
+            request_id, command, error = request
+            if error is not None:
+                emit_data(world, "command_result", {"id": request_id, "status": "error", "error": error})
+                continue
+            if command == "exit":
+                emit_data(world, "command_result", {"id": request_id, "status": "dispatched"})
+                return 0
+            try:
+                dispatch(command)
+            except (SystemExit, ValueError) as exc:
+                emit_data(world, "command_result", {"id": request_id, "status": "error", "error": str(exc)})
+            else:
+                emit_data(world, "command_result", {"id": request_id, "status": "dispatched"})
+            world.pump(0.1)
+    except OSError as exc:
+        emit_data(world, "session_end", {"status": "connection_lost", "error": str(exc)})
+        return 1

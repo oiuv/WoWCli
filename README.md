@@ -204,6 +204,22 @@ observed event, and a JSON summary of battleground world states at the end of a 
 session. Exit code 0 means the session ran to the end; non-zero means a login failure, a failed
 gate (`wait-for-server-pos`) or a session timeout.
 
+## Interactive gameplay
+
+Start `python -m wowcli --cmd play --interactive` using the normal account settings.
+Use `--char NAME` to select a character by name. Enter one command per line. An agent can send
+JSON requests over the same stdin stream and wait for observations before sending its next action.
+
+```text
+{"id":"player","command":"state"}
+{"id":"quit","command":"exit"}
+```
+
+Watch for `EVT ... session_ready` before sending the first command. The client echoes each
+request ID in `command_result`. A `dispatched` result means the client processed the command.
+Read gameplay events for quest completion, rewards, and cast failures. Game observations
+are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
+
 ## Step verbs
 
 A step is one line: a verb followed by its arguments. `npc` in an argument means the guid cached
