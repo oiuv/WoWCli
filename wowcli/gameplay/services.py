@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, mail
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, mail, merchant
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -15,7 +15,7 @@ TRAINER_KNOWN, TRAINER_AVAILABLE = 0, 1
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
-TRAINER_FLAG, FLIGHT_MASTER_FLAG, VENDOR_FLAG = 0x10, 0x2000, 0x80
+TRAINER_FLAG, FLIGHT_MASTER_FLAG = 0x10, 0x2000
 COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-take", "vendor-list"}
 
 
@@ -115,6 +115,7 @@ DECODERS = {
     auction_sales.OWN_LIST: auction.decode_listings, auction_sales.COMMAND_RESULT: auction_sales.decode_result,
     auction_buyer.BIDS_RESULT: auction.decode_listings,
     mail.LIST_RESULT: mail.decode_list, mail.RESULT: mail.decode_result,
+    **merchant.DECODERS,
 }
 
 
@@ -124,6 +125,7 @@ class NpcServices:
         self.taxi_active = False
         self.auction_search_ready_at = 0.0
         self.latest_auction_search = None
+        self.buyback_counts = {}
 
     def receive(self, opcode, reader):
         self.replies[opcode] = DECODERS[opcode](reader)
@@ -139,12 +141,12 @@ class NpcServices:
                 continue
             flags = obj.u32(field)
             distance = math.dist(world.pos, obj.position())
-            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | VENDOR_FLAG | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG):
+            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | merchant.VENDOR_FLAG | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG):
                 continue
             found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
                           "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
-                          "vendor": bool(flags & VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
+                          "vendor": bool(flags & merchant.VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
                           "auctioneer": bool(flags & auction.AUCTIONEER_FLAG)})
         for item in found:
             item["name"] = (world.quest_discovery.creature(world, item["entry"]) or {}).get("name")
@@ -198,7 +200,7 @@ class NpcServices:
             raise ValueError("merchant list not received")
         return self.replies[VENDOR_LIST]
 
-    def purchase_slot(self, world, encode, npc, item, slot=None):
+    def purchase_offer(self, world, encode, npc, item, slot=None):
         offers = self.open_vendor(world, encode, npc)["offers"]
         candidates = [offer for offer in offers if offer["type"] == 1 and offer["entry"] == item]
         if slot is not None:
@@ -207,7 +209,7 @@ class NpcServices:
             raise ValueError("merchant does not list that item at the requested slot")
         if len(candidates) > 1:
             raise ValueError("merchant has multiple offers for this item; use vendor-list and provide slot=")
-        return candidates[0]["slot"]
+        return candidates[0]
 
     def open_taxi(self, world, encode, npc):
         self.replies.pop(TAXI_LIST, None)
@@ -258,7 +260,7 @@ class NpcServices:
             if entry <= 0 or (target is not None and not 0 < target <= 0xFFFFFFFF):
                 raise ValueError("NPC entry and target ID must be positive IDs")
             flag = {"trainer-list": TRAINER_FLAG, "trainer-learn": TRAINER_FLAG,
-                    "vendor-list": VENDOR_FLAG, "taxi-list": FLIGHT_MASTER_FLAG,
+                    "vendor-list": merchant.VENDOR_FLAG, "taxi-list": FLIGHT_MASTER_FLAG,
                     "taxi-take": FLIGHT_MASTER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
                                          pred=lambda obj: bool(obj.u32(npc_flags) & flag))
@@ -270,7 +272,7 @@ class NpcServices:
                     for spell in data["spells"]:
                         record = self.client_record(world, "spell", spell["spell_id"])
                         spell["name"] = record.get("name")
-            elif flag == VENDOR_FLAG:
+            elif flag == merchant.VENDOR_FLAG:
                 data = dict(self.open_vendor(world, encode, npc), entry=npc.entry)
                 for offer in data["offers"]:
                     if offer["type"] == 1:

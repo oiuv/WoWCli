@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, professions, quests, services, talents, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, merchant, professions, quests, services, talents, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4623,6 +4623,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         auction_sales.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, verb, positional, options)
         return
+    if verb in merchant.COMMANDS:
+        merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
+                         UF_PLAYER_BUYBACK_PRICE, verb, rest)
+        return
     if verb in mail.COMMANDS:
         positional, options = _kv_split(rest)
         mail.execute(w, packed_guid, verb, positional, options, UF_PLAYER_COINAGE)
@@ -6653,7 +6657,6 @@ CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
 CMSG_QUESTGIVER_STATUS_QUERY = 0x036A
 CMSG_CORPSE_QUERY = 0x1FBE
 CMSG_PET_ACTION = 0x025B
-CMSG_SELL_ITEM = 0x1358
 CMSG_SET_PRIMARY_TALENT_TREE = 0x06C6       # u32 specialization tab (SkillHandler.cpp HandeSetTalentSpecialization)
 # `spec`: the damage specialization a player picks at level 10 when the step does not name one (tab order of
 # ChrSpecialization per class): Arms, Retribution, Beast Mastery, Assassination, Shadow, Frost, Elemental, Arcane,
@@ -6661,7 +6664,6 @@ CMSG_SET_PRIMARY_TALENT_TREE = 0x06C6       # u32 specialization tab (SkillHandl
 DEFAULT_DPS_SPEC_TAB = {1: 0, 2: 2, 3: 0, 4: 0, 5: 2, 6: 1, 7: 0, 8: 0, 9: 0, 10: 1, 11: 0}
 CMSG_REPAIR_ITEM = 0x02C1        # NPCHandler.cpp HandleRepairItemOpcode (item guid 0 = repair all)
 CMSG_QUESTLOG_REMOVE_QUEST = 0x0779   # QuestHandler.cpp HandleQuestLogRemoveQuest: u8 log slot
-CMSG_BUY_ITEM = 0x02E2          # ItemHandler.cpp HandleBuyItemOpcode
 CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
@@ -6744,6 +6746,7 @@ UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
+UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
@@ -7286,6 +7289,9 @@ class PlayState:
         """Occupied slots in the personal bank and its equipped bags."""
         return self._storage_items(inventory.BANK_SLOTS, inventory.BANK_BAG_SLOTS)
 
+    def buyback_inventory(self):
+        return self._storage_items(merchant.BUYBACK_SLOTS, (), unknown_stack=None)
+
     def _bag_at(self, player, slot):
         return self.objs.get(player.u64(UF_PLAYER_INV_SLOTS + 2 * slot))
 
@@ -7301,7 +7307,7 @@ class PlayState:
             return range(0)
         return self._container_slots(self._bag_at(me, bag))
 
-    def _storage_items(self, main_slots, bag_slots):
+    def _storage_items(self, main_slots, bag_slots, *, unknown_stack=1):
         me = self.me()
         items = []
         if me is None:
@@ -7310,8 +7316,8 @@ class PlayState:
             g = me.u64(UF_PLAYER_INV_SLOTS + 2 * slot)
             if g:
                 it = self.objs.get(g)
-                items.append((INVENTORY_SLOT_BAG_0, slot, g, it.entry if it else 0,
-                              max(1, it.u32(UF_ITEM_STACK)) if it else 1))
+                count = it.u32(UF_ITEM_STACK) if it else 0
+                items.append((INVENTORY_SLOT_BAG_0, slot, g, it.entry if it else 0, count or unknown_stack))
         for bslot in bag_slots:
             bag = self._bag_at(me, bslot)
             for s in self._container_slots(bag):
@@ -7333,22 +7339,9 @@ class PlayState:
                     for bag in (inventory.BACKPACK, *inventory.CARRIED_BAG_SLOTS))
         return total - len(self.inventory())
 
-    def _sell_item(self, vendor_guid, g, c):
-        """CMSG_SELL_ITEM (ItemHandler.cpp): u32 count, then the vendor/item guid bits and bytes interleaved."""
-        w = self.w
-        vb, ib = int(vendor_guid).to_bytes(8, "little"), int(g).to_bytes(8, "little")
-        bw = BitWriter()
-        for which, idx in (("i", 4), ("i", 3), ("i", 7), ("v", 6), ("v", 5), ("v", 1), ("i", 5), ("i", 2),
-                           ("i", 1), ("v", 2), ("i", 6), ("v", 4), ("v", 0), ("v", 7), ("v", 3), ("i", 0)):
-            bw.bit((vb if which == "v" else ib)[idx] != 0)
-        body = bytearray(struct.pack("<I", c) + bw.flush())
-        for which, idx in (("v", 6), ("v", 3), ("v", 1), ("i", 1), ("v", 2), ("i", 7), ("i", 5), ("v", 7),
-                           ("i", 2), ("v", 0), ("v", 5), ("i", 3), ("i", 6), ("v", 4), ("i", 4), ("i", 0)):
-            v = (vb if which == "v" else ib)[idx]
-            if v:
-                body.append(v ^ 1)
-        w.send_packet(CMSG_SELL_ITEM, bytes(body))
-        w.pump(0.3)
+    def _sell_item(self, vendor_guid, guid, count):
+        self.w.send_packet(merchant.SELL, merchant.sell_packet(BitWriter, vendor_guid, guid, count))
+        self.w.pump(0.3)
 
     def find_item(self, entry):
         for b, s, g, e, c in self.inventory():
@@ -9945,42 +9938,27 @@ def run_play_verb(w, args_cli, verb, rest):
         w.pump(1.5)
         ps.ok(verb, args, "npc=%d" % vendor.guid)
     elif verb == "buy":
-        # buy VENDOR_ENTRY ITEM [slot=N] [count=N]: CMSG_LIST_INVENTORY (the vendor window), then CMSG_BUY_ITEM into the
-        # backpack (bag guid = the player). Resolve the slot from the merchant's reply.
         if len(pos) != 2:
             raise ValueError("usage: buy VENDOR_ENTRY ITEM_ID [slot=N] [count=N]")
+        vendor_entry, item = map(int, pos)
         count = int(kv.get("count", 1))
-        item = int(pos[1])
         slot = int(kv["slot"]) if "slot" in kv else None
-        if not 0 < count <= 0xFFFFFFFF or not 0 < item <= 0xFFFFFFFF or (slot is not None and slot <= 0):
-            raise ValueError("count, item, and slot must be positive integers")
-        vendor = ps.goto_object(verb, args, int(pos[0]), ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s)
+        wait = float(kv.get("wait", 5))
+        if not 0 < count <= 255:
+            raise ValueError("count must be between 1 and 255 items")
+        if not 0 < vendor_entry <= 0xFFFFFFFF or not 0 < item <= 0xFFFFFFFF or (slot is not None and slot <= 0):
+            raise ValueError("vendor entry, item and slot must be positive integers")
+        if not math.isfinite(wait) or wait <= 0:
+            raise ValueError("purchase wait must be finite and positive")
+        vendor = ps.goto_object(verb, args, vendor_entry, ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
+                                pred=lambda obj: bool(obj.u32(UF_UNIT_NPC_FLAGS) & merchant.VENDOR_FLAG))
         ps.face(vendor.position())
-        vg = int(vendor.guid)
-        slot = w.npc_services.purchase_slot(w, packed_guid, vendor, item, slot)
-        before = ps.item_count(item)
-        vb, bb = vg.to_bytes(8, "little"), int(w.char_guid).to_bytes(8, "little")
-        bw = BitWriter()
-        for which, idx in (("v", 6), ("b", 6), ("b", 4), ("v", 4)):
-            bw.bit((vb if which == "v" else bb)[idx] != 0)
-        bw.bits(1, 2)                                     # itemType 1 = item (2 = currency)
-        for which, idx in (("v", 0), ("v", 3), ("b", 3), ("v", 7), ("v", 5), ("b", 2), ("v", 1), ("b", 7), ("v", 2),
-                           ("b", 1), ("b", 0), ("b", 5)):
-            bw.bit((vb if which == "v" else bb)[idx] != 0)
-        body = bytearray(struct.pack("<IIII", 255, count, item, slot) + bw.flush())
-        for which, idx in (("v", 5), ("v", 0), ("b", 3), ("b", 1), ("b", 6), ("v", 2), ("v", 7), ("v", 6), ("b", 0),
-                           ("b", 5), ("v", 4), ("b", 2), ("v", 3), ("b", 7), ("v", 1), ("b", 4)):
-            v = (vb if which == "v" else bb)[idx]
-            if v:
-                body.append(v ^ 1)
-        w.send_packet(CMSG_BUY_ITEM, bytes(body))
-        log("sent CMSG_BUY_ITEM vendor=%d item=%d slot=%d" % (vg, item, slot))
-        if not ps._wait(lambda: ps.item_count(item) > before, float(kv.get("wait", 5))):
-            ps.stuck(verb, args, "not-bought item=%d have=%d" % (item, ps.item_count(item)), quest)
-        after = ps.item_count(item)
-        session.emit_data(w, "vendor_buy", {"vendor": vendor.entry, "item": item, "slot": slot,
-                                            "gained": after - before, "total": after})
-        ps.ok(verb, args, "have=%d quest=%s" % (after, ps.quest_state_str(quest)))
+        offer = w.npc_services.purchase_offer(w, packed_guid, vendor, item, slot)
+        result = merchant.purchase(w, BitWriter, vendor, offer, count, UF_PLAYER_COINAGE, wait)
+        session.emit_data(w, "vendor_buy", result)
+        if result["status"] not in ("bought", "partially_bought"):
+            ps.stuck(verb, args, "%s item=%d have=%d" % (result["status"], item, result["total"]), quest)
+        ps.ok(verb, args, "have=%d quest=%s" % (result["total"], ps.quest_state_str(quest)))
     elif verb == "gear-up":
         # gear-up - , what a player does after a turn-in: put empty bag slots to use (equip carried bags) and wear
         # bag items that are upgrades (higher item level for the slot, usable at this level), each by CMSG_AUTOEQUIP_ITEM

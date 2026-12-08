@@ -344,7 +344,9 @@ its last position, so a later verb for the same entry walks back there.
 | `follow ENTRY [range=R] [until=COND] [fight=1] [avoid=ENTRY:R]` | Stay within R of a moving NPC (escort, summoned guide). Fights what attacks you or the NPC. `avoid=` keeps the character more than R yd from every live unit of that entry (comma list allowed); when the escort stands inside that radius it holds at the nearest point outside. `sticky=1` keeps the same unit across follow steps and walks to where it was last seen when it is out of view (instead of taking another unit of that entry). |
 | `wait-quest QUEST complete\|rewarded\|accepted [timeout=S]`, `wait-level N`, `wait-map MAP`, `vehicle-wait [on\|off]` | Wait for the state from the packets, or STUCK. |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
-| `buy VENDOR ITEM [slot=N] [count=N]` | Open the vendor list (`CMSG_LIST_INVENTORY`) and buy into the backpack (`CMSG_BUY_ITEM`); `slot` is the 1-based vendor list position. |
+| `buy VENDOR ITEM [slot=N] [count=N]` | Buy the specified number of items and read the observed cost and quantity from `vendor_buy`. |
+| `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
+| `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/npc-services.md#merchants) |
 | `react SECONDS map=KEY:SPELL,... [until=COND]` | Watch incoming chat (whispers, emotes, raid-boss whispers) and cast the mapped spell (self or vehicle bar) when a new line contains KEY (`_` = space). For prompts such as "Use your Blastcrackers!". |
 | `abandon QUEST` | Abandon the quest (`CMSG_QUESTLOG_REMOVE_QUEST`); a no-op when it is not in the log. |
 | `pet-passive`, `pet-defensive`, `pet-assist` | The pet bar reaction buttons (`CMSG_PET_ACTION`, ACT_REACTION). |

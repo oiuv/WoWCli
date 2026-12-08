@@ -21,11 +21,26 @@ Use `taxi-take NPC_ENTRY NODE_ID` for a direct flight to a known node. The `taxi
 event reports the start result. A result code of 8 means the realm accepted the flight.
 Wait for `state` to report `on_taxi=false` at the destination to verify arrival.
 
-Use `vendor-list NPC_ENTRY` to read item IDs, copper prices, stock, bundle sizes,
-and any extended-cost IDs. Unlimited stock is reported as -1. The ordinary `buy
-NPC_ENTRY ITEM_ID` command chooses the slot from the vendor's reply. Specify
-`slot=N` when the same item appears in more than one offer. `vendor_buy` reports
-how many items were added to the bags.
+## Merchants
+
+- `vendor-list NPC_ENTRY` shows item IDs, copper prices, stock, bundle sizes
+  and extended-cost IDs. A stock value of `-1` means unlimited stock.
+- `buy NPC_ENTRY ITEM_ID [slot=N] [count=N]` buys the number of individual
+  items specified by `count`, which defaults to one. The listed price is for
+  the displayed bundle. Use `slot=N` if the same item has multiple offers.
+  `vendor_buy` reports the items received, the observed copper spent and any
+  failure code from the realm.
+- `vendor-sell NPC_ENTRY BAG SLOT COUNT` sells the specified quantity from
+  one carried stack. Use `inventory-state` to find its bag and slot. A
+  confirmed sale reports the copper received and the buyback slot.
+- `vendor-buyback-list NPC_ENTRY` shows recent sales and their buyback
+  prices. Use `vendor-buyback NPC_ENTRY SLOT` with a reported slot to restore
+  the sold stack. Check `vendor_buyback` for the result, received count and
+  copper spent. Some buyback entries have an unknown count until collected
+  when the realm omits the stack size.
+
+If a transaction reports `unconfirmed`, review the bag, wallet and buyback
+state before retrying.
 
 ## Live check
 
@@ -45,3 +60,16 @@ An ordinary test character bought Apprentice First Aid (offer 3279) from
 Michelle Belle for 95 copper. The offer became known and spells 3273 and
 3275 appeared in the spellbook. Repeating the request reported 'already_known'.
 Both spells remained in the spellbook after logging out and back in.
+
+## Live merchant transactions
+
+At Innkeeper Allison (6740) in Stormwind, an ordinary character bought five
+Refreshing Spring Water for the advertised 23 copper. A separate purchase
+with insufficient funds returned inventory error 29 and changed neither the
+wallet nor the inventory.
+
+The character sold two waters from a carried stack and separately sold
+a full stack of nine. Both transactions added an item to the buyback list
+and credited one copper per water. Buying both stacks back cleared their
+buyback slots and restored their quantities and cost. The final balance and
+inventory persisted after logging back in.
