@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1202,6 +1202,7 @@ class WorldClient:
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
+        self.combat_log = combat_log.CombatLog()
 
     # --- S1a: common EVT output (kept identical to headless335.py) --------
     def emit(self, kind, **fields):
@@ -1937,6 +1938,7 @@ class WorldClient:
                     self.melee_log = []
                 self.melee_log.append((time.time(), m["attacker"], m["victim"], m["dmg"]))
                 del self.melee_log[:-300]
+                self.combat_log.damage(self, m, "spell")
             except (IndexError, struct.error, ValueError) as exc:
                 log("SMSG_SPELLNONMELEEDAMAGELOG parse failed: %s (body=%s)" % (exc, body[:48].hex()))
         elif op == 0x06AA:
@@ -1949,9 +1951,15 @@ class WorldClient:
                     self.melee_log = []
                 self.melee_log.append((time.time(), m["attacker"], m.get("victim") or 0, m["dmg"]))
                 del self.melee_log[:-300]
+                self.combat_log.damage(self, m, "melee")
             except (IndexError, struct.error, ValueError) as exc:
                 log("SMSG_ATTACKERSTATEUPDATE parse failed: %s (body=%s)" % (exc, body[:48].hex()))
             self.emit("observed", op="SMSG_ATTACKERSTATEUPDATE", size=len(body))
+        elif op in combat_log.DECODERS:
+            try:
+                self.combat_log.receive(self, op, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("combat log decode failed for 0x%04X: %s" % (op, exc))
         elif op in OBSERVED_470:
             log("%s (%d bytes) %s" % (OBSERVED_470[op], len(body), body[:16].hex()))
             self.emit("observed", op=OBSERVED_470[op], size=len(body))
@@ -4259,6 +4267,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "cast-confirm":
         w.casts.execute(w, rest)
+        return
+    if verb == "combat-log":
+        positional, options = _kv_split(rest)
+        w.combat_log.execute(w, positional, options)
         return
     if verb == "combat-state":
         if len(rest) > 1:

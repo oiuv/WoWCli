@@ -18,6 +18,29 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
+## Combat log
+
+Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill]` during play.
+Omitting the GUID selects events involving the current character. The
+`all` selector reads any events the realm sent to this client's view.
+The session keeps the latest 512 entries. Queries return up to 25 entries
+by default and accept a limit from 1 to 200.
+
+The `combat_event` stream reports events involving the current character
+as they arrive. The same events are available in the optional session
+event log. Source and target GUIDs are decimal strings. NPC entries and
+local spell names are included when known.
+
+Damage entries identify melee hits, direct spells, and periodic effects.
+The amount includes overkill. Effective damage subtracts that excess.
+Healing entries report the attempted amount after absorb and the amount
+of overheal. Effective healing subtracts the overheal. The kill event
+records the player to whom the realm credited the kill.
+
+The original damage, heal, and kill data come from `SMSG_ATTACKERSTATEUPDATE`,
+`SMSG_SPELLNONMELEEDAMAGELOG`, `SMSG_SPELLHEALLOG`,
+`SMSG_SPELL_PERIODIC_AURA_LOG` and `SMSG_PARTYKILLLOG`.
+
 ## Character sheet
 
 Run `character-stats` to read the active character's current attributes,
@@ -94,3 +117,10 @@ restored 87 armor. *Blood Fury* raised melee attack power from 38 to 49
 and Nature damage and healing bonuses from 10 to 15. Those bonuses returned
 to their original values after the aura expired. A fresh login showed the
 original attack power and shield equipped.
+
+A level 20 Arms warrior hit a Stonetusk Boar with a 43-point melee swing.
+The realm reported 269 damage, including 210 overkill, for Mortal Strike
+(12294), then credited the kill. The boar's GUID selected all three rows.
+A starter priest's Shadow Word: Pain (589) ticked for 17 damage. The final tick
+reported 9 overkill and 8 effective damage. Gift of the Naaru (59544) on a
+full-health priest reported 4 overheal per tick and zero effective healing.
