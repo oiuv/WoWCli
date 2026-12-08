@@ -96,6 +96,19 @@ milliseconds. The client matches the spell and request sequence, and verifies th
 success packet. A spell can execute and still miss its target. The result exposes
 both hit GUIDs and miss reasons when supplied by the realm.
 
+## Stop a cast or channel
+
+Run `cast-state` to see the spell ID and estimated time remaining for the
+current player's cast or channel. Start a spell with `cast` or an item with
+`use-item` when you want to issue another command during the cast.
+
+Use `cast-stop [SPELL_ID]` to interrupt the observed spell. When you provide
+an ID, use the one shown in `cast-state`. A spell such as Fishing can start
+a channel with a different ID. `cast_stop_result` reports `interrupted`
+when the realm sends a matching interruption. An ordinary completion during the request reports
+`completed` for a cast or `ended` for a channel. `unconfirmed` means the
+realm's result has yet to arrive.
+
 ## Check spell and item cooldowns
 
 Use `cooldowns` to see active cooldowns for the current character. Use
@@ -212,3 +225,9 @@ and, after reapplying it, with `aura-cancel 105361`. Both requests removed the
 aura from its observed slot. A repeat returned `not_active` without sending
 another request. A fresh login confirmed that the aura stayed removed, after
 which the paladin reapplied the seal to restore the starting state.
+
+The same paladin began a ten-second Hearthstone cast and interrupted spell
+8690. The character stayed in the original position after ten seconds.
+Near Goldshire, starting Fishing with 131474 produced a 22-second channel
+for 131476. Interrupting that channel returned the cast state to idle and
+the realm removed the observed fishing bobber.

@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1793,10 +1793,11 @@ class WorldClient:
             except struct.error as exc:
                 log("SMSG_CAST_FAILED parse failed: %s" % exc)
         elif op == SMSG_SPELL_GO:
-            if self.spell_charges.watching or self.casts.pending is not None:
+            if self.spell_charges.watching or self.casts.pending is not None or self.play.cast_control.is_casting():
                 try:
                     reply = casting.decode_spell_go(ByteReader(body))
                     self.casts.match_success(self.char_guid, reply)
+                    self.play.cast_control.observe_success(self.char_guid, reply)
                     category = self.spell_charges.observe_cast(self.char_guid, reply)
                     if category is not None:
                         session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
@@ -4299,6 +4300,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         equipment.execute(w, UF_PLAYER_INV_SLOTS, verb, positional, options)
         return
+    if verb in ("cast-state", "cast-stop"):
+        w.play.cast_control.execute(w, verb, rest)
+        return
     if verb == "cast-confirm":
         w.casts.execute(w, rest)
         return
@@ -6377,7 +6381,6 @@ SMSG_MOVE_UPDATE_TELEPORT = 0x15A9
 SMSG_INITIAL_SPELLS = 0x045A
 SMSG_LEARNED_SPELL = 0x129A
 SMSG_REMOVED_SPELL = 0x14C3
-SMSG_SPELL_FAILURE = 0x04AF
 SMSG_ATTACK_SWING_ERROR = 0x11E1
 SMSG_QUESTGIVER_QUEST_FAILED = 0x12DE
 SMSG_QUESTGIVER_QUEST_INVALID = 0x027D
@@ -6766,6 +6769,7 @@ class PlayState:
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
+        self.cast_control = cast_control.CastControl()
         self.roll = roll_movement.RollMovement(self)
         self.cast_fail = []             # (t, spell, result)
         self.swing_error = None         # (t, code)
@@ -7191,6 +7195,7 @@ class PlayState:
         elif op == SMSG_NEW_WORLD and len(body) >= 20:
             x, mapid, y, z, o = struct.unpack("<fIfff", body[:20])
             w.pos, w.orientation = (x, y, z), o
+            self.cast_control.reset()
             self.pos_corrected += 1
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
             self.objs = keep
@@ -7227,8 +7232,8 @@ class PlayState:
             self.combat.last_cast_failure = {"spell_id": spell, "result": res, "cast_sequence": sequence}
             self.cast_fail.append((time.time(), spell, res))
             del self.cast_fail[:-50]
-        elif op == SMSG_SPELL_FAILURE:
-            pass
+        elif op in cast_control.REPLIES:
+            self.cast_control.receive(w, op, ByteReader(body))
         elif op == SMSG_QUESTGIVER_QUEST_LIST:
             self.quest_window_t = time.time()     # a quest-giver answer to a hello (talk on a quest-only NPC)
         elif op == SMSG_ATTACK_SWING_ERROR and body:
@@ -7336,6 +7341,7 @@ class PlayState:
             self.spell_seen_t = time.time()
             cast = casting.decode_spell_start(ByteReader(body))
             if cast["caster_guid"] == str(w.char_guid):
+                self.cast_control.observe_start(cast)
                 self.combat.observe_cast_start(w.char_guid, cast, w.client_catalog)
                 session.emit_data(w, "spell_start", cast)
         elif op == SMSG_SPELL_GO:
