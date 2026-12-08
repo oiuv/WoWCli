@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1186,6 +1186,7 @@ class WorldClient:
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
+        self.achievements = achievements.Achievements()
         self.social = social.Contacts()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
@@ -1613,6 +1614,11 @@ class WorldClient:
                 self.quest_sharing.receive_result(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest share decode failed for 0x%04X: %s" % (op, exc))
+        elif op in achievements.REPLIES:
+            try:
+                self.achievements.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("achievement decode failed for 0x%04X: %s" % (op, exc))
         elif op in reputation.REPLIES:
             try:
                 self.reputation.receive(self, op, ByteReader(body))
@@ -4243,6 +4249,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in social.COMMANDS:
         w.social.execute(w, verb, line)
+        return
+    if verb in achievements.COMMANDS:
+        w.achievements.execute(w, verb, rest)
         return
     if verb == "reputation":
         session.emit_data(w, "reputation", w.reputation.query(w, rest))

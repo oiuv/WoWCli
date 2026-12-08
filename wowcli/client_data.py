@@ -17,9 +17,11 @@ TABLES = {
     "taxi-node": "TaxiNodes.dbc",
     "skill": "SkillLine.dbc",
     "area": "AreaTable.dbc",
+    "achievement": "Achievement.dbc",
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "criteria-tree": "CriteriaTree.dbc",
     "lock": "Lock.dbc",
     "quest-v2": "QuestV2.dbc",
     "faction": "Faction.dbc",
@@ -42,11 +44,11 @@ def default_data_dir():
 
 
 class ClientTable:
-    def __init__(self, data):
+    def __init__(self, data, *, extra_record_bytes=0):
         magic, self.count, self.fields, self.record_size, strings_size = struct.unpack_from("<4s4I", data)
         self.data = data
         self.records_begin = 20
-        if self.fields == 0 or self.record_size != self.fields * 4:
+        if self.fields == 0 or self.record_size not in {self.fields * 4, self.fields * 4 + extra_record_bytes}:
             raise ValueError("expected a fixed-width 32-bit client data table")
         if magic == b"WDB2":
             _, build, _, first_id, last_id, _, copy_size = struct.unpack_from("<7I", data, 20)
@@ -106,7 +108,10 @@ class ClientCatalog:
             path = next((path for path in candidates if path.is_file()), None)
             if path is None:
                 raise FileNotFoundError(f"{name} not found under {base}")
-            self.tables[kind] = (ClientTable(path.read_bytes()), path.relative_to(self.directory).as_posix())
+            # The extracted CriteriaTree rows can carry two extra words after the eight declared columns.
+            tail = 8 if kind == "criteria-tree" else 0
+            table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
+            self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
 
     def reputation_factions(self, race, class_id):
@@ -147,6 +152,28 @@ class ClientCatalog:
             )
             for trigger_id, row in table.records.items()
         ]
+
+    def achievement_requirements(self, root_id):
+        tree, _ = self._table("criteria-tree")
+        if tree.fields != 8:
+            raise ValueError("expected the eight-column CriteriaTree.dbc from build 18414")
+        children = {}
+        for node_id, row in tree.records.items():
+            children.setdefault(tree.number(row, 5), []).append(node_id)
+
+        pending, visited, requirements = [root_id], set(), []
+        while pending:
+            node_id = pending.pop()
+            row = tree.records.get(node_id)
+            if row is None or node_id in visited:
+                continue
+            visited.add(node_id)
+            pending.extend(reversed(children.get(node_id, ())))
+            criterion_id = tree.number(row, 1)
+            if criterion_id:
+                requirements.append({"criterion_id": criterion_id, "tree_id": node_id,
+                                     "name": tree.text(row, 7), "required_count": tree.number(row, 2)})
+        return requirements
 
     def quest_completion_bit(self, quest_id):
         table, _ = self._table("quest-v2")
@@ -310,6 +337,12 @@ class ClientCatalog:
         elif kind == "area":
             result.update(name=table.text(row, 13), map=table.number(row, 1),
                           parent_area_id=table.number(row, 2))
+        elif kind == "achievement":
+            if table.fields != 15:
+                raise ValueError("expected the 15-column Achievement.dbc from build 18414")
+            result.update(name=table.text(row, 4), description=table.text(row, 5),
+                          category_id=table.number(row, 6), points=table.number(row, 7),
+                          criteria_tree_id=table.number(row, 14))
         elif kind == "taxi-node":
             result.update(name=table.text(row, 5), map=table.number(row, 1),
                           position=[table.float(row, column) for column in (2, 3, 4)])

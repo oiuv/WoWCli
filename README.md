@@ -264,6 +264,7 @@ verb in `wowcli/cli.py`.
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |
 | Dungeon finder | `lfg-join`, `lfg-roles`, `lfg-accept`, `lfg-teleport`, `lfg-leave` |
 | Battlegrounds and arenas | `bg-join`, `bg-accept`, `bg-leave`, `bg-queue-leave`, `arena-join SLOT [rated]` |
+| Achievements | `achievements [ID_OR_NAME]`, `achievement-info ACHIEVEMENT_ID`, `achievement-progress [CRITERION_ID]`. [Achievement journal](docs/achievements.md) |
 | Character | `character-stats`, `create NAME RACE CLASS [gender]`. [Character sheet](docs/combat-state.md#character-sheet) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |
 
