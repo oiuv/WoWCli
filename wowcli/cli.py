@@ -51,7 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import quests
+from wowcli.gameplay import inventory, quests
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4478,6 +4478,11 @@ def run_verb(w, args_cli, line):
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
+        return
+    if verb == "inventory-state":
+        if rest:
+            raise ValueError("inventory-state does not take arguments")
+        session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS))
         return
     if verb in quests.COMMANDS:
         try:

@@ -212,6 +212,7 @@ JSON requests over the same stdin stream and wait for observations before sendin
 
 ```text
 {"id":"player","command":"state"}
+{"id":"bags","command":"inventory-state"}
 {"id":"quit","command":"exit"}
 ```
 
