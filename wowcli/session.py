@@ -39,6 +39,8 @@ COMMAND_HELP = {
     ],
     "Loot": ["loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
              "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]"],
+    "Death recovery": ["death-state", "release-spirit", "corpse-location",
+                       "corpse-return [timeout=SECONDS]", "corpse-reclaim"],
     "Gathering": ["gather-nearby [RADIUS]", "gather TARGET_GUID"],
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",

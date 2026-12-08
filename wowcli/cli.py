@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -3891,9 +3891,8 @@ class WorldClient:
 
     def reclaim_corpse(self, guid=None):
         """CMSG_RECLAIM_CORPSE (MiscHandler.cpp:1035-1058): bits
-        [1,5,7,2,6,3,0,4], byteseq [2,5,4,6,1,0,7,3]. The corpse guid must
-        come from the harness `nearcorpse` verb - it can't be derived
-        client-side (5.4.8 UPDATE_OBJECT parsing is impractical)."""
+        [1,5,7,2,6,3,0,4], byteseq [2,5,4,6,1,0,7,3]. The server selects
+        the corpse by ownership and accepts the player GUID for the ordinary recovery flow."""
         g = int(guid if guid is not None else (self.harness_guid.get("corpse") or 0))
         if not g:
             log("reclaim: no corpse guid cached - run `nearcorpse` first")
@@ -4267,6 +4266,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "cast-confirm":
         w.casts.execute(w, rest)
+        return
+    if verb in death_recovery.COMMANDS:
+        positional, options = _kv_split(rest)
+        w.play.death.execute(w, verb, positional, options)
         return
     if verb == "combat-log":
         positional, options = _kv_split(rest)
@@ -6328,8 +6331,6 @@ SMSG_QUEST_UPDATE_COMPLETE = 0x0776
 SMSG_QUESTUPDATE_FAILED = 0x07DD
 SMSG_QUESTUPDATE_FAILEDTIMER = 0x06FF
 SMSG_QUESTLOG_FULL = 0x07FD
-SMSG_CORPSE_QUERY = 0x0E0B
-SMSG_DEATH_RELEASE_LOC = 0x1063
 SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA = 0x1A2A
 SMSG_CLIENT_CONTROL_UPDATE = 0x1043
 SMSG_MOVE_ROOT = 0x15AE
@@ -6338,7 +6339,6 @@ CMSG_QUESTGIVER_HELLO = 0x02DB
 CMSG_QUESTGIVER_QUERY_QUEST = 0x12F0
 CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
 CMSG_QUESTGIVER_STATUS_QUERY = 0x036A
-CMSG_CORPSE_QUERY = 0x1FBE
 CMSG_PET_ACTION = 0x025B
 CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
@@ -6708,7 +6708,7 @@ class PlayState:
         self.combat = combat_state.CombatState()
         self.cast_fail = []             # (t, spell, result)
         self.swing_error = None         # (t, code)
-        self.corpse_pos = None          # (map, x, y, z) from SMSG_CORPSE_QUERY
+        self.death = death_recovery.DeathRecovery()
         self.vehicle = False
         self.vehicle_guid = None
         self.vehicle_t = 0.0
@@ -6735,7 +6735,6 @@ class PlayState:
         self.last_seen = {}             # (kind, entry) -> {guid: (map, pos)} of objects that left this client's view
         self.cur_near = None            # the running verb's near=x,y,z hint (goto_object uses it when no target is in view)
         self.spirit_confirm = None      # time of the last SMSG_SPIRIT_HEALER_CONFIRM
-        self.spirit_healer_pos = None   # (map, x, y, z) from SMSG_DEATH_RELEASE_LOC
         self.spell_seen_t = 0.0         # last SMSG_SPELL_START / SMSG_SPELL_GO
         self.max_deaths = 3             # a kill/collect verb that dies more often than this logs STUCK (deaths=N)
         self.max_dry_kills = 10         # collect from=: kills without the item count changing before STUCK (dry=N)
@@ -7225,18 +7224,11 @@ class PlayState:
                 st = r.u32()
                 g.seqs(r, (1, 3, 0))
                 self.qg_status[g.value()] = st
-        elif op == SMSG_CORPSE_QUERY and len(body) >= 2:
-            r = ByteReader(body)
-            bits = [r.read_bit() for _ in range(9)]
-            if bits[3] and r.remaining() >= 20 and not any(bits[i] for i in (0, 1, 2, 4, 5, 6, 7, 8)):
-                z = r.read_f32(); mapid = r.read_u32(); x = r.read_f32(); r.read_i32(); y = r.read_f32()
-                self.corpse_pos = (mapid, x, y, z)
-                log("[DEATH] corpse at map=%d (%.1f, %.1f, %.1f)" % (mapid, x, y, z))
-        elif op == SMSG_DEATH_RELEASE_LOC and len(body) >= 16:
-            mapid, y, x, z = struct.unpack("<Ifff", body[:16])
-            if mapid != 0xFFFFFFFF:
-                self.spirit_healer_pos = (mapid, x, y, z)
-                log("[DEATH] spirit healer at map=%d (%.1f, %.1f, %.1f)" % (mapid, x, y, z))
+        elif op in death_recovery.REPLIES:
+            try:
+                self.death.receive(self.w, op, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("death recovery decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA:
             self._set_vehicle(True, "ride-aura")
         elif op == SMSG_CLIENT_CONTROL_UPDATE and body:
@@ -7492,7 +7484,7 @@ class PlayState:
         self._guid_packet(CMSG_QUESTGIVER_STATUS_QUERY, guid, (4, 3, 2, 1, 0, 5, 7, 6), (5, 7, 4, 0, 2, 1, 6, 3))
 
     def corpse_query(self):
-        self.w.send_packet(CMSG_CORPSE_QUERY, b"")
+        self.w.send_packet(death_recovery.CORPSE_QUERY_REQUEST, b"")
 
     def pet_attack(self, target):
         """CMSG_PET_ACTION (PetHandler.cpp:116) with ACT_COMMAND(7) << 24 | COMMAND_ATTACK(2) on the target."""
@@ -8409,7 +8401,7 @@ class PlayState:
         # level 10), so take it instead of walking back into the pack that killed the character
         lim = int(os.environ.get("HEADLESS_SPIRIT_RES_BELOW", "0") or 0)
         me_ = self.me()
-        shp = self.spirit_healer_pos
+        shp = self.death.graveyard
         if lim and me_ is not None and me_.u32(UF_UNIT_LEVEL) < lim and shp and shp[0] == w.map_id:
             log("[DEATH] level %d < %d: resurrecting at the spirit healer" % (me_.u32(UF_UNIT_LEVEL), lim))
             # the spirit healer entry differs per zone (6491, 39660 on the Lost Isles...): take any visible unit with the
@@ -8433,13 +8425,13 @@ class PlayState:
                 w.pump(1.0)
                 return
             log("[DEATH] spirit healer resurrection failed - walking back to the corpse")
-        self.corpse_pos = None
+        self.death.corpse = None
         self.corpse_query()
         w.pump(2.0)
-        if os.environ.get("HEADLESS_SPIRIT_RES") == "1" and self.spirit_healer_pos and self.spirit_healer_pos[0] == w.map_id:
+        if os.environ.get("HEADLESS_SPIRIT_RES") == "1" and self.death.graveyard and self.death.graveyard[0] == w.map_id:
             # opt-in: take the spirit healer's resurrection (a real player's choice when the corpse lies in a mob pack);
             # when the healer cannot be reached (not in view, a STUCK) fall back to the ordinary corpse run
-            shp = self.spirit_healer_pos
+            shp = self.death.graveyard
             try:
                 w.pump(4.0)   # the graveyard's objects arrive a few seconds after the release teleport
                 npc = self.goto_object(verb, args, 6491, ("unit",), 4.0, timeout, 45, wait_s=20, near=tuple(shp[1:]))
@@ -8454,7 +8446,8 @@ class PlayState:
                     return
             except SystemExit:
                 log("[DEATH] spirit healer not reachable - falling back to the corpse run")
-        cp = self.corpse_pos or death_pos
+        corpse = self.death.corpse
+        cp = (corpse.map_id, *corpse.position) if corpse else death_pos
         if cp[0] != w.map_id:
             self.stuck(verb, args, "corpse-on-other-map map=%s" % cp[0], quest)
         goal = tuple(cp[1:4])
@@ -9738,7 +9731,7 @@ def run_play_verb(w, args_cli, verb, rest):
             w.release_spirit()
             if not ps._wait(ps.is_ghost, 20):
                 ps.stuck(verb, args, "release-failed")
-        shp = ps.spirit_healer_pos
+        shp = ps.death.graveyard
         near = ps.cur_near or (tuple(shp[1:]) if shp and shp[0] == w.map_id else None)
         # near=x,y,z picks the healer standing there (within=R yd, default 60), not the one at the graveyard the ghost
         # was sent to: a player may walk to any spirit healer

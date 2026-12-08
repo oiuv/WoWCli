@@ -1,0 +1,161 @@
+"""Ordinary player death recovery using the realm's corpse and ghost state."""
+
+from dataclasses import asdict, dataclass
+import math
+import time
+
+from wowcli.packet import PacketGuid
+from wowcli.session import emit_data
+
+
+CORPSE_QUERY_REQUEST = 0x1FBE
+CORPSE_QUERY_REPLY = 0x0E0B
+DEATH_RELEASE_LOCATION = 0x1063
+CORPSE_RECLAIM_DELAY = 0x022A
+REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY}
+COMMANDS = {"death-state", "release-spirit", "corpse-location", "corpse-return", "corpse-reclaim"}
+RECLAIM_RADIUS = 39.0
+RETURN_RANGE = 30.0
+
+
+@dataclass(frozen=True)
+class CorpseLocation:
+    map_id: int
+    corpse_map_id: int
+    position: tuple[float, float, float]
+
+
+def decode_corpse_location(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (0, 3, 2))
+    found = reader.read_bit()
+    guid.masks(reader, (5, 4, 1, 7, 6))
+    guid.seqs(reader, (5,))
+    z = reader.read_f32()
+    guid.seqs(reader, (1,))
+    map_id = reader.read_u32()
+    guid.seqs(reader, (6, 4))
+    x = reader.read_f32()
+    guid.seqs(reader, (3, 7, 2, 0))
+    corpse_map_id, y = reader.read_i32(), reader.read_f32()
+    if reader.remaining():
+        raise ValueError("unexpected corpse location trailer")
+    return CorpseLocation(map_id, corpse_map_id, (x, y, z)) if found else None
+
+
+class DeathRecovery:
+    def __init__(self):
+        self.corpse = None
+        self.graveyard = None
+        self.query_revision = 0
+        self.reclaim_until = None
+
+    def receive(self, world, opcode, reader):
+        if opcode == CORPSE_QUERY_REPLY:
+            self.corpse = decode_corpse_location(reader)
+            self.query_revision += 1
+        elif opcode == DEATH_RELEASE_LOCATION:
+            map_id = reader.read_u32()
+            y, x, z = reader.read_f32(), reader.read_f32(), reader.read_f32()
+            self.graveyard = None if map_id == 0xFFFFFFFF else (map_id, x, y, z)
+            if self.graveyard is None:
+                self.corpse = None
+                self.reclaim_until = None
+        elif opcode == CORPSE_RECLAIM_DELAY:
+            remaining_ms = 0 if reader.read_bit() else reader.read_u32()
+            self.reclaim_until = time.monotonic() + remaining_ms / 1000
+            emit_data(world, "corpse_reclaim_delay", {"remaining_ms": remaining_ms})
+
+    def query(self, world):
+        revision = self.query_revision
+        world.play.corpse_query()
+        if not world.play._wait(lambda: self.query_revision != revision, 6.0):
+            return "timed_out"
+        return "found" if self.corpse is not None else "not_found"
+
+    def state(self, world):
+        play = world.play
+        if play.me() is None:
+            return "unknown"
+        if play.is_ghost():
+            return "ghost"
+        return "dead" if play.is_dead() else "alive"
+
+    def distance(self, world):
+        corpse = self.corpse
+        if corpse and world.pos is not None and corpse.map_id == corpse.corpse_map_id == world.map_id:
+            return math.dist(world.pos, corpse.position)
+        return None
+
+    def remaining_ms(self):
+        if self.reclaim_until is None:
+            return None
+        return max(0, math.ceil((self.reclaim_until - time.monotonic()) * 1000))
+
+    def snapshot(self, world):
+        distance = self.distance(world)
+        return {
+            "state": self.state(world), "corpse": asdict(self.corpse) if self.corpse else None,
+            "graveyard": {"map_id": self.graveyard[0], "position": self.graveyard[1:]} if self.graveyard else None,
+            "distance_yards": round(distance, 2) if distance is not None else None,
+            "reclaim_remaining_ms": self.remaining_ms(),
+        }
+
+    def release(self, world):
+        state = self.state(world)
+        if state != "dead":
+            return "already_released" if state == "ghost" else state
+        world.release_spirit()
+        if not world.play._wait(lambda: self.state(world) in ("ghost", "alive"), 12.0):
+            return "timed_out"
+        return "released" if self.state(world) == "ghost" else "resurrected"
+
+    def return_or_reclaim(self, world, verb, timeout):
+        state = self.state(world)
+        if state != "ghost":
+            return state
+        if self.corpse is None:
+            result = self.query(world)
+            if result != "found":
+                return result
+        if self.state(world) != "ghost":
+            return "resurrected"
+        distance = self.distance(world)
+        if distance is None:
+            return "corpse_on_other_map" if world.pos is not None else "position_unavailable"
+        if verb == "corpse-return":
+            if distance >= RECLAIM_RADIUS:
+                goal = self.corpse.position
+                world.play.walk_to(lambda: goal, RETURN_RANGE, verb, [], timeout=timeout, fail="return",
+                                   abort_fn=lambda: not world.play.is_ghost())
+            if self.state(world) != "ghost":
+                return "resurrected"
+            distance = self.distance(world)
+            return "in_range" if distance is not None and distance < RECLAIM_RADIUS else "not_in_range"
+        if distance >= RECLAIM_RADIUS:
+            return "too_far"
+        if self.remaining_ms():
+            return "waiting"
+        # The realm finds the corpse by player ownership, even if the query omits a corpse GUID.
+        world.reclaim_corpse(world.char_guid)
+        if world.play._wait(lambda: self.state(world) == "alive", 10.0):
+            return "resurrected"
+        return "timed_out"
+
+    def execute(self, world, verb, args, options):
+        is_return = verb == "corpse-return"
+        if args or options.keys() - ({"timeout"} if is_return else set()):
+            raise ValueError("usage: " + verb + (" [timeout=SECONDS]" if is_return else ""))
+        timeout = float(options.get("timeout", 300))
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("corpse-return timeout must be finite and positive")
+        if verb == "death-state":
+            emit_data(world, "death_state", self.snapshot(world))
+            return
+        if verb == "release-spirit":
+            status = self.release(world)
+        elif verb == "corpse-location":
+            status = self.query(world)
+        else:
+            status = self.return_or_reclaim(world, verb, timeout)
+        emit_data(world, verb.replace("-", "_") + "_result", dict(self.snapshot(world), status=status))
