@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, mounts, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -2234,11 +2234,8 @@ class WorldClient:
         empty), and no second item guid is needed. targetMask is still written explicitly as
         TARGET_FLAG_ITEM, matching a real client's plain use.
 
-        bag/slot are mandatory: this client does not parse SMSG_UPDATE_OBJECT (see the note in
-        use_item_on's docstring and at SpellHandler.cpp's OpenItem note), so an itemEntry cannot
-        be resolved to its inventory position client-side. Pass guid=<item guid> if the server
-        ever needs the real ObjectGuid; it defaults to 0 and the server resolves the item by
-        bag/slot.
+        The server verifies the item GUID against the item in the supplied bag and slot.
+        The use-item command resolves it from observed inventory or equipment unless supplied.
 
         `use-item-at`: dest=(x,y,z) makes it a ground-targeted use (TARGET_FLAG_DEST_LOCATION 0x40
         instead of TARGET_FLAG_ITEM 0x10). Extra layout per HandleUseItemOpcode (SpellHandler.cpp):
@@ -3260,45 +3257,16 @@ class WorldClient:
         self.emit("areatrigger", id=trigger_id, entered=int(entered))
 
     # --- S1b: mount / taxi ---------------------------------------------------
-    def mount(self, spell_id):
-        """CMSG_CAST_SPELL, self-cast (no explicit target - see the module
-        docstring above SpellHandler.cpp:685-1033 for the bit-by-bit derivation).
-        31 header bits (auto-padded to 4 bytes), castCount(u8)=1, spellId(u32)."""
-        bw = BitWriter()
-        bw.bit(0)   # fake bit
-        bw.bit(1)   # hasTargetString=false (inverted)
-        bw.bit(0)   # fake bit
-        bw.bit(0)   # hasCastCount=true (inverted)
-        bw.bit(0)   # hasSrcLocation=false (direct)
-        bw.bit(0)   # hasDestLocation=false (direct)
-        bw.bit(0)   # hasSpellId=true (inverted)
-        bw.bits(0, 2)  # researchDataCount=0
-        bw.bit(1)   # hasTargetMask=false (inverted)
-        bw.bit(1)   # hasMissileSpeed=false (inverted)
-        bw.bit(1)   # hasGlyphIndex=false (inverted)
-        bw.bit(0)   # hasMovement=false (direct)
-        bw.bit(1)   # hasElevation=false (inverted)
-        bw.bit(1)   # hasCastFlags=false (inverted)
-        for _ in range(8):
-            bw.bit(0)   # targetGuid mask: all-zero (implicit self target)
-        for _ in range(8):
-            bw.bit(0)   # itemTargetGuid mask: all-zero
-        body = bw.flush() + struct.pack("<BI", 1, int(spell_id))
-        self.send_packet(CMSG_CAST_SPELL, body)
-        log("sent CMSG_CAST_SPELL (self-cast) spell=%d (%d bytes)" % (spell_id, len(body)))
-        self.emit("cast", spell=spell_id)
-
     def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None, *, sequence=1):
         """CMSG_CAST_SPELL with a real TARGET, for the player-facing "use this spell on that
         NPC" mechanic (issue #207: the Hot Rod's 61178 Grab Passenger on Ace/Izzy/Gobber).
 
-        mount() above is the only other CMSG_CAST_SPELL sender and it is self-targeted: it leaves
-        hasTargetMask=false and writes an all-zero targetGuid mask, so the server falls back to
-        the implicit self target. A targeted cast instead needs (SpellHandler.cpp
+        A self-cast leaves hasTargetMask=false and writes an all-zero targetGuid mask,
+        so the server falls back to the implicit self target. A targeted cast needs (SpellHandler.cpp
         HandleCastSpellOpcode, 685-1033, read order verified against this build's source):
 
           bits, in read order:
-            hasTargetString(730) .. hasCastFlags(748)   - identical prefix to mount(), see above
+            hasTargetString(730) .. hasCastFlags(748)
             targetGuid mask, 8 bits, order [5,4,2,7,1,6,3,0]   (SpellHandler.cpp:750-757)
             (destTransportGuid mask 759-768 - skipped: hasDestLocation=false)
             itemTargetGuid mask, 8 bits, all zero      (SpellHandler.cpp:822-829)
@@ -3307,12 +3275,11 @@ class WorldClient:
           then the byte seqs, in read order:
             itemTargetGuid[4,2,1,5,7,3,6,0]  (939-946) - all zero here, so nothing is emitted
             targetGuid[3,4,7,6,2,0,1,5]      (973-980)
-            castCount(u8) then spellId(u32)  (1019-1020, matching mount()'s tail)
+            castCount(u8) then spellId(u32)  (1019-1020)
 
         target_guid is the full HighGuid-typed value as returned by the `npcguid` harness verb's
         SOAP reply ("guid=<N>"), passed straight through exactly like taxi() and quest_accept()
-        below do. Omitting it keeps the old self-targeted behaviour bit-for-bit, so
-        `cast <spell>` is a drop-in for `mount <spell>`.
+        below do. Omitting it casts at the implicit target.
 
         #513 `cast-at`: dest=(x,y,z) adds a ground target (TARGET_FLAG_DEST_LOCATION 0x40,
         hasDestLocation=1). Extra layout per HandleCastSpellOpcode:
@@ -4243,6 +4210,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.play.face(position)
         session.emit_data(w, "target_facing", {"guid": str(guid), "orientation": w.orientation})
         return
+    if verb in mounts.COMMANDS:
+        mounts.execute(w, verb, rest, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
+        return
     if verb == "nearby":
         positional, options = _kv_split(rest)
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
@@ -4604,8 +4574,6 @@ def run_verb(w, args_cli, line, *, strict=False):
                 log("face: no orientation given and no visible `npcguid` creature")
     elif verb == "stop":
         w.move_stop()
-    elif verb == "mount":
-        w.mount(int(rest[0]))
     elif verb == "taxi":
         w.taxi(rest[0], rest[1], int(rest[2]) if len(rest) > 2 else None)
     elif verb == "quest-accept":
@@ -4756,7 +4724,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.use_item_on(bag, slot, item_guid, tbag, tslot, target_guid)
     elif verb == "cast":
         # cast <spellId> [targetGuid] - a real targeted CMSG_CAST_SPELL. With no target this is
-        # the self-cast form (same packet as `mount`). The target is normally the raw guid text
+        # the self-cast form used for mounting. The target is normally the raw guid text
         # out of the `npcguid` harness verb's SOAP reply ("guid=<N>"), already a full HighGuid-typed
         # value, so resolve_target() passes it through unchanged (> 0xFFFFFFFF).
         kvc = dict(t.split("=", 1) for t in rest if "=" in t)      # autoloot=1: loot-all after the cast
@@ -4855,16 +4823,22 @@ def run_verb(w, args_cli, line, *, strict=False):
             run_soap(args_cli, ".botscenario %s teleport %s %.2f %.2f %.2f" % (w.char_name or "", pos_args[0], tx, ny, nz + 0.5))
             w.pos = (tx, ny, nz + 0.5)
     elif verb == "use-item":
-        # use-item <bag> <slot> [guid=<N>] - plain CMSG_USE_ITEM (no target), e.g. quest item
-        # 46856 "Keys to the Hot Rod". bag/slot are positional because this client does not parse
-        # SMSG_UPDATE_OBJECT, so an itemEntry cannot be resolved to an inventory position.
-        kv = dict(t.split("=", 1) for t in rest if "=" in t)
-        pos_args = [t for t in rest if "=" not in t]
-        if len(pos_args) < 2:
-            log("use-item: need <bag> <slot> (this client does not parse SMSG_UPDATE_OBJECT, so "
-                "it cannot look an itemEntry up for you); optional guid=<item guid>")
-            return
-        w.use_item(int(pos_args[0]), int(pos_args[1]), int(kv.get("guid", 0)))
+        positional, options = _kv_split(rest)
+        if len(positional) != 2 or options.keys() - {"guid"}:
+            raise ValueError("usage: use-item BAG SLOT [guid=ITEM_GUID]")
+        bag, slot = map(int, positional)
+        if not 0 <= bag <= 255 or not 0 <= slot <= 255:
+            raise ValueError("bag and slot must fit in one byte")
+        if "guid" in options:
+            guid = int(options["guid"])
+        elif bag == inventory.BACKPACK and slot in range(len(inventory.SLOT_NAMES)):
+            guid = inventory.equipment_slots(w.play, UF_PLAYER_INV_SLOTS).get(slot, 0)
+        else:
+            guid = next((item_guid for item_bag, item_slot, item_guid, _, _ in w.play.inventory()
+                         if (item_bag, item_slot) == (bag, slot)), 0)
+        if not 0 < guid <= 0xFFFFFFFFFFFFFFFF:
+            raise ValueError("no valid item GUID for this bag and slot")
+        w.use_item(bag, slot, guid)
     elif verb == "pump":
         # pump <seconds> - just keep the session alive and process packets (gossip menus, chat, shop steps).
         w.pump(float(rest[0]) if rest else 5.0)
@@ -6435,6 +6409,7 @@ UF_UNIT_LEVEL = UF_OBJECT_END + 0x02F
 UF_UNIT_FACTION = UF_OBJECT_END + 0x031
 UF_UNIT_FLAGS = UF_OBJECT_END + 0x035
 UF_UNIT_FLAGS2 = UF_OBJECT_END + 0x036
+UF_UNIT_MOUNT_DISPLAY = UF_OBJECT_END + 0x03F
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
 UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002

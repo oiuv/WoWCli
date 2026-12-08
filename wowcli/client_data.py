@@ -35,6 +35,7 @@ LINKED_TABLES = {
     "spell-effects": "SpellEffect.dbc",
     "spell-reagents": "SpellReagents.db2",
 }
+MOUNT_SKILL = 777
 ITEM_CREATION_EFFECTS = {24, 157}
 RECIPE_EFFECTS = ITEM_CREATION_EFFECTS | {53, 54, 59, 92, 156}
 
@@ -243,6 +244,21 @@ class ClientCatalog:
         if category_row is None:
             return None
         return categories.number(category_row, 8), duration
+
+    def known_mount_spells(self, known_spells):
+        abilities, _ = self._table("skill-abilities")
+        if abilities.fields != 13:
+            raise ValueError("expected the 13-column SkillLineAbility.dbc from build 18414")
+        mount_spells = {abilities.number(row, 2) for row in abilities.records.values()
+                        if abilities.number(row, 1) == MOUNT_SKILL} & known_spells
+        result = []
+        for spell_id in sorted(mount_spells):
+            try:
+                spell = self.lookup("spell", spell_id)
+            except FileNotFoundError:
+                spell = None
+            result.append({"spell_id": spell_id, "name": spell["name"] if spell else None})
+        return result
 
     def profession_recipes(self, skill_id, known_spells):
         abilities, _ = self._table("skill-abilities")

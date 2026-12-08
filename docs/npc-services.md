@@ -21,6 +21,29 @@ Use `taxi-take NPC_ENTRY NODE_ID` for a direct flight to a known node. The `taxi
 event reports the start result. A result code of 8 means the realm accepted the flight.
 Wait for `state` to report `on_taxi=false` at the destination to verify arrival.
 
+## Mounts and riding
+
+| Command | Effect |
+| --- | --- |
+| `mounts [SPELL_ID_OR_NAME]` | List the current character's known mount spells. Filter by spell ID or part of the name. |
+| `mount SPELL_ID_OR_NAME` | Summon a known mount. A name can include spaces. |
+| `mount-state` | Read the current mounted flag, mount display ID, and taxi state. |
+| `dismount` | Cancel the current mount and wait for the realm to clear the mounted flag. |
+
+The mount collection joins the realm's initial and live spellbook with the
+Mounts skill line in `SkillLineAbility.dbc`. Extracted `Spell.dbc` adds names.
+A numeric spell ID can be used without the extracted catalog.
+
+A `mount_result` reports `mounted` only when the realm sets the character's
+mounted flag. It reports the server's cast failure reason for a rejected
+cast. A `dismount_result` reports `dismounted` after the realm clears the flag.
+Repeated mount and dismount requests report the current state. During a taxi
+flight both commands return `on_taxi`.
+
+Use `trainer-learn` to train riding. Buy a mount item with `buy`,
+locate it with `inventory-state`, and use it with `use-item BAG SLOT`.
+The mount appears in `mounts` when the realm adds its spell to your spellbook.
+
 ## Hearthstone
 
 Use `home-location` to see the map, coordinates, and area ID the realm
@@ -97,3 +120,14 @@ a full stack of nine. Both transactions added an item to the buyback list
 and credited one copper per water. Buying both stacks back cleared their
 buyback slots and restored their quantities and cost. The final balance and
 inventory persisted after logging back in.
+
+## Live riding check
+
+A level 20 character walked to Eastvale Logging Camp, trained Apprentice
+Riding from Randal Hunter for 950 copper, and bought a Brown Horse Bridle
+from Katie Hunter for 9500 copper. Using the item from its bag slot added
+Brown Horse to the spellbook and mount collection immediately. Summoning
+it by name set the mounted flag and display ID 2404. The character rode a
+short distance and dismounted, and the realm cleared both values. After
+logging back in, the collection still listed Brown Horse and the character
+summoned it by spell ID and dismounted again.

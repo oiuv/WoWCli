@@ -34,6 +34,16 @@ class SessionCommandTests(unittest.TestCase):
                 run_verb(Mock(), None, verb, strict=True)
 
 
+    def test_use_item_resolves_current_backpack_slot_to_item_guid(self):
+        world = Mock()
+        item_guid = 4611686018427387999
+        world.play.inventory.return_value = [(255, 24, item_guid, 5656, 1)]
+        run_verb(world, None, "use-item 255 24", strict=True)
+        world.use_item.assert_called_once_with(255, 24, item_guid)
+        with self.assertRaisesRegex(ValueError, "no valid item GUID"):
+            run_verb(world, None, "use-item 255 25", strict=True)
+
+
     def test_event_log_preserves_nested_fields_and_omits_account(self):
         stream = io.StringIO()
         EventLog(stream).write("quest_credit", {"data": '{"count":1}', "account": "player"})
