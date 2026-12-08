@@ -18,6 +18,7 @@ TABLES = {
     "skill": "SkillLine.dbc",
     "area": "AreaTable.dbc",
     "achievement": "Achievement.dbc",
+    "currency": "CurrencyTypes.dbc",
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
@@ -394,6 +395,10 @@ class ClientCatalog:
             result.update(name=table.text(row, 4), description=table.text(row, 5),
                           category_id=table.number(row, 6), points=table.number(row, 7),
                           criteria_tree_id=table.number(row, 14))
+        elif kind == "currency":
+            if table.fields != 12:
+                raise ValueError("expected the 12-column CurrencyTypes.dbc from build 18414")
+            result.update(name=table.text(row, 2), category_id=table.number(row, 1))
         elif kind == "taxi-node":
             result.update(name=table.text(row, 5), map=table.number(row, 1),
                           position=[table.float(row, column) for column in (2, 3, 4)])

@@ -129,6 +129,7 @@ python -m wowcli data lookup spell 6603
 python -m wowcli data lookup item 6948
 python -m wowcli data lookup pet 378
 python -m wowcli data lookup taxi-node 582
+python -m wowcli data lookup currency 81
 ```
 
 Results are JSON with the record ID and source table. Pet records include their creature
@@ -260,6 +261,7 @@ verb in `wowcli/cli.py`.
 | Quests and NPCs | `quest-journal [QUEST_ID]`, `quest-offer GIVER_ENTRY QUEST_ID [go=1]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, `quest-share QUEST_ID`, `quest-share-state`, `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `faction-select horde\|alliance`, `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
 | NPC conversations | `gossip-open ENTRY [go=1]`, `gossip-menu`, `gossip-choose ID\|text="TEXT" [revision=N]`. [NPC conversations](docs/gossip.md) |
 | Loot | `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `roll`, `master-give`. [Loot guide](docs/loot.md) |
+| Currencies | `currencies [NAME_OR_ID]`. [Currency balances](docs/currencies.md) |
 | Death recovery | `death-state`, `release-spirit`, `corpse-location`, `corpse-return`, `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |
 | Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |

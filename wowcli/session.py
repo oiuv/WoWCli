@@ -17,7 +17,7 @@ COMMAND_HELP = {
     "Character": ["character-stats", "inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill]",
                   "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID",
-                  "reputation [NAME_OR_ID|index=N|all=1]", "achievements [ID_OR_NAME]",
+                  "reputation [NAME_OR_ID|index=N|all=1]", "currencies [NAME_OR_ID]", "achievements [ID_OR_NAME]",
                   "achievement-info ACHIEVEMENT_ID", "achievement-progress [CRITERION_ID]",
                   "specializations", "spec-select ID_OR_NAME", "loot-spec [current|ID_OR_NAME]",
                   "spellbook [NAME_OR_ID]", "action-bar [SLOT]", "action-set SLOT SPELL_ID", "action-clear SLOT",
