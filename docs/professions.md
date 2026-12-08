@@ -11,9 +11,23 @@ product item IDs where available. Recipe data comes from the extracted 18414
 tables. Server conditions and modifiers can affect whether a recipe can be
 crafted or how many items it produces.
 
+## Craft an item
+
+Run `craft SPELL_ID [count=N]` with a learned recipe that has fixed item products.
+`count` is the number of casts. The client checks the bag materials before each
+cast and verifies the product increase before continuing. The `craft_result`
+event reports the number of confirmed casts and the item quantities added.
+If it reports `missing_materials`, gather the listed items and request the remaining
+casts. If it reports `unconfirmed`, check the bags before trying again.
+
 ## Live check
 
 The ordinary character who learned Apprentice First Aid reported rank 1 and
 maximum rank 75. The learned recipe list contained Linen Bandage (spell 3275)
 with product item 1251 and one required Linen Cloth (item 2589). The current bag
 count for Linen Cloth was zero.
+
+A test character attempted Charred Wolf Meat (2538) away from a fire and the
+realm rejected it with code 105. After creating a Basic Campfire, the recipe
+produced one Charred Wolf Meat (2679) and consumed one Stringy Wolf Meat
+(2672). The craft result reported one confirmed cast and one product.
