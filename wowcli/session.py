@@ -23,6 +23,8 @@ COMMAND_HELP = {
         "auction-cancel AUCTIONEER_ENTRY AUCTION_ID", "auction-bids AUCTIONEER_ENTRY",
         "auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT", "auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT",
     ],
+    "Loot": ["loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
+             "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave"],
     "Trade": ["trade-open TARGET", "trade-begin PARTNER_GUID", "trade-state",

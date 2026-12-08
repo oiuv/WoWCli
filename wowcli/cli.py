@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, mail_send, merchant, party, professions, quests, services, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quests, services, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -209,8 +209,6 @@ CMSG_QUESTGIVER_ACCEPT_QUEST = 0x06D1
 CMSG_QUESTGIVER_COMPLETE_QUEST = 0x0659
 CMSG_QUESTGIVER_CHOOSE_REWARD = 0x07CB
 
-CMSG_LOOT = 0x1CE2
-CMSG_LOOT_RELEASE = 0x0840
 CMSG_LOOT_ROLL = 0x15C2
 CMSG_LOOT_MASTER_GIVE = 0x1DE1
 SMSG_LOOT_START_ROLL = 0x0EAA
@@ -247,9 +245,6 @@ TARGET_FLAG_UNIT = 0x00000002
 TARGET_FLAG_DEST_LOCATION = 0x00000040
 TARGET_FLAG_ITEM = 0x00000010
 TARGET_FLAG_GAMEOBJECT = 0x00000800   # SpellDefines.h:198; targetGuid is a GO guid (HighGuid::GameObject 0xF11)
-CMSG_AUTOSTORE_LOOT_ITEM = 0x0354   # Opcodes.h:63
-CMSG_LOOT_MONEY = 0x02F6            # Opcodes.h:283
-SMSG_LOOT_RESPONSE = 0x128A         # Opcodes.h:855
 
 # --- #470 additions: start-zone quest-chain verbs. Opcode wire numbers from
 # src/server/game/Server/Protocol/Opcodes.h; layouts replayed from the handler read order.
@@ -1157,8 +1152,7 @@ class WorldClient:
         # replies, see run_verb's `botscenario` verb), loot/roll/trade/death state.
         self.harness_guid = {}        # "npc"/"corpse"/etc -> raw guid
         self.move_guid = None         # `mover` verb: guid that move_stop/face/goto/walk stamp into MSG_MOVE_* (a driven vehicle); None = the character
-        self.loot_source_guid = None
-        self.loot_windows = []        # parsed SMSG_LOOT_RESPONSE windows not yet taken (loot-all)
+        self.loot_state = loot.LootSession()
         self.roll_guid = None
         self.roll_item_slot = None
         self.roll_item_id = None
@@ -1803,8 +1797,13 @@ class WorldClient:
             self.char_create_result = code
             log("SMSG_CHAR_CREATE result=%d (%s)" % (code, CHAR_CREATE_CODES.get(code, "unknown")))
             self.emit("char_create", result=code, name=CHAR_CREATE_CODES.get(code, "unknown"))
-        elif op == SMSG_LOOT_RESPONSE:
-            self._parse_loot_response(body)
+        elif op in loot.REPLIES:
+            try:
+                self.loot_state.receive(self, op, ByteReader, body)
+            except (ValueError, IndexError, struct.error) as exc:
+                log("loot decode failed for 0x%04X: %s" % (op, exc))
+                if op == loot.packets.RESPONSE:
+                    self.emit("loot_response", ok=0)
         elif op == SMSG_LOOT_START_ROLL:
             self._parse_loot_start_roll(body)
         elif op == SMSG_LOOT_ROLL:
@@ -3400,154 +3399,26 @@ class WorldClient:
         for idx in (4, 5, 2, 7, 0, 1, 3, 6):
             bw.bit(gb[idx] != 0)
         body = bw.flush() + guid_byte_seq(g, (3, 5, 0, 6, 4, 1, 7, 2))
-        self.send_packet(CMSG_LOOT, body)
-        self.loot_source_guid = g
+        self.loot_state.request(g)
+        self.send_packet(loot.packets.OPEN, body)
         log("sent CMSG_LOOT guid=%d" % g)
         self.emit("loot", guid=g)
 
     def loot_release(self, guid=None):
         """CMSG_LOOT_RELEASE (LootHandler.cpp:382-406): bits [7,4,2,3,0,5,6,1],
         byteseq [0,6,4,2,5,3,7,1]."""
-        g = int(guid if guid is not None else (self.loot_source_guid or 0))
+        g = int(guid if guid is not None else (self.loot_state.source_guid or 0))
         gb = g.to_bytes(8, "little")
         bw = BitWriter()
         for idx in (7, 4, 2, 3, 0, 5, 6, 1):
             bw.bit(gb[idx] != 0)
         body = bw.flush() + guid_byte_seq(g, (0, 6, 4, 2, 5, 3, 7, 1))
-        self.send_packet(CMSG_LOOT_RELEASE, body)
+        self.send_packet(loot.packets.RELEASE, body)
         log("sent CMSG_LOOT_RELEASE guid=%d" % g)
         self.emit("release", guid=g)
 
-    def _parse_loot_response(self, body):
-        """SMSG_LOOT_RESPONSE, full-permission layout (LootMgr.cpp:1468 LootView::WriteData, the path after the
-        NONE_PERMISSION early-out at 1472-1513). Bits: 1 unk8, 1 lootType-present, guid[4], 20 currencyCount,
-        loot[2,3,7,1], guid[6,7], !gold, personal, unk8, isAoE, guid[5], loot[6], 19 itemCount, loot[0],
-        itemCount x (3 slotType + 5 flags = 8 bits, LootMgr.cpp:1421-1432), guid[1,0], currencyCount x 3 bits,
-        loot[5], guid[3], loot[4], 1 unk8, guid[2]. Bytes: items (u32 suffix,count,itemid,4,0,randProp; u8 slot;
-        u32 display = 29 B, 1441-1466), loot[2], u32 gold if present, loot[7], guid[5], loot[3], loot[4], u8 lootType,
-        guid[4], loot[5], currencies (u32 count,u8 slot,u32 id), guid[2,3], loot[1], guid[0], loot[0], guid[6,7,1],
-        loot[6] (1773-1800). guid = the looted object; loot = the Loot guid (HighGuid::Loot 0xF19) that
-        CMSG_AUTOSTORE_LOOT_ITEM must carry (LootHandler.cpp:56-82 matches it against Player::m_lootView)."""
-        try:
-            r = ByteReader(body)
-            r.read_bit()
-            r.read_bit()
-            g = [0] * 8
-            L = [0] * 8
-            g[4] = r.read_bit()
-            ncur = r.read_bits(20)
-            for i in (2, 3, 7, 1):
-                L[i] = r.read_bit()
-            g[6] = r.read_bit()
-            g[7] = r.read_bit()
-            no_gold = r.read_bit()
-            r.read_bit()
-            r.read_bit()
-            r.read_bit()                      # personal, unk8, isAoE
-            g[5] = r.read_bit()
-            L[6] = r.read_bit()
-            nitems = r.read_bits(19)
-            L[0] = r.read_bit()
-            for _ in range(nitems):
-                r.read_bits(3)
-                r.read_bits(5)
-            g[1] = r.read_bit()
-            g[0] = r.read_bit()
-            for _ in range(ncur):
-                r.read_bits(3)
-            L[5] = r.read_bit()
-            g[3] = r.read_bit()
-            L[4] = r.read_bit()
-            r.read_bit()
-            g[2] = r.read_bit()
-            items = []
-            for _ in range(nitems):
-                r.read_u32()
-                cnt = r.read_u32()
-                iid = r.read_u32()
-                r.read_u32()
-                r.read_u32()
-                r.read_u32()
-                slot = r.read_u8()
-                r.read_u32()
-                items.append((slot, iid, cnt))
-            L[2] = r.read_byte_seq(L[2])
-            gold = 0 if no_gold else r.read_u32()
-            L[7] = r.read_byte_seq(L[7])
-            g[5] = r.read_byte_seq(g[5])
-            L[3] = r.read_byte_seq(L[3])
-            L[4] = r.read_byte_seq(L[4])
-            ltype = r.read_u8()
-            g[4] = r.read_byte_seq(g[4])
-            L[5] = r.read_byte_seq(L[5])
-            for _ in range(ncur):
-                r.read_u32()
-                r.read_u8()
-                r.read_u32()
-            g[2] = r.read_byte_seq(g[2])
-            g[3] = r.read_byte_seq(g[3])
-            L[1] = r.read_byte_seq(L[1])
-            g[0] = r.read_byte_seq(g[0])
-            L[0] = r.read_byte_seq(L[0])
-            g[6] = r.read_byte_seq(g[6])
-            g[7] = r.read_byte_seq(g[7])
-            g[1] = r.read_byte_seq(g[1])
-            L[6] = r.read_byte_seq(L[6])
-            src = int.from_bytes(bytes(g), "little")
-            lg = int.from_bytes(bytes(L), "little")
-            if r.remaining() != 0 or nitems > 64:
-                raise ValueError("%d trailing bytes / %d items" % (r.remaining(), nitems))
-        except Exception as e:
-            log("SMSG_LOOT_RESPONSE parse failed (%s, %d bytes); a NONE_PERMISSION window has another layout" % (e, len(body)))
-            self.emit("loot_response", ok=0)
-            return
-        self.loot_windows.append({"src": src, "loot": lg, "items": items, "gold": gold, "type": ltype})
-        self.loot_source_guid = src
-        log("SMSG_LOOT_RESPONSE src=%d loot=%d type=%d gold=%d items=%s currencies=%d" % (src, lg, ltype, gold, items, ncur))
-        self.emit("loot_response", ok=1, src=src, loot=lg, items=len(items), gold=gold,
-                  ids=",".join(str(i[1]) for i in items) or "-")
-
     def loot_all(self, wait=3.0):
-        """Take everything from every pending loot window, then release it. Waits up to `wait` s for a window
-        if none is pending (cast on a chest -> SMSG_LOOT_RESPONSE arrives a moment later).
-        CMSG_AUTOSTORE_LOOT_ITEM (LootHandler.cpp:40-): bits count=ReadBits(23), per entry loot-guid mask order
-        [2,7,0,6,5,3,1,4] (53-62); then per entry byte-seq order [0,4,1,7,6,5,3,2] (64-71) followed by u8 lootSlot (72).
-        The guid is the LOOT guid (key of Player::m_lootView, 78-79), one packet for all slots.
-        CMSG_LOOT_MONEY (LootHandler.cpp:161): empty body, sent only if the window has gold.
-        CMSG_LOOT_RELEASE: loot_release() above, with the looted-object guid (LootHandler.cpp:393-402)."""
-        if not self.loot_windows:
-            self.pump(wait, stop_on=(SMSG_LOOT_RESPONSE,))
-        wins, self.loot_windows = self.loot_windows, []
-        if not wins:
-            log("loot-all: no SMSG_LOOT_RESPONSE window pending")
-            self.emit("loot_all", windows=0, items=0, gold=0)
-            return 0
-        n_items = 0
-        n_gold = 0
-        for win in wins:
-            if win["items"]:
-                bw = BitWriter()
-                bw.bits(len(win["items"]), 23)
-                lb = win["loot"].to_bytes(8, "little")
-                for _ in win["items"]:
-                    for idx in (2, 7, 0, 6, 5, 3, 1, 4):
-                        bw.bit(lb[idx] != 0)
-                body = bytearray(bw.flush())
-                for slot, iid, cnt in win["items"]:
-                    body += guid_byte_seq(win["loot"], (0, 4, 1, 7, 6, 5, 3, 2))
-                    body.append(slot & 0xFF)
-                self.send_packet(CMSG_AUTOSTORE_LOOT_ITEM, bytes(body))
-                n_items += len(win["items"])
-                log("sent CMSG_AUTOSTORE_LOOT_ITEM loot=%d slots=%s" % (win["loot"], [i[0] for i in win["items"]]))
-            if win["gold"]:
-                self.send_packet(CMSG_LOOT_MONEY, b"")
-                n_gold += win["gold"]
-                log("sent CMSG_LOOT_MONEY gold=%d" % win["gold"])
-            self.pump(0.5)
-            self.loot_release(win["src"])
-        self.pump(0.5)
-        self.emit("loot_all", windows=len(wins), items=n_items, gold=n_gold)
-        return n_items
+        return loot.take_all(self, BitWriter, wait, UF_PLAYER_COINAGE)
 
     _ROLL_CHOICES = {"pass": 0, "need": 1, "greed": 2}
 
@@ -3574,7 +3445,7 @@ class WorldClient:
         target[0,2,4,1,7,6], size=ReadBits(23)=1, lootGuid mask
         [6,1,7,0,3,4,5,2], target[3,5]; bytes slot(u8), lootGuid byteseq
         [3,0,6,7,1,4,2,5], target byteseq [4,5,2,3,6,0,7,1]."""
-        g = self.roll_guid or self.loot_source_guid or 0
+        g = self.roll_guid or self.loot_state.source_guid or 0
         t = int(target_guid)
         gb = g.to_bytes(8, "little")
         tb = t.to_bytes(8, "little")
@@ -4349,6 +4220,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
                          UF_PLAYER_BUYBACK_PRICE, verb, rest)
         return
+    if verb in loot.COMMANDS:
+        loot.execute(w, BitWriter, verb, rest, UF_PLAYER_COINAGE)
+        return
     if verb in trade.COMMANDS:
         trade.execute(w, packed_guid, verb, rest, UF_PLAYER_COINAGE)
         return
@@ -4631,7 +4505,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         # name for both (see the Loot and Death rows of section 5.3).
         if rest:
             w.loot_release(resolve(rest[0]))
-        elif w.loot_source_guid:
+        elif w.loot_state.source_guid:
             w.loot_release()
         else:
             w.release_spirit()
@@ -6469,7 +6343,6 @@ UNIT_FLAG_NON_ATTACKABLE = 0x2
 UNIT_FLAG_IMMUNE_TO_PC = 0x100
 UNIT_FLAG_IN_COMBAT = 0x80000
 UNIT_FLAG_NOT_SELECTABLE = 0x02000000
-UNIT_DYNFLAG_LOOTABLE = 0x2
 UNIT_DYNFLAG_TAPPED = 0x8
 UNIT_DYNFLAG_TAPPED_BY_PLAYER = 0x10
 UNIT_DYNFLAG_DEAD = 0x40
@@ -7549,14 +7422,14 @@ class PlayState:
         """Use a gameobject like a client: CMSG_GAMEOBJ_USE + CMSG_GAMEOBJ_REPORT_USE; if a chest / goober (type
         from GAMEOBJECT_BYTES_1) opens nothing, cast the character's opening spell on it. Returns loot windows."""
         w = self.w
-        w.loot_windows = []
+        w.loot_state.clear_windows()
         w.gameobject_use(go.guid)
         w.gameobject_use(go.guid, report=True)
         self.used_go[go.guid] = time.time()
-        self._wait(lambda: bool(w.loot_windows), wait)
+        self._wait(lambda: bool(w.loot_state.windows), wait)
         gotype = (go.u32(UF_GO_BYTES_1) >> 8) & 0xFF
-        if w.loot_windows or gotype not in (3, 10):
-            return w.loot_windows
+        if w.loot_state.windows or gotype not in (3, 10):
+            return w.loot_state.windows
         cands = [s for s in OPENING_SPELLS if s in self.known_spells] +                 [s for s in OPENING_SPELLS if s not in self.known_spells]
         # the spell that opened this entry before goes first (e.g. Kaja'mite Chunks: 6478, while 22810 is accepted but opens nothing)
         good = getattr(self, "open_spell_ok", {}).get(go.entry)
@@ -7570,12 +7443,12 @@ class PlayState:
             if any(t >= t0 and s == sp for t, s, _r in self.cast_fail):
                 continue
             log("[GO] opening guid=%d with spell %d" % (go.guid, sp))
-            if self._wait(lambda: bool(w.loot_windows), open_wait):
+            if self._wait(lambda: bool(w.loot_state.windows), open_wait):
                 if not hasattr(self, "open_spell_ok"):
                     self.open_spell_ok = {}
                 self.open_spell_ok[go.entry] = sp
                 break                                     # (a spell event from another caster just costs one wait)
-        return w.loot_windows
+        return w.loot_state.windows
 
     def face(self, p):
         if p is None or self.w.pos is None:
@@ -8110,16 +7983,16 @@ class PlayState:
         t0 = time.time()
         while time.time() - t0 < wait:
             o = self.objs.get(guid)
-            if o is not None and o.dynflags & UNIT_DYNFLAG_LOOTABLE:
+            if o is not None and o.dynflags & loot.LOOTABLE:
                 break
             self.w.pump(0.25)
         o = self.objs.get(guid)
-        if o is None or not o.dynflags & UNIT_DYNFLAG_LOOTABLE:
+        if o is None or not o.dynflags & loot.LOOTABLE:
             return 0
         if self.walk_to(lambda: (self.objs[guid].position() if guid in self.objs else None), 3.0, verb, args,
                         timeout=60, stuck_s=20, fail="return") != "ok":
             return 0
-        self.w.loot_windows = []
+        self.w.loot_state.clear_windows()
         self.w.loot_open(guid)
         return self.w.loot_all(3.0)
 
@@ -9241,7 +9114,7 @@ def run_play_verb(w, args_cli, verb, rest):
                             pred=lambda o: o.guid not in ps.used_go or time.time() - ps.used_go[o.guid] > 60)
         before = (ps.quest_state_str(quest), len(ps.inventory()))
         ps.use_gameobject(go, float(kv.get("wait", 2.0)))
-        n = w.loot_all(1.0) if w.loot_windows and kv.get("loot", "1") not in ("0", "") else 0
+        n = w.loot_all(1.0) if w.loot_state.windows and kv.get("loot", "1") not in ("0", "") else 0
         ps.ok(verb, args, "guid=%d looted=%d quest=%s changed=%d" % (
             go.guid, n, ps.quest_state_str(quest), int(before != (ps.quest_state_str(quest), len(ps.inventory())))))
     elif verb == "use-item":
@@ -9356,7 +9229,7 @@ def run_play_verb(w, args_cli, verb, rest):
                                     wait_s=float(kv.get("wait", 15)),
                                     pred=lambda o: o.guid not in ps.used_go or time.time() - ps.used_go[o.guid] > 90)
                 ps.use_gameobject(go, float(kv.get("usewait", 2.5)))
-                if w.loot_windows:
+                if w.loot_state.windows:
                     w.loot_all(1.0)
                 else:
                     ps.used_go.pop(go.guid, None)  # the use failed (e.g. the Opening cast was interrupted): try it again

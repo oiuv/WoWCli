@@ -1,0 +1,47 @@
+# Loot and rewards
+
+Use `loot-nearby [RADIUS]` to find nearby corpses that the realm has marked
+lootable. Approach a corpse and use `loot-open SOURCE_GUID`. A single action
+can open multiple corpse windows through area loot. Use `loot-state` to see
+the open windows, copper, item names, stack counts and slot numbers.
+
+- `loot-take LOOT_GUID SLOT` collects a whole item stack. Use the loot window
+  GUID and the slot from its `items` list. The `loot_take` event reports
+  `taken` after the slot is removed and the carried item count increases.
+- `loot-money` collects copper across the open windows. The `loot_money`
+  event reports both the offered total and the amount credited to this
+  character. The realm can divide the copper among nearby party members.
+- `loot-close [SOURCE_GUID]` closes one window by its source GUID, or closes
+  all open windows when called without an argument.
+- `loot-all [SECONDS]` collects available item stacks and copper, then closes
+  the windows. The `loot_all_result` event reports the outcome for each stack,
+  the amount received and the close result.
+
+Check the current window and carried inventory before retrying an
+`unconfirmed` claim. The realm reports roll, master loot and locked slots
+through `slot_type`. Direct collection uses item slots marked
+`available: true`. The `currencies` list shows currency drops alongside the
+items and copper.
+
+## Build 18414 protocol
+
+The source GUID identifies a corpse or container. The loot GUID and slot
+identify the selected item in `CMSG_AUTOSTORE_LOOT_ITEM`. Window and slot changes
+arrive in `SMSG_LOOT_RESPONSE`, `SMSG_LOOT_REMOVED` and
+`SMSG_LOOT_RELEASE_RESPONSE`. Copper collection uses
+`SMSG_LOOT_CLEAR_MONEY` and `SMSG_LOOT_MONEY_NOTIFY` alongside the wallet
+update.
+
+## Live check
+
+An ordinary character defeated two Northwatch Scouts in Durotar. The first
+loot window showed one Small Barnacled Clam and 10 copper. The character
+took the item by slot, collected the copper separately, and closed the
+window. The second window contained two items and 10 copper. The existing
+`loot-all` command collected both stacks and the copper, then closed the
+window. The three items and 20 copper were present after logging back in.
+
+Two additional nearby corpses opened together in one area-loot action.
+The client read both windows, claimed five stacks and collected the two
+10-copper payouts. Both windows closed and all items and copper persisted
+after logging back in.
