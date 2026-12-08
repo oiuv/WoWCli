@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, spellbook, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, spellbook, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1154,6 +1154,7 @@ class WorldClient:
         self.harness_guid = {}        # "npc"/"corpse"/etc -> raw guid
         self.move_guid = None         # `mover` verb: guid that move_stop/face/goto/walk stamp into MSG_MOVE_* (a driven vehicle); None = the character
         self.loot_state = loot.LootSession()
+        self.fishing = fishing.Fishing(UF_GO_CREATED_BY, UF_GO_BYTES_1)
         self.roll_guid = None
         self.roll_item_slot = None
         self.roll_item_id = None
@@ -1827,6 +1828,11 @@ class WorldClient:
             self.char_create_result = code
             log("SMSG_CHAR_CREATE result=%d (%s)" % (code, CHAR_CREATE_CODES.get(code, "unknown")))
             self.emit("char_create", result=code, name=CHAR_CREATE_CODES.get(code, "unknown"))
+        elif op in fishing.REPLIES:
+            try:
+                self.fishing.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("fishing decode failed for 0x%04X: %s" % (op, exc))
         elif op in loot.REPLIES:
             try:
                 self.loot_state.receive(self, op, ByteReader, body)
@@ -4277,6 +4283,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
                          UF_PLAYER_BUYBACK_PRICE, verb, rest)
         return
+    if verb in fishing.COMMANDS:
+        w.fishing.execute(w, BitWriter, UF_PLAYER_COINAGE, verb, rest)
+        return
     if verb in loot.COMMANDS:
         loot.execute(w, BitWriter, verb, rest, UF_PLAYER_COINAGE)
         return
@@ -6380,6 +6389,7 @@ UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
+UF_GO_CREATED_BY = UF_OBJECT_END + 0x000
 UF_GO_FLAGS = UF_OBJECT_END + 0x003
 UF_GO_BYTES_1 = UF_OBJECT_END + 0x00A
 UF_CORPSE_OWNER = UF_OBJECT_END + 0x000

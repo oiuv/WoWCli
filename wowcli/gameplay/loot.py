@@ -207,7 +207,7 @@ def _nearby(world, args):
     return {"sources": sorted(sources, key=lambda source: source["distance"])}
 
 
-def take_all(world, writer_type, wait, money_field):
+def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False):
     state = world.loot_state
     if not math.isfinite(wait) or wait < 0:
         raise ValueError("loot wait must be finite and non-negative")
@@ -216,11 +216,20 @@ def take_all(world, writer_type, wait, money_field):
     selections = [(window, item) for window in windows for item in window["items"] if item["available"]]
     items = _take(world, writer_type, selections) if selections else []
     money = _money(world, money_field)
-    status = _close(world, {window["source_guid"] for window in state.windows.values()})
-    emit_data(world, "loot_all_result", {"items": items, "money": money, "close_status": status})
+    incomplete = any(row["status"] != "taken" for row in items) or money["status"] == "unconfirmed"
+    status = "open" if keep_incomplete and incomplete else _close(
+        world, {window["source_guid"] for window in state.windows.values()}
+    )
+    result = {"items": items, "money": money, "close_status": status}
+    emit_data(world, "loot_all_result", result)
     count = sum(row["status"] == "taken" for row in items)
     world.emit("loot_all", windows=len(windows), items=count, gold=money["received_copper"])
-    return count
+    return result
+
+
+def take_all(world, writer_type, wait, money_field):
+    result = collect_all(world, writer_type, wait, money_field)
+    return sum(row["status"] == "taken" for row in result["items"])
 
 
 def execute(world, writer_type, command, args, money_field):
