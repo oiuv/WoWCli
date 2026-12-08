@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, spellbook, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1186,6 +1186,7 @@ class WorldClient:
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
+        self.social = social.Contacts()
         self.npc_services = services.NpcServices()
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
@@ -1202,6 +1203,9 @@ class WorldClient:
             self.event_log.write(kind, fields)
         if self.plugins is not None:
             self.plugins.receive(self, kind, fields)
+
+    def query_player_name(self, guid):
+        self.send_packet(MV_CMSG_NAME_QUERY, mv_name_query_body(guid))
 
     def resolve_target(self, arg):
         """Verb argument -> raw guid: a known group member name, or an integer
@@ -1612,6 +1616,17 @@ class WorldClient:
                 self.reputation.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("reputation decode failed for 0x%04X: %s" % (op, exc))
+        elif op == MV_SMSG_NAME_QUERY_RESPONSE:
+            try:
+                guid, name = mv_read_name_response(body)
+                self.social.names[guid] = name
+            except (ValueError, IndexError, struct.error, MvParseError) as exc:
+                log("player name decode failed: %s" % exc)
+        elif op in social.REPLIES:
+            try:
+                self.social.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("contact decode failed for 0x%04X: %s" % (op, exc))
         elif op == spellbook.ACTION_BUTTONS:
             try:
                 self.player_actions.receive(self, ByteReader(body))
@@ -4208,6 +4223,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
         world_view.execute(w, unit, positional, options)
         return
+    if verb in social.COMMANDS:
+        w.social.execute(w, verb, line)
+        return
     if verb == "reputation":
         session.emit_data(w, "reputation", w.reputation.query(w, rest))
         return
@@ -5960,7 +5978,7 @@ class MoveLog:
         if guid not in self.names and self._is_player(guid) and guid not in self.queried:
             self.queried.add(guid)
             try:
-                self.w.send_packet(MV_CMSG_NAME_QUERY, mv_name_query_body(guid))
+                self.w.query_player_name(guid)
             except (OSError, RuntimeError):
                 pass
         return self.names.get(guid, "?")
