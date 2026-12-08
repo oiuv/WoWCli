@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1188,6 +1188,7 @@ class WorldClient:
         self.reputation = reputation.Reputation()
         self.achievements = achievements.Achievements()
         self.social = social.Contacts()
+        self.whispers = whispers.Whispers()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
@@ -1838,6 +1839,12 @@ class WorldClient:
                 self.emit("chat", type=msg["type_name"], lang=msg["lang"],
                            frm=msg.get("sender_name") or msg.get("sender_guid"),
                            msg=json.dumps(msg["message"]))
+                self.whispers.receive_message(self, msg)
+        elif op in whispers.NOTICES:
+            try:
+                self.whispers.receive_notice(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("whisper notice decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_GUILD_INVITE:
             gi = self._parse_guild_invite(body)
             if gi:
@@ -4250,6 +4257,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in social.COMMANDS:
         w.social.execute(w, verb, line)
         return
+    if verb in whispers.COMMANDS:
+        w.whispers.execute(w, verb, line)
+        return
     if verb in achievements.COMMANDS:
         w.achievements.execute(w, verb, rest)
         return
@@ -4525,11 +4535,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         symbol = 0xFF if rest[0] in ("clear", "list") else int(rest[0])
         target = resolve(rest[1]) if len(rest) > 1 else None
         w.group_raid_icon(symbol, target)
-    elif verb in ("say", "party", "raid-chat", "whisper"):
+    elif verb in ("say", "party", "raid-chat"):
         chat_type = "raid" if verb == "raid-chat" else verb
-        target = rest[0] if chat_type == "whisper" else None
-        msg = " ".join(rest[1:]) if chat_type == "whisper" else " ".join(rest)
-        w.send_chat(chat_type, msg, target=target)
+        w.send_chat(chat_type, " ".join(rest))
     elif verb == "guild-chat":
         w.send_chat("guild", " ".join(rest))
     elif verb == "join-channel":

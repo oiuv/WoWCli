@@ -55,6 +55,25 @@ A GUID outside the range returns `out_of_range`. A target absent
 from the current view returns `unavailable`. `unconfirmed`
 means the client did not receive a matching inspection reply.
 
+## Player whispers
+
+| Command | Effect |
+| --- | --- |
+| `whisper NAME TEXT` | Send a private message to a character. |
+| `reply TEXT` | Reply to the last player who whispered to you during this session. |
+| `whispers [NAME_OR_GUID]` | Read the current session's most recent 100 incoming and confirmed outgoing whispers. A name or GUID filters the list. |
+
+A `whisper_message` event includes the direction, correspondent GUID,
+and message text. The player name is present when the client has resolved it.
+The history query resolves names through the realm when needed. The history is
+held in memory for the current session. When `--event-log` is in use,
+the event log also contains the message text.
+
+The `whisper_result` reports `confirmed` when the realm echoes the
+message to the sender. It includes the journal message ID and recipient GUID.
+The realm can return `not_found` or `ambiguous_name`. An
+`unconfirmed` result means the client could not match a reply to the send.
+
 ## Build 18414 protocol
 
 The realm returns `SMSG_CONTACT_LIST` after a list request and
@@ -63,6 +82,9 @@ online notifications. WoWCli resolves names through the ordinary
 player name query. It reads a fresh list to confirm changes to
 membership and notes. Online player search uses `CMSG_WHO` and `SMSG_WHO`.
 Inspection uses `CMSG_INSPECT` and matches the `SMSG_INSPECT_RESULTS` target GUID.
+Player whispers use `CMSG_MESSAGECHAT_WHISPER`. The realm reports incoming
+messages and outgoing confirmations through `SMSG_MESSAGECHAT`. Recipient
+lookup failures use `SMSG_CHAT_PLAYER_NOT_FOUND`.
 
 ## Live check
 
@@ -87,3 +109,8 @@ own equipment and talent views. The reply showed an unset specialization
 and six empty glyph slots. A request at 42 yards reported `out_of_range`,
 and a request after Aldric signed out reported `unavailable`. The packet tests
 also cover a populated specialization, glyph, guild, and equipment modifiers.
+
+Two ordinary characters exchanged a Chinese whisper and a reply on the realm.
+Both clients showed matching incoming and outgoing messages and the realm
+confirmed both sends. A message to a nonexistent character returned
+`not_found`.
