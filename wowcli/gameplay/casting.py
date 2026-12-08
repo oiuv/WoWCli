@@ -2,6 +2,7 @@
 
 import math
 import struct
+from contextlib import contextmanager
 
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -229,7 +230,9 @@ def decode_spell_go(reader):
         reader.read_u8()
     sequence = reader.read_u8()
     cast_source.seqs(reader, (5,))
-    caster.seqs(reader, (2, 3, 5))
+    caster.seqs(reader, (2,))
+    cast_source.seqs(reader, (3,))
+    caster.seqs(reader, (5,))
     reader.skip(target_string_size)
     spell = reader.read_u32()
     if has_elevation:
@@ -239,8 +242,9 @@ def decode_spell_go(reader):
     if reader.remaining():
         raise ValueError("unexpected spell result trailer")
     return {
-        "caster_guid": str(caster.value()), "target_guid": str(target.value()), "spell_id": spell,
-        "cast_sequence": sequence, "server_time_ms": timestamp, "flags": flags, "power_after": power,
+        "caster_guid": str(caster.value()), "cast_source_guid": str(cast_source.value()),
+        "target_guid": str(target.value()), "spell_id": spell, "cast_sequence": sequence,
+        "server_time_ms": timestamp, "flags": flags, "power_after": power,
         "hits": [str(hit.value()) for hit in hits],
         "misses": [{"guid": str(miss.value()), "reason": reason, "reflected_result": reflected}
                    for miss, (reason, reflected) in zip(misses, miss_codes)],
@@ -251,34 +255,49 @@ class CastConfirmation:
     def __init__(self):
         self.sequence = 1
         self.pending = None
+        self.item_guid = None
         self.result = None
 
     def receive_failure(self, body):
-        if self.pending is None or len(body) < 9:
+        if self.pending is None or self.result is not None or len(body) < 9:
             return
         spell, reason, sequence = struct.unpack_from("<IIB", body)
-        if (spell, sequence) == self.pending:
+        expected_spell, expected_sequence = self.pending
+        if sequence == expected_sequence and (self.item_guid is not None or spell == expected_spell):
             self.result = {"spell_id": spell, "cast_sequence": sequence,
                            "status": "rejected", "reason": reason}
 
     def receive_success(self, guid, reader):
-        if self.pending is None:
+        if self.pending is None or self.result is not None:
             return
         reply = decode_spell_go(reader)
-        if reply["caster_guid"] == str(guid) and (reply["spell_id"], reply["cast_sequence"]) == self.pending:
-            self.result = dict(reply, status="executed")
+        spell, sequence = self.pending
+        if reply["caster_guid"] != str(guid) or reply["cast_sequence"] != sequence:
+            return
+        if self.item_guid is not None:
+            if reply["cast_source_guid"] != str(self.item_guid):
+                return
+        elif reply["spell_id"] != spell:
+            return
+        self.result = dict(reply, status="executed")
 
-    def run(self, world, spell, target, timeout):
+    @contextmanager
+    def expect(self, spell=None, item_guid=None):
         self.sequence = 2 if self.sequence == 255 else self.sequence + 1
-        sequence = self.sequence
-        self.pending = (spell, sequence)
+        self.pending = (spell, self.sequence)
+        self.item_guid = item_guid
         self.result = None
         try:
+            yield self.sequence
+        finally:
+            self.pending = None
+            self.item_guid = None
+
+    def run(self, world, spell, target, timeout):
+        with self.expect(spell=spell) as sequence:
             world.cast(spell, target, sequence=sequence)
             world.play._wait(lambda: self.result is not None, timeout)
             return self.result or {"spell_id": spell, "cast_sequence": sequence, "status": "timed_out"}
-        finally:
-            self.pending = None
 
     def execute(self, world, args):
         timeout = 8.0

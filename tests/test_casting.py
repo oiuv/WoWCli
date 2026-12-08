@@ -7,7 +7,7 @@ from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay.casting import CastConfirmation, decode_spell_go, decode_spell_start
 
 
-def spell_hit():
+def spell_hit(source_byte=0, caster_byte=0):
     # Caster GUID 7 launches spell 1234, sequence 9, at target GUID 8.
     bits = BitWriter()
     for mask in (0, 1, 0, 0, 0, 1, 0):
@@ -20,7 +20,7 @@ def spell_hit():
     bits.bits(0b10000000, 8)  # Target byte 0
     bits.bit(1)  # no runes before
     bits.bits(1, 21)
-    bits.bits(0b0100, 4)  # Cast source byte 1, no predicted heal type, target mask, caster byte 3
+    bits.bits(0b0100 | bool(caster_byte), 4)  # Cast source byte 1, no predicted heal type, target mask, caster byte 3
     bits.bits(0b101000, 6)
     bits.bits(0, 8)  # Empty reserved GUID
     bits.bits(0b110001, 6)
@@ -29,9 +29,14 @@ def spell_hit():
     bits.bits(1, 24)
     bits.bit(0)  # Caster byte 4
     bits.bits(0b00000010, 8)  # Hit target byte 0
-    bits.bit(0)  # Cast source byte 3
+    bits.bit(bool(source_byte))  # Cast source byte 3
 
-    body = bytes((9, 9)) + struct.pack("<IIBiBBIB", 123, 0, 0, 12, 6, 9, 1234, 6)
+    body = bytes((9, 9)) + struct.pack("<IIBiBB", 123, 0, 0, 12, 6, 9)
+    if source_byte:
+        body += bytes((source_byte ^ 1,))
+    body += struct.pack("<IB", 1234, 6)
+    if caster_byte:
+        body += bytes((caster_byte ^ 1,))
     return bits.flush() + body
 
 
@@ -61,6 +66,11 @@ class CastConfirmationTests(unittest.TestCase):
         self.assertEqual(event["cast_sequence"], 9)
         self.assertEqual(event["hits"], ["8"])
         self.assertEqual(event["power_after"], {"type": 0, "current": 12})
+
+    def test_spell_go_decodes_the_item_source_byte_separately_from_the_caster(self):
+        event = decode_spell_go(ByteReader(spell_hit(source_byte=0x5A, caster_byte=0x7B)))
+        self.assertEqual(event["cast_source_guid"], str((0x5A << 24) | 7))
+        self.assertEqual(event["caster_guid"], str((0x7B << 24) | 7))
 
     def test_other_casters_and_other_sequences_do_not_complete_request(self):
         casts = CastConfirmation()

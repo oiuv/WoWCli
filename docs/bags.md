@@ -15,6 +15,21 @@ slot 32. The `inventory_move` event reports what the realm actually changed,
 including source and destination contents before and after. On a confirmed split,
 `destinations` lists the positions and quantities that received items.
 
+## Use an item and confirm the result
+
+Run `use-item-confirm BAG SLOT [timeout=SECONDS]` for food, potions, a
+Hearthstone or an equipped item's own effect. For example,
+`use-item-confirm 255 28` uses the item observed in backpack slot 28. The
+default timeout is 15 seconds.
+
+Read `item_use_result` for the status and the observed decrease and remaining
+count in carried bags. The `executed` result matches the player's GUID, the
+item GUID and the request sequence. It also reports the spell ID and any hit
+or miss details. `rejected` carries a cast reason code or an inventory reason.
+`consumed` records a stack decrease when the realm gives no matching cast
+result. `timed_out` means the command received no matched result within the
+wait period. Inspect the bag and character state before retrying.
+
 ## Check available bag slots
 
 `inventory-state` includes `bag_space` with total capacity and slot counts.
@@ -31,6 +46,16 @@ Purchase, loot, and quest-reward rejections that report an inventory error
 include its numeric `inventory_error` and a readable `inventory_reason`.
 For example, `inventory_full` is the realm's code 50. Moves and equipping
 use the existing `reason_code` with the same `inventory_reason` names.
+
+## Live item use
+
+Aldric used Tough Jerky from backpack slot 28. The realm confirmed spell 433
+with the GUID of the item in that slot, and the stack count fell by one.
+Using the Hearthstone confirmed spell 8690 and teleported the character to
+the saved bind coordinates with one Hearthstone still in the bag. A repeat
+request during its cooldown reported `timed_out`. Using Tough Jerky in
+combat returned inventory error 60 (`in_combat`) and kept the food count.
+A fresh login showed the same counts.
 
 ## Live check
 

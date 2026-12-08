@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -2262,7 +2262,7 @@ class WorldClient:
             % (bag, slot, item_guid, target_item_guid, target_bag, target_slot))
         self.emit("use_item_on", bag=bag, slot=slot, target_bag=target_bag, target_slot=target_slot)
 
-    def use_item(self, bag, slot, item_guid=0, dest=None):
+    def use_item(self, bag, slot, item_guid=0, dest=None, *, sequence=1):
         """CMSG_USE_ITEM for a PLAIN (untargeted) item use - e.g. the quest item 46856 "Keys to
         the Hot Rod", whose on-use spell 66393 summons and boards the vehicle (issue #207).
 
@@ -2327,7 +2327,7 @@ class WorldClient:
             # dest block (SpellHandler.cpp:307-324): x, y, z; zero transport guid adds no bytes.
             tail += struct.pack("<fff", float(dest[0]), float(dest[1]), float(dest[2]))
         # itemTargetGuid + targetGuid byte-seqs: all zero, WriteByteSeq emits nothing.
-        tail += struct.pack("<B", 1)  # hasCastCount=true -> castCount=1
+        tail += struct.pack("<B", sequence)  # hasCastCount=true
         body = struct.pack("<BB", int(slot), int(bag)) + bw.flush() + bytes(tail)
         self.send_packet(CMSG_USE_ITEM, body)
         if dest is not None:
@@ -4275,6 +4275,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "cast-confirm":
         w.casts.execute(w, rest)
+        return
+    if verb == "use-item-confirm":
+        positional, options = _kv_split(rest)
+        item_use.execute(w, UF_PLAYER_INV_SLOTS, positional, options)
         return
     if verb in death_recovery.COMMANDS:
         positional, options = _kv_split(rest)
