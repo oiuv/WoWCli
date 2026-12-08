@@ -24,6 +24,7 @@ LINKED_TABLES = {
     "quest-v2": "QuestV2.dbc",
     "faction": "Faction.dbc",
     "talent": "Talent.dbc",
+    "glyph": "GlyphProperties.dbc",
     "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
     "spell-misc": "SpellMisc.dbc",
@@ -174,6 +175,13 @@ class ClientCatalog:
                 "tier": talents.number(row, 2) + 1, "column": talents.number(row, 3) + 1,
             })
         return sorted(choices, key=lambda choice: (choice["tier"], choice["column"]))
+
+    def glyph_spell(self, glyph_id):
+        table, _ = self._table("glyph")
+        if table.fields != 4:
+            raise ValueError("expected the four-column GlyphProperties.dbc from build 18414")
+        row = table.records.get(glyph_id)
+        return table.number(row, 1) if row is not None else None
 
     def specialization_name(self, specialization_id):
         try:

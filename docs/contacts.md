@@ -39,6 +39,22 @@ returns `cooldown` with the remaining time. A `returned` result can be empty.
 `unconfirmed` means a list reply did not arrive. The count reflects the rows
 returned by the realm, which can limit the list size.
 
+## Inspect a nearby player
+
+Run `inspect Aldric` or `inspect PLAYER_GUID` to read another player's
+equipped items and active talent setup. Use `nearby 28 kind=player` to
+find nearby character GUIDs. WoWCli sends the request when the character
+is visible within 28 yards.
+
+The `inspect_result` event reports equipment by slot, item IDs and
+names, enchantments, item modifiers, active specialization, selected
+talents, and glyphs. Item, specialization, talent, and glyph names come
+from the extracted client tables when available.
+
+A GUID outside the range returns `out_of_range`. A target absent
+from the current view returns `unavailable`. `unconfirmed`
+means the client did not receive a matching inspection reply.
+
 ## Build 18414 protocol
 
 The realm returns `SMSG_CONTACT_LIST` after a list request and
@@ -46,6 +62,7 @@ The realm returns `SMSG_CONTACT_LIST` after a list request and
 online notifications. WoWCli resolves names through the ordinary
 player name query. It reads a fresh list to confirm changes to
 membership and notes. Online player search uses `CMSG_WHO` and `SMSG_WHO`.
+Inspection uses `CMSG_INSPECT` and matches the `SMSG_INSPECT_RESULTS` target GUID.
 
 ## Live check
 
@@ -63,3 +80,10 @@ race found Aldric. A Chinese name fragment found the level 5 test character in
 Elwynn Forest. The realm also matched Stormwind City as a text filter. The
 wrong level and guild filters returned empty results. Aldric disappeared from
 the list after signing out. An immediate repeat returned the query cooldown.
+
+In Goldshire, one ordinary character inspected Aldric by name and by GUID.
+The four equipped items and the selected Double Time talent matched Aldric's
+own equipment and talent views. The reply showed an unset specialization
+and six empty glyph slots. A request at 42 yards reported `out_of_range`,
+and a request after Aldric signed out reported `unavailable`. The packet tests
+also cover a populated specialization, glyph, guild, and equipment modifiers.

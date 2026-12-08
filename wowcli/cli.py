@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, who, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1187,6 +1187,7 @@ class WorldClient:
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
         self.social = social.Contacts()
+        self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
         self.trade_session = trade.TradeSession()
@@ -1623,6 +1624,11 @@ class WorldClient:
                 self.social.names[guid] = name
             except (ValueError, IndexError, struct.error, MvParseError) as exc:
                 log("player name decode failed: %s" % exc)
+        elif op == inspection.REPLY:
+            try:
+                self.inspection.receive(ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("inspect decode failed: %s" % exc)
         elif op == who.REPLY:
             try:
                 self.who.players = who.decode_reply(ByteReader(body))
@@ -4229,6 +4235,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
         world_view.execute(w, unit, positional, options)
         return
+    if verb == "inspect":
+        w.inspection.execute(w, packed_guid, UF_UNIT_BYTES_0, rest)
+        return
     if verb == "who":
         w.who.execute(w, BitWriter, line)
         return
@@ -6400,6 +6409,7 @@ UF_UNIT_CHARM = UF_OBJECT_END + 0x000
 UF_UNIT_SUMMON = UF_OBJECT_END + 0x002
 UF_UNIT_CHARMED_BY = UF_OBJECT_END + 0x006
 UF_UNIT_TARGET = UF_OBJECT_END + 0x00E
+UF_UNIT_BYTES_0 = UF_OBJECT_END + 0x016
 UF_UNIT_HEALTH = UF_OBJECT_END + 0x019
 UF_UNIT_POWER = UF_OBJECT_END + 0x01A               # 5 power slots, slot 0 = the class's primary power
 UF_UNIT_MAX_HEALTH = UF_OBJECT_END + 0x01F

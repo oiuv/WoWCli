@@ -37,7 +37,7 @@ COMMAND_HELP = {
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave"],
     "Social": ['who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]',
-               "contacts", "friend-add NAME", "friend-remove NAME_OR_GUID", "ignore-add NAME",
+               "inspect PLAYER_NAME_OR_GUID", "contacts", "friend-add NAME", "friend-remove NAME_OR_GUID", "ignore-add NAME",
                "ignore-remove NAME_OR_GUID", 'contact-note NAME_OR_GUID "NOTE"'],
     "Trade": ["trade-open TARGET", "trade-begin PARTNER_GUID", "trade-state",
               "trade-item TRADE_SLOT BAG SLOT", "trade-clear TRADE_SLOT", "trade-gold COPPER",
