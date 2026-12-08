@@ -20,6 +20,7 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "lock": "Lock.dbc",
     "quest-v2": "QuestV2.dbc",
     "faction": "Faction.dbc",
     "talent": "Talent.dbc",
@@ -263,6 +264,16 @@ class ClientCatalog:
             if 0 < item_id < 0x80000000 and count:
                 counts[item_id] = counts.get(item_id, 0) + count
         return [{"item_id": item_id, "required_count": count} for item_id, count in counts.items()]
+
+    def lock_skills(self, lock_id):
+        table, _ = self._table("lock")
+        if table.fields != 33:
+            raise ValueError("expected the 33-column Lock.dbc from build 18414")
+        row = table.records.get(lock_id)
+        if row is None:
+            return []
+        return [(table.number(row, 9 + slot), table.number(row, 17 + slot))
+                for slot in range(8) if table.number(row, 1 + slot) == 2]
 
     def spell_passive(self, spell_id):
         spell, _ = self._table("spell")

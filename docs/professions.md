@@ -20,6 +20,21 @@ event reports the number of confirmed casts and the item quantities added.
 If it reports `missing_materials`, gather the listed items and request the remaining
 casts. If it reports `unconfirmed`, check the bags before trying again.
 
+## Gather herbs and ore
+
+Learn Herbalism or Mining from a profession trainer. Run
+`gather-nearby [RADIUS]` to list visible herbs and veins within 100 yards
+by default. Each row includes the node GUID, position, profession, and the
+skill rank in the client data. WoWCli uses the realm's game object template
+and the extracted 18414 `Lock.dbc` to identify the profession.
+
+Run `gather NODE_GUID` to approach and collect one of those nodes. It
+uses a learned gathering spell and confirms the stack quantities added to
+the bags. The `gather_result` event includes the selected node and the
+loot result. If the route fails, `approach_failed` leaves the session
+available for another command. If the result is `loot_pending`, use
+`loot-state` to check the window before trying another node.
+
 ## Live check
 
 The ordinary character who learned Apprentice First Aid reported rank 1 and
@@ -31,3 +46,8 @@ A test character attempted Charred Wolf Meat (2538) away from a fire and the
 realm rejected it with code 105. After creating a Basic Campfire, the recipe
 produced one Charred Wolf Meat (2679) and consumed one Stringy Wolf Meat
 (2672). The craft result reported one confirmed cast and one product.
+
+An ordinary level 5 character learned Herbalism and Mining from Lien Farner
+in Goldshire. A Peacebloom node yielded three Peacebloom (2447). A Copper Vein
+yielded one Copper Ore (2770) and four Rough Stone (2835). The bags contained
+the same items after reconnecting. Both professions gained a skill point.

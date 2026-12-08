@@ -32,6 +32,7 @@ COMMAND_HELP = {
     ],
     "Loot": ["loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
              "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]"],
+    "Gathering": ["gather-nearby [RADIUS]", "gather NODE_GUID"],
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave"],

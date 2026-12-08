@@ -17,6 +17,18 @@ class ClientTableTests(unittest.TestCase):
         self.assertEqual(table.text(table.records[8], 1), "Sample")
 
 
+    def test_lock_skill_requires_skill_key_type(self):
+        fields = [0] * 33
+        fields[0] = 77
+        fields[1:4] = [1, 2, 2]
+        fields[9:12] = [2, 3, 2]
+        fields[17:20] = [300, 25, 15]
+        data = struct.pack("<4s4I33I", b"WDBC", 1, 33, 132, 0, *fields)
+        catalog = ClientCatalog()
+        catalog.tables["lock"] = (ClientTable(data), "Lock.dbc")
+        self.assertEqual(catalog.lock_skills(77), [(3, 25), (2, 15)])
+        self.assertEqual(catalog.lock_skills(200), [])
+
     def test_spell_global_recovery_joins_categories_and_cooldowns(self):
         with TemporaryDirectory() as root:
             dbc = Path(root) / "dbc"

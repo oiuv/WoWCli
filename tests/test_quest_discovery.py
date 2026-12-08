@@ -33,7 +33,8 @@ class QuestObservationTests(unittest.TestCase):
         self.assertEqual(visited["destination"], (11, 9, 26))
 
     def test_object_response_keeps_localized_name_and_items(self):
-        payload = (struct.pack("<II", 3, 100) + b"Sample Chest\x00" + bytes(6) + bytes(32 * 4)
+        payload = (struct.pack("<II", 3, 100) + b"Sample Chest\x00" + bytes(6) + struct.pack("<I", 42) + bytes(31 * 4)
                    + struct.pack("<fBII", 1.0, 1, 321, 0))
         value = quests.decode_game_object(ByteReader(b"\x80" + struct.pack("<II", 99, len(payload)) + payload))
         self.assertEqual((value["entry"], value["name"], value["quest_items"]), (99, "Sample Chest", [321]))
+        self.assertEqual(value["lock_id"], 42)
