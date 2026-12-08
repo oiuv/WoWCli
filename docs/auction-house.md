@@ -24,3 +24,23 @@ search with filters. All returned empty pages during the check. The realm
 advertised a search delay of 300 milliseconds and the character's copper balance
 stayed the same. A local packet test covers nonempty pages with 64-bit prices
 and variable-length item fields.
+
+## Your listings
+
+- `auction-own AUCTIONEER_ENTRY` shows your auction IDs and current bids.
+- `auction-post AUCTIONEER_ENTRY BAG SLOT COUNT START_BID [buyout=N] [hours=N]`
+  lists the specified quantity from a carried stack. The bid and buyout are in
+  copper for the whole lot. Use 12, 24 or 48 hours. The default is 12 hours.
+- `auction-cancel AUCTIONEER_ENTRY AUCTION_ID` cancels one of your listings.
+  The realm sends the item back as a [mail attachment](mail.md).
+
+Posting and cancellation report the auction ID and the realm's confirmation or
+error code. Use `auction-own` to check the current state before retrying.
+
+## Live listing lifecycle
+
+An ordinary test character listed one Refreshing Spring Water from a stack of
+five. The realm charged a 100-copper deposit. The same auction ID, stack size,
+starting bid and buyout appeared in the player's listings and the public search.
+Cancellation removed the listing and returned the item by mail. The player
+claimed the attachment and the original five-item stack persisted after login.

@@ -14,7 +14,12 @@ COMMAND_HELP = {
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
                    "taxi-list NPC_ENTRY", "taxi-take NPC_ENTRY NODE_ID", "vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]"],
-    "Auction house": ["auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [quality=N] [usable=0|1]"],
+    "Auction house": [
+        "auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [quality=N] [usable=0|1]",
+        "auction-own AUCTIONEER_ENTRY", "auction-post AUCTIONEER_ENTRY BAG SLOT COUNT START_BID [buyout=N] [hours=N]",
+        "auction-cancel AUCTIONEER_ENTRY AUCTION_ID",
+    ],
+    "Mail": ["mail-list MAILBOX_ENTRY", "mail-take MAILBOX_ENTRY MAIL_ID ATTACHMENT_ID [cod=N]"],
     "Bags": ["item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT"],
     "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]"],

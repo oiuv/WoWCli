@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, bank
+from wowcli.gameplay import auction, auction_sales, bank, mail
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -112,6 +112,8 @@ DECODERS = {
     TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
     VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
     auction.HELLO: auction.decode_hello, auction.SEARCH_RESULT: auction.decode_search,
+    auction_sales.OWN_LIST: auction.decode_listings, auction_sales.COMMAND_RESULT: auction_sales.decode_result,
+    mail.LIST_RESULT: mail.decode_list, mail.RESULT: mail.decode_result,
 }
 
 

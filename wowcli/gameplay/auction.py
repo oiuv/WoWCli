@@ -70,15 +70,20 @@ def _decode_listing(reader):
     }
 
 
-def decode_search(reader):
+def decode_listings(reader, limit=None):
     count = reader.read_u32()
-    if count > _PAGE_SIZE:
+    # Each row needs at least 180 bytes, followed by the 8-byte page trailer.
+    if (limit is not None and count > limit) or count > (reader.remaining() - 8) // 180:
         raise ValueError("invalid auction page size")
     listings = [_decode_listing(reader) for _ in range(count)]
     total, delay = reader.read_u32(), reader.read_u32()
     if total < count or delay > 10000 or reader.remaining():
         raise ValueError("invalid auction page trailer")
     return {"returned": count, "total": total, "search_delay_ms": delay, "listings": listings}
+
+
+def decode_search(reader):
+    return decode_listings(reader, _PAGE_SIZE)
 
 
 def _number(options, name, maximum, default=0):
@@ -131,18 +136,11 @@ def search_packet(writer, auctioneer, search):
     return header + bits.flush() + before + query + after
 
 
-def execute(world, encode_guid, writer, npc_flags, pos, options):
-    if not pos:
-        raise ValueError("usage: auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [filters]")
-    entry = int(pos[0])
-    if not 0 < entry <= 0xFFFFFFFF:
-        raise ValueError("auctioneer entry must be a positive template ID")
-    search = search_parameters(" ".join(pos[1:]), options)
+def open_house(world, encode_guid, npc_flags, command, entry, args):
     if world.play.is_dead():
         raise ValueError("the player must be alive")
 
-    args = pos + [f"{key}={value}" for key, value in options.items()]
-    npc = world.play.goto_object(COMMAND, args, entry, ("unit",), 3.5, 90.0, 15.0,
+    npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
                                  pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & AUCTIONEER_FLAG))
     if npc is None:
         raise ValueError("auctioneer is no longer visible")
@@ -157,7 +155,20 @@ def execute(world, encode_guid, writer, npc_flags, pos, options):
     hello = replies[HELLO]
     if not hello["enabled"]:
         raise ValueError("the realm reports the auction house is closed")
+    return npc, hello
 
+
+def execute(world, encode_guid, writer, npc_flags, pos, options):
+    if not pos:
+        raise ValueError("usage: auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [filters]")
+    entry = int(pos[0])
+    if not 0 < entry <= 0xFFFFFFFF:
+        raise ValueError("auctioneer entry must be a positive template ID")
+    search = search_parameters(" ".join(pos[1:]), options)
+    args = pos + [f"{key}={value}" for key, value in options.items()]
+    npc, hello = open_house(world, encode_guid, npc_flags, COMMAND, entry, args)
+    services = world.npc_services
+    replies = services.replies
     delay = services.auction_search_ready_at - time.monotonic()
     if delay > 0:
         world.pump(delay)
