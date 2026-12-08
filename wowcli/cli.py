@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, services, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, services, spellbook, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1179,6 +1179,7 @@ class WorldClient:
         self.plugins = None
         self.wild_battle = pet_battle.WildBattle()
         self.casts = casting.CastConfirmation()
+        self.player_actions = spellbook.ActionBar()
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
@@ -1604,6 +1605,11 @@ class WorldClient:
                 self.quest_sharing.receive_result(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest share decode failed for 0x%04X: %s" % (op, exc))
+        elif op == spellbook.ACTION_BUTTONS:
+            try:
+                self.player_actions.receive(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("action bar decode failed: %s" % exc)
         elif op in quests.DECODERS:
             try:
                 self.quest_discovery.receive(op, ByteReader(body))
@@ -4185,6 +4191,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
         world_view.execute(w, unit, positional, options)
         return
+    if verb in spellbook.COMMANDS:
+        spellbook.execute(w, verb, rest)
+        return
     if verb in professions.COMMANDS:
         professions.execute(w, UF_PLAYER_SKILLS, verb, rest)
         return
@@ -6616,6 +6625,7 @@ class PlayState:
         self.w = w
         self.objs = {}
         self.known_spells = set()
+        self.spellbook_seen = False
         self.talent_layout = None
         self.quest_prev = None          # qid -> (state, counts) at the last own-player update
         self.quest_credit = {}          # (qid, objectId) -> (count, required)
@@ -7038,6 +7048,7 @@ class PlayState:
             r.read_bit()
             n = r.read_bits(22)
             self.known_spells = set(r.read_u32() for _ in range(n))
+            self.spellbook_seen = True
             rot = [s for s, _k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if s in self.known_spells]
             log("[SPELLS] initial known=%d rotation=%s" % (len(self.known_spells), rot or "-"))
         elif op == SMSG_LEARNED_SPELL:
@@ -7047,11 +7058,13 @@ class PlayState:
             new = [r.read_u32() for _ in range(n)]
             self.known_spells.update(new)
             log("[SPELLS] learned %s" % new)
+            session.emit_data(self.w, "spellbook_changed", {"learned": new, "removed": []})
         elif op == SMSG_REMOVED_SPELL:
             r = ByteReader(body)
             n = r.read_bits(22)
             gone = [r.read_u32() for _ in range(n)]
             self.known_spells.difference_update(gone)
+            session.emit_data(self.w, "spellbook_changed", {"learned": [], "removed": gone})
         elif op == SMSG_CAST_FAILED and len(body) >= 9:
             spell, res, sequence = struct.unpack_from("<IIB", body)
             self.combat.last_cast_failure = {"spell_id": spell, "result": res, "cast_sequence": sequence}

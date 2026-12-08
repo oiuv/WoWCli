@@ -23,6 +23,7 @@ LINKED_TABLES = {
     "talent": "Talent.dbc",
     "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
+    "spell-misc": "SpellMisc.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
     "spell-effects": "SpellEffect.dbc",
@@ -235,6 +236,17 @@ class ClientCatalog:
             if 0 < item_id < 0x80000000 and count:
                 counts[item_id] = counts.get(item_id, 0) + count
         return [{"item_id": item_id, "required_count": count} for item_id, count in counts.items()]
+
+    def spell_passive(self, spell_id):
+        spell, _ = self._table("spell")
+        misc, _ = self._table("spell-misc")
+        if spell.fields != 25 or misc.fields != 26:
+            raise ValueError("expected Spell and SpellMisc extracted from client build 18414")
+        row = spell.records.get(spell_id)
+        if row is None:
+            return None
+        entry = misc.records.get(spell.number(row, 24))
+        return bool(misc.number(entry, 3) & 0x40) if entry is not None else None
 
     def lookup(self, kind, record_id):
         table, source = self._table(kind)

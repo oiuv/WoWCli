@@ -254,6 +254,7 @@ verb in `wowcli/cli.py`.
 | Loot | `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `roll`, `master-give`. [Loot guide](docs/loot.md) |
 | Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/trade.md) |
 | Combat and spells | `attack NPC`, `attack-stop`, `cast SPELL [target]`, `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, `duel NAME`, `duel-accept [decline]` |
+| Spellbook and action bar | `spellbook [NAME_OR_ID]`, `action-bar [SLOT]`, `action-set SLOT SPELL_ID`, `action-clear SLOT`, `action-cast SLOT [GUID] [timeout=SECONDS]`. [Commands and results](docs/combat-state.md#spellbook-and-action-bar) |
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |
 | Dungeon finder | `lfg-join`, `lfg-roles`, `lfg-accept`, `lfg-teleport`, `lfg-leave` |
 | Battlegrounds and arenas | `bg-join`, `bg-accept`, `bg-leave`, `bg-queue-leave`, `arena-join SLOT [rated]` |

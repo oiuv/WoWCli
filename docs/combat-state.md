@@ -18,6 +18,21 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
+## Spellbook and action bar
+
+Run `spellbook [NAME_OR_ID]` to list learned spells or search by name or ID.
+Names and passive flags come from the extracted `Spell.dbc` and
+`SpellMisc.dbc`. Each spell lists its slots in the latest observed action bar.
+
+- `action-bar [SLOT]` shows the occupied player buttons, or one slot from 1
+  through 132. It reports the action kind, ID, and local name when available.
+- `action-set SLOT SPELL_ID` assigns a learned spell. `action-clear SLOT`
+  removes the assignment. Both commands report `sent` and show the request
+  under `pending` until a new action bar snapshot arrives. A fresh login
+  fetches the saved action bar.
+- `action-cast SLOT [GUID] [timeout=SECONDS]` casts the spell in an observed
+  player slot and returns the usual `cast_result`.
+
 ## Confirm a cast
 
 Use `cast-confirm SPELL_ID [GUID] [timeout=SECONDS]` to wait for the realm's result.
@@ -45,3 +60,13 @@ An instant *Seal of Command* produced a cast-start event and a category 133
 estimate. During the estimate the realm rejected a repeat with code 70. After
 the estimate expired the next cast executed. Using the character's Hearthstone
 produced a 10,000 ms cast-start event and completed the teleport successfully.
+
+An ordinary orc found *Blood Fury* (33697) by name and *Hardiness* (20573)
+by ID. The first spell was placed in slot 132, appeared there after a
+fresh login, and executed through `action-cast 132`. Clearing the slot
+restored the empty button after another login. The original Blood Fury
+assignment in slot 10 remained available.
+
+A second character bought apprentice First Aid from Michelle Belle. The
+realm reported *First Aid* (3273) and *Linen Bandage* (3275) through
+`spellbook_changed`. Both appeared in the next `spellbook` query.
