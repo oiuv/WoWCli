@@ -14,6 +14,7 @@ For an active quest, `quest-poi QUEST_ID` reads its map markers. `quest-go QUEST
 [OBJECTIVE_INDEX]` uses local `mmaps` to walk to the nearest matching marker on the current
 map. Use the objective index from the marker reply. Omitting it selects the turn-in marker.
 Use the normal `accept`, `kill`, `collect`, and `turnin` gameplay verbs for quest actions.
+The optional quest runner can plan and carry out active kill objectives. [Quest runner](plugins.md#run-a-kill-quest)
 
 When `data/dbc/AreaTrigger.dbc` is available, normal walking reports entering and leaving
 area triggers to the realm. A quest POI indicates the area to explore. Walk through the

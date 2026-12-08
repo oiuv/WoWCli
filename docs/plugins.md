@@ -16,6 +16,27 @@ Use the ordinary play command to start with zero plugins. Repeat `--plugin`
 to enable more than one extension. Plugin commands use the same names and
 arguments in interactive mode, `--step`, and `--script`.
 
+## Run a kill quest
+
+Start a play session with `--plugin quest-runner`. For *Invaders in Our Home*
+(25172), accept the quest from Gornek before running these commands.
+
+```text
+plugin quest-runner plan 25172
+plugin quest-runner run 25172 giver=3143
+```
+
+`plan` shows the targets, current and required kill counts, and matching map markers.
+`run` uses the journal counters to fight only the remaining number of targets.
+It walks to a matching marker on the current map if one is available. A
+visible target can be used when the objective has no matching marker.
+
+Wait for `ready_to_turn_in` to confirm completion. The optional `giver`
+opens the reward offer after completion. Claim it with `quest-claim QUEST_ID
+[ITEM_ID]` after checking the choices. Other objective types are listed in
+`manual_objectives`. If an action stops partway through, rerun the command
+to continue from the progress recorded in the journal.
+
 ## Write a plugin
 
 Put a Python module on the import path and pass its dotted name to `--plugin`.
@@ -71,3 +92,11 @@ enabled extensions. After logging back in with `quest-tracker`, the plugin
 read the saved 1/7 from the core journal. The next kill produced 2/7 and
 the plugin summary included the matching credit. The JSONL event log
 recorded the same plugin result.
+
+A subsequent playtest used `quest-runner` for the same quest. The read-only
+plan showed 2/7 and located the Northwatch Scout objective marker. The runner
+walked to the area, reached 7/7, returned to Gornek, and displayed three
+reward choices. The first manual claim hit a full backpack. After equipping
+existing bracers to free a slot, the player claimed Hearth Defender Bracers,
+500 XP, and 250 copper. After relogging, the runner reported
+`already_rewarded` without taking another gameplay action.

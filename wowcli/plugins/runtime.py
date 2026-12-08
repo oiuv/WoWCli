@@ -9,7 +9,7 @@ from wowcli import session
 from wowcli.plugins import API_VERSION, Plugin, PluginCommand, PluginContext
 
 
-BUNDLED = {"quest-tracker": "wowcli.plugins.quest_tracker"}
+BUNDLED = {"quest-tracker": "wowcli.plugins.quest_tracker", "quest-runner": "wowcli.plugins.quest_runner"}
 COMMANDS = {"plugin", "plugins"}
 NAME = re.compile(r"[a-z][a-z0-9-]*")
 
