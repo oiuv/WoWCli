@@ -1,4 +1,4 @@
-"""Discover and gather a visible herb or vein through the normal loot session."""
+"""Gather herbs, ore, and skins through the normal loot session."""
 
 import math
 
@@ -9,32 +9,51 @@ from wowcli.session import emit_data
 COMMANDS = {"gather-nearby", "gather"}
 CHEST_TYPE = 3
 UNAVAILABLE_FLAGS = 0x01 | 0x10  # In use or not selectable.
+UNIT_FLAG_SKINNABLE = 0x04000000
+OTHER_CORPSE_SKILL_FLAGS = 0x00000100 | 0x00000200 | 0x00008000
+SKINNING = ("skinning", 393, (102216, 74522, 50305, 32678, 10768, 8618, 8617, 8613))
 SKILLS = {
     2: ("herbalism", 182, (110413, 74519, 50300, 28695, 11993, 3570, 2368, 2366)),
     3: ("mining", 186, (102161, 74517, 50310, 29354, 10248, 3564, 2576, 2575)),
 }
 
 
+def is_skinnable(obj):
+    return (obj is not None and obj.kind == "unit" and not obj.alive()
+            and obj.unit_flags & UNIT_FLAG_SKINNABLE)
+
+
 def is_available(obj, bytes_field, flags_field):
-    return (obj is not None and obj.kind == "go" and (obj.u32(bytes_field) >> 8) & 0xFF == CHEST_TYPE
-            and not obj.u32(flags_field) & UNAVAILABLE_FLAGS and obj.position() is not None)
+    if obj is None or obj.position() is None:
+        return False
+    if obj.kind == "unit":
+        return is_skinnable(obj) and not obj.dynflags & loot.LOOTABLE
+    return (obj.kind == "go" and (obj.u32(bytes_field) >> 8) & 0xFF == CHEST_TYPE
+            and not obj.u32(flags_field) & UNAVAILABLE_FLAGS)
 
 
 def identify(world, obj):
-    info = world.quest_discovery.game_object(world, obj.entry) or {}
-    if not info.get("lock_id"):
-        return None
-    try:
-        requirements = world.client_catalog.lock_skills(info["lock_id"])
-    except OSError as exc:
-        raise ValueError("gathering requires Lock.dbc in the extracted 18414 client data") from exc
-    for lock_skill, rank in requirements:
-        if lock_skill in SKILLS:
-            name, skill_id, spells = SKILLS[lock_skill]
-            learned = next((spell for spell in spells if spell in world.play.known_spells), None)
-            return {"guid": str(obj.guid), "entry": obj.entry, "name": info["name"], "position": obj.position(),
-                    "profession": name, "skill_id": skill_id, "required_rank": rank, "spell_id": learned}
-    return None
+    if obj.kind == "unit":
+        info = world.quest_discovery.creature(world, obj.entry) or {}
+        if not info.get("found") or info["flags"] & OTHER_CORPSE_SKILL_FLAGS:
+            return None
+        profile, rank = SKINNING, None
+    else:
+        info = world.quest_discovery.game_object(world, obj.entry) or {}
+        if not info.get("lock_id"):
+            return None
+        try:
+            requirements = world.client_catalog.lock_skills(info["lock_id"])
+        except OSError as exc:
+            raise ValueError("gathering requires Lock.dbc in the extracted 18414 client data") from exc
+        profile, rank = next(((SKILLS[skill], rank) for skill, rank in requirements if skill in SKILLS), (None, None))
+        if profile is None:
+            return None
+
+    profession, skill_id, spells = profile
+    learned = next((spell for spell in spells if spell in world.play.known_spells), None)
+    return {"guid": str(obj.guid), "entry": obj.entry, "name": info["name"], "position": obj.position(),
+            "profession": profession, "skill_id": skill_id, "required_rank": rank, "spell_id": learned}
 
 
 def nearby(world, bytes_field, flags_field, radius):
@@ -62,11 +81,13 @@ def gather(world, writer, bytes_field, flags_field, money_field, guid):
     if windows.windows:
         raise ValueError("finish the current loot window before gathering")
     obj = play.objs.get(guid)
+    if is_skinnable(obj) and obj.dynflags & loot.LOOTABLE:
+        return {"guid": str(guid), "status": "loot_required"}
     if not is_available(obj, bytes_field, flags_field):
         return {"guid": str(guid), "status": "unavailable"}
     node = identify(world, obj)
     if node is None:
-        raise ValueError("target is not a known herb or mining node")
+        raise ValueError("target is not a supported gathering node or corpse")
     if node["spell_id"] is None:
         return dict(node, status="profession_required")
 
@@ -117,7 +138,7 @@ def execute(world, writer, bytes_field, flags_field, money_field, command, args)
         emit_data(world, "gather_nearby", nearby(world, bytes_field, flags_field, radius))
         return
     if len(args) != 1:
-        raise ValueError("usage: gather NODE_GUID")
+        raise ValueError("usage: gather TARGET_GUID")
     guid = int(args[0])
     if not 0 < guid <= 0xFFFFFFFFFFFFFFFF:
         raise ValueError("node GUID must be a positive 64-bit integer")

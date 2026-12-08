@@ -253,7 +253,7 @@ verb in `wowcli/cli.py`.
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
 | Quests and NPCs | `quest-journal [QUEST_ID]`, `quest-offer GIVER_ENTRY QUEST_ID [go=1]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, `quest-share QUEST_ID`, `quest-share-state`, `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `gossip-hello NPC`, `gossip-select ID\|text=SUBSTR [code=] [guid=] [menu=]`, `faction-select horde\|alliance`, `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
 | Loot | `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `roll`, `master-give`. [Loot guide](docs/loot.md) |
-| Gathering | `gather-nearby [RADIUS]`, `gather NODE_GUID`. [Gather herbs and ore](docs/professions.md#gather-herbs-and-ore) |
+| Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |
 | Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/trade.md) |
 | Combat and spells | `attack NPC`, `attack-stop`, `cast SPELL [target]`, `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, `duel NAME`, `duel-accept [decline]` |
