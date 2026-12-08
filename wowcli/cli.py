@@ -1188,6 +1188,7 @@ class WorldClient:
         self.char_class = None
         self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
         self.battle_pet_journal_body = None
+        self.event_log = None
         self.wild_battle = pet_battle.WildBattle()
         self.casts = casting.CastConfirmation()
         self.client_catalog = ClientCatalog()
@@ -1202,6 +1203,8 @@ class WorldClient:
         for k, v in fields.items():
             parts.append("%s=%s" % (k, v))
         print(" ".join(parts), flush=True)
+        if self.event_log is not None:
+            self.event_log.write(kind, fields)
 
     def resolve_target(self, arg):
         """Verb argument -> raw guid: a known group member name, or an integer
@@ -10060,6 +10063,7 @@ def relog_client(w, args_cli, wait=2.0):
     time.sleep(max(0.0, wait))
     K = auth_login(args_cli.host, args_cli.auth_port, args_cli.account, args_cli.password)
     nw = WorldClient(args_cli.host, args_cli.world_port, K, args_cli.account)
+    nw.event_log = w.event_log
     nw.handshake(K, realm_id=args_cli.realm)
     nw.char_enum()
     if not nw.player_login(guid):
@@ -10265,6 +10269,7 @@ def main():
     # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
     ap.add_argument("--interactive", action="store_true", help="read commands from stdin in the active play session")
+    ap.add_argument("--event-log", help="write gameplay events to a new JSON Lines file")
     ap.add_argument("--step", action="append", default=[],
                     help="one verb line to run after login; repeatable, runs in order given. "
                          "#470 start-zone verbs: "
@@ -10298,6 +10303,22 @@ def main():
         ap.error("--interactive requires --cmd play")
     if not args.account or args.password is None:
         ap.error("no account: pass --account and --password (or set MOP_ACCOUNT / MOP_PASSWORD)")
+    if not args.event_log:
+        return _run_client(args)
+    if args.cmd != "play":
+        ap.error("--event-log requires --cmd play")
+    try:
+        stream = open(args.event_log, "x", encoding="utf-8")
+    except OSError as exc:
+        ap.error(f"could not open event log: {exc}")
+    with stream:
+        try:
+            return _run_client(args, session.EventLog(stream))
+        finally:
+            _graceful_logout()
+
+
+def _run_client(args, event_log=None):
     global TRACE, _PUMP_CLIENT
     TRACE = args.trace
     t0 = time.time()   # issue #61/perf: login-latency measurement point
@@ -10308,6 +10329,7 @@ def main():
         return 0
 
     w = WorldClient(args.host, args.world_port, K, args.account)
+    w.event_log = event_log
     if args.log_movement:
         # #747: MOVEPKT capture (see MoveLog); the summary is printed however the run ends
         atexit.register(attach_movement_log(w, args.log_movement, args.log_movement_out).summary)

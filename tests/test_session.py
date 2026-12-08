@@ -1,9 +1,11 @@
+import io
+import json
 import unittest
 from unittest.mock import Mock
 
 from wowcli.cli import run_verb
 
-from wowcli.session import _command
+from wowcli.session import EventLog, _command
 
 
 class SessionCommandTests(unittest.TestCase):
@@ -29,3 +31,12 @@ class SessionCommandTests(unittest.TestCase):
         for verb in ("cast", "goto-path"):
             with self.subTest(verb=verb), self.assertRaisesRegex(ValueError, "usage: " + verb):
                 run_verb(Mock(), None, verb, strict=True)
+
+
+    def test_event_log_preserves_nested_fields_and_omits_account(self):
+        stream = io.StringIO()
+        EventLog(stream).write("quest_credit", {"data": '{"count":1}', "account": "player"})
+        item = json.loads(stream.getvalue())
+        self.assertEqual(item["event"], "quest_credit")
+        self.assertEqual(item["fields"], {"data": {"count": 1}})
+        self.assertGreaterEqual(item["time_ms"], 0)

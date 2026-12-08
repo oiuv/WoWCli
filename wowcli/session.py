@@ -3,6 +3,7 @@
 import json
 import queue
 import threading
+import time
 
 
 COMMAND_HELP = {
@@ -15,6 +16,25 @@ COMMAND_HELP = {
                    "taxi-list NPC_ENTRY", "taxi-take NPC_ENTRY NODE_ID"],
     "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-battle-start [CREATURE_ENTRY]"],
 }
+
+
+class EventLog:
+    """Record the same gameplay events as stdout, with structured fields."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.started = time.monotonic()
+
+    def write(self, event, fields):
+        data = {key: value for key, value in fields.items() if key != "account"}
+        if isinstance(data.get("data"), str):
+            try:
+                data["data"] = json.loads(data["data"])
+            except ValueError:
+                pass
+        row = {"time_ms": int((time.monotonic() - self.started) * 1000),
+               "event": event, "fields": data}
+        print(json.dumps(row, ensure_ascii=True, separators=(",", ":")), file=self.stream, flush=True)
 
 
 def emit_data(world, event, data):

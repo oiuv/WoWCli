@@ -227,6 +227,11 @@ in targeted commands. Use `face-target GUID` before a cast that requires facing.
 by default. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 
+Record structured gameplay events during a test run with
+`python -m wowcli --cmd play --interactive --event-log playtest.jsonl`.
+The file contains one JSON event per line, with elapsed milliseconds and typed
+fields. Choose a new filename for each run. Console output is still available.
+
 [Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [NPC services](docs/npc-services.md) · [Battle pets](docs/wild-pet-battle.md)
 
 ## Step verbs
