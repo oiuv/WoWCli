@@ -19,6 +19,7 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "quest-v2": "QuestV2.dbc",
     "talent": "Talent.dbc",
     "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
@@ -116,6 +117,13 @@ class ClientCatalog:
             )
             for trigger_id, row in table.records.items()
         ]
+
+    def quest_completion_bit(self, quest_id):
+        table, _ = self._table("quest-v2")
+        if table.fields != 2:
+            raise ValueError("expected the two-column QuestV2.dbc from build 18414")
+        row = table.records.get(quest_id)
+        return table.number(row, 1) if row is not None else None
 
     def talent_choices(self, class_id):
         talents, _ = self._table("talent")

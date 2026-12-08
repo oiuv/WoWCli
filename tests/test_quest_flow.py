@@ -1,0 +1,84 @@
+import struct
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli.cli import BitWriter, ByteReader
+from wowcli.gameplay import quest_progress, quest_rewards
+
+
+class QuestFlowTests(unittest.TestCase):
+    def test_login_bitmap_and_subsequent_changes_use_one_based_quest_bits(self):
+        state = quest_progress.QuestProgress(SimpleNamespace(quest_completion_bit=lambda _: 9))
+        self.assertIsNone(state.completed(25152))
+        bits = BitWriter()
+        bits.bit(0)
+        bits.bits(2, 24)
+        body = bits.flush() + struct.pack("<IBI", 3, 0, 1135753200) + bytes((0, 1, 4))
+        state.receive(quest_progress.INITIAL_SETUP, ByteReader(body))
+        self.assertTrue(state.completed(25152))
+        state.receive(quest_progress.CLEAR_BIT, ByteReader(struct.pack("<I", 9)))
+        self.assertFalse(state.completed(25152))
+        state.receive(quest_progress.SET_BIT, ByteReader(struct.pack("<I", 9)))
+        self.assertTrue(state.completed(25152))
+
+    def test_area_objective_uses_live_flag_or_saved_counter(self):
+        objective = {"type": 10, "object": 197, "storage": 3, "amount": 1}
+        live = {"counts": [0, 0, 0, 0], "state": 0x100 << 3}
+        saved = {"counts": [0, 0, 0, 1], "state": 0}
+        for log in (live, saved):
+            with self.subTest(log=log):
+                self.assertEqual(quest_progress.objective_progress(objective, log, set()),
+                                 {"progress": 1, "progress_source": "quest_log", "complete": True})
+
+    def test_offer_keeps_server_giver_and_each_reward_quantity(self):
+        values = [0] * 72
+        values[1], values[59], values[53], values[64] = 25152, 3143, 80, 7
+        values[25], values[37], values[61], values[40], values[30] = 2, 159, 2, 117, 3
+        values[56], values[70], values[19] = 1, 6948, 1
+        bits = BitWriter()
+        bits.bits(0, 42)
+        bits.bits(5, 9)
+        bits.bits(0, 19)
+        bits.bits(4, 12)
+        bits.bits(0b00101, 5)
+        body = struct.pack("<72I", *values) + bits.flush() + b"QuestDone\x10"
+        offer = quest_rewards.decode_offer(ByteReader(body))
+        self.assertEqual((offer["giver_guid"], offer["title"], offer["reward_text"], offer["xp"], offer["money_copper"]),
+                         ("17", "Quest", "Done", 80, 7))
+        self.assertEqual(offer["choices"], [{"entry": 159, "count": 2}, {"entry": 117, "count": 3}])
+        self.assertEqual(offer["items"], [{"entry": 6948, "count": 1}])
+
+    def test_claim_waits_for_a_new_receipt_and_log_removal(self):
+        quest, cash = 25152, 100
+        active = {quest: {}}
+        before = {"quest": quest, "xp": 25}
+        player = SimpleNamespace(
+            me=lambda: SimpleNamespace(u64=lambda _: cash), quest_log=lambda: active,
+            offer={"quest": quest, "giver_guid": "17", "choices": [{"entry": 159, "count": 2}], "items": []},
+            quest_receipts={quest: before}, item_count=lambda _: 1 if active else 3,
+        )
+        world = SimpleNamespace(play=player, quest_reward=Mock(), emit=Mock())
+
+        def wait(predicate, _timeout):
+            nonlocal cash
+            self.assertFalse(predicate())
+            player.quest_receipts[quest] = dict(before)
+            self.assertFalse(predicate())
+            active.clear()
+            cash += 7
+            return predicate()
+
+        player._wait = wait
+        result = quest_rewards.claim(world, quest, 159, 0)
+        world.quest_reward.assert_called_once_with(quest, 159, 17)
+        self.assertEqual((result["status"], result["wallet_delta"]), ("rewarded", 7))
+        self.assertEqual(result["item_deltas"], [{"entry": 159, "count_delta": 2}])
+        self.assertIsNone(player.offer)
+
+    def test_outside_choice_is_rejected_before_sending(self):
+        player = SimpleNamespace(offer={"quest": 25152, "choices": [{"entry": 159}]})
+        world = SimpleNamespace(play=player, quest_reward=Mock())
+        with self.assertRaisesRegex(ValueError, "outside the offered choices"):
+            quest_rewards.claim(world, 25152, 117, 0)
+        world.quest_reward.assert_not_called()

@@ -9,7 +9,8 @@ import time
 COMMAND_HELP = {
     "Session": ["help", "state", "wait SECONDS", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
-               "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]"],
+               "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
+               "quest-offer GIVER_ENTRY QUEST_ID [go=1]", "quest-claim QUEST_ID [ITEM_ID]"],
     "Character": ["inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",

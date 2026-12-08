@@ -3,6 +3,7 @@
 import math
 import struct
 
+from wowcli.gameplay.quest_progress import objective_progress
 from wowcli.session import emit_data
 
 
@@ -290,10 +291,15 @@ class QuestDiscovery:
             world.play._wait(lambda: entry in self.game_objects, 4.0)
         return self.game_objects.get(entry)
 
-    def quest(self, world, quest):
-        if quest not in self.quests:
+    def prime_quests(self, world, quests):
+        missing = [quest for quest in dict.fromkeys(quests) if quest not in self.quests]
+        for quest in missing:
             world.send_packet(QUEST_QUERY, struct.pack("<I", quest) + b"\x00")
-            world.play._wait(lambda: quest in self.quests, 4.0)
+        if missing:
+            world.play._wait(lambda: all(quest in self.quests for quest in missing), 4.0)
+
+    def quest(self, world, quest):
+        self.prime_quests(world, [quest])
         return self.quests.get(quest)
 
     def nearby(self, world, radius):
@@ -379,11 +385,8 @@ class QuestDiscovery:
         result["status"] = world.play.quest_status(quest_id)
         objectives = []
         log_entry = world.play.quest_log().get(quest_id)
-        counts = log_entry["counts"] if log_entry else []
         for objective in info["objectives"]:
-            objective = dict(objective)
-            storage = objective["storage"]
-            objective["progress"] = counts[storage] if 0 <= storage < len(counts) else None
+            objective = dict(objective, **objective_progress(objective, log_entry, world.play.known_spells))
             if objective["type"] in (0, 3, 11):  # Creature, talk-to, battle pet trainer
                 if objective["object"] > 0:
                     creature = self.creature(world, objective["object"]) or {}

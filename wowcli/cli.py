@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quests, services, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quests, services, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1179,6 +1179,7 @@ class WorldClient:
         self.casts = casting.CastConfirmation()
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
+        self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
         self.npc_services = services.NpcServices()
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
@@ -1588,7 +1589,12 @@ class WorldClient:
     # --- housekeeping -----------------------------------------------------
     def auto(self, op, body):
         self.play.on_packet(op, body)
-        if op in quests.DECODERS:
+        if op in quest_progress.REPLIES:
+            try:
+                self.quest_progress.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("quest progress decode failed for 0x%04X: %s" % (op, exc))
+        elif op in quests.DECODERS:
             try:
                 self.quest_discovery.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
@@ -4194,6 +4200,13 @@ def run_verb(w, args_cli, line, *, strict=False):
             result["last_cast_failure"] = w.play.combat.last_cast_failure
         session.emit_data(w, "combat_state", result)
         return
+    if verb == "quest-journal":
+        w.quest_progress.journal(w, rest)
+        return
+    if verb in quest_rewards.COMMANDS:
+        positional, options = _kv_split(rest)
+        quest_rewards.execute(w, verb, positional, options, UF_PLAYER_COINAGE)
+        return
     if verb in quests.COMMANDS:
         try:
             w.quest_discovery.execute(w, BitWriter, verb, rest, nav_module() if verb == "quest-go" else None)
@@ -6209,13 +6222,10 @@ SMSG_LEARNED_SPELL = 0x129A
 SMSG_REMOVED_SPELL = 0x14C3
 SMSG_SPELL_FAILURE = 0x04AF
 SMSG_ATTACK_SWING_ERROR = 0x11E1
-SMSG_QUESTGIVER_OFFER_REWARD = 0x074F
-SMSG_QUESTGIVER_QUEST_COMPLETE = 0x0346
 SMSG_QUESTGIVER_QUEST_DETAILS = 0x134C
 SMSG_QUESTGIVER_QUEST_FAILED = 0x12DE
 SMSG_QUESTGIVER_QUEST_INVALID = 0x027D
 SMSG_QUESTGIVER_QUEST_LIST = 0x02D4
-SMSG_QUESTGIVER_REQUEST_ITEMS = 0x0277
 SMSG_QUESTGIVER_STATUS = 0x1275
 SMSG_QUESTGIVER_STATUS_MULTIPLE = 0x06CE
 SMSG_QUESTUPDATE_ADD_CREDIT = 0x1645
@@ -6591,9 +6601,10 @@ class PlayState:
         self.known_spells = set()
         self.talent_layout = None
         self.quest_prev = None          # qid -> (state, counts) at the last own-player update
-        self.quest_required = {}        # qid -> {count_value: required} from SMSG_QUESTUPDATE_ADD_CREDIT
         self.quest_credit = {}          # (qid, objectId) -> (count, required)
         self.quest_rewarded = set()
+        self.quest_receipts = {}
+        self.quest_reward_error = None
         self.quest_completed_pkt = set()
         self.quest_failed = set()
         self.quest_details = None       # last SMSG_QUESTGIVER_QUEST_DETAILS quest id
@@ -6842,7 +6853,7 @@ class PlayState:
             if st & QUEST_STATE_COMPLETE or qid in self.quest_completed_pkt:
                 return "complete"
             return "incomplete"
-        if qid in self.quest_rewarded:
+        if qid in self.quest_rewarded or self.w.quest_progress.completed(qid) is True:
             return "rewarded"
         return "none"
 
@@ -7041,24 +7052,8 @@ class PlayState:
             self.quest_window_t = time.time()
             self.quest_details = struct.unpack_from("<I", body, 88)[0]
             log("[QUEST] id=%d event=details" % self.quest_details)
-        elif op == SMSG_QUESTGIVER_OFFER_REWARD and len(body) >= 66 * 4:
-            u = struct.unpack_from("<66I", body, 0)
-            choices = [u[i] for i in (37, 40, 55, 23, 58, 65)]
-            n = u[25]
-            self.offer = {"quest": u[1], "choices": [c for c in choices[:max(n, 0)] if c] if n else [],
-                          "t": time.time()}
-            self.quest_window_t = time.time()
-            log("[QUEST] id=%d event=offer-reward choices=%s" % (u[1], self.offer["choices"] or "-"))
-        elif op == SMSG_QUESTGIVER_REQUEST_ITEMS and len(body) >= 36:
-            u = struct.unpack_from("<9I", body, 0)
-            self.request_items = {"quest": u[8], "can_complete": u[3] == 0x5F, "t": time.time()}
-            self.quest_window_t = time.time()
-            log("[QUEST] id=%d event=request-items can_complete=%d" % (u[8], int(u[3] == 0x5F)))
-        elif op == SMSG_QUESTGIVER_QUEST_COMPLETE and len(body) >= 13:
-            qid = struct.unpack_from("<I", body, 9)[0]
-            self.quest_rewarded.add(qid)
-            self.quest_completed_pkt.discard(qid)
-            log("[QUEST] id=%d event=rewarded" % qid)
+        elif op in quest_rewards.REPLIES:
+            quest_rewards.receive(self, op, ByteReader(body))
         elif op == SMSG_QUEST_UPDATE_COMPLETE and len(body) >= 4:
             qid = struct.unpack_from("<I", body, 0)[0]
             if qid not in self.quest_completed_pkt:
@@ -7075,10 +7070,13 @@ class PlayState:
         elif op == SMSG_QUESTUPDATE_ADD_CREDIT and len(body) >= 15:
             cnt, otype, qid, req, obj = struct.unpack_from("<HBIHI", body, 0)
             self.quest_credit[(qid, obj)] = (cnt, req)
-            self.quest_required.setdefault(qid, {})[cnt] = req
+            session.emit_data(self.w, "quest_credit", {"quest": qid, "object": obj, "type": otype,
+                                                       "count": cnt, "required": req})
         elif op == SMSG_QUESTUPDATE_ADD_CREDIT_SIMPLE and len(body) >= 9:
             obj, qid, otype = struct.unpack_from("<IIB", body, 0)
             self.quest_credit[(qid, obj)] = (1, 1)
+            session.emit_data(self.w, "quest_credit", {"quest": qid, "object": obj, "type": otype,
+                                                       "count": 1, "required": 1})
             log("[QUEST] id=%d event=progress i=1/1 object=%d" % (qid, obj))
         elif op == SMSG_QUESTGIVER_QUEST_INVALID and len(body) >= 5:
             self.quest_invalid = (time.time(), struct.unpack_from("<I", body, 1)[0])
@@ -7312,8 +7310,11 @@ class PlayState:
                 pst, pcnt = prev[q]
             for i, (a, b) in enumerate(zip(pcnt, cnt)):
                 if b != a:
-                    req = self.quest_required.get(q, {}).get(b, "?")
-                    log("[QUEST] id=%d event=progress i=%d/%s obj=%d" % (q, b, req, i))
+                    definition = self.w.quest_discovery.quests.get(q, {})
+                    required = next((item["amount"] for item in definition.get("objectives", ())
+                                     if item["storage"] == i and item["type"] not in (5, 10)
+                                     and item["type"] not in quest_progress.LIVE_REQUIREMENTS), "?")
+                    log("[QUEST] id=%d event=progress i=%d/%s obj=%d" % (q, b, required, i))
             if st & QUEST_STATE_COMPLETE and not pst & QUEST_STATE_COMPLETE:
                 if q not in self.quest_completed_pkt:
                     log("[QUEST] id=%d event=complete" % q)
@@ -7322,6 +7323,7 @@ class PlayState:
                 log("[QUEST] id=%d event=failed" % q)
         for q in prev:
             if q not in snap:
+                self.quest_completed_pkt.discard(q)
                 if q in self.quest_rewarded:
                     log("[QUEST] id=%d event=left-log (rewarded)" % q)
                 else:
@@ -8419,6 +8421,7 @@ class PlayState:
     def accept(self, verb, args, entry, qid, kv):
         st = self.quest_status(qid)
         if st in ("incomplete", "complete"):
+            session.emit_data(self.w, "quest_accept_result", {"quest": qid, "status": "already_in_log", "quest_status": st})
             self.ok(verb, args, "already-in-log")
             return
         is_go = kv.get("go", "0") not in ("0", "")
@@ -8440,6 +8443,8 @@ class PlayState:
             if self.quest_status(qid) not in ("incomplete", "complete"):
                 self.w.quest_accept(qid, npc.guid)
             if self._wait(lambda: self.quest_status(qid) in ("incomplete", "complete"), 8.0):
+                session.emit_data(self.w, "quest_accept_result", {"quest": qid, "status": "accepted",
+                                                                 "quest_status": self.quest_status(qid)})
                 self.ok(verb, args, "state=%s" % self.quest_state_str(qid))
                 return
             if self.quest_invalid is not None:
@@ -8447,49 +8452,40 @@ class PlayState:
         self.stuck(verb, args, "accept-failed%s" % (" invalid=%d" % self.quest_invalid[1] if self.quest_invalid else ""), qid)
 
     def choose_reward(self, verb, args, guid, qid, index):
-        off = self.offer
-        choices = off["choices"] if off and off["quest"] == qid else []
-        item = choices[index] if 0 <= index < len(choices) else (choices[0] if choices else 0)
-        self.w.quest_reward(qid, item, guid)
-        if self._wait(lambda: qid in self.quest_rewarded, 8.0):
+        offer = self.offer
+        if offer is None or offer["quest"] != qid:
+            return False
+        if guid is not None and str(guid) != offer["giver_guid"]:
+            raise ValueError("reward giver does not match the active offer")
+        item = quest_rewards.item_at(offer, index)
+        result = quest_rewards.claim(self.w, qid, item, UF_PLAYER_COINAGE)
+        if result["status"] == "rewarded":
             self.ok(verb, args, "reward-item=%d" % item)
             return True
         return False
 
     def turnin(self, verb, args, entry, qid, kv):
-        if qid in self.quest_rewarded and self.quest_status(qid) == "rewarded":
+        status = self.quest_status(qid)
+        if status == "rewarded":
+            session.emit_data(self.w, "quest_claim", {"quest": qid, "status": "already_rewarded"})
             self.ok(verb, args, "already-rewarded")
             return
-        if self.quest_status(qid) == "none":
+        if status == "none":
             self.stuck(verb, args, "quest-not-in-log", qid)
         is_go = kv.get("go", "0") not in ("0", "")
         idx = int(kv.get("reward", 0))
         npc = self.goto_object(verb, args, entry, ("go",) if is_go else ("unit",), float(kv.get("range", 3.5)),
                                float(kv.get("timeout", 300)), float(kv.get("stuck", 30)), quest=qid)
-        for attempt in range(3):
-            self.offer = None
-            self.request_items = None
-            if is_go:
-                self.w.gameobject_use(npc.guid)
-            else:
-                self.face(npc.position())
-                self.questgiver_hello(npc.guid)
-            self.w.pump(1.0)
-            self.w.quest_complete(qid, npc.guid)
-            self._wait(lambda: (self.offer and self.offer["quest"] == qid)
-                       or (self.request_items and self.request_items["quest"] == qid), 5.0)
-            if self.request_items and self.request_items["quest"] == qid and not self.offer:
-                if not self.request_items["can_complete"]:
-                    self.stuck(verb, args, "quest-items-missing", qid)
-                self.questgiver_request_reward(npc.guid, qid)
-                self._wait(lambda: self.offer and self.offer["quest"] == qid, 5.0)
-            if self.offer and self.offer["quest"] == qid:
+        for _ in range(3):
+            offer = quest_rewards.open_offer(self.w, npc, qid, is_go)
+            if offer["status"] == "offered":
                 if self.choose_reward(verb, args, npc.guid, qid, idx):
                     return
-            if qid in self.quest_rewarded:
-                self.ok(verb, args)
-                return
-        err = getattr(self, "quest_reward_error", None)
+                break
+            if offer["status"] != "unconfirmed":
+                session.emit_data(self.w, "quest_offer", offer)
+                self.stuck(verb, args, offer["status"], qid)
+        err = self.quest_reward_error
         self.stuck(verb, args, "turnin-failed status=%s%s" % (
             self.quest_status(qid), " reward-error=%d" % err[2] if err and err[1] == qid else ""), qid)
 
@@ -9070,7 +9066,7 @@ def run_play_verb(w, args_cli, verb, rest):
         off = ps.offer
         if not off:
             ps.stuck(verb, args, "no-offer-pending")
-        if not ps.choose_reward(verb, args, int(kv.get("guid", 0)) or (w.gossip or {}).get("guid", 0) or w.char_guid,
+        if not ps.choose_reward(verb, args, int(kv["guid"]) if "guid" in kv else None,
                                 off["quest"], int(pos[0]) if pos else 0):
             ps.stuck(verb, args, "reward-not-confirmed", off["quest"])
     elif verb == "talk":

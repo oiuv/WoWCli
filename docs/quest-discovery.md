@@ -19,6 +19,23 @@ When `data/dbc/AreaTrigger.dbc` is available, normal walking reports entering an
 area triggers to the realm. A quest POI indicates the area to explore. Walk through the
 actual trigger and check the quest log for progress.
 
+## Quest journal and rewards
+
+- `quest-journal` lists active quests, their status and current objective counts.
+  `quest-journal QUEST_ID` looks up a specific quest. `rewarded_bit` comes from the
+  realm's completion data and the ID mapping in the extracted `QuestV2.dbc`. A
+  null value means WoWCli could not determine the bit for that quest. A receipt
+  is available when this session received the server's reward confirmation.
+- `quest-offer GIVER_ENTRY QUEST_ID` opens the turn-in dialog and reports the
+  experience, copper, fixed rewards, and reward choices sent by the realm.
+  Append `go=1` when the quest giver is a world object.
+- `quest-claim QUEST_ID [ITEM_ID]` claims an open offer. Supply an item ID
+  from the offer when it has multiple choices. A confirmed claim includes
+  the server's receipt and any inventory and wallet changes observed by WoWCli.
+- `turnin GIVER_ENTRY QUEST_ID [reward=INDEX]` opens and claims in one command.
+  The optional choice index starts at zero. Use the two-step flow to inspect
+  the choices before claiming.
+
 ## Live check
 
 An ordinary level 1 paladin found Marshal McBride with `quest-nearby`. Opening his dialog
@@ -30,3 +47,10 @@ marker, and received the reward. The character reached level 3.
 On the 5.4.8 test realm, a level 4 paladin walked into trigger 197 while exploring
 The Fargodeep Mine (62). The realm marked the objective complete, and the quest was
 still complete after the character logged in again.
+
+On the 5.4.8 test realm, a level 1 orc accepted *Your Place In The World*
+(25152) and used `quest-offer` and `quest-claim` to receive 80 XP. The quest
+still showed as rewarded after reconnecting. For *Cutting Teeth* (25126), the
+journal tracked six Mottled Boar kills. Gornek offered three item choices.
+`turnin` selected Mottled Bracers (53378). WoWCli observed the item in the
+character's bags, a wallet increase of 325 copper, and a receipt for 440 XP.
