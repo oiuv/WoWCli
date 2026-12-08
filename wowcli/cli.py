@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, mail_send, merchant, professions, quests, services, talents, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, mail_send, merchant, professions, quests, services, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -219,13 +219,6 @@ CMSG_LOOT_MASTER_GIVE = 0x1DE1
 SMSG_LOOT_START_ROLL = 0x0EAA
 SMSG_LOOT_ROLL = 0x1840
 SMSG_LOOT_ROLL_WON = 0x0A3A
-
-CMSG_INITIATE_TRADE = 0x0267
-CMSG_SET_TRADE_ITEM = 0x03D5
-CMSG_SET_TRADE_GOLD = 0x14E3
-CMSG_ACCEPT_TRADE = 0x144D
-CMSG_CANCEL_TRADE = 0x1941
-SMSG_TRADE_STATUS = 0x1963
 
 CMSG_LFG_JOIN = 0x046B
 CMSG_LFG_SET_ROLES = 0x08A2
@@ -1196,6 +1189,7 @@ class WorldClient:
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.npc_services = services.NpcServices()
+        self.trade_session = trade.TradeSession()
         self.inventory_failure = None
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
 
@@ -1826,8 +1820,15 @@ class WorldClient:
             self._parse_loot_roll(body)
         elif op == SMSG_LOOT_ROLL_WON:
             self._parse_loot_roll_won(body)
-        elif op == SMSG_TRADE_STATUS:
-            self._parse_trade_status(body)
+        elif op in (trade.STATUS, trade.OFFER):
+            try:
+                reader = ByteReader(body)
+                if op == trade.STATUS:
+                    self.trade_session.receive_status(self, *trade.decode_status(reader))
+                else:
+                    self.trade_session.receive_offer(self, *trade.decode_offer(reader))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("trade decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_RESURRECT_REQUEST:
             self._parse_resurrect_request(body)
         elif op == SMSG_SUMMON_REQUEST:
@@ -3783,65 +3784,6 @@ class WorldClient:
         log("sent CMSG_LOOT_MASTER_GIVE slot=%s target=%d loot=%d" % (slot, t, g))
         self.emit("master_give", slot=slot, target=t)
 
-    # --- S1b: trade --------------------------------------------------------
-    def trade_open(self, target_guid):
-        """CMSG_INITIATE_TRADE (TradeHandler.cpp:636-657): bits
-        [5,1,4,2,3,7,0,6], byteseq [4,6,2,0,3,7,5,1]."""
-        g = int(target_guid)
-        gb = g.to_bytes(8, "little")
-        bw = BitWriter()
-        for idx in (5, 1, 4, 2, 3, 7, 0, 6):
-            bw.bit(gb[idx] != 0)
-        body = bw.flush() + guid_byte_seq(g, (4, 6, 2, 0, 3, 7, 5, 1))
-        self.send_packet(CMSG_INITIATE_TRADE, body)
-        log("sent CMSG_INITIATE_TRADE -> %d" % g)
-        self.emit("trade_open", target=g)
-
-    def trade_item(self, trade_slot, bag, slot):
-        """CMSG_SET_TRADE_ITEM (TradeHandler.cpp:799-808): u8 tradeSlot, u8
-        slot (bag slot), u8 bag - in that order."""
-        self.send_packet(CMSG_SET_TRADE_ITEM, struct.pack("<BBB", int(trade_slot), int(slot), int(bag)))
-        log("sent CMSG_SET_TRADE_ITEM tradeSlot=%s bag=%s slot=%s" % (trade_slot, bag, slot))
-
-    def trade_gold(self, amount):
-        """CMSG_SET_TRADE_GOLD (TradeHandler.cpp:786-798): u64 gold."""
-        self.send_packet(CMSG_SET_TRADE_GOLD, struct.pack("<Q", int(amount)))
-        log("sent CMSG_SET_TRADE_GOLD amount=%d" % amount)
-
-    def trade_accept(self):
-        """CMSG_ACCEPT_TRADE (TradeHandler.cpp:333): empty body."""
-        self.send_packet(CMSG_ACCEPT_TRADE, b"")
-        log("sent CMSG_ACCEPT_TRADE")
-
-    def trade_cancel(self):
-        """CMSG_CANCEL_TRADE (TradeHandler.cpp:629, HandleCancelTradeOpcode): empty body. Used
-        between S7 T17 sub-cases to guarantee a fresh trade session instead of reusing a stale one
-        (a refused CheckTrade() never cancels the trade itself - #193)."""
-        self.send_packet(CMSG_CANCEL_TRADE, b"")
-        log("sent CMSG_CANCEL_TRADE")
-
-    _TRADE_STATUS_NAMES = {
-        0: "failed", 1: "target_stunned", 2: "initiated", 3: "currency_not_tradable",
-        4: "player_not_found", 5: "too_far_away", 6: "accepted", 7: "dead",
-        9: "state_changed", 10: "wrong_faction", 11: "already_trading",
-        13: "restricted_account", 14: "complete", 15: "logging_out",
-        16: "player_ignored", 17: "target_logging_out", 18: "petition",
-        20: "stunned", 21: "player_busy", 22: "wrong_realm",
-        23: "not_enough_currency", 24: "proposed", 27: "unaccepted",
-        28: "target_dead", 30: "cancelled", 31: "not_on_taplist",
-    }
-
-    def _parse_trade_status(self, body):
-        """SMSG_TRADE_STATUS (TradeHandler.cpp:35-75): 1 bit unk, 5 bits
-        status, then a status-specific tail we don't need for the EVT name."""
-        try:
-            r = ByteReader(body)
-            r.read_bit()
-            status = r.read_bits(5)
-            self.emit("trade", status=self._TRADE_STATUS_NAMES.get(status, str(status)))
-        except (IndexError, struct.error) as exc:
-            log("SMSG_TRADE_STATUS parse failed: %s" % exc)
-
     # --- S1b: loot roll SMSG parses ------------------------------------------
     def _parse_loot_start_roll(self, body):
         """SMSG_LOOT_START_ROLL (Group.cpp:848-895 BuildStartLootRollPacket)."""
@@ -4627,6 +4569,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
                          UF_PLAYER_BUYBACK_PRICE, verb, rest)
         return
+    if verb in trade.COMMANDS:
+        trade.execute(w, packed_guid, verb, rest, UF_PLAYER_COINAGE)
+        return
     if verb == "mail-send":
         mail_send.execute(w, BitWriter, line, UF_PLAYER_COINAGE)
         return
@@ -4927,18 +4872,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         target = resolve(rest[1])
         if target:
             w.loot_master_give(int(rest[0]), target)
-    elif verb == "trade-open":
-        target = resolve(rest[0])
-        if target:
-            w.trade_open(target)
-    elif verb == "trade-item":
-        w.trade_item(int(rest[0]), int(rest[1]), int(rest[2]))
-    elif verb == "trade-gold":
-        w.trade_gold(int(rest[0]))
-    elif verb == "trade-accept":
-        w.trade_accept()
-    elif verb == "trade-cancel":
-        w.trade_cancel()
     elif verb == "lfg-join":
         roles = 0
         dungeon = None

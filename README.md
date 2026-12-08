@@ -251,7 +251,8 @@ verb in `wowcli/cli.py`.
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `mount`, `taxi`, `areatrigger ID` |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
 | Quests and NPCs | `quest-accept`, `quest-share`, `quest-complete`, `quest-reward`, `gossip-hello NPC`, `gossip-select ID\|text=SUBSTR [code=] [guid=] [menu=]`, `faction-select horde\|alliance`, `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
-| Loot and trade | `loot`, `loot-all [seconds]`, `roll`, `master-give`, `trade-open`, `trade-item`, `trade-gold`, `trade-accept`, `trade-cancel` |
+| Loot | `loot`, `loot-all [seconds]`, `roll`, `master-give` |
+| Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/trade.md) |
 | Combat and spells | `attack NPC`, `attack-stop`, `cast SPELL [target]`, `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, `duel NAME`, `duel-accept [decline]` |
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |
 | Dungeon finder | `lfg-join`, `lfg-roles`, `lfg-accept`, `lfg-teleport`, `lfg-leave` |
