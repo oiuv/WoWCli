@@ -40,6 +40,11 @@ def execute(world, equipment_field, args, options):
         raise ValueError("item use timeout must be finite and positive")
 
     guid, entry, equipped = _item_at(world, bag, slot, equipment_field)
+    result = confirm(world, bag, slot, guid, entry, timeout=timeout, equipped=equipped)
+    emit_data(world, "item_use_result", result)
+
+
+def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_guid=None, dest=None):
     initial_count = world.play.item_count(entry)
     active = world.play.combat.blocking_cooldown(world.char_guid, item_id=entry)
     sequence = None
@@ -48,7 +53,10 @@ def execute(world, equipment_field, args, options):
     else:
         world.inventory_failure = None
         with world.casts.expect(item_guid=guid) as sequence:
-            world.use_item(bag, slot, guid, sequence=sequence)
+            if target_guid is None and dest is None:
+                world.use_item(bag, slot, guid, sequence=sequence)
+            else:
+                world.play.use_item_target(bag, slot, guid, target_guid=target_guid, dest=dest, sequence=sequence)
             world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid), timeout)
             result = world.casts.result or _inventory_rejection(world, guid)
             if result and result["status"] == "executed":
@@ -65,6 +73,5 @@ def execute(world, equipment_field, args, options):
             if estimates:
                 result["estimated_cooldown"] = max(estimates, key=lambda row: row["remaining_ms"])
     summary = inventory.describe_item(world, guid, entry, initial_count)
-    emit_data(world, "item_use_result",
-              dict(result, item_id=entry, item_guid=str(guid), name=summary["name"], bag=bag, slot=slot,
-                   equipped=equipped, cast_sequence=sequence, consumed=consumed, remaining_in_bags=remaining))
+    return dict(result, item_id=entry, item_guid=str(guid), name=summary["name"], bag=bag, slot=slot,
+                equipped=equipped, cast_sequence=sequence, consumed=consumed, remaining_in_bags=remaining)

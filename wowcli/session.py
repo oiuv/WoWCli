@@ -10,6 +10,7 @@ COMMAND_HELP = {
     "Session": ["help", "state", "wait SECONDS", "plugins", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
+               "quest-item QUEST_ID", "quest-use QUEST_ID [GUID|self|at=X,Y,Z] [timeout=SECONDS]",
                "accept GIVER_ENTRY QUEST_ID", "abandon QUEST_ID [timeout=SECONDS]",
                "quest-offer GIVER_ENTRY QUEST_ID [go=1]", "quest-claim QUEST_ID [ITEM_ID]",
                "quest-share QUEST_ID", "quest-share-state", "quest-share-accept [QUEST_ID]",

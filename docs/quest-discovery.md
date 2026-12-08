@@ -41,6 +41,21 @@ actual trigger and check the quest log for progress.
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
 
+## Use an item provided by a quest
+
+Run `quest-item QUEST_ID` to see the item listed by the realm as part of
+an active quest, including its bag, slot, and carried count. The command
+reports `no_source_item` when the quest has no declared item.
+
+Run `quest-use QUEST_ID [GUID|self|at=X,Y,Z]` to use it. Omit the target
+for an ordinary item use, or supply the GUID of a visible creature,
+player, or object. Move into range first. Use `nearby` to get a target
+GUID or `quest-go` to approach an objective area.
+
+`quest_use_result` includes the observed item result and snapshots of the
+quest before and after use. A spell can execute before an objective
+changes. Use `quest-journal` to check a later update.
+
 ## Share quests with the group
 
 1. Run `quest-share QUEST_ID` for an active quest that supports sharing.
@@ -85,3 +100,9 @@ The second invitation was accepted, the quest appeared in the receiver's log,
 and the sharer received `accepted`. A third share returned
 `already_has_quest` for that member. The temporary party member then left,
 restoring the original roster.
+
+An ordinary level 4 orc accepted *Lazy Peons* (25134). `quest-item 25134`
+found Foreman's Blackjack (16114) in the player's bags. Using it with
+`quest-use 25134 GUID` woke a sleeping peon and advanced the objective from
+0/4 to 1/4. The item remained in the bags. A fresh login confirmed both the
+saved objective count and the item.

@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4348,6 +4348,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-journal":
         w.quest_progress.journal(w, rest)
         return
+    if verb in quest_items.COMMANDS:
+        positional, options = _kv_split(rest)
+        quest_items.execute(w, verb, positional, options)
+        return
     if verb in quest_sharing.COMMANDS:
         w.quest_sharing.execute(w, verb, rest)
         return
@@ -7582,11 +7586,11 @@ class PlayState:
         log("sent CMSG_PET_ACTION attack pet=%d target=%d" % (pet, target))
         return True
 
-    def use_item_target(self, bag, slot, item_guid, target_guid=None, dest=None):
+    def use_item_target(self, bag, slot, item_guid, target_guid=None, dest=None, *, sequence=1):
         """CMSG_USE_ITEM (SpellHandler.cpp HandleUseItemOpcode) with a unit/GO target (targetGuid mask [1,0,5,3,6,4,7,2],
         byte-seq [1,4,3,6,2,0,7,5] after the itemTargetGuid seq) or a ground dest; plain use otherwise."""
         if target_guid is None:
-            return self.w.use_item(bag, slot, item_guid, dest=dest)
+            return self.w.use_item(bag, slot, item_guid, dest=dest, sequence=sequence)
         igb = int(item_guid).to_bytes(8, "little")
         tgb = int(target_guid).to_bytes(8, "little")
         bw = BitWriter()
@@ -7609,7 +7613,7 @@ class PlayState:
         for idx in (1, 4, 3, 6, 2, 0, 7, 5):
             if tgb[idx]:
                 tail.append(tgb[idx] ^ 1)
-        tail += struct.pack("<B", 1)
+        tail += struct.pack("<B", sequence)
         self.w.send_packet(CMSG_USE_ITEM, struct.pack("<BB", int(slot), int(bag)) + bw.flush() + bytes(tail))
         log("sent CMSG_USE_ITEM bag=%d slot=%d item=%d target=%d" % (bag, slot, item_guid, target_guid))
 
