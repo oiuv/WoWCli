@@ -53,7 +53,9 @@ COMMAND_HELP = {
              'mail-send MAILBOX_ENTRY RECIPIENT "SUBJECT" [body="TEXT"] [money=N] [items=BAG:SLOT,...] [cod=N]'],
     "Bags": ["item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT"],
-    "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]"],
+    "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]",
+                  "repair-list", "repair-item NPC_ENTRY EQUIPMENT_SLOT", "repair-item NPC_ENTRY BAG SLOT",
+                  "repair-all NPC_ENTRY"],
     "Bank": ["bank-list BANKER_ENTRY", "bank-deposit BANKER_ENTRY BAG SLOT", "bank-withdraw BANKER_ENTRY BAG SLOT"],
     "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-battle-start [CREATURE_ENTRY]"],
 }

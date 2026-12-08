@@ -25,6 +25,24 @@ A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 | 15-18 | `main-hand`, `off-hand`, `ranged`, `tabard` |
 | 19-22 | `bag1`, `bag2`, `bag3`, `bag4` |
 
+## Repairs
+
+Use `npc-services [RADIUS]` to find NPCs with the repair flag.
+
+| Command | Effect |
+| --- | --- |
+| `repair-list` | Show damaged equipped and carried items with their current and maximum durability. |
+| `repair-item NPC_ENTRY EQUIPMENT_SLOT` | Repair the item in a named or numbered equipment slot, for example `chest`. |
+| `repair-item NPC_ENTRY BAG SLOT` | Repair a carried item. Use the bag and slot in the damage list. |
+| `repair-all NPC_ENTRY` | Ask the merchant to repair equipped and carried items. `repair NPC_ENTRY` does the same. |
+
+Repairs pay from the character's wallet. A `repair_result` includes the
+durability changes, any remaining damage, and the observed copper spent.
+The result can be `repaired`, `partially_repaired`, `already_full`, or
+`unconfirmed` if the client observed no repair. The realm sends no
+standalone acknowledgment for repairs. WoWCli verifies them using the
+item and wallet updates after `CMSG_REPAIR_ITEM`.
+
 ## Live check
 
 An ordinary level 5 paladin equipped a belt in the specified waist slot and
@@ -36,3 +54,13 @@ two-handed hammer, and the client reported reason code 13.
 The belt and gloves were still equipped after login. The player removed them
 with automatic placement and an explicit backpack destination, restoring the
 original equipment, items, and bag positions before logging out.
+
+## Live repair check
+
+At Kurran Steele in Goldshire, Aldric tried to repair a broken sword
+with 11 copper. The realm left both the sword and wallet unchanged.
+After selling gray loot, Aldric repaired the equipped vest for 41 copper
+and repaired the pants from a backpack slot for 30 copper. A repair-all
+request restored six remaining items for 69 copper. Repeating it with
+full durability spent nothing. A new session showed the repaired
+equipment, no remaining damaged items, and the same 94 copper balance.

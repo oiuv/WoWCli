@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4235,6 +4235,12 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in talents.COMMANDS:
         talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, verb, rest)
         return
+    if verb == "repair-list":
+        if rest:
+            raise ValueError("usage: repair-list")
+        repair.report_damage(w, UF_PLAYER_INV_SLOTS,
+                             (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY), UF_PLAYER_COINAGE)
+        return
     if verb == "inventory-state":
         if rest:
             raise ValueError("inventory-state does not take arguments")
@@ -6324,7 +6330,6 @@ CMSG_SET_PRIMARY_TALENT_TREE = 0x06C6       # u32 specialization tab (SkillHandl
 # ChrSpecialization per class): Arms, Retribution, Beast Mastery, Assassination, Shadow, Frost, Elemental, Arcane,
 # Affliction, Windwalker, Balance
 DEFAULT_DPS_SPEC_TAB = {1: 0, 2: 2, 3: 0, 4: 0, 5: 2, 6: 1, 7: 0, 8: 0, 9: 0, 10: 1, 11: 0}
-CMSG_REPAIR_ITEM = 0x02C1        # NPCHandler.cpp HandleRepairItemOpcode (item guid 0 = repair all)
 CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
@@ -8769,7 +8774,7 @@ def _is_int(tok):
 PLAY_VERBS = ("goto-path", "goto-npc", "goto-go", "kill", "accept", "accept-go", "turnin", "turnin-go", "talk",
               "use-go", "use-item", "spellclick", "collect", "wait-quest", "vehicle-wait", "wait-map", "wait-level",
               "choose-reward", "hold", "follow", "pet-cast", "vehicle-cast", "quest-log", "inventory", "objects",
-              "equip", "pet-attack", "pet-follow", "pet-stay", "vehicle-exit", "relog", "spirit-healer", "sell", "destroy", "cast-on", "buy", "react", "abandon", "repair", "rest", "probe-attack", "pet-passive", "pet-defensive", "pet-assist", "select-faction",
+              "equip", "pet-attack", "pet-follow", "pet-stay", "vehicle-exit", "relog", "spirit-healer", "sell", "destroy", "cast-on", "buy", "react", "abandon", "repair", "repair-all", "repair-item", "rest", "probe-attack", "pet-passive", "pet-defensive", "pet-assist", "select-faction",
               "gear-up", "spec", "leave-camp", "select-nearest")
 
 
@@ -8820,7 +8825,7 @@ def run_play_verb(w, args_cli, verb, rest):
     # equipping, using). Without it, mobs that followed the character into a quest camp killed it during turn-ins and equips.
     if (os.environ.get("HEADLESS_AUTOFIGHT", "0") not in ("0", "") and not ps.vehicle and not ps.is_dead()
             and verb in ("goto-path", "goto-npc", "goto-go", "accept", "accept-go", "turnin", "turnin-go", "talk", "equip",
-                         "use-item", "use-go", "spellclick", "cast-on", "buy", "sell", "repair", "follow")):
+                         "use-item", "use-go", "spellclick", "cast-on", "buy", "sell", "repair", "follow", "repair-all", "repair-item")):
         for _n in range(8):
             att = ps.attackers()
             if not att or ps.is_dead():
@@ -9591,29 +9596,15 @@ def run_play_verb(w, args_cli, verb, rest):
         ps._careful_rest(verb, full=float(kv.get("full", 0.95)), max_s=float(kv["max"]) if "max" in kv else None)
         me_ = ps.me()
         ps.ok(verb, args, "hp=%s" % ("%d/%d" % (me_.health, me_.max_health) if me_ is not None else "?"))
-    elif verb == "repair":
-        # repair VENDOR_ENTRY: walk to a repair NPC, open it and repair everything (CMSG_REPAIR_ITEM with item guid 0).
-        # Gear breaks after about ten deaths (durability 0): a broken weapon makes every weapon ability fail EQUIPPED_ITEM_CLASS.
-        vendor = ps.goto_object(verb, args, int(pos[0]), ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s)
-        ps.face(vendor.position())
-        w.gossip_hello(vendor.guid)
-        w.pump(1.0)
-        nb = int(vendor.guid).to_bytes(8, "little")
-        ib = bytes(8)
-        bw = BitWriter()
-        for which, idx in (("i", 2), ("i", 5), ("n", 3), ("g", 0), ("n", 7), ("i", 4), ("n", 2), ("i", 0), ("i", 3),
-                           ("n", 6), ("n", 1), ("n", 4), ("i", 6), ("n", 5), ("n", 0), ("i", 7), ("i", 1)):
-            bw.bit(False if which == "g" else ((nb if which == "n" else ib)[idx] != 0))
-        body = bytearray(bw.flush())
-        for which, idx in (("i", 2), ("n", 1), ("i", 1), ("n", 4), ("n", 7), ("n", 3), ("n", 2), ("i", 7), ("n", 5),
-                           ("n", 0), ("i", 5), ("i", 3), ("i", 4), ("i", 6), ("n", 6), ("i", 0)):
-            v = (nb if which == "n" else ib)[idx]
-            if v:
-                body.append(v ^ 1)
-        w.send_packet(CMSG_REPAIR_ITEM, bytes(body))
-        log("sent CMSG_REPAIR_ITEM npc=%d (all items)" % vendor.guid)
-        w.pump(1.5)
-        ps.ok(verb, args, "npc=%d" % vendor.guid)
+    elif verb in ("repair", "repair-all", "repair-item"):
+        entry, target = repair.parse_target(verb, pos)
+        if entry <= 0:
+            raise ValueError("repair NPC entry must be positive")
+        vendor = ps.goto_object(verb, args, entry, ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
+                                pred=lambda obj: bool(obj.u32(UF_UNIT_NPC_FLAGS) & repair.REPAIR_FLAG))
+        outcome = repair.execute(w, BitWriter, vendor, target, UF_PLAYER_INV_SLOTS,
+                                 (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY), UF_PLAYER_COINAGE)
+        ps.ok(verb, args, "npc=%d status=%s" % (vendor.guid, outcome["status"]))
     elif verb == "buy":
         if len(pos) != 2:
             raise ValueError("usage: buy VENDOR_ENTRY ITEM_ID [slot=N] [count=N]")

@@ -270,6 +270,7 @@ verb in `wowcli/cli.py`.
 | Battlegrounds and arenas | `bg-join`, `bg-accept`, `bg-leave`, `bg-queue-leave`, `arena-join SLOT [rated]` |
 | Achievements | `achievements [ID_OR_NAME]`, `achievement-info ACHIEVEMENT_ID`, `achievement-progress [CRITERION_ID]`. [Achievement journal](docs/achievements.md) |
 | Character | `character-stats`, `create NAME RACE CLASS [gender]`. [Character sheet](docs/combat-state.md#character-sheet) |
+| Repairs | `repair-list`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Repairs](docs/equipment.md#repairs) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |
 
 The real-player verbs, which need no GM help, are described in "Playing without GM help" below.
