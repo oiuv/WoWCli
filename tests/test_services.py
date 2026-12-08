@@ -22,6 +22,18 @@ class NpcServiceTests(unittest.TestCase):
             "required_skill": 33, "required_rank": 75, "state": 1,
         })
 
+    def test_vendor_slots_and_extended_cost_are_read_from_the_packet(self):
+        bits = BitWriter()
+        bits.bits(0, 5)
+        bits.bits(1, 18)
+        bits.bits(0b001, 3)
+        bits.bits(0, 3)
+        payload = struct.pack("<BiIIi6I", 0, -1, 45, 1, -1, 77, 3, 500, 12, 0, 14)
+        result = services.decode_vendor(ByteReader(bits.flush() + payload))
+        offer = result["offers"][0]
+        self.assertEqual((offer["entry"], offer["slot"], offer["price_copper"]), (500, 14, 45))
+        self.assertEqual((offer["stock"], offer["extended_cost"], offer["bundle_count"]), (-1, 12, 3))
+
     def test_taxi_node_mask_keeps_one_based_node_ids(self):
         bits = BitWriter()
         bits.bit(1)

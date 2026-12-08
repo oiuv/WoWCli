@@ -1,4 +1,4 @@
-"""Ordinary trainer and flight master interactions."""
+"""Ordinary NPC service interactions."""
 
 import math
 import struct
@@ -10,8 +10,9 @@ from wowcli.session import emit_data
 TRAINER_LIST_REQUEST, TRAINER_LIST = 0x034B, 0x189F
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
-TRAINER_FLAG, FLIGHT_MASTER_FLAG = 0x10, 0x2000
-COMMANDS = {"npc-services", "trainer-list", "taxi-list", "taxi-take"}
+VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
+TRAINER_FLAG, FLIGHT_MASTER_FLAG, VENDOR_FLAG = 0x10, 0x2000, 0x80
+COMMANDS = {"npc-services", "trainer-list", "taxi-list", "taxi-take", "vendor-list"}
 
 
 def decode_trainer(reader):
@@ -56,6 +57,34 @@ def decode_taxi(reader):
     return {"guid": str(guid.value()), "source": source, "known_nodes": nodes}
 
 
+def decode_vendor(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (5, 7, 1, 3, 6))
+    count = reader.read_bits(18)
+    if count > 255:
+        raise ValueError("invalid merchant item count")
+    extended_costs = []
+    for _ in range(count):
+        reader.read_bit()  # Unfiltered flag
+        extended_costs.append(not reader.read_bit())
+        reader.read_bit()  # Condition indicator
+    guid.masks(reader, (4, 0, 2))
+    reason = reader.read_u8()
+    offers = []
+    for extended in extended_costs:
+        stock, price, offer_type = reader.read_i32(), reader.read_u32(), reader.read_u32()
+        durability, display, bundle, entry = reader.read_i32(), reader.read_u32(), reader.read_u32(), reader.read_u32()
+        extended_cost = reader.read_u32() if extended else None
+        upgrade, slot = reader.read_u32(), reader.read_u32()
+        offers.append({"slot": slot, "type": offer_type, "entry": entry, "stock": stock,
+                       "price_copper": price, "bundle_count": bundle, "extended_cost": extended_cost,
+                       "durability": durability, "display_id": display, "upgrade_id": upgrade})
+    guid.seqs(reader, (3, 7, 0, 6, 2, 1, 4, 5))
+    if reader.remaining():
+        raise ValueError("invalid merchant reply trailer")
+    return {"guid": str(guid.value()), "reason": reason, "offers": offers}
+
+
 def decode_taxi_result(reader):
     return reader.read_bits(4)
 
@@ -67,6 +96,7 @@ def decode_new_node(_reader):
 DECODERS = {
     TRAINER_LIST: decode_trainer,
     TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
+    VENDOR_LIST: decode_vendor,
 }
 
 
@@ -87,11 +117,12 @@ class NpcServices:
                 continue
             flags = obj.u32(field)
             distance = math.dist(world.pos, obj.position())
-            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG):
+            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | VENDOR_FLAG):
                 continue
             found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
-                          "flightmaster": bool(flags & FLIGHT_MASTER_FLAG)})
+                          "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
+                          "vendor": bool(flags & VENDOR_FLAG)})
         for item in found:
             item["name"] = (world.quest_discovery.creature(world, item["entry"]) or {}).get("name")
         return sorted(found, key=lambda item: item["distance"])
@@ -103,6 +134,25 @@ class NpcServices:
         if not world.play._wait(lambda: self.replies.get(TRAINER_LIST, {}).get("guid") == str(npc.guid), 5.0):
             raise ValueError("trainer list not received")
         return self.replies[TRAINER_LIST]
+
+    def open_vendor(self, world, encode, npc):
+        self.replies.pop(VENDOR_LIST, None)
+        request = encode(npc.guid, (6, 7, 3, 1, 2, 0, 4, 5), (0, 7, 1, 6, 4, 3, 5, 2))
+        world.send_packet(VENDOR_LIST_REQUEST, request)
+        if not world.play._wait(lambda: self.replies.get(VENDOR_LIST, {}).get("guid") == str(npc.guid), 5.0):
+            raise ValueError("merchant list not received")
+        return self.replies[VENDOR_LIST]
+
+    def purchase_slot(self, world, encode, npc, item, slot=None):
+        offers = self.open_vendor(world, encode, npc)["offers"]
+        candidates = [offer for offer in offers if offer["type"] == 1 and offer["entry"] == item]
+        if slot is not None:
+            candidates = [offer for offer in candidates if offer["slot"] == slot]
+        if not candidates:
+            raise ValueError("merchant does not list that item at the requested slot")
+        if len(candidates) > 1:
+            raise ValueError("merchant has multiple offers for this item; use vendor-list and provide slot=")
+        return candidates[0]["slot"]
 
     def open_taxi(self, world, encode, npc):
         self.replies.pop(TAXI_LIST, None)
@@ -149,7 +199,8 @@ class NpcServices:
                 suffix = " and a flight node ID" if has_target else ""
                 raise ValueError(f"{command} requires an NPC entry{suffix}")
             entry = int(args[0])
-            flag = TRAINER_FLAG if command.startswith("trainer-") else FLIGHT_MASTER_FLAG
+            flag = {"trainer-list": TRAINER_FLAG, "vendor-list": VENDOR_FLAG,
+                    "taxi-list": FLIGHT_MASTER_FLAG, "taxi-take": FLIGHT_MASTER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
                                          pred=lambda obj: bool(obj.u32(npc_flags) & flag))
             if flag == TRAINER_FLAG:
@@ -157,6 +208,12 @@ class NpcServices:
                 for spell in data["spells"]:
                     record = self.client_record(world, "spell", spell["spell_id"])
                     spell["name"] = record.get("name")
+            elif flag == VENDOR_FLAG:
+                data = dict(self.open_vendor(world, encode, npc), entry=npc.entry)
+                for offer in data["offers"]:
+                    if offer["type"] == 1:
+                        record = self.client_record(world, "item", offer["entry"])
+                        offer["name"] = record.get("name")
             else:
                 data = self.open_taxi(world, encode, npc)
                 if has_target:

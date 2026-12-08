@@ -6605,7 +6605,6 @@ DEFAULT_DPS_SPEC_TAB = {1: 0, 2: 2, 3: 0, 4: 0, 5: 2, 6: 1, 7: 0, 8: 0, 9: 0, 10
 CMSG_REPAIR_ITEM = 0x02C1        # NPCHandler.cpp HandleRepairItemOpcode (item guid 0 = repair all)
 CMSG_QUESTLOG_REMOVE_QUEST = 0x0779   # QuestHandler.cpp HandleQuestLogRemoveQuest: u8 log slot
 CMSG_BUY_ITEM = 0x02E2          # ItemHandler.cpp HandleBuyItemOpcode
-CMSG_LIST_INVENTORY = 0x02D8    # ItemHandler.cpp HandleListInventoryOpcode
 CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
@@ -9854,13 +9853,18 @@ def run_play_verb(w, args_cli, verb, rest):
         ps.ok(verb, args, "npc=%d" % vendor.guid)
     elif verb == "buy":
         # buy VENDOR_ENTRY ITEM [slot=N] [count=N]: CMSG_LIST_INVENTORY (the vendor window), then CMSG_BUY_ITEM into the
-        # backpack (bag guid = the player). slot = the 1-based vendor list position (npc_vendor.slot + 1 for the first items).
+        # backpack (bag guid = the player). Resolve the slot from the merchant's reply.
+        if len(pos) != 2:
+            raise ValueError("usage: buy VENDOR_ENTRY ITEM_ID [slot=N] [count=N]")
+        count = int(kv.get("count", 1))
         item = int(pos[1])
+        slot = int(kv["slot"]) if "slot" in kv else None
+        if not 0 < count <= 0xFFFFFFFF or not 0 < item <= 0xFFFFFFFF or (slot is not None and slot <= 0):
+            raise ValueError("count, item, and slot must be positive integers")
         vendor = ps.goto_object(verb, args, int(pos[0]), ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s)
         ps.face(vendor.position())
         vg = int(vendor.guid)
-        w.send_packet(CMSG_LIST_INVENTORY, guid_mask_bits(vg, (6, 7, 3, 1, 2, 0, 4, 5)) + guid_byte_seq(vg, (0, 7, 1, 6, 4, 3, 5, 2)))
-        w.pump(1.0)
+        slot = w.npc_services.purchase_slot(w, packed_guid, vendor, item, slot)
         before = ps.item_count(item)
         vb, bb = vg.to_bytes(8, "little"), int(w.char_guid).to_bytes(8, "little")
         bw = BitWriter()
@@ -9870,17 +9874,20 @@ def run_play_verb(w, args_cli, verb, rest):
         for which, idx in (("v", 0), ("v", 3), ("b", 3), ("v", 7), ("v", 5), ("b", 2), ("v", 1), ("b", 7), ("v", 2),
                            ("b", 1), ("b", 0), ("b", 5)):
             bw.bit((vb if which == "v" else bb)[idx] != 0)
-        body = bytearray(struct.pack("<IIII", 255, int(kv.get("count", 1)), item, int(kv.get("slot", 1))) + bw.flush())
+        body = bytearray(struct.pack("<IIII", 255, count, item, slot) + bw.flush())
         for which, idx in (("v", 5), ("v", 0), ("b", 3), ("b", 1), ("b", 6), ("v", 2), ("v", 7), ("v", 6), ("b", 0),
                            ("b", 5), ("v", 4), ("b", 2), ("v", 3), ("b", 7), ("v", 1), ("b", 4)):
             v = (vb if which == "v" else bb)[idx]
             if v:
                 body.append(v ^ 1)
         w.send_packet(CMSG_BUY_ITEM, bytes(body))
-        log("sent CMSG_BUY_ITEM vendor=%d item=%d slot=%s" % (vg, item, kv.get("slot", 1)))
+        log("sent CMSG_BUY_ITEM vendor=%d item=%d slot=%d" % (vg, item, slot))
         if not ps._wait(lambda: ps.item_count(item) > before, float(kv.get("wait", 5))):
             ps.stuck(verb, args, "not-bought item=%d have=%d" % (item, ps.item_count(item)), quest)
-        ps.ok(verb, args, "have=%d quest=%s" % (ps.item_count(item), ps.quest_state_str(quest)))
+        after = ps.item_count(item)
+        session.emit_data(w, "vendor_buy", {"vendor": vendor.entry, "item": item, "slot": slot,
+                                            "gained": after - before, "total": after})
+        ps.ok(verb, args, "have=%d quest=%s" % (after, ps.quest_state_str(quest)))
     elif verb == "gear-up":
         # gear-up - , what a player does after a turn-in: put empty bag slots to use (equip carried bags) and wear
         # bag items that are upgrades (higher item level for the slot, usable at this level), each by CMSG_AUTOEQUIP_ITEM

@@ -13,7 +13,7 @@ COMMAND_HELP = {
     "Character": ["inventory-state", "combat-state [GUID]", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY",
-                   "taxi-list NPC_ENTRY", "taxi-take NPC_ENTRY NODE_ID"],
+                   "taxi-list NPC_ENTRY", "taxi-take NPC_ENTRY NODE_ID", "vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]"],
     "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-battle-start [CREATURE_ENTRY]"],
 }
 
