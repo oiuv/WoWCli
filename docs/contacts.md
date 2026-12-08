@@ -19,13 +19,33 @@ realm's result code when one was received. For an `unconfirmed` result,
 run `contacts` to check the current list. Friend sign-in and sign-out
 notifications arrive as separate `contact_presence` events.
 
+## Find online players
+
+Run `who` to see the online characters the realm makes visible to you.
+The `who_result` event reports the number of returned rows and includes
+the character name, GUID, guild, level, class ID, race ID, and zone ID for
+each row. WoWCli adds the zone name when the extracted area table is available.
+
+- `who Aldric min=15 max=25 zone=1519` combines a partial character name,
+  a level range, and a zone ID.
+- `class=ID[,ID]`, `race=ID[,ID]`, and `zone=ID[,ID]` accept comma-separated IDs.
+- `guild="NAME"` filters by partial guild name.
+- `text="Stormwind City"` searches character names, guilds, and regions.
+  Up to four `text=` filters can be provided. The realm accepts a match to any
+  of those text filters.
+
+The realm accepts one query every five seconds. During that interval the client
+returns `cooldown` with the remaining time. A `returned` result can be empty.
+`unconfirmed` means a list reply did not arrive. The count reflects the rows
+returned by the realm, which can limit the list size.
+
 ## Build 18414 protocol
 
 The realm returns `SMSG_CONTACT_LIST` after a list request and
 `SMSG_FRIEND_STATUS` for friend and ignore changes, including
 online notifications. WoWCli resolves names through the ordinary
 player name query. It reads a fresh list to confirm changes to
-membership and notes.
+membership and notes. Online player search uses `CMSG_WHO` and `SMSG_WHO`.
 
 ## Live check
 
@@ -36,3 +56,10 @@ survived a duplicate friend request and reconnecting. The friend and
 ignore flags were both present after reconnecting. Removing the ignore
 entry preserved the friend and its note. Both test contact lists were
 restored and checked after signing in again.
+
+The Who list returned visible characters on the live realm. A query combining
+a name fragment, level 20, Stormwind City, the Warrior class, and the Human
+race found Aldric. A Chinese name fragment found the level 5 test character in
+Elwynn Forest. The realm also matched Stormwind City as a text filter. The
+wrong level and guild filters returned empty results. Aldric disappeared from
+the list after signing out. An immediate repeat returned the query cooldown.

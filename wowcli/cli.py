@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1187,6 +1187,7 @@ class WorldClient:
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
         self.social = social.Contacts()
+        self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
@@ -1622,6 +1623,11 @@ class WorldClient:
                 self.social.names[guid] = name
             except (ValueError, IndexError, struct.error, MvParseError) as exc:
                 log("player name decode failed: %s" % exc)
+        elif op == who.REPLY:
+            try:
+                self.who.players = who.decode_reply(ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("who decode failed: %s" % exc)
         elif op in social.REPLIES:
             try:
                 self.social.receive(self, op, ByteReader(body))
@@ -4222,6 +4228,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
         world_view.execute(w, unit, positional, options)
+        return
+    if verb == "who":
+        w.who.execute(w, BitWriter, line)
         return
     if verb in social.COMMANDS:
         w.social.execute(w, verb, line)
