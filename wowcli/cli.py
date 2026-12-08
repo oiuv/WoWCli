@@ -51,7 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import combat_state, inventory, quests
+from wowcli.gameplay import combat_state, inventory, quests, services
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1171,6 +1171,7 @@ class WorldClient:
         self.wild_battle = pet_battle.WildBattle()
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
+        self.npc_services = services.NpcServices()
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
 
     # --- S1a: common EVT output (kept identical to headless335.py) --------
@@ -1580,6 +1581,11 @@ class WorldClient:
                 self.quest_discovery.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest data decode failed for 0x%04X: %s" % (op, exc))
+        elif op in services.DECODERS:
+            try:
+                self.npc_services.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("NPC service decode failed for 0x%04X: %s" % (op, exc))
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:
@@ -4501,6 +4507,9 @@ def run_verb(w, args_cli, line):
         except (ValueError, IndexError, struct.error, RuntimeError) as exc:
             w.emit("quest_command_error", command=verb, reason=json.dumps(str(exc)))
             raise SystemExit(str(exc)) from None
+        return
+    if verb in services.COMMANDS:
+        w.npc_services.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
         return
     if verb in pet_battle.COMMANDS:
         try:
