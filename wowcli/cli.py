@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4232,6 +4232,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in professions.COMMANDS:
         professions.execute(w, UF_PLAYER_SKILLS, verb, rest)
         return
+    if verb in specializations.COMMANDS:
+        specializations.execute(w, UF_UNIT_LEVEL, UF_PLAYER_LOOT_SPEC_ID, verb, rest)
+        return
     if verb in talents.COMMANDS:
         talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, verb, rest)
         return
@@ -6325,11 +6328,6 @@ CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
 CMSG_QUESTGIVER_STATUS_QUERY = 0x036A
 CMSG_CORPSE_QUERY = 0x1FBE
 CMSG_PET_ACTION = 0x025B
-CMSG_SET_PRIMARY_TALENT_TREE = 0x06C6       # u32 specialization tab (SkillHandler.cpp HandeSetTalentSpecialization)
-# `spec`: the damage specialization a player picks at level 10 when the step does not name one (tab order of
-# ChrSpecialization per class): Arms, Retribution, Beast Mastery, Assassination, Shadow, Frost, Elemental, Arcane,
-# Affliction, Windwalker, Balance
-DEFAULT_DPS_SPEC_TAB = {1: 0, 2: 2, 3: 0, 4: 0, 5: 2, 6: 1, 7: 0, 8: 0, 9: 0, 10: 1, 11: 0}
 CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
@@ -6419,6 +6417,7 @@ UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
+UF_PLAYER_LOOT_SPEC_ID = UF_UNIT_END + 0x720
 UF_GO_CREATED_BY = UF_OBJECT_END + 0x000
 UF_GO_FLAGS = UF_OBJECT_END + 0x003
 UF_GO_BYTES_1 = UF_OBJECT_END + 0x00A
@@ -9704,18 +9703,8 @@ def run_play_verb(w, args_cli, verb, rest):
                 log("gear-up: bags nearly full (%d free) and no vendor in sight" % free_slots)
         ps.ok(verb, args, "equipped=%s sold=%d" % (",".join(str(x) for x in done) or "-", sold))
     elif verb == "spec":
-        # spec [TAB] - choose the specialization at level 10 like a player does in the talent pane
-        # (CMSG_SET_PRIMARY_TALENT_TREE); without TAB the class's damage spec. The server ignores it once one is set.
-        me_ = ps.me()
-        level = me_.u32(UF_UNIT_LEVEL) if me_ is not None else 0
-        if level < 10:
-            ps.ok(verb, args, "skipped level=%d" % level)
-            return True
-        tab = int(pos[0]) if pos else DEFAULT_DPS_SPEC_TAB.get(ps.char_class or 0, 0)
-        before = len(ps.known_spells)
-        w.send_packet(CMSG_SET_PRIMARY_TALENT_TREE, struct.pack("<I", tab))
-        ps._wait(lambda: len(ps.known_spells) > before, 5.0)
-        ps.ok(verb, args, "tab=%d learned=%d" % (tab, len(ps.known_spells) - before))
+        result = specializations.legacy_select(w, UF_UNIT_LEVEL, pos)
+        ps.ok(verb, args, "tab=%d status=%s" % (result["tab"], result["status"]))
     elif verb == "destroy":
         # destroy ITEM_ENTRY [count=N]   (CMSG_DESTROY_ITEM: u32 count, u8 slot, u8 bag) - every stack of that entry
         item = int(pos[0])

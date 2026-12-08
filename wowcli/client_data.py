@@ -213,6 +213,20 @@ class ClientCatalog:
         row = table.records.get(glyph_id)
         return table.number(row, 1) if row is not None else None
 
+    def specialization_choices(self, class_id):
+        table, _ = self._table("specialization")
+        if table.fields != 14:
+            raise ValueError("expected the 14-column ChrSpecialization.dbc from build 18414")
+        roles = {0: "tank", 1: "healer", 2: "damage"}
+        choices = []
+        for specialization_id, row in table.records.items():
+            if table.number(row, 2) != class_id:
+                continue
+            choices.append({"id": specialization_id, "tab": table.number(row, 5),
+                            "role": roles.get(table.number(row, 7)), "name": table.text(row, 11),
+                            "description": table.text(row, 12)})
+        return sorted(choices, key=lambda row: row["tab"])
+
     def specialization_name(self, specialization_id):
         try:
             table, _ = self._table("specialization")

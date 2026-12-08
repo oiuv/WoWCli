@@ -17,6 +17,28 @@ realm sends a talent update containing the requested ID. A repeated selection re
 With no local `Talent.dbc`, the realm's talent groups and selected IDs remain visible.
 Extract the table before using `talent-learn`.
 
+## Combat and loot specialization
+
+| Command | Effect |
+| --- | --- |
+| `specializations` | List the class's specialization IDs, names, roles, and descriptions. Show the combat and loot specializations reported by the realm. |
+| `spec-select ID_OR_NAME` | Choose a combat specialization for an unassigned talent group once the character reaches level 10. |
+| `loot-spec [current\|ID_OR_NAME]` | View the personal loot setting, pin one specialization, or follow the active combat specialization with `current`. |
+
+WoWCli uses `ChrSpecialization.dbc` to match the character's class,
+specialization ID and server tab. The combat selection sends the tab via
+`CMSG_SET_PRIMARY_TALENT_TREE` and reports `selected` when the realm's
+`SMSG_TALENTS_INFO` shows the requested specialization. The result also
+lists newly observed spells. An existing combat specialization requires a
+trainer reset before choosing a different one. A repeated choice reports
+`already_selected`.
+
+The loot preference sends the specialization ID through
+`CMSG_SET_LOOT_SPECIALIZATION` and confirms the realm's own character field.
+The `loot_spec` event distinguishes the fixed preference from the effective
+specialization when the loot setting follows combat. The `spec [TAB]`
+command still accepts the original zero-based tab.
+
 ## Live check
 
 On build 18414, a level 5 paladin showed eighteen locked choices. A level 20
@@ -24,3 +46,16 @@ warrior learned Double Time (talent 16035, spell 103827). The client confirmed
 the realm's updated selection and found the spell in the spellbook. A repeated
 request returned `already_selected`, and a different choice in the same tier was
 unavailable. The selected talent and spell were still present after login.
+
+## Live specialization check
+
+A level 20 warrior chose Arms from an unassigned group. The realm
+confirmed specialization 71, added five observed spells including Mortal
+Strike, and kept the Double Time talent selected. Repeating Arms returned
+the existing selection. Trying Fury reported that a trainer reset was
+required.
+
+The same warrior set personal loot to Protection while remaining Arms.
+Both choices and Mortal Strike persisted after reconnecting. The warrior
+then set loot to follow the current combat specialization. A final
+reconnect showed Arms and the restored current-mode loot preference.

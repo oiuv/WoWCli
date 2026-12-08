@@ -18,6 +18,7 @@ COMMAND_HELP = {
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID",
                   "reputation [NAME_OR_ID|index=N|all=1]", "achievements [ID_OR_NAME]",
                   "achievement-info ACHIEVEMENT_ID", "achievement-progress [CRITERION_ID]",
+                  "specializations", "spec-select ID_OR_NAME", "loot-spec [current|ID_OR_NAME]",
                   "spellbook [NAME_OR_ID]", "action-bar [SLOT]", "action-set SLOT SPELL_ID", "action-clear SLOT",
                   "action-cast SLOT [GUID] [timeout=SECONDS]"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
