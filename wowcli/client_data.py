@@ -16,6 +16,7 @@ TABLES = {
     "pet": "BattlePetSpecies.db2",
     "taxi-node": "TaxiNodes.dbc",
     "skill": "SkillLine.dbc",
+    "area": "AreaTable.dbc",
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
@@ -287,6 +288,9 @@ class ClientCatalog:
                           item_level=table.number(row, 13), required_level=table.number(row, 14))
         elif kind == "skill":
             result.update(category=table.number(row, 1), name=table.text(row, 2))
+        elif kind == "area":
+            result.update(name=table.text(row, 13), map=table.number(row, 1),
+                          parent_area_id=table.number(row, 2))
         elif kind == "taxi-node":
             result.update(name=table.text(row, 5), map=table.number(row, 1),
                           position=[table.float(row, column) for column in (2, 3, 4)])

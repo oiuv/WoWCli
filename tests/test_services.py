@@ -53,6 +53,33 @@ class NpcServiceTests(unittest.TestCase):
         self.assertEqual((result["status"], result["reason"]), ("rejected", 1))
         world.send_packet.assert_called_once()
 
+    def test_bind_home_requires_fresh_location_and_confirmation_for_this_innkeeper(self):
+        state = services.NpcServices()
+        location_payload = struct.pack("<3fII", 11.0, -23.0, 10.0, 5148, 0)
+        state.receive(services.BIND_POINT_UPDATE, ByteReader(location_payload))
+        previous = state.replies[services.BIND_POINT_UPDATE]
+
+        def reply(*args):
+            # The packed GUID has only byte zero, which is written last.
+            state.receive(services.PLAYER_BOUND, ByteReader(bytes([0x20, 45]) + struct.pack("<I", 5148)))
+            self.assertIs(state.replies[services.BIND_POINT_UPDATE], previous)
+            state.receive(services.BIND_POINT_UPDATE, ByteReader(location_payload))
+
+        world = SimpleNamespace(send_packet=Mock(side_effect=reply),
+                                play=SimpleNamespace(_wait=lambda predicate, timeout: predicate()),
+                                client_catalog=SimpleNamespace(lookup=Mock(return_value={"name": "Trade District"})))
+        encode = Mock(return_value=b"guid")
+        result = state.bind_home(world, encode, SimpleNamespace(guid=44, entry=6740))
+        encode.assert_called_once_with(44, (0, 5, 4, 7, 6, 2, 1, 3), (0, 4, 2, 3, 7, 1, 5, 6))
+        world.send_packet.assert_called_once_with(services.BINDER_ACTIVATE, b"guid")
+        self.assertEqual(result, {"status": "bound", "npc_entry": 6740, "npc_guid": "44",
+                                  "home": {"status": "known", "area_name": "Trade District",
+                                           "area_id": 5148, "map_id": 0, "position": [11.0, -23.0, 10.0]}})
+        world.send_packet.side_effect = None
+        self.assertEqual(state.bind_home(world, encode, SimpleNamespace(guid=44, entry=6740))["status"],
+                         "unconfirmed")
+        self.assertEqual(state.home_location(world), result["home"])
+
     def test_vendor_slots_and_extended_cost_are_read_from_the_packet(self):
         bits = BitWriter()
         bits.bits(0, 5)

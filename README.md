@@ -249,6 +249,7 @@ verb in `wowcli/cli.py`.
 | Targeting and group | `select`, `target GUID`, `group-state`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `mount`, `taxi`, `areatrigger ID` |
+| Hearthstone | `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
 | Quests and NPCs | `quest-journal [QUEST_ID]`, `quest-offer GIVER_ENTRY QUEST_ID [go=1]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, `quest-share QUEST_ID`, `quest-share-state`, `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `gossip-hello NPC`, `gossip-select ID\|text=SUBSTR [code=] [guid=] [menu=]`, `faction-select horde\|alliance`, `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
 | Loot | `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `roll`, `master-give`. [Loot guide](docs/loot.md) |

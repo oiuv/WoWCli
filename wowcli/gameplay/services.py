@@ -15,8 +15,10 @@ TRAINER_KNOWN, TRAINER_AVAILABLE = 0, 1
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
-TRAINER_FLAG, FLIGHT_MASTER_FLAG = 0x10, 0x2000
-COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-take", "vendor-list"}
+BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
+TRAINER_FLAG, FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 0x10, 0x2000, 0x10000
+COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-take", "vendor-list",
+            "home-location", "bind-home"}
 
 
 def decode_trainer(reader):
@@ -107,7 +109,20 @@ def decode_new_node(_reader):
     return True
 
 
+def decode_bind_point(reader):
+    position = [reader.read_f32() for _ in range(3)]
+    return {"position": position, "area_id": reader.read_u32(), "map_id": reader.read_u32()}
+
+
+def decode_player_bound(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (2, 4, 0, 3, 6, 7, 5, 1))
+    guid.seqs(reader, (6, 1, 2, 3, 4, 5, 7, 0))
+    return {"npc_guid": str(guid.value()), "area_id": reader.read_u32()}
+
+
 DECODERS = {
+    BIND_POINT_UPDATE: decode_bind_point, PLAYER_BOUND: decode_player_bound,
     TRAINER_LIST: decode_trainer, TRAINER_BUY_FAILED: decode_trainer_failure,
     TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
     VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
@@ -135,19 +150,21 @@ class NpcServices:
             self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["search_delay_ms"] / 1000
 
     def list_nearby(self, world, field, radius):
+        service_flags = (TRAINER_FLAG | FLIGHT_MASTER_FLAG | INNKEEPER_FLAG | merchant.VENDOR_FLAG
+                         | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG)
         found = []
         for obj in world.play.objs.values():
             if obj.kind != "unit" or not obj.position():
                 continue
             flags = obj.u32(field)
             distance = math.dist(world.pos, obj.position())
-            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | merchant.VENDOR_FLAG | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG):
+            if distance > radius or not flags & service_flags:
                 continue
             found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
                           "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
                           "vendor": bool(flags & merchant.VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
-                          "auctioneer": bool(flags & auction.AUCTIONEER_FLAG)})
+                          "auctioneer": bool(flags & auction.AUCTIONEER_FLAG), "innkeeper": bool(flags & INNKEEPER_FLAG)})
         for item in found:
             item["name"] = (world.quest_discovery.creature(world, item["entry"]) or {}).get("name")
         return sorted(found, key=lambda item: item["distance"])
@@ -236,6 +253,31 @@ class NpcServices:
         return {"source": menu["source"], "destination": destination,
                 "status": "accepted" if result == TAXI_OK else "rejected", "result": result}
 
+    def home_location(self, world):
+        location = self.replies.get(BIND_POINT_UPDATE)
+        if location is None:
+            return {"status": "unknown"}
+        area = self.client_record(world, "area", location["area_id"])
+        return dict(location, status="known", area_name=area.get("name"))
+
+    def bind_home(self, world, encode, npc):
+        previous = self.replies.get(BIND_POINT_UPDATE)
+        self.replies.pop(PLAYER_BOUND, None)
+        guid = str(npc.guid)
+        request = encode(npc.guid, (0, 5, 4, 7, 6, 2, 1, 3), (0, 4, 2, 3, 7, 1, 5, 6))
+
+        def confirmed():
+            location = self.replies.get(BIND_POINT_UPDATE)
+            bound = self.replies.get(PLAYER_BOUND)
+            return (location is not None and location is not previous and bound is not None
+                    and bound["npc_guid"] == guid and bound["area_id"] == location["area_id"])
+
+        world.send_packet(BINDER_ACTIVATE, request)
+        result = {"npc_entry": npc.entry, "npc_guid": guid}
+        if not world.play._wait(confirmed, 5.0):
+            return dict(result, status="unconfirmed")
+        return dict(result, status="bound", home=self.home_location(world))
+
     def client_record(self, world, kind, record_id):
         try:
             return world.client_catalog.lookup(kind, record_id) or {}
@@ -243,7 +285,11 @@ class NpcServices:
             return {}
 
     def execute(self, world, encode, npc_flags, command, args):
-        if command == "npc-services":
+        if command == "home-location":
+            if args:
+                raise ValueError("usage: home-location")
+            data = self.home_location(world)
+        elif command == "npc-services":
             if len(args) > 1:
                 raise ValueError("usage: npc-services [RADIUS]")
             radius = float(args[0]) if args else 100.0
@@ -261,10 +307,12 @@ class NpcServices:
                 raise ValueError("NPC entry and target ID must be positive IDs")
             flag = {"trainer-list": TRAINER_FLAG, "trainer-learn": TRAINER_FLAG,
                     "vendor-list": merchant.VENDOR_FLAG, "taxi-list": FLIGHT_MASTER_FLAG,
-                    "taxi-take": FLIGHT_MASTER_FLAG}[command]
+                    "taxi-take": FLIGHT_MASTER_FLAG, "bind-home": INNKEEPER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
                                          pred=lambda obj: bool(obj.u32(npc_flags) & flag))
-            if flag == TRAINER_FLAG:
+            if flag == INNKEEPER_FLAG:
+                data = self.bind_home(world, encode, npc)
+            elif flag == TRAINER_FLAG:
                 data = self.open_trainer(world, encode, npc)
                 if command == "trainer-learn":
                     data = self.learn(world, encode, npc, data, target)

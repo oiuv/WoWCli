@@ -2,7 +2,7 @@
 
 Start a player session with `python -m wowcli --cmd play --interactive`.
 
-Use `npc-services [RADIUS]` to find visible trainers, flight masters, vendors, bankers, and auctioneers. Use
+Use `npc-services [RADIUS]` to find visible trainers, flight masters, innkeepers, vendors, bankers, and auctioneers. Use
 `trainer-list NPC_ENTRY` to approach a trainer and read the trainer's current spell
 list. Prices are reported in copper. Spell state 0 means already known, 1 means
 available, and 2 means unavailable. Names come from local `Spell.dbc` when present.
@@ -20,6 +20,24 @@ the character's known nodes. Visiting a new flight master may unlock its node. L
 Use `taxi-take NPC_ENTRY NODE_ID` for a direct flight to a known node. The `taxi_take`
 event reports the start result. A result code of 8 means the realm accepted the flight.
 Wait for `state` to report `on_taxi=false` at the destination to verify arrival.
+
+## Hearthstone
+
+Use `home-location` to see the map, coordinates, and area ID the realm
+saved for the character. `AreaTable.dbc` adds an area name when available.
+
+Find a nearby innkeeper with `npc-services` and run `bind-home NPC_ENTRY`.
+WoWCli approaches the innkeeper and sends one bind request. The `bind_home`
+event reports `bound` after the realm confirms the innkeeper and supplies
+the new location. If it reports `unconfirmed`, check `home-location`.
+
+To return, find your Hearthstone with `inventory-state` and run
+`use-item BAG SLOT`. Wait for the cast to finish and use `state` to see
+where the realm placed the character.
+
+The 18414 protocol uses `CMSG_BINDER_ACTIVATE` for the request,
+`SMSG_BIND_POINT_UPDATE` for the location, and `SMSG_PLAYERBOUND`
+for the innkeeper confirmation.
 
 ## Merchants
 
@@ -60,6 +78,12 @@ An ordinary test character bought Apprentice First Aid (offer 3279) from
 Michelle Belle for 95 copper. The offer became known and spells 3273 and
 3275 appeared in the spellbook. Repeating the request reported 'already_known'.
 Both spells remained in the spellbook after logging out and back in.
+
+An ordinary character used their Hearthstone in Stormwind and arrived at the
+saved coordinates in Northshire Valley. At Innkeeper Farley (295) in Goldshire,
+the realm confirmed the change to Lion's Pride Inn. That location was still present
+after reconnecting. In Stormwind, Innkeeper Allison (6740) returned no binding
+confirmation in this test and the saved location stayed the same.
 
 ## Live merchant transactions
 
