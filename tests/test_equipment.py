@@ -32,6 +32,7 @@ class EquipmentTests(unittest.TestCase):
         world.play._wait = wait
         result = equipment.equip_carried(world, UF_PLAYER_INV_SLOTS, carried[0], target=16)
         self.assertEqual((result["status"], result["reason_code"]), ("rejected", 13))
+        self.assertEqual(result["inventory_reason"], "two_handed_weapon_equipped")
 
     def test_snapshot_reads_durability_and_distinguishes_bags(self):
         world = _world_with_equipment({16: 11, 19: 33}, [])

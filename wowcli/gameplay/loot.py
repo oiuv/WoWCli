@@ -142,7 +142,7 @@ def _take(world, writer_type, selections):
         if (loot, slot) in confirmed:
             result["status"] = "taken"
         elif error and error[0] and len(selections) == 1:
-            result.update(status="rejected", inventory_error=error[0])
+            result.update(status="rejected", **inventory.failure_details(error[0]))
         else:
             result["status"] = "unconfirmed"
         outcome.append(result)

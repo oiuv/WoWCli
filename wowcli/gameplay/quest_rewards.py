@@ -209,7 +209,7 @@ def claim(world, quest, item, money_field):
     def rejected():
         error = player.quest_reward_error
         if error and error[1] == quest:
-            return {"inventory_error": error[2]}
+            return inventory.failure_details(error[2])
         if player.quest_invalid is not None:
             return {"reason_code": player.quest_invalid[1]}
         return None

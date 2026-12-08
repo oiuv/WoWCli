@@ -1752,11 +1752,13 @@ class WorldClient:
             self.emit("spell_go", size=len(body), spell=cand_s)
         elif op == SMSG_INVENTORY_CHANGE_FAILURE:
             log("SMSG_INVENTORY_CHANGE_FAILURE (%d bytes) %s" % (len(body), body[:24].hex()))
-            self.emit("inventory_change_failure", size=len(body))
             try:
                 self.inventory_failure = inventory.decode_failure(ByteReader(body))
             except (IndexError, struct.error):
                 self.inventory_failure = None
+            failure = self.inventory_failure
+            details = inventory.failure_details(failure[0]) if failure and failure[0] else {}
+            self.emit("inventory_change_failure", size=len(body), **details)
         elif op == SMSG_TRANSFER_PENDING:
             log("transfer pending (teleport), map=%s" %
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
@@ -6935,13 +6937,11 @@ class PlayState:
         return sum(c for _b, _s, _g, e, c in self.inventory() if e == int(entry))
 
     def free_bag_slots(self):
-        """empty slots in the backpack (16) and the equipped bags."""
-        me = self.me()
-        if me is None:
-            return 0
-        total = sum(len(self.carried_slot_range(bag))
-                    for bag in (inventory.BACKPACK, *inventory.CARRIED_BAG_SLOTS))
-        return total - len(self.inventory())
+        """Empty slots in the carried bags once their sizes have arrived."""
+        if self.me() is None:
+            return None
+        equipped = inventory.equipment_slots(self, UF_PLAYER_INV_SLOTS)
+        return inventory.carried_space(self, self.inventory(), equipped)["free"]
 
     def _sell_item(self, vendor_guid, guid, count):
         self.w.send_packet(merchant.SELL, merchant.sell_packet(BitWriter, vendor_guid, guid, count))
@@ -9604,7 +9604,8 @@ def run_play_verb(w, args_cli, verb, rest):
         # bags nearly full (fewer than junk-below=4 free slots) -> sell grey items at a vendor within 60 yd, if one is
         # in sight (the quest hubs have one); junk-below=0 turns it off
         sold = 0
-        if ps.free_bag_slots() < int(kv.get("junk-below", 4)):
+        free_slots = ps.free_bag_slots()
+        if free_slots is not None and free_slots < int(kv.get("junk-below", 4)):
             facts = db_items([e for _b, _s, _g, e, _c in ps.inventory()])
             junk = [(g, c) for _b, _s, g, e, c in ps.inventory() if e in facts and facts[e][6] == 0 and facts[e][7] > 0]
             vendors = [o for o in ps.objs.values() if o.typeid == 3 and o.alive() and o.u32(UF_UNIT_NPC_FLAGS) & 0x80
@@ -9620,10 +9621,10 @@ def run_play_verb(w, args_cli, verb, rest):
                     ps._sell_item(vend.guid, g, c)
                     sold += 1
                 w.pump(1.0)
-                log("gear-up: sold %d junk item(s) to %s, %d bag slots free" % (sold, vend.short(), ps.free_bag_slots()))
+                log("gear-up: sold %d junk item(s) to %s, %s bag slots free" % (sold, vend.short(), ps.free_bag_slots()))
                 ps.walk_to(lambda: back, 2.0, verb, args, timeout=60, stuck_s=15)
             elif junk:
-                log("gear-up: bags nearly full (%d free) and no vendor in sight" % ps.free_bag_slots())
+                log("gear-up: bags nearly full (%d free) and no vendor in sight" % free_slots)
         ps.ok(verb, args, "equipped=%s sold=%d" % (",".join(str(x) for x in done) or "-", sold))
     elif verb == "spec":
         # spec [TAB] - choose the specialization at level 10 like a player does in the talent pane

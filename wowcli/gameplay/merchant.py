@@ -94,7 +94,7 @@ def _matching_failure(world, opcode, vendor, item):
 def _inventory_error(world, guid=0):
     failure = world.inventory_failure
     if failure and failure[0] and (guid in failure[1] or failure[1] == (0, 0)):
-        return {"inventory_error": failure[0]}
+        return inventory.failure_details(failure[0])
     return None
 
 

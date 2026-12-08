@@ -1,6 +1,7 @@
 """Shared inventory observations and move requests for build 18414."""
 
 import struct
+from collections import defaultdict
 
 from wowcli.packet import PacketGuid
 
@@ -17,6 +18,49 @@ GEAR_NAMES = (
 SLOT_NAMES = GEAR_NAMES + ("bag1", "bag2", "bag3", "bag4")
 BANK_SLOTS = range(39, 67)
 BANK_BAG_SLOTS = range(67, 74)
+
+# InventoryResult values from the 18414 server's Item.h.
+REJECTION_REASONS = {
+    1: "level_required",
+    2: "skill_required",
+    3: "wrong_slot",
+    4: "bag_full",
+    8: "proficiency_required",
+    9: "no_equipment_slot",
+    12: "no_equipment_slot",
+    13: "two_handed_weapon_equipped",
+    15: "wrong_bag_type",
+    16: "wrong_bag_type",
+    17: "item_limit",
+    18: "no_equipment_slot",
+    19: "cannot_stack",
+    20: "not_equippable",
+    21: "cannot_swap",
+    22: "slot_empty",
+    23: "item_not_found",
+    25: "out_of_range",
+    26: "invalid_split_count",
+    29: "insufficient_money",
+    30: "not_a_bag",
+    36: "item_locked",
+    38: "player_dead",
+    49: "loot_gone",
+    50: "inventory_full",
+    51: "bank_full",
+    53: "bag_full",
+    54: "item_not_found",
+    55: "cannot_stack",
+    56: "bag_full",
+    60: "in_combat",
+    62: "bag_full",
+    66: "loot_unavailable",
+    74: "bag_full",
+    91: "inventory_full_mailed",
+}
+
+
+def failure_details(code, *, code_field="inventory_error"):
+    return {code_field: code, "inventory_reason": REJECTION_REASONS.get(code, "unknown")}
 
 
 # Player::SendEquipError interleaves the two item GUIDs.
@@ -56,7 +100,7 @@ def send_move(world, opcode, body, guid, observed, timeout, completed_status):
         return {"status": completed_status}
     error = rejected()
     if error:
-        return {"status": "rejected", "reason_code": error[0]}
+        return {"status": "rejected", **failure_details(error[0], code_field="reason_code")}
     return {"status": "unconfirmed"}
 
 
@@ -86,24 +130,48 @@ def equipment_slots(player, inventory_field):
     return slots
 
 
+def carried_space(player, carried, equipped):
+    occupied = defaultdict(set)
+    for bag, slot, *_ in carried:
+        occupied[bag].add(slot)
+
+    containers = []
+    for bag in (BACKPACK, *(slot for slot in CARRIED_BAG_SLOTS if slot in equipped)):
+        slots = player.carried_slot_range(bag)
+        name = "backpack" if bag == BACKPACK else SLOT_NAMES[bag]
+        empty = [slot for slot in slots if slot not in occupied[bag]] if slots else None
+        containers.append({"bag": bag, "name": name, "capacity": len(slots) or None,
+                           "used": len(slots) - len(empty) if empty is not None else None,
+                           "free": len(empty) if empty is not None else None, "empty_slots": empty})
+
+    known = all(row["capacity"] is not None for row in containers)
+    totals = {key: sum(row[key] for row in containers) if known else None
+              for key in ("capacity", "used", "free")}
+    return dict(totals, containers=containers)
+
+
 def snapshot(world, inventory_field, durability_fields):
     player = world.play
     if player.me() is None:
         raise ValueError("player state has not arrived yet")
 
+    carried = player.inventory()
+    slots = equipment_slots(player, inventory_field)
+    space = carried_space(player, carried, slots)
+    capacities = {row["bag"]: row["capacity"] for row in space["containers"]}
     bags = [dict(describe_item(world, guid, entry, count), bag=bag, slot=slot)
-            for bag, slot, guid, entry, count in player.inventory()]
+            for bag, slot, guid, entry, count in carried]
     equipped, equipped_bags = [], []
     durability_field, max_durability_field = durability_fields
-    for slot, guid in equipment_slots(player, inventory_field).items():
+    for slot, guid in slots.items():
         obj = player.objs.get(guid)
         item = dict(describe_item(world, guid, obj.entry if obj else 0, 1),
                     slot=slot, slot_name=SLOT_NAMES[slot])
         if slot in CARRIED_BAG_SLOTS:
-            equipped_bags.append(dict(item, capacity=len(player.carried_slot_range(slot))))
+            equipped_bags.append(dict(item, capacity=capacities[slot] or 0))
         else:
             maximum = obj.u32(max_durability_field) if obj is not None else 0
             item["durability"] = obj.u32(durability_field) if maximum else None
             item["max_durability"] = maximum or None
             equipped.append(item)
-    return {"bags": bags, "equipped": equipped, "equipped_bags": equipped_bags}
+    return {"bags": bags, "equipped": equipped, "equipped_bags": equipped_bags, "bag_space": space}
