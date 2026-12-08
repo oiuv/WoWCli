@@ -40,6 +40,11 @@ cast. A `dismount_result` reports `dismounted` after the realm clears the flag.
 Repeated mount and dismount requests report the current state. During a taxi
 flight both commands return `on_taxi`.
 
+`state` reports the character's running speed in yards per second.
+`goto-path` uses that speed for each step. The `run_speed_changed` event
+reports the speed and sequence from `SMSG_MOVE_SET_RUN_SPEED` after the
+client sends `CMSG_MOVE_FORCE_RUN_SPEED_CHANGE_ACK`.
+
 Use `trainer-learn` to train riding. Buy a mount item with `buy`,
 locate it with `inventory-state`, and use it with `use-item BAG SLOT`.
 The mount appears in `mounts` when the realm adds its spell to your spellbook.
@@ -131,3 +136,9 @@ it by name set the mounted flag and display ID 2404. The character rode a
 short distance and dismounted, and the realm cleared both values. After
 logging back in, the collection still listed Brown Horse and the character
 summoned it by spell ID and dismounted again.
+
+The realm sent 7.0 yards per second on foot and 11.2 while riding the
+Brown Horse. Walking the same route through Eastvale Logging Camp
+took 11.89 seconds on foot and 7.22 seconds mounted. Dismounting restored
+7.0 yards per second. The destination was still the character's position
+after reconnecting.

@@ -58,7 +58,8 @@ class SessionCommandTests(unittest.TestCase):
         me.fields.update({UF_PLAYER_XP: 345, UF_PLAYER_NEXT_XP: 2200,
                           UF_PLAYER_COINAGE: 17, UF_PLAYER_COINAGE + 1: 1})
         play = SimpleNamespace(me=lambda: me, known_spells=set(), quest_log=lambda: [],
-                               is_dead=lambda: False, is_ghost=lambda: False, on_taxi=lambda: False)
+                               is_dead=lambda: False, is_ghost=lambda: False, on_taxi=lambda: False,
+                               run_speed=lambda: 7.0)
         world = SimpleNamespace(play=play, char_name="Tester", char_guid=55, map_id=0, pos=(1, 2, 3), emit=Mock())
         run_verb(world, None, "state", strict=True)
         payload = json.loads(world.emit.call_args.kwargs["data"])

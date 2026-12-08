@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, mounts, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -765,7 +765,7 @@ MSE_SPLINE_DONE = (
 
 
 def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NONE,
-                         movement_flags2=0, timestamp_ms=0, transport=None):
+                         movement_flags2=0, timestamp_ms=0, transport=None, *, count=None, extra_float=None):
     """Encode one client MSG_MOVE_* body for `table` (write side of
     ReadMovementInfo, see the module comment above). hasMovementFlags/
     hasMovementFlags2/hasTimestamp/hasOrientation are always sent;
@@ -867,6 +867,12 @@ def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NON
             bw.bits(movement_flags & 0x3FFFFFFF, 30)
         elif el == "MovementFlags2":
             bw.bits(movement_flags2 & 0x1FFF, 13)
+        elif el == "Count":
+            flush()
+            out += struct.pack("<I", count)
+        elif el == "ExtraElement":
+            flush()
+            out += struct.pack("<f", extra_float)
         elif el == "Timestamp":
             flush(); out += struct.pack("<I", int(timestamp_ms) & 0xFFFFFFFF)
         elif el == "PositionX":
@@ -1605,6 +1611,8 @@ class WorldClient:
     # --- housekeeping -----------------------------------------------------
     def auto(self, op, body):
         self.play.on_packet(op, body)
+        if self.play.pending_run_speeds:
+            self.play.apply_run_speeds()
         if op in quest_progress.REPLIES:
             try:
                 self.quest_progress.receive(op, ByteReader(body))
@@ -4187,6 +4195,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
             "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
             "money_copper": me.u64(UF_PLAYER_COINAGE),
+            "run_speed_yards_per_second": round(w.play.run_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
             "dead": w.play.is_dead(), "ghost": w.play.is_ghost(), "on_taxi": w.play.on_taxi(),
@@ -6680,6 +6689,7 @@ class PlayState:
     def __init__(self, w):
         self.w = w
         self.objs = {}
+        self.pending_run_speeds = []
         self.known_spells = set()
         self.spellbook_seen = False
         self.talent_layout = None
@@ -6741,7 +6751,25 @@ class PlayState:
     def run_speed(self):
         me = self.me()
         spd = me.speeds.get("run") if me else None
-        return spd if spd and 1.0 < spd < 60.0 else 7.0
+        return spd if spd is not None and math.isfinite(spd) and spd >= 0 else 7.0
+
+    def apply_run_speeds(self):
+        player = self.me()
+        world = self.w
+        if player is None or world.pos is None:
+            return
+        for counter, speed in self.pending_run_speeds:
+            player.speeds["run"] = speed
+            body = build_movement_body(
+                movement_speed.RUN_SPEED_ACK_FIELDS, world.char_guid, *world.pos, world.orientation,
+                movement_flags=self.extra_move_flags, timestamp_ms=world._move_ts(),
+                transport=world._transport_tuple(), count=counter, extra_float=speed,
+            )
+            world.send_packet(movement_speed.ACK_RUN_SPEED, body)
+            session.emit_data(world, "run_speed_changed", {
+                "yards_per_second": round(speed, 4), "counter": counter,
+            })
+        self.pending_run_speeds.clear()
 
     def is_dead(self):
         me = self.me()
@@ -7056,6 +7084,10 @@ class PlayState:
             self._update_object(body)
         elif op == SMSG_COMPRESSED_UPDATE_OBJECT:
             self._update_object(zlib.decompress(body[4:]))
+        elif op == movement_speed.SET_RUN_SPEED:
+            guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
+            if guid == w.char_guid:
+                self.pending_run_speeds.append((counter, speed))
         elif op in combat_state.OPCODES:
             self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
         elif op == SMSG_DESTROY_OBJECT:
