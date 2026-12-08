@@ -21,3 +21,15 @@ After cancelling a test auction, the character opened the Stormwind mailbox
 (entry 197134). The client identified the returned attachment and claimed it.
 The receipt's attachment list was empty and the original carried stack was
 restored. Both observations persisted after login.
+
+## Collect money
+
+Run `mail-money MAILBOX_ENTRY MAIL_ID` to claim the copper shown on that message.
+The `mail_money` event reports `taken` after the realm acknowledges the claim
+and the player's copper balance increases by that amount.
+
+## Live refund check
+
+Cancelling a listing with a 250-copper bid generated a refund message. The
+buyer used `mail-money` and verified that the balance returned to its value
+before the bid.

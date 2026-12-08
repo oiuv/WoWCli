@@ -44,3 +44,29 @@ five. The realm charged a 100-copper deposit. The same auction ID, stack size,
 starting bid and buyout appeared in the player's listings and the public search.
 Cancellation removed the listing and returned the item by mail. The player
 claimed the attachment and the original five-item stack persisted after login.
+
+## Bid and buyout
+
+Run `auction-search` and use an auction ID from the latest page for that house.
+All prices are in copper for the entire lot.
+
+- `auction-bids AUCTIONEER_ENTRY` lists auctions you have bid on.
+- `auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT` submits a new bid.
+- `auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT` pays the exact buyout price
+  shown in the search.
+
+The result event reports the realm's confirmation or rejection. The realm sends
+purchased items and any refunded bids to the buyer by [mail](mail.md).
+
+## Live buyer check
+
+Two ordinary test accounts traded at Auctioneer Chilton. A 250-copper bid
+appeared in the buyer's bidder list. The seller cancelled the listing and
+recovered the item by mail. The buyer claimed the full refund and recovered
+the starting balance.
+
+A second listing sold for its 5002-copper buyout. The item stayed in the
+buyer's mailbox when the backpack was full. After equipping a six-slot bag,
+the buyer claimed the existing attachment. After logging in again, the buyer
+still had the item and the exact post-purchase balance. The seller had no
+remaining test listings and received a sale notice.

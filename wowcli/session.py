@@ -17,9 +17,11 @@ COMMAND_HELP = {
     "Auction house": [
         "auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [quality=N] [usable=0|1]",
         "auction-own AUCTIONEER_ENTRY", "auction-post AUCTIONEER_ENTRY BAG SLOT COUNT START_BID [buyout=N] [hours=N]",
-        "auction-cancel AUCTIONEER_ENTRY AUCTION_ID",
+        "auction-cancel AUCTIONEER_ENTRY AUCTION_ID", "auction-bids AUCTIONEER_ENTRY",
+        "auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT", "auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT",
     ],
-    "Mail": ["mail-list MAILBOX_ENTRY", "mail-take MAILBOX_ENTRY MAIL_ID ATTACHMENT_ID [cod=N]"],
+    "Mail": ["mail-list MAILBOX_ENTRY", "mail-take MAILBOX_ENTRY MAIL_ID ATTACHMENT_ID [cod=N]",
+             "mail-money MAILBOX_ENTRY MAIL_ID"],
     "Bags": ["item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT"],
     "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]"],

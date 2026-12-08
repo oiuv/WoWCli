@@ -1,7 +1,9 @@
 import struct
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, packed_guid
 from wowcli.gameplay import mail
 
 
@@ -40,3 +42,30 @@ class MailTests(unittest.TestCase):
                          (60001, 159, 5, False))
         response = mail.decode_result(ByteReader(struct.pack("<6I", 199, 0, 0, 2, 60001, 5)))
         self.assertEqual((response["mail_id"], response["attachment_id"], response["count"]), (199, 60001, 5))
+
+    def test_take_money_waits_for_receipt_and_balance_change(self):
+        balance = [100]
+        player = SimpleNamespace(u64=lambda _: balance[0])
+        services = SimpleNamespace(replies={})
+        steps = []
+
+        def wait(predicate, timeout):
+            self.assertFalse(predicate())
+            if not steps:
+                steps.append("receipt")
+                services.replies[mail.RESULT] = {
+                    "mail_id": 12, "action": mail.MONEY_TAKEN, "attachment_id": 0, "error_code": 0,
+                }
+            else:
+                steps.append("balance")
+                balance[0] = 400
+            return predicate()
+
+        world = SimpleNamespace(play=SimpleNamespace(me=lambda: player, _wait=wait),
+                                npc_services=services, send_packet=Mock())
+        outcome = mail._take_money(world, packed_guid, SimpleNamespace(guid=0x0807060504030201),
+                                   {"mail_id": 12, "money_copper": 300}, 1)
+        expected = struct.pack("<IQ", 12, 300) + bytes.fromhex("ff 09 03 04 00 05 02 06 07")
+        world.send_packet.assert_called_once_with(0x06FA, expected)
+        self.assertEqual(outcome, {"mail_id": 12, "money_copper": 300, "status": "taken"})
+        self.assertEqual(steps, ["receipt", "balance"])

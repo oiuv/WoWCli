@@ -173,11 +173,13 @@ def execute(world, encode_guid, writer, npc_flags, pos, options):
     if delay > 0:
         world.pump(delay)
     replies.pop(SEARCH_RESULT, None)
+    services.latest_auction_search = None
     world.send_packet(SEARCH_REQUEST, search_packet(writer, npc.guid, search))
     if not world.play._wait(lambda: SEARCH_RESULT in replies, 5.0):
         raise ValueError("the realm did not return an auction page")
 
     page = replies[SEARCH_RESULT]
+    services.latest_auction_search = hello["house_id"], page["listings"]
     listings = [
         dict(row, name=services.client_record(world, "item", row["entry"]).get("name"))
         for row in page["listings"]

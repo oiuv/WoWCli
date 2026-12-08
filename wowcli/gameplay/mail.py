@@ -8,9 +8,9 @@ from wowcli.session import emit_data
 
 MAILBOX_TYPE = 19
 LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
-TAKE_ITEM, RESULT = 0x1371, 0x1A9B
-ITEM_TAKEN = 2
-COMMANDS = {"mail-list", "mail-take"}
+TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
+MONEY_TAKEN, ITEM_TAKEN = 1, 2
+COMMANDS = {"mail-list", "mail-take", "mail-money"}
 
 
 def _decode_attachment(reader, unlocked):
@@ -97,35 +97,65 @@ def _read(world, encode_guid, box):
     return result
 
 
+def _request_result(world, opcode, body, mail_id, action, attachment_id=None):
+    replies = world.npc_services.replies
+    replies.pop(RESULT, None)
+    world.send_packet(opcode, body)
+
+    def matching():
+        reply = replies.get(RESULT)
+        return (reply and reply["mail_id"] == mail_id and reply["action"] == action
+                and (attachment_id is None or reply["attachment_id"] == attachment_id or reply["error_code"]))
+
+    return replies[RESULT] if world.play._wait(matching, 5.0) else None
+
+
+def _claim_status(world, reply, observed):
+    if reply is None:
+        return {"status": "unconfirmed"}
+    if reply["error_code"]:
+        return {"status": "rejected", "error_code": reply["error_code"], "inventory_error": reply["inventory_error"]}
+    return {"status": "taken" if world.play._wait(observed, 5.0) else "unconfirmed"}
+
+
 def _take(world, encode_guid, box, message, attachment):
     identifier, mail_id = attachment["attachment_id"], message["mail_id"]
     entry, count = attachment["entry"], attachment["count"]
     before = world.play.item_count(entry)
-    replies = world.npc_services.replies
-    replies.pop(RESULT, None)
     guid = encode_guid(box.guid, (6, 5, 2, 3, 0, 1, 4, 7), (0, 1, 4, 2, 5, 6, 3, 7))
-    world.send_packet(TAKE_ITEM, struct.pack("<II", mail_id, identifier) + guid)
-
-    def matching():
-        reply = replies.get(RESULT)
-        return (reply and reply["mail_id"] == mail_id and reply["action"] == ITEM_TAKEN
-                and (reply["attachment_id"] == identifier or reply["error_code"]))
-
-    outcome = {"mail_id": mail_id, "attachment_id": identifier, "entry": entry, "count": count,
-               "cod_copper": message["cod_copper"]}
-    if not world.play._wait(matching, 5.0):
-        return dict(outcome, status="unconfirmed")
-    reply = replies[RESULT]
-    if reply["error_code"]:
-        return dict(outcome, status="rejected", error_code=reply["error_code"], inventory_error=reply["inventory_error"])
-    confirmed = reply["count"] == count and world.play._wait(lambda: world.play.item_count(entry) - before == count, 5.0)
-    return dict(outcome, status="taken" if confirmed else "unconfirmed")
+    body = struct.pack("<II", mail_id, identifier) + guid
+    reply = _request_result(world, TAKE_ITEM, body, mail_id, ITEM_TAKEN, identifier)
+    status = _claim_status(world, reply, lambda: reply["count"] == count and world.play.item_count(entry) - before == count)
+    return {"mail_id": mail_id, "attachment_id": identifier, "entry": entry,
+            "count": count, "cod_copper": message["cod_copper"], **status}
 
 
-def execute(world, encode_guid, command, pos, options):
+def take_money_packet(encode_guid, mailbox, mail_id, amount):
+    guid = encode_guid(mailbox, (7, 6, 3, 2, 4, 5, 0, 1), (7, 1, 4, 0, 3, 2, 6, 5))
+    return struct.pack("<IQ", mail_id, amount) + guid
+
+
+def _take_money(world, encode_guid, box, message, money_field):
+    amount, mail_id = message["money_copper"], message["mail_id"]
+    if amount <= 0:
+        raise ValueError("this message contains no money to collect")
+    player = world.play.me()
+    if player is None:
+        raise ValueError("player state has not arrived yet")
+    before = player.u64(money_field)
+    body = take_money_packet(encode_guid, box.guid, mail_id, amount)
+    reply = _request_result(world, TAKE_MONEY, body, mail_id, MONEY_TAKEN)
+    status = _claim_status(world, reply, lambda: player.u64(money_field) - before == amount)
+    return {"mail_id": mail_id, "money_copper": amount, **status}
+
+
+def execute(world, encode_guid, command, pos, options, money_field):
     listing = command == "mail-list"
-    if len(pos) != (1 if listing else 3) or set(options) - (set() if listing else {"cod"}):
-        raise ValueError(f"usage: {command} MAILBOX_ENTRY" + ("" if listing else " MAIL_ID ATTACHMENT_ID [cod=N]"))
+    taking_item = command == "mail-take"
+    suffix = "" if listing else " MAIL_ID ATTACHMENT_ID [cod=N]" if taking_item else " MAIL_ID"
+    count = 1 if listing else 3 if taking_item else 2
+    if len(pos) != count or set(options) - ({"cod"} if taking_item else set()):
+        raise ValueError(f"usage: {command} MAILBOX_ENTRY{suffix}")
     identifiers = [int(value) for value in pos]
     if any(not 0 < value <= 0xFFFFFFFF for value in identifiers):
         raise ValueError("mailbox, mail and attachment IDs must be positive")
@@ -140,13 +170,19 @@ def execute(world, encode_guid, command, pos, options):
         raise ValueError("mailbox is no longer visible")
     result = _read(world, encode_guid, box)
     if not listing:
-        mail_id, attachment_id = identifiers[1:]
+        mail_id = identifiers[1]
         message = next((row for row in result["messages"] if row["mail_id"] == mail_id), None)
-        attachment = next((row for row in message["attachments"] if row["attachment_id"] == attachment_id), None) if message else None
-        if attachment is None:
-            raise ValueError("attachment is not present in that message")
-        if message["cod_copper"] != int(options.get("cod", 0)):
-            raise ValueError(f"confirm the cash-on-delivery payment with cod={message['cod_copper']}")
-        result = _take(world, encode_guid, box, message, attachment)
+        if message is None:
+            raise ValueError("the message is not present in the mailbox")
+        if taking_item:
+            attachment_id = identifiers[2]
+            attachment = next((row for row in message["attachments"] if row["attachment_id"] == attachment_id), None)
+            if attachment is None:
+                raise ValueError("attachment is not present in that message")
+            if message["cod_copper"] != int(options.get("cod", 0)):
+                raise ValueError(f"confirm the cash-on-delivery payment with cod={message['cod_copper']}")
+            result = _take(world, encode_guid, box, message, attachment)
+        else:
+            result = _take_money(world, encode_guid, box, message, money_field)
 
     emit_data(world, command.replace("-", "_"), dict(result, mailbox_entry=entry))

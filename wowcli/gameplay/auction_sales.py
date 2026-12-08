@@ -57,7 +57,7 @@ def _read_own(world, encode_guid, npc):
     return replies[OWN_LIST]
 
 
-def _send_action(world, opcode, body, action, auction_id=None):
+def send_action(world, opcode, body, action, completed_status, auction_id=None):
     replies = world.npc_services.replies
     replies.pop(COMMAND_RESULT, None)
     world.send_packet(opcode, body)
@@ -76,7 +76,7 @@ def _send_action(world, opcode, body, action, auction_id=None):
         return {"status": "rejected", "auction_id": identifier, "error_code": receipt["error_code"]}
     if not identifier:
         return {"status": "unconfirmed", "auction_id": None}
-    return {"status": "posted" if action == SELL_ACTION else "cancelled", "auction_id": identifier}
+    return {"status": completed_status, "auction_id": identifier}
 
 
 def execute(world, encode_guid, writer, npc_flags, command, pos, options):
@@ -114,7 +114,7 @@ def execute(world, encode_guid, writer, npc_flags, command, pos, options):
             raise ValueError("that carried slot must hold at least the requested number of items")
         _, _, guid, item_entry, _ = item
         body = post_packet(writer, npc.guid, guid, count, bid, buyout, hours)
-        outcome = dict(_send_action(world, SELL_REQUEST, body, SELL_ACTION),
+        outcome = dict(send_action(world, SELL_REQUEST, body, SELL_ACTION, "posted"),
                        item=inventory.describe_item(world, guid, item_entry, count), start_bid_copper=bid,
                        buyout_copper=buyout or None, duration_hours=hours)
     else:
@@ -123,6 +123,6 @@ def execute(world, encode_guid, writer, npc_flags, command, pos, options):
             raise ValueError("auction ID is absent from your current listings")
         guid = encode_guid(npc.guid, (6, 4, 2, 3, 7, 5, 1, 0), (3, 2, 6, 5, 4, 7, 0, 1))
         body = struct.pack("<I", auction_id) + guid
-        outcome = _send_action(world, CANCEL_REQUEST, body, CANCEL_ACTION, auction_id)
+        outcome = send_action(world, CANCEL_REQUEST, body, CANCEL_ACTION, "cancelled", auction_id)
 
     emit_data(world, command.replace("-", "_"), dict(outcome, house_id=hello["house_id"], auctioneer_entry=entry))
