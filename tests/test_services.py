@@ -1,7 +1,9 @@
 import struct
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState
 from wowcli.gameplay import services
 
 
@@ -19,3 +21,41 @@ class NpcServiceTests(unittest.TestCase):
             "spell_id": 7, "cost_copper": 123, "required_level": 10, "required_spells": [8],
             "required_skill": 33, "required_rank": 75, "state": 1,
         })
+
+    def test_taxi_node_mask_keeps_one_based_node_ids(self):
+        bits = BitWriter()
+        bits.bit(1)
+        bits.bits(0, 8)
+        bits.bits(2, 24)
+        payload = struct.pack("<IBB", 5, 0x10, 0x80)
+        result = services.decode_taxi(ByteReader(bits.flush() + payload))
+        self.assertEqual((result["source"], result["known_nodes"]), (5, [5, 16]))
+
+
+    def test_taxicode_eight_is_a_confirmed_acceptance(self):
+        state = services.NpcServices()
+
+        def reply(*args):
+            state.receive(services.TAXI_REPLY, ByteReader(bytes([0x80])))
+
+        taxi = Mock(side_effect=reply)
+        world = SimpleNamespace(taxi=taxi, play=SimpleNamespace(_wait=lambda predicate, timeout: predicate()))
+        npc = SimpleNamespace(guid=44)
+        result = state.take_taxi(world, npc, {"source": 582, "known_nodes": [2, 582]}, 2)
+        taxi.assert_called_once_with(582, 2, 44)
+        self.assertEqual((result["status"], result["result"]), ("accepted", 8))
+
+
+class TaxiMovementTests(unittest.TestCase):
+    def test_finished_client_spline_sends_ack_to_server(self):
+        w = SimpleNamespace(map_id=0, char_guid=55, orientation=0.5, send_packet=Mock(), emit=Mock(),
+                            _move_ts=lambda: 1000, npc_services=SimpleNamespace(taxi_active=True))
+        player = PlayState(w)
+        player.taxi_spline = (0, 0, 42, (10.0, 20.0, 30.0))
+        player.tick()
+        self.assertEqual(w.pos, (10.0, 20.0, 30.0))
+        self.assertIsNone(player.taxi_spline)
+        self.assertFalse(w.npc_services.taxi_active)
+        opcode, body = w.send_packet.call_args.args
+        self.assertEqual(opcode, CMSG_MOVE_SPLINE_DONE)
+        self.assertEqual(struct.unpack_from("<I3f", body), (42, 30.0, 20.0, 10.0))

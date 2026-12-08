@@ -1,4 +1,4 @@
-"""Find NPC services and interact with trainers."""
+"""Ordinary trainer and flight master interactions."""
 
 import math
 import struct
@@ -8,8 +8,10 @@ from wowcli.session import emit_data
 
 
 TRAINER_LIST_REQUEST, TRAINER_LIST = 0x034B, 0x189F
+TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
+NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 TRAINER_FLAG, FLIGHT_MASTER_FLAG = 0x10, 0x2000
-COMMANDS = {"npc-services", "trainer-list"}
+COMMANDS = {"npc-services", "trainer-list", "taxi-list", "taxi-take"}
 
 
 def decode_trainer(reader):
@@ -36,15 +38,47 @@ def decode_trainer(reader):
             "trainer_type": reader.read_u32(), "spells": spells}
 
 
-DECODERS = {TRAINER_LIST: decode_trainer}
+def decode_taxi(reader):
+    guid = PacketGuid()
+    reader.read_bit()
+    guid.masks(reader, (3, 0, 4, 2, 1, 7, 6, 5))
+    size = reader.read_bits(24)
+    guid.seqs(reader, (0, 3))
+    source = reader.read_u32()
+    guid.seqs(reader, (5, 2, 6, 1, 7, 4))
+    if size != reader.remaining():
+        raise ValueError("invalid taxi node mask size")
+    nodes = [
+        offset * 8 + bit + 1
+        for offset, value in enumerate(reader.read_string(size))
+        for bit in range(8) if value & (1 << bit)
+    ]
+    return {"guid": str(guid.value()), "source": source, "known_nodes": nodes}
+
+
+def decode_taxi_result(reader):
+    return reader.read_bits(4)
+
+
+def decode_new_node(_reader):
+    return True
+
+
+DECODERS = {
+    TRAINER_LIST: decode_trainer,
+    TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
+}
 
 
 class NpcServices:
     def __init__(self):
         self.replies = {}
+        self.taxi_active = False
 
     def receive(self, opcode, reader):
         self.replies[opcode] = DECODERS[opcode](reader)
+        if opcode == TAXI_REPLY:
+            self.taxi_active = self.replies[opcode] == TAXI_OK
 
     def list_nearby(self, world, field, radius):
         found = []
@@ -70,6 +104,31 @@ class NpcServices:
             raise ValueError("trainer list not received")
         return self.replies[TRAINER_LIST]
 
+    def open_taxi(self, world, encode, npc):
+        self.replies.pop(TAXI_LIST, None)
+        self.replies.pop(NEW_TAXI_PATH, None)
+        request = encode(npc.guid, (7, 1, 0, 4, 2, 5, 6, 3), (0, 3, 7, 5, 2, 6, 4, 1))
+        world.send_packet(TAXI_LIST_REQUEST, request)
+        world.play._wait(lambda: TAXI_LIST in self.replies or NEW_TAXI_PATH in self.replies, 5.0)
+        if NEW_TAXI_PATH in self.replies and TAXI_LIST not in self.replies:
+            world.send_packet(TAXI_LIST_REQUEST, request)
+            world.play._wait(lambda: TAXI_LIST in self.replies, 5.0)
+        result = self.replies.get(TAXI_LIST)
+        if not result or result["guid"] != str(npc.guid):
+            raise ValueError("flight map not received")
+        return dict(result, discovered=NEW_TAXI_PATH in self.replies)
+
+    def take_taxi(self, world, npc, menu, destination):
+        if destination == menu["source"] or destination not in menu["known_nodes"]:
+            raise ValueError("destination must be a different known flight node")
+        self.replies.pop(TAXI_REPLY, None)
+        world.taxi(menu["source"], destination, npc.guid)
+        if not world.play._wait(lambda: TAXI_REPLY in self.replies, 5.0):
+            raise ValueError("no reply to flight request")
+        result = self.replies[TAXI_REPLY]
+        return {"source": menu["source"], "destination": destination,
+                "status": "accepted" if result == TAXI_OK else "rejected", "result": result}
+
     def client_record(self, world, kind, record_id):
         try:
             return world.client_catalog.lookup(kind, record_id) or {}
@@ -85,13 +144,26 @@ class NpcServices:
                 raise ValueError("radius must be positive")
             data = {"nearby": self.list_nearby(world, npc_flags, radius)}
         else:
-            if len(args) != 1:
-                raise ValueError("trainer-list requires an NPC entry")
+            has_target = command == "taxi-take"
+            if len(args) != (2 if has_target else 1):
+                suffix = " and a flight node ID" if has_target else ""
+                raise ValueError(f"{command} requires an NPC entry{suffix}")
             entry = int(args[0])
+            flag = TRAINER_FLAG if command.startswith("trainer-") else FLIGHT_MASTER_FLAG
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
-                                         pred=lambda obj: bool(obj.u32(npc_flags) & TRAINER_FLAG))
-            data = self.open_trainer(world, encode, npc)
-            for spell in data["spells"]:
-                record = self.client_record(world, "spell", spell["spell_id"])
-                spell["name"] = record.get("name")
+                                         pred=lambda obj: bool(obj.u32(npc_flags) & flag))
+            if flag == TRAINER_FLAG:
+                data = self.open_trainer(world, encode, npc)
+                for spell in data["spells"]:
+                    record = self.client_record(world, "spell", spell["spell_id"])
+                    spell["name"] = record.get("name")
+            else:
+                data = self.open_taxi(world, encode, npc)
+                if has_target:
+                    data = self.take_taxi(world, npc, data, int(args[1]))
+                else:
+                    data["nodes"] = [
+                        {"id": node, **self.client_record(world, "taxi-node", node)}
+                        for node in data["known_nodes"]
+                    ]
         emit_data(world, command.replace("-", "_"), data)

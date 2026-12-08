@@ -212,6 +212,7 @@ JSON requests over the same stdin stream and wait for observations before sendin
 
 ```text
 {"id":"player","command":"state"}
+{"id":"nearby","command":"quest-nearby 100"}
 {"id":"bags","command":"inventory-state"}
 {"id":"combat","command":"combat-state"}
 {"id":"quit","command":"exit"}
@@ -222,7 +223,7 @@ request ID in `command_result`. A `dispatched` result means the client processed
 Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 
-[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md)
+[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [NPC services](docs/npc-services.md) · [Battle pets](docs/wild-pet-battle.md)
 
 ## Step verbs
 

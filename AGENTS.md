@@ -6,6 +6,9 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 - Run `python -m wowcli` from the repository root. `wowcli/__main__.py` is the package entry point.
 - `wowcli/cli.py` currently hosts authentication, the world session, command dispatch, and gameplay actions that have yet to move into their own modules.
+- `wowcli/session.py` provides persistent stdin commands. `wowcli/client_data.py` reads extracted tables.
+- `wowcli/gameplay/quests.py` handles discovery and quest queries. `wowcli/gameplay/combat_state.py` tracks observed resources, auras, and cooldowns.
+- `wowcli/gameplay/services.py` handles trainer and flight master interactions. `wowcli/gameplay/inventory.py` provides bag and equipment observations.
 - `wowcli/gameplay/pets/` contains the built-in Battle Pet Journal and wild pet battle modules.
 - `navpath/` contains the native Detour pathfinding tool, its Python wrapper, and the offline route validator.
 - `third_party/recastnavigation/` contains the vendored Detour source and license. Keep ordinary client changes in this repository and preserve the dependency's license and notices.
@@ -27,7 +30,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 ## Client behavior and local data
 
 - Keep game commands usable with an ordinary player account. The existing GM and SOAP commands are test helpers.
-- Use `data/mmaps/` or set `MOP_NAV_DATA` to the parent directory of `mmaps/`. Extract compatible data with the tools and client version described in [Prepare navigation data](README.md#prepare-navigation-data).
+- Use `data/mmaps/` or set `MOP_NAV_DATA` to the parent directory of `mmaps/`. The client catalog uses `dbc/` under `WOWCLI_DATA`, `MOP_NAV_DATA`, or the local `data/` directory. Extract compatible data with the tools and client version described in [Prepare navigation data](README.md#prepare-navigation-data).
 - Keep extracted assets, build output, credentials, and `wowcli.local.json` local.
 
 ## Verification
@@ -35,6 +38,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 Run the relevant commands from the project root. For navigation changes on Windows, build the native helper before running the validator.
 
 ```powershell
+python -B -m unittest discover -s tests
 python -B -m wowcli --help
 .\navpath\build.cmd
 python -B .\navpath\validate.py

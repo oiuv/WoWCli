@@ -758,6 +758,26 @@ KNOWN_AREATRIGGERS = {
 }
 
 
+# MovementStructures.cpp::MoveSplineDone for build 18414.
+MSE_SPLINE_DONE = (
+    "Counter", "PositionZ", "PositionY", "PositionX", "HasGuidByte7",
+    "HasMovementFlags2", "HasSplineElevation", "HasMovementFlags", "HasGuidByte3", "ZeroBit",
+    "HasGuidByte0", "HasPitch", "ZeroBit", "HasGuidByte1", "ZeroBit",
+    "HasGuidByte2", "HasCounter", "HasGuidByte4", "HasTransportData", "HasGuidByte6",
+    "HasGuidByte5", "ForcesCount", "HasOrientation", "HasTimestamp", "HasFallData",
+    "HasTransportGuidByte2", "HasTransportTime3", "HasTransportTime2", "HasTransportGuidByte1", "HasTransportGuidByte4",
+    "HasTransportGuidByte3", "HasTransportGuidByte7", "HasTransportGuidByte5", "HasTransportGuidByte0", "HasTransportGuidByte6",
+    "MovementFlags2", "MovementFlags", "HasFallDirection", "GuidByte6", "Forces",
+    "GuidByte1", "GuidByte5", "GuidByte0", "GuidByte7", "GuidByte4",
+    "GuidByte2", "GuidByte3", "SplineElevation", "TransportGuidByte3", "TransportOrientation",
+    "TransportGuidByte2", "TransportGuidByte5", "TransportGuidByte1", "TransportPositionX", "TransportGuidByte6",
+    "TransportSeat", "TransportTime3", "TransportGuidByte4", "TransportGuidByte7", "TransportGuidByte0",
+    "TransportPositionY", "TransportTime2", "TransportPositionZ", "TransportTime", "FallSinAngle",
+    "FallCosAngle", "FallHorizontalSpeed", "FallVerticalSpeed", "FallTime", "Counter",
+    "Orientation", "Timestamp", "Pitch",
+)
+
+
 def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NONE,
                          movement_flags2=0, timestamp_ms=0, transport=None):
     """Encode one client MSG_MOVE_* body for `table` (write side of
@@ -4480,7 +4500,7 @@ def run_verb(w, args_cli, line):
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
-            "dead": w.play.is_dead(), "ghost": w.play.is_ghost(),
+            "dead": w.play.is_dead(), "ghost": w.play.is_ghost(), "on_taxi": w.play.on_taxi(),
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
@@ -6641,6 +6661,9 @@ UNIT_DYNFLAG_TAPPED_BY_PLAYER = 0x10
 UNIT_DYNFLAG_DEAD = 0x40
 GO_DYNFLAG_LO_ACTIVATE = 0x2
 UNIT_NPC_FLAG_SPELLCLICK = 0x01000000
+CMSG_MOVE_SPLINE_DONE = 0x11D9
+UNIT_FLAG_TAXI_FLIGHT = 0x00100000
+SPLINEFLAG_FLYING = 0x00000200
 SPLINEFLAG_TRANSPORT_ENTER = 0x8000
 SPLINEFLAG_TRANSPORT_EXIT = 0x10000
 TYPEID_NAMES = {0: "object", 1: "item", 2: "container", 3: "unit", 4: "player", 5: "gameobject",
@@ -6900,6 +6923,7 @@ class PlayState:
         self.rooted = False
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
         self.own_spline = None          # (t_end, end_pos) of a server spline moving this character
+        self.taxi_spline = None         # (t_end, map, spline_id, end_pos) awaiting client confirmation
         self.errors = {}
         self.parsed_updates = 0
         self.auto_shot = set()
@@ -6927,6 +6951,10 @@ class PlayState:
     # ------------------------------------------------------------------ helpers
     def me(self):
         return self.objs.get(self.w.char_guid)
+
+    def on_taxi(self):
+        me = self.me()
+        return self.taxi_spline is not None or bool(me and me.u32(UF_UNIT_FLAGS) & UNIT_FLAG_TAXI_FLIGHT)
 
     def run_speed(self):
         me = self.me()
@@ -7460,7 +7488,11 @@ class PlayState:
             self._set_vehicle(False, "spline-exit")
             self.w.move_guid = None
         if mm["pts"]:
-            self.own_spline = (time.time() + mm["duration"] / 1000.0, mm["pts"][-1])
+            end = time.time() + mm["duration"] / 1000.0
+            destination = mm["pts"][-1]
+            self.own_spline = (end, destination)
+            if mm["duration"] and fl & SPLINEFLAG_FLYING and (self.on_taxi() or self.w.npc_services.taxi_active):
+                self.taxi_spline = (end, self.w.map_id, mm["id"], destination)
 
     def _move_teleport(self, body):
         """SMSG_MOVE_TELEPORT (MovementStructures.cpp MoveTeleport, Unit::WriteMovementInfo)."""
@@ -8757,6 +8789,19 @@ class PlayState:
     # ------------------------------------------------------------------ cinematics, action bars, conditions
     def tick(self):
         now = time.time()
+        if self.taxi_spline is not None and now >= self.taxi_spline[0]:
+            _, map_id, spline, position = self.taxi_spline
+            self.taxi_spline = None
+            w = self.w
+            w.npc_services.taxi_active = False
+            if map_id == w.map_id:
+                w.pos = position
+                if self.own_spline is not None and self.own_spline[0] <= now:
+                    self.own_spline = None
+                movement = build_movement_body(MSE_SPLINE_DONE, w.char_guid, *position, w.orientation,
+                                               timestamp_ms=w._move_ts())
+                w.send_packet(CMSG_MOVE_SPLINE_DONE, struct.pack("<I", spline) + movement)
+                session.emit_data(w, "taxi_spline_done", {"map": map_id, "position": position, "spline_id": spline})
         if self.cine_complete_at and now >= self.cine_complete_at:
             self.cine_complete_at = 0.0
             self.w.send_packet(CMSG_COMPLETE_CINEMATIC, b"")
@@ -10137,7 +10182,8 @@ def _default(env, key, fallback, local):
 def main():
     _stall_watchdog_start()
     local = _load_local_defaults()
-    ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)")
+    ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
+                                 epilog="Client data tools: python -m wowcli data --help")
     ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
