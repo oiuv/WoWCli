@@ -4531,27 +4531,8 @@ def run_verb(w, args_cli, line):
             raise SystemExit(str(exc)) from None
         return
 
-    if verb == "pet-journal":
-        if rest:
-            raise SystemExit("pet-journal does not take arguments")
-        w.battle_pet_journal_body = None
-        w.send_packet(battle_pet.CMSG_BATTLE_PET_REQUEST_JOURNAL, b"")
-        w.pump(5.0, stop_on=(battle_pet.SMSG_BATTLE_PET_JOURNAL,))
-        body = w.battle_pet_journal_body
-        if body is None:
-            w.emit("battle_pet_journal", status="timeout")
-            raise SystemExit("pet-journal reply not received")
-        try:
-            pets, slots = battle_pet.decode_journal(ByteReader(body))
-        except (IndexError, struct.error, ValueError):
-            w.emit("battle_pet_journal", status="invalid")
-            raise SystemExit("could not decode pet-journal reply") from None
-        w.emit("battle_pet_journal", status="ok", pets=len(pets), slots=len(slots))
-        for slot in slots:
-            w.emit("battle_pet_slot", **slot)
-        for pet in pets:
-            pet["nickname"] = json.dumps(pet["nickname"], ensure_ascii=True)
-            w.emit("battle_pet", **pet)
+    if verb in battle_pet.COMMANDS:
+        battle_pet.execute(w, ByteReader, packed_guid, verb, rest)
         return
 
     if verb in PLAY_VERBS and run_play_verb(w, args_cli, verb, rest):

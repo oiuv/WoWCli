@@ -15,6 +15,8 @@ the account's existing Pet Journal loadout.
 | `pet-battle-catch` | Attempt a capture while the server allows the trap. |
 | `pet-battle-forfeit` | Request an ordinary forfeit, which can carry the server's health penalty. |
 | `pet-journal` | Re-read the collection after a capture or a new login. |
+| `pet-lineup` | Read owned pets and unlocked loadout slots as JSON. |
+| `pet-equip SLOT PET_ID` | Assign an owned pet to an unlocked slot and confirm the change in the journal. Slots are numbered 1 to 3. |
 
 Keep battle actions in the same login using `--step` or `--script`. The `pet_battle_entry` events
 identify the pets and their abilities. `pet_battle_state` reports health, wild quality, whether
@@ -50,3 +52,5 @@ Protocol reference from LoA-Pandaria-Playerbots at the migration revision.
   settlement, and persistence. Pass, swap, and forfeit were not exercised in that encounter.
 
 [Pet Journal reference](battle-pet-journal.md)
+
+On the same level 11 test character, swapping the two occupied slots and restoring the original lineup both produced the expected journal state.

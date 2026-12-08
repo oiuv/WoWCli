@@ -1,7 +1,15 @@
 """Battle Pet Journal decoding for game client build 18414."""
 
+import json
+import struct
+
+from wowcli.session import emit_data
+
+
 CMSG_BATTLE_PET_REQUEST_JOURNAL = 0x0A23
+CMSG_BATTLE_PET_SET_BATTLE_SLOT = 0x0163
 SMSG_BATTLE_PET_JOURNAL = 0x1542
+COMMANDS = {"pet-journal", "pet-lineup", "pet-equip"}
 
 
 def _read_pet_header(reader):
@@ -90,3 +98,53 @@ def decode_journal(reader):
     if reader.pos != len(reader.data):
         raise ValueError("unexpected bytes at end of battle pet journal")
     return pets, slots
+
+
+def read(w, reader):
+    w.battle_pet_journal_body = None
+    w.send_packet(CMSG_BATTLE_PET_REQUEST_JOURNAL, b"")
+    w.pump(5.0, stop_on=(SMSG_BATTLE_PET_JOURNAL,))
+    if w.battle_pet_journal_body is None:
+        w.emit("battle_pet_journal", status="timeout")
+        raise SystemExit("pet-journal reply not received")
+    try:
+        return decode_journal(reader(w.battle_pet_journal_body))
+    except (IndexError, struct.error, ValueError):
+        w.emit("battle_pet_journal", status="invalid")
+        raise SystemExit("could not decode pet-journal reply") from None
+
+
+def execute(w, reader, pack, verb, rest):
+    if verb == "pet-equip":
+        if len(rest) != 2:
+            raise ValueError("usage: pet-equip SLOT PET_ID")
+        slot, pet_id = int(rest[0]), int(rest[1], 0)
+        pets, slots = read(w, reader)
+        selected = next((item for item in slots if item["slot"] == slot), None)
+        if not selected or not selected["unlocked"]:
+            raise ValueError("battle pet slot is not unlocked")
+        if not any(pet["pet_id"] == pet_id for pet in pets):
+            raise ValueError("battle pet is not in the journal")
+        pet_guid = pack(pet_id, (4, 6, 5, 7, 3, 1, 0, 2), (1, 3, 5, 0, 7, 6, 4, 2))
+        body = bytes([slot - 1]) + pet_guid
+        w.send_packet(CMSG_BATTLE_PET_SET_BATTLE_SLOT, body)
+        _, slots = read(w, reader)
+        if not any(item["slot"] == slot and item["pet_id"] == pet_id for item in slots):
+            raise SystemExit("requested battle pet slot was not confirmed by the journal")
+        emit_data(w, "pet_equipped", {"slot": slot, "pet_id": str(pet_id)})
+    elif rest:
+        raise ValueError(f"{verb} does not take arguments")
+    elif verb == "pet-lineup":
+        pets, slots = read(w, reader)
+        emit_data(w, "pet_lineup", {
+            "pets": [dict(pet, pet_id=str(pet["pet_id"])) for pet in pets],
+            "slots": [dict(slot, pet_id=str(slot["pet_id"])) for slot in slots],
+        })
+    else:
+        pets, slots = read(w, reader)
+        w.emit("battle_pet_journal", status="ok", pets=len(pets), slots=len(slots))
+        for slot in slots:
+            w.emit("battle_pet_slot", **slot)
+        for pet in pets:
+            pet["nickname"] = json.dumps(pet["nickname"], ensure_ascii=True)
+            w.emit("battle_pet", **pet)
