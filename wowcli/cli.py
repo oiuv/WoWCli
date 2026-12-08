@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import bank, casting, combat_state, equipment, inventory, professions, quests, services, talents, world_view
+from wowcli.gameplay import bags, bank, casting, combat_state, equipment, inventory, professions, quests, services, talents, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1762,7 +1762,7 @@ class WorldClient:
             log("SMSG_INVENTORY_CHANGE_FAILURE (%d bytes) %s" % (len(body), body[:24].hex()))
             self.emit("inventory_change_failure", size=len(body))
             try:
-                self.inventory_failure = equipment.decode_failure(ByteReader(body))
+                self.inventory_failure = inventory.decode_failure(ByteReader(body))
             except (IndexError, struct.error):
                 self.inventory_failure = None
         elif op == SMSG_TRANSFER_PENDING:
@@ -4580,6 +4580,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         durability = (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
         session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS, durability))
         return
+    if verb in bags.COMMANDS:
+        bags.execute(w, verb, rest)
+        return
     if verb in equipment.COMMANDS:
         positional, options = _kv_split(rest)
         equipment.execute(w, UF_PLAYER_INV_SLOTS, verb, positional, options)
@@ -7261,11 +7264,26 @@ class PlayState:
 
     def inventory(self):
         """[(bag, slot, item guid, entry, count)] for the backpack and the four bags."""
-        return self._storage_items(range(23, 39), inventory.CARRIED_BAG_SLOTS)
+        return self._storage_items(inventory.PACK_SLOTS, inventory.CARRIED_BAG_SLOTS)
 
     def bank_inventory(self):
         """Occupied slots in the personal bank and its equipped bags."""
         return self._storage_items(inventory.BANK_SLOTS, inventory.BANK_BAG_SLOTS)
+
+    def _bag_at(self, player, slot):
+        return self.objs.get(player.u64(UF_PLAYER_INV_SLOTS + 2 * slot))
+
+    @staticmethod
+    def _container_slots(bag):
+        return range(min(36, bag.u32(UF_CONTAINER_NUM_SLOTS))) if bag is not None else range(0)
+
+    def carried_slot_range(self, bag):
+        if bag == inventory.BACKPACK:
+            return inventory.PACK_SLOTS
+        me = self.me()
+        if me is None or bag not in inventory.CARRIED_BAG_SLOTS:
+            return range(0)
+        return self._container_slots(self._bag_at(me, bag))
 
     def _storage_items(self, main_slots, bag_slots):
         me = self.me()
@@ -7279,11 +7297,8 @@ class PlayState:
                 items.append((INVENTORY_SLOT_BAG_0, slot, g, it.entry if it else 0,
                               max(1, it.u32(UF_ITEM_STACK)) if it else 1))
         for bslot in bag_slots:
-            bg = me.u64(UF_PLAYER_INV_SLOTS + 2 * bslot)
-            bag = self.objs.get(bg) if bg else None
-            if bag is None:
-                continue
-            for s in range(min(36, bag.u32(UF_CONTAINER_NUM_SLOTS))):
+            bag = self._bag_at(me, bslot)
+            for s in self._container_slots(bag):
                 g = bag.u64(UF_CONTAINER_SLOTS + 2 * s)
                 if g:
                     it = self.objs.get(g)
@@ -7298,12 +7313,8 @@ class PlayState:
         me = self.me()
         if me is None:
             return 0
-        total = 16
-        for bslot in range(19, 23):
-            bg = me.u64(UF_PLAYER_INV_SLOTS + 2 * bslot)
-            bag = self.objs.get(bg) if bg else None
-            if bag is not None:
-                total += min(36, bag.u32(UF_CONTAINER_NUM_SLOTS))
+        total = sum(len(self.carried_slot_range(bag))
+                    for bag in (inventory.BACKPACK, *inventory.CARRIED_BAG_SLOTS))
         return total - len(self.inventory())
 
     def _sell_item(self, vendor_guid, g, c):

@@ -8,7 +8,8 @@ from wowcli.gameplay import equipment, inventory
 
 def _world_with_equipment(slots, carried):
     player = SimpleNamespace(u64=lambda offset: slots.get((offset - UF_PLAYER_INV_SLOTS) // 2, 0))
-    play = SimpleNamespace(me=lambda: player, inventory=lambda: carried, objs={})
+    play = SimpleNamespace(me=lambda: player, inventory=lambda: carried, objs={},
+                           carried_slot_range=lambda _: range(6))
     return SimpleNamespace(play=play, send_packet=Mock(),
                            client_catalog=SimpleNamespace(lookup=lambda *_: None))
 
@@ -17,7 +18,7 @@ class EquipmentTests(unittest.TestCase):
     def test_server_rejection_is_matched_to_the_item(self):
         raw = bytes.fromhex("421a00d7410306180d")
         guid = 4611686018462582742
-        failure = equipment.decode_failure(ByteReader(raw))
+        failure = inventory.decode_failure(ByteReader(raw))
         self.assertEqual(failure, (13, (guid, 0)))
         carried = [(255, 25, guid, 17184, 1)]
         world = _world_with_equipment({}, carried)
@@ -42,6 +43,7 @@ class EquipmentTests(unittest.TestCase):
         self.assertEqual((shield["slot_name"], shield["durability"], shield["max_durability"]),
                          ("off-hand", 0, 35))
         self.assertEqual(data["equipped_bags"][0]["slot_name"], "bag1")
+        self.assertEqual(data["equipped_bags"][0]["capacity"], 6)
 
     def test_exact_equip_waits_for_same_item_in_requested_slot(self):
         slots = {16: 12}

@@ -235,7 +235,7 @@ Record structured gameplay events during a test run with
 The file contains one JSON event per line, with elapsed milliseconds and typed
 fields. Choose a new filename for each run. Console output is still available.
 
-[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [NPC services](docs/npc-services.md) · [Personal bank](docs/bank.md) · [Equipment](docs/equipment.md) · [Professions](docs/professions.md) · [Talents](docs/talents.md) · [Battle pets](docs/wild-pet-battle.md)
+[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [NPC services](docs/npc-services.md) · [Bags](docs/bags.md) · [Personal bank](docs/bank.md) · [Equipment](docs/equipment.md) · [Professions](docs/professions.md) · [Talents](docs/talents.md) · [Battle pets](docs/wild-pet-battle.md)
 
 ## Step verbs
 

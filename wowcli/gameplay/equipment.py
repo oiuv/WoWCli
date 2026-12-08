@@ -1,55 +1,12 @@
 """Equip and remove specific items using the 18414 inventory protocol."""
 
 from wowcli.gameplay import inventory
-from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
 AUTO_EQUIP_ITEM = 0x025F
 AUTO_STORE_BAG_ITEM = 0x067C
-SWAP_ITEM = 0x035D
 COMMANDS = {"equip-from", "unequip"}
-
-# Player::SendEquipError interleaves the two item GUIDs.
-_ERROR_MASKS = (
-    (1, 4), (0, 3), (1, 6), (1, 2), (0, 4), (1, 5), (0, 1), (0, 6),
-    (1, 0), (1, 3), (1, 1), (0, 2), (0, 0), (0, 5), (0, 7), (1, 7),
-)
-_ERROR_SEQS_AFTER_BAG_TYPE = (
-    (1, 6), (0, 4), (0, 0), (0, 7), (0, 3), (1, 1), (1, 5), (0, 5),
-    (1, 7), (1, 2), (0, 1), (0, 6), (0, 2), (1, 3), (1, 4),
-)
-
-
-def decode_failure(reader):
-    if not reader.remaining():
-        return None
-    items = PacketGuid(), PacketGuid()
-    for item, index in _ERROR_MASKS:
-        items[item].masks(reader, (index,))
-    items[1].seqs(reader, (0,))
-    reader.read_u8()  # bag type
-    for item, index in _ERROR_SEQS_AFTER_BAG_TYPE:
-        items[item].seqs(reader, (index,))
-    return reader.read_u8(), tuple(item.value() for item in items)
-
-
-def _move(world, opcode, body, guid, observed, timeout, completed_status):
-    world.inventory_failure = None
-    world.send_packet(opcode, body)
-
-    def rejected():
-        result = world.inventory_failure
-        return result if result and result[0] and guid in result[1] else None
-
-    world.play._wait(lambda: observed() or rejected() is not None, timeout)
-    if observed():
-        return {"status": completed_status}
-    error = rejected()
-    if error:
-        return {"status": "rejected", "reason_code": error[0]}
-    return {"status": "unconfirmed"}
-
 
 def slot_number(value):
     name = value.lower()
@@ -73,9 +30,8 @@ def equip_carried(world, inventory_field, item, target=None, timeout=5.0):
     if target is None:
         opcode, body = AUTO_EQUIP_ITEM, bytes((slot, bag))
     else:
-        # ItemHandler::HandleSwapItem uses the four positional bytes. The final
-        # six bits carry the count (2) and four flags to use those positions.
-        opcode, body = SWAP_ITEM, bytes((slot, bag, inventory.BACKPACK, target, 0b10111100))
+        opcode = inventory.SWAP_ITEM
+        body = inventory.swap_packet((bag, slot), (inventory.BACKPACK, target))
 
     actual = None
 
@@ -85,7 +41,7 @@ def equip_carried(world, inventory_field, item, target=None, timeout=5.0):
         actual = next((key for key, worn_guid in slots.items() if worn_guid == guid), None)
         return actual is not None and (target is None or target == actual)
 
-    outcome = _move(world, opcode, body, guid, confirmed, timeout, "equipped")
+    outcome = inventory.send_move(world, opcode, body, guid, confirmed, timeout, "equipped")
     return dict(report(world, actual, guid, entry, count), direction="equip", source_bag=bag,
                 source_slot=slot, requested_slot=target, **outcome)
 
@@ -107,7 +63,7 @@ def unequip(world, inventory_field, slot, bag):
         return destination is not None and not still_equipped and (bag == 0 or destination[0] == bag)
 
     body = bytes((slot, inventory.BACKPACK, bag))
-    outcome = _move(world, AUTO_STORE_BAG_ITEM, body, guid, confirmed, 5.0, "unequipped")
+    outcome = inventory.send_move(world, AUTO_STORE_BAG_ITEM, body, guid, confirmed, 5.0, "unequipped")
     return dict(result, direction="unequip", requested_bag=bag or None,
                 destination_bag=destination[0] if destination else None,
                 destination_slot=destination[1] if destination else None, **outcome)
