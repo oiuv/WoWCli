@@ -2,8 +2,9 @@
 
 import math
 import struct
+import time
 
-from wowcli.gameplay import bank
+from wowcli.gameplay import auction, bank
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -110,6 +111,7 @@ DECODERS = {
     TRAINER_LIST: decode_trainer, TRAINER_BUY_FAILED: decode_trainer_failure,
     TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
     VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
+    auction.HELLO: auction.decode_hello, auction.SEARCH_RESULT: auction.decode_search,
 }
 
 
@@ -117,11 +119,14 @@ class NpcServices:
     def __init__(self):
         self.replies = {}
         self.taxi_active = False
+        self.auction_search_ready_at = 0.0
 
     def receive(self, opcode, reader):
         self.replies[opcode] = DECODERS[opcode](reader)
         if opcode == TAXI_REPLY:
             self.taxi_active = self.replies[opcode] == TAXI_OK
+        elif opcode == auction.SEARCH_RESULT:
+            self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["search_delay_ms"] / 1000
 
     def list_nearby(self, world, field, radius):
         found = []
@@ -130,12 +135,13 @@ class NpcServices:
                 continue
             flags = obj.u32(field)
             distance = math.dist(world.pos, obj.position())
-            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | VENDOR_FLAG | bank.BANKER_FLAG):
+            if distance > radius or not flags & (TRAINER_FLAG | FLIGHT_MASTER_FLAG | VENDOR_FLAG | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG):
                 continue
             found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
                           "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
-                          "vendor": bool(flags & VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG)})
+                          "vendor": bool(flags & VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
+                          "auctioneer": bool(flags & auction.AUCTIONEER_FLAG)})
         for item in found:
             item["name"] = (world.quest_discovery.creature(world, item["entry"]) or {}).get("name")
         return sorted(found, key=lambda item: item["distance"])

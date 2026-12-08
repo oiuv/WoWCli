@@ -2,7 +2,7 @@
 
 Start a player session with `python -m wowcli --cmd play --interactive`.
 
-Use `npc-services [RADIUS]` to find visible trainers, flight masters, and vendors. Use
+Use `npc-services [RADIUS]` to find visible trainers, flight masters, vendors, bankers, and auctioneers. Use
 `trainer-list NPC_ENTRY` to approach a trainer and read the trainer's current spell
 list. Prices are reported in copper. Spell state 0 means already known, 1 means
 available, and 2 means unavailable. Names come from local `Spell.dbc` when present.
