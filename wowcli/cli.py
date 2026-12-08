@@ -51,7 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import casting, combat_state, inventory, quests, services
+from wowcli.gameplay import casting, combat_state, inventory, quests, services, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4523,6 +4523,22 @@ def run_verb(w, args_cli, line, *, strict=False):
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
+        return
+    if verb == "face-target":
+        if len(rest) != 1:
+            raise ValueError("usage: face-target GUID")
+        guid = w.resolve_target(rest[0])
+        obj = w.play.objs.get(guid)
+        position = obj.position() if obj is not None else None
+        if position is None:
+            raise ValueError("target is outside the client's current view")
+        w.play.face(position)
+        session.emit_data(w, "target_facing", {"guid": str(guid), "orientation": w.orientation})
+        return
+    if verb == "nearby":
+        positional, options = _kv_split(rest)
+        unit = world_view.UnitFields(UF_UNIT_LEVEL, UF_UNIT_FACTION, UF_UNIT_NPC_FLAGS)
+        world_view.execute(w, unit, positional, options)
         return
     if verb == "inventory-state":
         if rest:

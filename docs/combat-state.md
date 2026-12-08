@@ -31,3 +31,7 @@ The tests also cover aura and explicit cooldown additions and removals.
 The same character ran the confirmation command with sequence 2 for the seal and
 sequence 3 for the targetless strike. The realm confirmed execution of the seal,
 including its caster and remaining mana, and rejected the strike with code 13.
+
+The paladin used its next quest's objective to find Blackrock Spies with the nearby
+command. After facing a visible spy by GUID, it confirmed a targeted strike and
+killed the spy. The quest log advanced from zero to one.

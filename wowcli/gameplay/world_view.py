@@ -1,0 +1,64 @@
+"""Structured observations of nearby world objects."""
+
+import math
+from typing import NamedTuple
+
+from wowcli.session import emit_data
+
+
+class UnitFields(NamedTuple):
+    level: int
+    faction: int
+    npc_flags: int
+
+
+KINDS = ("unit", "player", "go")
+
+
+def nearby(world, fields, radius, kind=None, entry=None, limit=20):
+    matches = []
+    for obj in world.play.objs.values():
+        if obj.kind not in KINDS or obj.guid == world.char_guid or (kind and obj.kind != kind):
+            continue
+        if entry is not None and obj.entry != entry:
+            continue
+        position = obj.position()
+        if position is None:
+            continue
+        distance = math.dist(world.pos, position)
+        if distance <= radius:
+            matches.append((distance, obj, position))
+
+    matches.sort(key=lambda match: (match[0], match[1].guid))
+    names = {guid: name for name, guid in world.group_members.items()}
+    rows = []
+    for distance, obj, position in matches[:limit]:
+        row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
+               "distance": round(distance, 2), "position": position}
+        if obj.kind == "player":
+            row["name"] = names.get(obj.guid)
+        else:
+            query = world.quest_discovery.creature if obj.kind == "unit" else world.quest_discovery.game_object
+            row["name"] = (query(world, obj.entry) or {}).get("name")
+        if obj.kind in ("unit", "player"):
+            row.update(level=obj.fields.get(fields.level), faction=obj.fields.get(fields.faction),
+                       npc_flags=obj.fields.get(fields.npc_flags), health=obj.health,
+                       max_health=obj.max_health, alive=obj.alive())
+        rows.append(row)
+    return {"map": world.map_id, "matched": len(matches), "objects": rows}
+
+
+def execute(world, fields, positional, options):
+    if len(positional) > 1 or set(options) - {"kind", "entry", "limit"}:
+        raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]")
+    radius = float(positional[0]) if positional else 60.0
+    kind = options.get("kind")
+    entry = int(options["entry"]) if "entry" in options else None
+    limit = int(options.get("limit", "20"))
+    if not math.isfinite(radius) or radius <= 0 or limit <= 0:
+        raise ValueError("radius and limit must be positive")
+    if kind is not None and kind not in KINDS:
+        raise ValueError("kind must be unit, player, or go")
+    if entry is not None and not 0 < entry <= 0xFFFFFFFF:
+        raise ValueError("entry must be a positive template ID")
+    emit_data(world, "nearby", nearby(world, fields, radius, kind, entry, limit))
