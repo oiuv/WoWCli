@@ -16,7 +16,7 @@ and clean logout have been verified on a live realm. Route generation has been v
 | Area | Current capability and direction |
 | --- | --- |
 | Game client | Log in as a player and run game commands. Expand the commands people and AI agents can use for movement, interaction, combat, and other gameplay. |
-| Client data | The map extraction workflow reuses the server's extractors. Add command-line tools to inspect client archives, DBC tables, maps, and movement meshes and export structured data. |
+| Client data | Inspect extracted spell, item, battle pet, and flight node tables offline. The map extraction workflow reuses the server's extractors. |
 | AI evaluation and gameplay QA | The client runs scripted gameplay today. Add repeatable scenarios to measure agent performance, reproduce gameplay bugs, and collect in-game evidence. |
 | Mobile client development | Collect versioned protocol fields, state transitions, interaction sequences, and asset metadata to support development of a compatible mobile client. |
 
@@ -61,6 +61,7 @@ The bundled Detour sources and their license are in `third_party/recastnavigatio
 Run `python -m wowcli --help` from the repository root for the client commands.
 
 For automatic navigation, [prepare the map data](#prepare-navigation-data) first.
+The same extraction workflow produces the `dbc/` folder used by [static client data lookups](#static-client-data).
 
 ## Prepare navigation data
 
@@ -116,6 +117,22 @@ python .\navpath\validate.py
 ```
 
 See the [navigation guide](navpath/README.md) for build options and direct path queries.
+
+## Static client data
+
+Use the extracted `dbc/` directory for offline lookups. Set `WOWCLI_DATA` to its parent,
+pass `--data PATH`, or use the project's `data/` directory. `--locale` prefers a locale
+subdirectory when present.
+
+```powershell
+python -m wowcli data lookup spell 6603
+python -m wowcli data lookup item 6948
+python -m wowcli data lookup pet 378
+python -m wowcli data lookup taxi-node 582
+```
+
+Results are JSON with the record ID and source table. Pet records include their creature
+entry.
 
 ## Requirements
 
