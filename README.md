@@ -220,6 +220,9 @@ JSON requests over the same stdin stream and wait for observations before sendin
 {"id":"quit","command":"exit"}
 ```
 
+`state` includes the character's current experience, the next-level threshold,
+and the live balance in copper.
+
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
 request ID in `command_result`. A `dispatched` result means the client processed the command.
 Use `nearby` to find visible objects, sorted by distance, and use the resulting GUID

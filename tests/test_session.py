@@ -1,9 +1,10 @@
 import io
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import run_verb
+from wowcli.cli import TrackedObject, UF_PLAYER_COINAGE, UF_PLAYER_NEXT_XP, UF_PLAYER_XP, run_verb
 
 from wowcli.session import EventLog, _command
 
@@ -40,3 +41,16 @@ class SessionCommandTests(unittest.TestCase):
         self.assertEqual(item["event"], "quest_credit")
         self.assertEqual(item["fields"], {"data": {"count": 1}})
         self.assertGreaterEqual(item["time_ms"], 0)
+
+
+    def test_state_reads_experience_and_64_bit_money(self):
+        me = TrackedObject(guid=55, typeid=4)
+        me.fields.update({UF_PLAYER_XP: 345, UF_PLAYER_NEXT_XP: 2200,
+                          UF_PLAYER_COINAGE: 17, UF_PLAYER_COINAGE + 1: 1})
+        play = SimpleNamespace(me=lambda: me, known_spells=set(), quest_log=lambda: [],
+                               is_dead=lambda: False, is_ghost=lambda: False, on_taxi=lambda: False)
+        world = SimpleNamespace(play=play, char_name="Tester", char_guid=55, map_id=0, pos=(1, 2, 3), emit=Mock())
+        run_verb(world, None, "state", strict=True)
+        payload = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(payload["experience"], {"current": 345, "next_level_at": 2200})
+        self.assertEqual(payload["money_copper"], (1 << 32) + 17)

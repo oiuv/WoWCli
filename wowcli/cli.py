@@ -4520,6 +4520,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         session.emit_data(w, "player_state", {
             "character": w.char_name, "guid": str(w.char_guid), "map": w.map_id, "position": w.pos,
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
+            "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
+            "money_copper": me.u64(UF_PLAYER_COINAGE),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
             "dead": w.play.is_dead(), "ghost": w.play.is_ghost(), "on_taxi": w.play.on_taxi(),
@@ -6687,6 +6689,7 @@ UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
+UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
