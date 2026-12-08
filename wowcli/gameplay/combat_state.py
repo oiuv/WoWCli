@@ -1,5 +1,6 @@
 """Combat observations from 5.4.8 server packets, independent of combat policy."""
 
+import struct
 import time
 
 from wowcli.packet import PacketGuid
@@ -125,12 +126,28 @@ class CombatState:
         self.complete_auras = set()
         self.cooldowns = {}
         self.last_cast_failure = None
+        self.global_cooldowns = {}
 
     def forget(self, guid):
         self.power.pop(guid, None)
         self.auras.pop(guid, None)
         self.complete_auras.discard(guid)
         self.cooldowns.pop(guid, None)
+        self.global_cooldowns.pop(guid, None)
+
+    def observe_cast_start(self, guid, cast, catalog):
+        if not cast["cast_sequence"] or cast["flags"] & 1:  # CAST_FLAG_PENDING
+            return
+        spell_id = cast["spell_id"]
+        try:
+            recovery = catalog.spell_global_recovery(spell_id)
+        except (OSError, ValueError, struct.error):
+            return
+        if recovery is None:
+            return
+        category, duration = recovery
+        group = self.global_cooldowns.setdefault(guid, {})
+        group[category] = (spell_id, time.monotonic() + duration / 1000)
 
     def handle(self, opcode, reader, is_visible):
         if opcode == POWER_UPDATE:
@@ -181,7 +198,13 @@ class CombatState:
             {"spell_id": spell, "remaining_ms": max(0, int((until - now) * 1000))}
             for spell, until in sorted(self.cooldowns.get(guid, {}).items()) if until > now
         ]
+        estimated_global_cooldowns = [
+            {"spell_id": spell_id, "category": category, "remaining_ms": int((until - now) * 1000)}
+            for category, (spell_id, until) in sorted(self.global_cooldowns.get(guid, {}).items())
+            if until > now
+        ]
         return {"guid": str(guid), "power_by_type": self.power.get(guid, {}),
+                "estimated_global_cooldowns": estimated_global_cooldowns,
                 "aura_baseline_received": guid in self.complete_auras,
                 "auras": auras, "observed_cooldowns": cooldowns}
 

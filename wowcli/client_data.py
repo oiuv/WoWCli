@@ -14,6 +14,10 @@ TABLES = {
     "pet": "BattlePetSpecies.db2",
     "taxi-node": "TaxiNodes.dbc",
 }
+SPELL_TIMING_TABLES = {
+    "spell-categories": "SpellCategories.dbc",
+    "spell-cooldowns": "SpellCooldowns.dbc",
+}
 
 
 def default_data_dir():
@@ -75,7 +79,7 @@ class ClientCatalog:
 
     def _table(self, kind):
         if kind not in self.tables:
-            name = TABLES[kind]
+            name = TABLES.get(kind) or SPELL_TIMING_TABLES[kind]
             base = self.directory / "dbc"
             candidates = [base / self.locale / name] if self.locale else []
             candidates.extend((base / name, base / "enUS" / name))
@@ -84,6 +88,30 @@ class ClientCatalog:
                 raise FileNotFoundError(f"{name} not found under {base}")
             self.tables[kind] = (ClientTable(path.read_bytes()), path.relative_to(self.directory).as_posix())
         return self.tables[kind]
+
+    def spell_global_recovery(self, spell_id):
+        spell, _ = self._table("spell")
+        row = spell.records.get(spell_id)
+        if row is None:
+            return None
+        cooldowns_id = spell.number(row, 15)
+        if not cooldowns_id:
+            return None
+        cooldowns, _ = self._table("spell-cooldowns")
+        cooldown_row = cooldowns.records.get(cooldowns_id)
+        if cooldown_row is None:
+            return None
+        duration = cooldowns.number(cooldown_row, 5)
+        if not duration:
+            return None
+        categories_id = spell.number(row, 13)
+        if not categories_id:
+            return 0, duration
+        categories, _ = self._table("spell-categories")
+        category_row = categories.records.get(categories_id)
+        if category_row is None:
+            return None
+        return categories.number(category_row, 8), duration
 
     def lookup(self, kind, record_id):
         table, source = self._table(kind)

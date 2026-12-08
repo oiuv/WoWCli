@@ -9,8 +9,12 @@ the player. GUIDs are decimal strings.
   applied effects and tracks additions and removals by slot. Remaining duration is measured
   from the latest packet.
 - `observed_cooldowns` shows timers explicitly supplied by the realm and reflects its
-  clear messages. General cast-triggered cooldown and global cooldown reconciliation
-  are pending.
+  clear messages.
+- `estimated_global_cooldowns` estimates the player`s remaining global cooldown in
+  each category. It starts with the local `SpellCooldowns.dbc` duration and
+  `SpellCategories.dbc` category when the realm reports the start of a player
+  cast. It does not account for haste, spell modifiers, cancellations, or packet
+  delay. Use the realm`s cast result to determine whether a spell is ready.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
@@ -18,7 +22,8 @@ the player. GUIDs are decimal strings.
 
 Use `cast-confirm SPELL_ID [GUID] [timeout=SECONDS]` to wait for the realm's result.
 `cast_result` reports `executed`, `rejected` with a reason code, or `timed_out`.
-The client matches the spell and request sequence, and verifies the caster on a
+The `spell_start` event reports the spell ID, caster, target, and cast time in
+milliseconds. The client matches the spell and request sequence, and verifies the caster on a
 success packet. A spell can execute and still miss its target. The result exposes
 both hit GUIDs and miss reasons when supplied by the realm.
 
@@ -35,3 +40,8 @@ including its caster and remaining mana, and rejected the strike with code 13.
 The paladin used its next quest's objective to find Blackrock Spies with the nearby
 command. After facing a visible spy by GUID, it confirmed a targeted strike and
 killed the spy. The quest log advanced from zero to one.
+
+An instant *Seal of Command* produced a cast-start event and a category 133
+estimate. During the estimate the realm rejected a repeat with code 70. After
+the estimate expired the next cast executed. Using the character's Hearthstone
+produced a 10,000 ms cast-start event and completed the teleport successfully.

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay.casting import CastConfirmation, decode_spell_go
+from wowcli.gameplay.casting import CastConfirmation, decode_spell_go, decode_spell_start
 
 
 def spell_hit():
@@ -36,6 +36,24 @@ def spell_hit():
 
 
 class CastConfirmationTests(unittest.TestCase):
+    def test_spell_start_reports_server_cast_time(self):
+        bits = BitWriter()
+        bits.bits(0, 24)
+        bits.bits(0b01000, 5)
+        bits.bits(0, 3 + 2 + 25 + 13 + 1 + 24 + 1 + 1 + 21 + 8)
+        bits.bits(0b111010, 6)
+        bits.bits(0b100, 3)
+        bits.bits(0, 8)
+        bits.bits(0b1011100, 7)
+        bits.bits(0, 28)
+        bits.bits(0b101100011, 9)
+        payload = bits.flush() + struct.pack("<IIBBBI", 2100, 0x2, 9, 6, 6, 1234)
+        self.assertEqual(
+            decode_spell_start(ByteReader(payload)),
+            {"caster_guid": "7", "target_guid": "0", "spell_id": 1234,
+             "cast_sequence": 9, "flags": 2, "cast_time_ms": 2100},
+        )
+
     def test_spell_go_identifies_caster_sequence_and_hit(self):
         event = decode_spell_go(ByteReader(spell_hit()))
         self.assertEqual(event["caster_guid"], "7")

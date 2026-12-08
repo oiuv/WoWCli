@@ -19,6 +19,106 @@ def _guids(reader, count, order):
     return [_guid(reader, order) for _ in range(count)]
 
 
+def decode_spell_start(reader):
+    """Decode Spell::SendSpellStart for 18414."""
+    if reader.read_bits(24):
+        raise ValueError("unexpected miss targets in spell start")
+    cast_source = _guid(reader, (5,))
+    reader.read_bits(2)
+    caster = _guid(reader, (4,))
+    cast_source.masks(reader, (2,))
+    rune_count = reader.read_bits(3)
+    caster.masks(reader, (2, 6))
+    if reader.read_bits(25):
+        raise ValueError("unexpected miss types in spell start")
+    reader.read_bits(13)
+    cast_source.masks(reader, (4,))
+    if reader.read_bits(24):
+        raise ValueError("unexpected hit targets in spell start")
+    caster.masks(reader, (7,))
+    has_source = reader.read_bit()
+    power_count = reader.read_bits(21)
+    if power_count > 1:
+        raise ValueError("unsupported spell start power count")
+    item = _guid(reader, (3, 0, 1, 7, 2, 6, 4, 5))
+    has_elevation = not reader.read_bit()
+    has_target_string = not reader.read_bit()
+    has_ammo_type = not reader.read_bit()
+    has_destination = reader.read_bit()
+    reader.read_bit()
+    cast_source.masks(reader, (3,))
+    dest = _guid(reader, (1, 6, 2, 7, 0, 3, 5, 4)) if has_destination else None
+    has_ammo_display = not reader.read_bit()
+    source = _guid(reader, (4, 3, 5, 1, 7, 0, 6, 2)) if has_source else None
+    reader.read_bit()
+    cast_source.masks(reader, (6,))
+    extra = _guid(reader, (2, 1, 7, 6, 0, 5, 3, 4))
+    if not reader.read_bit():
+        reader.read_bits(20)  # target mask
+    cast_source.masks(reader, (1,))
+    has_predicted_heal = not reader.read_bit()
+    reader.read_bit()
+    has_school_immunities = not reader.read_bit()
+    caster.masks(reader, (5,))
+    reader.read_bit()
+    if reader.read_bits(20):
+        raise ValueError("unexpected extra targets in spell start")
+    target = _guid(reader, (1, 4, 6, 7, 5, 3, 0, 2))
+    cast_source.masks(reader, (0,))
+    caster.masks(reader, (3,))
+    reader.read_bit()
+    target_string_size = reader.read_bits(7) if has_target_string else 0
+    has_immunities = not reader.read_bit()
+    caster.masks(reader, (1,))
+    has_visual_chain = bool(reader.read_bit())
+    cast_source.masks(reader, (7,))
+    has_predicted_type = not reader.read_bit()
+    caster.masks(reader, (0,))
+
+    item.seqs(reader, (1, 7, 6, 0, 4, 2, 3, 5))
+    target.seqs(reader, (4, 5, 1, 7, 6, 3, 2, 0))
+    cast_time = reader.read_u32()
+    extra.seqs(reader, (4, 5, 3, 2, 1, 6, 7, 0))
+    if dest is not None:
+        dest.seqs(reader, (4, 0, 5, 7, 1, 2, 3))
+        reader.skip(8)  # Y, Z
+        dest.seqs(reader, (6,))
+        reader.skip(4)  # X
+    if source is not None:
+        source.seqs(reader, (0, 5, 4, 7, 3, 6))
+        reader.skip(4)  # X
+        source.seqs(reader, (2,))
+        reader.skip(4)  # Z
+        source.seqs(reader, (1,))
+        reader.skip(4)  # Y
+    cast_source.seqs(reader, (4,))
+    if has_school_immunities:
+        reader.skip(4)
+    cast_source.seqs(reader, (2,))
+    reader.skip(4 * has_immunities + 8 * has_visual_chain + 5 * power_count)
+    flags = reader.read_u32()
+    cast_source.seqs(reader, (5, 7, 1))
+    sequence = reader.read_u8()
+    caster.seqs(reader, (7, 0))
+    cast_source.seqs(reader, (6, 0))
+    caster.seqs(reader, (1,))
+    reader.skip(has_ammo_type + 4 * has_predicted_heal)
+    caster.seqs(reader, (6, 3))
+    spell = reader.read_u32()
+    if has_ammo_display:
+        reader.skip(4)
+    caster.seqs(reader, (4, 5, 2))
+    reader.skip(target_string_size + has_predicted_type)
+    cast_source.seqs(reader, (3,))
+    reader.skip(4 * has_elevation + rune_count)
+    if reader.remaining():
+        raise ValueError("unexpected spell start trailer")
+    return {
+        "caster_guid": str(caster.value()), "target_guid": str(target.value()), "spell_id": spell,
+        "cast_sequence": sequence, "flags": flags, "cast_time_ms": cast_time,
+    }
+
+
 def decode_spell_go(reader):
     """Spell::SendSpellGo in the 18414 world server."""
     caster = _guid(reader, (2,))

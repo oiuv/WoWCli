@@ -1,5 +1,6 @@
 import struct
 import unittest
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay import combat_state
@@ -25,6 +26,24 @@ class CombatObservationTests(unittest.TestCase):
         clear = b"\x14\x00\x03" + struct.pack("<I", 77)
         combat.handle(combat_state.CLEAR_COOLDOWN, ByteReader(clear), lambda guid: guid == 2)
         self.assertEqual(combat.snapshot(2)["observed_cooldowns"], [])
+
+    def test_estimated_global_cooldown_uses_the_cast_start_and_expires(self):
+        combat = combat_state.CombatState()
+        catalog = Mock()
+        catalog.spell_global_recovery.return_value = (133, 1000)
+        cast = {"spell_id": 105361, "cast_sequence": 1, "flags": 2}
+
+        with patch.object(combat_state.time, "monotonic", side_effect=[10.0, 10.25, 11.0]):
+            combat.observe_cast_start(7, cast, catalog)
+            combat.observe_cast_start(7, dict(cast, cast_sequence=0), catalog)
+            active = combat.snapshot(7)
+            expired = combat.snapshot(7)
+
+        catalog.spell_global_recovery.assert_called_once_with(105361)
+        self.assertEqual(active["estimated_global_cooldowns"],
+                         [{"spell_id": 105361, "category": 133, "remaining_ms": 750}])
+        self.assertEqual(active["observed_cooldowns"], [])
+        self.assertEqual(expired["estimated_global_cooldowns"], [])
 
     def test_aura_baseline_add_remove_and_forget(self):
         combat = combat_state.CombatState()

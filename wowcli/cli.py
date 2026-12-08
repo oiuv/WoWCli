@@ -7503,7 +7503,13 @@ class PlayState:
             log("[CINEMATIC] movie started (complete in %.0fs)" % CINEMATIC_WATCH_S)
         elif op == SMSG_PET_SPELLS_MESSAGE:
             self._parse_action_bar(body)
-        elif op in (SMSG_SPELL_START, SMSG_SPELL_GO):
+        elif op == SMSG_SPELL_START:
+            self.spell_seen_t = time.time()
+            cast = casting.decode_spell_start(ByteReader(body))
+            if cast["caster_guid"] == str(w.char_guid):
+                self.combat.observe_cast_start(w.char_guid, cast, w.client_catalog)
+                session.emit_data(w, "spell_start", cast)
+        elif op == SMSG_SPELL_GO:
             self.spell_seen_t = time.time()
         elif op == SMSG_SPIRIT_HEALER_CONFIRM:
             self.spirit_confirm = time.time()
