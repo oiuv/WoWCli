@@ -1,0 +1,54 @@
+"""Track 18414 client area triggers during ordinary character movement."""
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AreaTrigger:
+    id: int
+    map_id: int
+    center: tuple[float, float, float]
+    shape: int
+    radius: float
+    box: tuple[float, float, float]
+    yaw: float
+
+    def contains(self, position):
+        # Match Player::IsInAreaTrigger and the Position geometry helpers.
+        dx, dy, dz = (point - center for point, center in zip(position, self.center))
+        distance_sq = dx * dx + dy * dy
+        if self.shape == 0:  # Sphere
+            return distance_sq + dz * dz < self.radius * self.radius
+        if self.shape == 1:  # Rotated box with full lengths in the DBC
+            cosine, sine = math.cos(self.yaw), math.sin(self.yaw)
+            length, width, height = self.box
+            return (
+                abs(dx * cosine + dy * sine) <= length / 2
+                and abs(dy * cosine - dx * sine) <= width / 2
+                and abs(dz) <= height / 2
+            )
+        if self.shape == 4:  # Cylinder extends upward from its center
+            return 0 <= dz <= self.box[2] and distance_sq < self.radius * self.radius
+        return False
+
+
+class AreaTriggerTracker:
+    def __init__(self, triggers):
+        self.by_map = defaultdict(list)
+        for trigger in triggers:
+            self.by_map[trigger.map_id].append(trigger)
+        self.map_id = None
+        self.inside = set()
+
+    def observe(self, map_id, position):
+        previous = self.inside if map_id == self.map_id else set()
+        current = {
+            trigger.id for trigger in self.by_map.get(map_id, ())
+            if trigger.contains(position)
+        }
+        self.map_id, self.inside = map_id, current
+        return [(trigger_id, False) for trigger_id in sorted(previous - current)] + [
+            (trigger_id, True) for trigger_id in sorted(current - previous)
+        ]

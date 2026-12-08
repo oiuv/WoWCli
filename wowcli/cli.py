@@ -51,6 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
+from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay import casting, combat_state, inventory, professions, quests, services, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
@@ -741,7 +742,7 @@ MSE_STOP = [
 MOVEMENTFLAG_NONE = 0x00000000
 MOVEMENTFLAG_FORWARD = 0x00000001
 
-# Known area-trigger boxes for the walk/goto auto-fire check and the
+# Known area-trigger centers for the legacy walk/goto check and the
 # `areatrigger` verb (issue #191). id 2230 is shared with the AC sibling
 # client (confirmed: world.areatrigger_teleport id=2230 -> target_map=389,
 # "OrgrimmarInstance Entrance Target 001", i.e. Ragefire Chasm - the same
@@ -1176,6 +1177,7 @@ class WorldClient:
         # S2 (issue #191): area-trigger enter/leave edge tracking and
         # on-transport movement state.
         self._at_inside = set()
+        self._walk_trigger_tracker = None
         self.on_transport = False
         self.transport_guid = None
         self.transport_seat = -1
@@ -3308,6 +3310,24 @@ class WorldClient:
         self.emit("pos", x="%.1f" % cx, y="%.1f" % cy, z="%.1f" % cz)
         log("walk complete at (%.1f, %.1f, %.1f)" % (cx, cy, cz))
         self._check_area_triggers()
+
+    def _observe_walk_area_triggers(self):
+        if self.pos is None or self.map_id is None or self.move_guid not in (None, self.char_guid):
+            return
+        if self.on_transport or self.play.on_taxi() or self.play.is_dead():
+            return
+        if self._walk_trigger_tracker is None:
+            try:
+                triggers = self.client_catalog.area_triggers()
+            except (OSError, ValueError, struct.error) as exc:
+                log("AreaTrigger.dbc unavailable: %s" % exc)
+                triggers = [
+                    AreaTrigger(trigger_id, info["map"], info["pos"], 0, info["radius"], (0, 0, 0), 0)
+                    for trigger_id, info in KNOWN_AREATRIGGERS.items()
+                ]
+            self._walk_trigger_tracker = AreaTriggerTracker(triggers)
+        for trigger_id, entered in self._walk_trigger_tracker.observe(self.map_id, self.pos):
+            self.areatrigger(trigger_id, entered=entered)
 
     # --- S2 (issue #191): area triggers --------------------------------------
     def _check_area_triggers(self):
@@ -7851,10 +7871,14 @@ class PlayState:
         moving = False
         best, last_prog = 1e18, time.time()
         corr = self.pos_corrected
+        map_id = w.map_id
         status = "ok"
         result = None
         try:
             while True:
+                if w.map_id != map_id:
+                    result = "abort"
+                    return result
                 goal = goal_fn()
                 if goal is None:
                     result = "gone"
@@ -7990,8 +8014,10 @@ class PlayState:
                     MSE_HEARTBEAT, w._mguid(), x, y, z, o, movement_flags=MOVEMENTFLAG_FORWARD | self.extra_move_flags,
                     timestamp_ms=w._move_ts(), transport=w._transport_tuple()))
                 w.pump(dt)
+                if w.map_id == map_id:
+                    w._observe_walk_area_triggers()
         finally:
-            if moving:
+            if moving and w.map_id == map_id:
                 w.move_stop()
                 w.emit("pos", x="%.1f" % w.pos[0], y="%.1f" % w.pos[1], z="%.1f" % w.pos[2])
 

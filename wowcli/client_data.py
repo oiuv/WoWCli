@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import struct
 
+from wowcli.gameplay.area_triggers import AreaTrigger
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TABLES = {
@@ -16,6 +18,7 @@ TABLES = {
     "skill": "SkillLine.dbc",
 }
 LINKED_TABLES = {
+    "area-trigger": "AreaTrigger.dbc",
     "spell-categories": "SpellCategories.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
@@ -94,6 +97,23 @@ class ClientCatalog:
                 raise FileNotFoundError(f"{name} not found under {base}")
             self.tables[kind] = (ClientTable(path.read_bytes()), path.relative_to(self.directory).as_posix())
         return self.tables[kind]
+
+    def area_triggers(self):
+        table, _ = self._table("area-trigger")
+        if table.fields != 16:
+            raise ValueError("expected the 16-column AreaTrigger.dbc from build 18414")
+        return [
+            AreaTrigger(
+                id=trigger_id,
+                map_id=table.number(row, 1),
+                center=tuple(table.float(row, column) for column in (2, 3, 4)),
+                shape=table.number(row, 13),
+                radius=table.float(row, 8),
+                box=tuple(table.float(row, column) for column in (9, 10, 11)),
+                yaw=table.float(row, 12),
+            )
+            for trigger_id, row in table.records.items()
+        ]
 
     def spell_global_recovery(self, spell_id):
         spell, _ = self._table("spell")
