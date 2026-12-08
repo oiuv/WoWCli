@@ -1,0 +1,234 @@
+"""Structured group state and ordinary party commands."""
+
+from wowcli.gameplay import party_packets as packets
+from wowcli.session import emit_data
+
+
+COMMANDS = {"group-state", "invite", "accept", "decline", "leader", "leave", "disband", "ready-check", "ready"}
+REPLIES = {packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
+           packets.READY_START, packets.READY_REPLY, packets.READY_END}
+INVITE_OPERATION, LEAVE_OPERATION = 0, 2
+RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
+                  4: "group_full", 5: "already_in_group", 6: "not_in_group", 7: "not_leader",
+                  8: "wrong_faction", 9: "ignored", 12: "lfg_pending", 13: "restricted"}
+
+
+class Party:
+    def __init__(self):
+        self.rosters = {}
+        self.invitation = None
+        self.last_decline = None
+        self.results = {}
+        self.checks = {}
+
+    @property
+    def group(self):
+        return self.rosters.get(1) or self.rosters.get(0)
+
+    @property
+    def ready_check(self):
+        group = self.group
+        return self.checks.get(group["guid"]) if group else None
+
+    def snapshot(self):
+        check = self.ready_check
+        ready = None
+        if check is not None:
+            ready = {field: check[field] for field in ("group_guid", "initiator_guid", "duration_ms", "status")}
+            ready["responses"] = [
+                {"guid": guid, "name": name, "status": check["answers"].get(
+                    guid, "pending" if check["status"] == "active" else "no_response")}
+                for guid, name in check["names"].items()
+            ]
+        return {"group": self.group, "invitation": self.invitation, "ready_check": ready,
+                "last_decline": self.last_decline}
+
+    def _set_roster(self, world, slot, roster):
+        previous = self.rosters.get(slot)
+        if roster is None:
+            self.rosters.pop(slot, None)
+        else:
+            self.rosters[slot] = dict(roster, slot=slot)
+            if slot == 0 and any(row["guid"] == str(world.char_guid) for row in roster["members"]):
+                self.invitation = None
+        if previous and (roster is None or previous["guid"] != roster["guid"]):
+            self.checks.pop(previous["guid"], None)
+
+        group = self.group
+        members = group["members"] if group else []
+        world.group_members = {row["name"].lower(): int(row["guid"]) for row in members}
+        world.group_guid = int(group["guid"]) if group else None
+        world.leader_guid = int(group["leader_guid"]) if group else None
+        world.loot_method = group["loot_method"] if group else None
+        world.emit("group", members=len(members), names=",".join(row["name"] for row in members) or "-",
+                   leader=world.leader_guid, loot_method=world.loot_method)
+        emit_data(world, "group_roster", {"group": group, "updated_slot": slot, "removed": roster is None})
+
+    def _ready_start(self, world, group_guid, initiator, duration):
+        group = next((row for row in self.rosters.values() if row["guid"] == group_guid), None)
+        if group is None:
+            return
+        names = {row["guid"]: row["name"] for row in group["members"]}
+        self.checks[group_guid] = {"group_guid": group_guid, "initiator_guid": initiator,
+                                   "duration_ms": duration, "status": "active",
+                                   "names": names, "answers": {initiator: "ready"}}
+        world.emit("readycheck", event="start", group=group_guid, initiator=initiator, duration_ms=duration)
+
+    def _ready_reply(self, world, group_guid, responder, ready):
+        check = self.checks.get(group_guid)
+        if check and check["status"] == "active":
+            check["names"].setdefault(responder, None)
+            check["answers"][responder] = "ready" if ready else "not_ready"
+        world.emit("readycheck", event="confirm", status=int(ready), player=responder, group=group_guid)
+
+    def _ready_end(self, world, group_guid):
+        check = self.checks.get(group_guid)
+        if check:
+            check["status"] = "completed"
+        world.events.append(("readycheck_done", None))
+        world.emit("readycheck", event="done", group=group_guid)
+
+    def receive(self, world, opcode, reader):
+        if opcode == packets.ROSTER:
+            self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode == packets.INVITE:
+            self.invitation = packets.decode_invitation(reader)
+            emit_data(world, "group_invitation", self.invitation)
+        elif opcode == packets.DECLINE:
+            self.last_decline = packets.decode_decline(reader)
+            emit_data(world, "group_declined", {"member": self.last_decline})
+        elif opcode == packets.PARTY_RESULT:
+            result = packets.decode_party_result(reader)
+            result["reason"] = RESULT_REASONS.get(result["result_code"], "unknown")
+            self.results[result["operation"]] = result
+            emit_data(world, "group_command_result", result)
+        elif opcode == packets.READY_START:
+            self._ready_start(world, *packets.decode_ready_start(reader))
+        elif opcode == packets.READY_REPLY:
+            self._ready_reply(world, *packets.decode_ready_reply(reader))
+        elif opcode == packets.READY_END:
+            self._ready_end(world, packets.decode_ready_end(reader))
+
+
+def _respond(world, state, args, accepting):
+    invite = state.invitation
+    if invite is None or not invite["can_accept"] or invite["invited_guid"] != str(world.char_guid):
+        raise ValueError("there is no actionable group invitation")
+    if args and args[0].casefold() != invite["inviter"].casefold():
+        raise ValueError("the pending invitation is from a different character")
+    state.invitation = None
+    if not accepting:
+        world.group_decline()
+        return {"status": "decline_sent", "inviter": invite["inviter"]}
+    state.results.pop(INVITE_OPERATION, None)
+    world.group_accept()
+
+    def joined():
+        group = state.rosters.get(0)
+        return group is not None and any(row["guid"] == str(world.char_guid) for row in group["members"])
+
+    world.play._wait(lambda: joined() or INVITE_OPERATION in state.results, 5.0)
+    error = state.results.get(INVITE_OPERATION)
+    status = "joined" if joined() else "rejected" if error and error["result_code"] else "unconfirmed"
+    return {"status": status, "inviter": invite["inviter"], "result": error}
+
+
+def _invite(world, state, member):
+    if not 0 < len(member.encode("utf-8")) <= 63 or "\x00" in member:
+        raise ValueError("enter one character name")
+    state.results.pop(INVITE_OPERATION, None)
+    state.last_decline = None
+    world.invite_to_group(member)
+
+    def matching():
+        result = state.results.get(INVITE_OPERATION)
+        return result and (not result["member"] or result["member"].casefold() == member.casefold())
+
+    reply = state.results[INVITE_OPERATION] if world.play._wait(matching, 5.0) else None
+    status = "unconfirmed" if reply is None else "rejected" if reply["result_code"] else "invited"
+    return {"status": status, "member": member, "result": reply}
+
+
+def _leave(world, state):
+    group = state.group
+    if group is None:
+        return {"status": "not_grouped"}
+    state.results.pop(LEAVE_OPERATION, None)
+    world.group_disband()
+    departed = world.play._wait(
+        lambda: state.rosters.get(group["slot"], {}).get("guid") != group["guid"], 5.0
+    )
+    return {"status": "left" if departed else "unconfirmed", "result": state.results.get(LEAVE_OPERATION)}
+
+
+def _leader(world, state, target):
+    group = state.group
+    if group is None:
+        raise ValueError("join a group first")
+    guid = world.resolve_target(target)
+    if guid is None or str(guid) not in {row["guid"] for row in group["members"]}:
+        raise ValueError("select a member of the current group by name or GUID")
+    if group["leader_guid"] == str(guid):
+        return {"status": "already_leader", "leader_guid": str(guid)}
+    if group["leader_guid"] != str(world.char_guid):
+        raise ValueError("only the current leader can transfer leadership")
+    world.group_set_leader(guid)
+    changed = world.play._wait(lambda: world.leader_guid == guid, 5.0)
+    return {"status": "leader_changed" if changed else "unconfirmed", "leader_guid": str(guid)}
+
+
+def _start_check(world, state):
+    if state.group is None:
+        raise ValueError("join a group first")
+    before = state.ready_check
+    if before and before["status"] == "active":
+        raise ValueError("a ready check is already active")
+    world.ready_check()
+    started = world.play._wait(lambda: state.ready_check is not None and state.ready_check is not before, 5.0)
+    return {"status": "started" if started else "unconfirmed"}
+
+
+def _answer_check(world, state, args):
+    check = state.ready_check
+    if not check or check["status"] != "active":
+        raise ValueError("there is no active ready check")
+    whom = str(world.char_guid)
+    if whom in check["answers"]:
+        return {"status": "already_answered", "answer": check["answers"][whom]}
+    value = args[0].lower() if args else "yes"
+    choices = {"yes": True, "1": True, "accept": True, "no": False, "0": False, "decline": False}
+    if value not in choices:
+        raise ValueError("usage: ready [yes|no]")
+    answer = "ready" if choices[value] else "not_ready"
+    world.ready_check_confirm(choices[value])
+    confirmed = world.play._wait(lambda: check["answers"].get(whom) == answer, 5.0)
+    return {"status": "answered" if confirmed else "unconfirmed", "answer": answer}
+
+
+def execute(world, command, args):
+    state = world.party
+    if command in {"invite", "leader"}:
+        valid = len(args) == 1
+    elif command in {"accept", "decline", "ready"}:
+        valid = len(args) <= 1
+    else:
+        valid = not args
+    if not valid:
+        raise ValueError(f"invalid arguments for {command}. Use help for the command syntax.")
+
+    if command == "group-state":
+        emit_data(world, "group_state", state.snapshot())
+        return
+    if command == "invite":
+        result = _invite(world, state, args[0])
+    elif command in {"accept", "decline"}:
+        result = _respond(world, state, args, command == "accept")
+    elif command in {"leave", "disband"}:
+        result = _leave(world, state)
+    elif command == "leader":
+        result = _leader(world, state, args[0])
+    elif command == "ready-check":
+        result = _start_check(world, state)
+    else:
+        result = _answer_check(world, state, args)
+    emit_data(world, "group_action", {"command": command, **result, **state.snapshot()})

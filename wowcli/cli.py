@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, mail_send, merchant, professions, quests, services, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, mail, mail_send, merchant, party, professions, quests, services, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -186,9 +186,6 @@ CMSG_RAID_TARGET_UPDATE = 0x0886
 CMSG_RAID_READY_CHECK = 0x0817
 CMSG_RAID_READY_CHECK_CONFIRM = 0x158B
 # #210/#215 S10 P6: the broadcast side of the ready check, needed to observe bot confirms.
-SMSG_RAID_READY_CHECK = 0x1C8E
-SMSG_RAID_READY_CHECK_CONFIRM = 0x02AF
-SMSG_GROUP_LIST = 0x0CBB
 SMSG_PARTY_MEMBER_STATS = 0x0A9A
 
 CMSG_CHAR_CREATE = 0x0F1D
@@ -230,7 +227,6 @@ SMSG_LFG_ROLE_CHECK_UPDATE = 0x12BB
 SMSG_LFG_PROPOSAL_UPDATE = 0x1E3B
 SMSG_LFG_UPDATE_STATUS = 0x0C2E
 CMSG_BATTLEFIELD_LEAVE = 0x0257
-SMSG_RAID_READY_CHECK_COMPLETED = 0x15C2
 
 CMSG_SET_SELECTION = 0x0740
 CMSG_REPOP_REQUEST = 0x134A
@@ -1151,6 +1147,7 @@ class WorldClient:
         self.ws_log = []          # (seconds since login, name, value) on every change
         self.decompressor = zlib.decompressobj(-15)
         # S1a: group state kept up to date from SMSG_GROUP_LIST/PARTY_MEMBER_STATS
+        self.party = party.Party()
         self.group_members = {}   # name (lower) -> raw guid
         self.group_guid = None
         self.leader_guid = None
@@ -1671,15 +1668,6 @@ class WorldClient:
             self._parse_lfg_role_check_update(body)
         elif op == SMSG_LFG_UPDATE_STATUS:
             self._parse_lfg_update_status(body)
-        elif op == SMSG_RAID_READY_CHECK:
-            log("SMSG_RAID_READY_CHECK: ready check started")
-            self.emit("readycheck", event="start")
-        elif op == SMSG_RAID_READY_CHECK_CONFIRM:
-            self._parse_ready_check_confirm(body)
-        elif op == SMSG_RAID_READY_CHECK_COMPLETED:
-            log("SMSG_RAID_READY_CHECK_COMPLETED")
-            self.events.append(("readycheck_done", None))
-            self.emit("readycheck", event="done")
         elif op == SMSG_DUEL_REQUESTED:
             # SMSG_DUEL_REQUESTED: bit-packed initiator guid then arbiter guid.
             self.duel_request = self._parse_duel_requested(body)
@@ -1803,8 +1791,11 @@ class WorldClient:
                 log("[CHANNEL] notify type=%d channel=%s" % (body[0], body[1:].split(b"\0")[0].decode("utf-8", "replace")))
                 self.emit("channel_notify", ntype=body[0],
                            channel=body[1:].split(b"\0")[0].decode("utf-8", "replace"))
-        elif op == SMSG_GROUP_LIST:
-            self._parse_group_list(body)
+        elif op in party.REPLIES:
+            try:
+                self.party.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("group decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_PARTY_MEMBER_STATS:
             self._parse_party_member_stats(body)
         elif op == SMSG_CHAR_CREATE:
@@ -2857,187 +2848,6 @@ class WorldClient:
         body = bytes([0]) + bw.flush() + guid_byte_seq(guid, (1, 0, 3, 2, 4, 5, 7, 6))
         self.send_packet(CMSG_RAID_READY_CHECK_CONFIRM, body)
         log("sent CMSG_RAID_READY_CHECK_CONFIRM accepted=%s" % accepted)
-
-    # --- S1a: SMSG_GROUP_LIST / SMSG_PARTY_MEMBER_STATS parse ---------------
-    def _parse_group_removed(self, body):
-        """SMSG_GROUP_LIST parse for Group::SendGroupRemoved (Group.cpp:2136-
-        2193): the packet the server sends when the player has no group left
-        (e.g. after `leave`/disband). Distinct, shorter layout - no loot-mode
-        bits/fields at all, leaderGuid is always Empty, count is always 0."""
-        r = ByteReader(body)
-        group_mask = [0] * 8
-        group_mask[0] = r.read_bit()
-        r.read_bit(); r.read_bit()             # leaderGuid[7], [1] (always 0)
-        r.read_bit()                           # has dungeon/raid difficulty (0)
-        group_mask[7] = r.read_bit()
-        r.read_bit(); r.read_bit()             # leaderGuid[6], [5]
-        r.read_bits(21)                        # count (0)
-        r.read_bit(); r.read_bit()             # leaderGuid[3], [0]
-        r.read_bit()                           # has loot mode (0)
-        group_mask[5] = r.read_bit()
-        group_mask[2] = r.read_bit()
-        group_mask[4] = r.read_bit()
-        group_mask[1] = r.read_bit()
-        r.read_bit()                           # isLFG (0)
-        r.read_bit()                           # leaderGuid[2]
-        group_mask[6] = r.read_bit()
-        r.read_bit()                           # leaderGuid[4]
-        group_mask[3] = r.read_bit()
-
-        group = [0] * 8
-        r.read_byte_seq(0)                     # leaderGuid[0] (always 0)
-        group[1] = r.read_byte_seq(group_mask[1])
-        r.read_byte_seq(0); r.read_byte_seq(0)  # leaderGuid[4], [2]
-        group[6] = r.read_byte_seq(group_mask[6])
-        group[4] = r.read_byte_seq(group_mask[4])
-        r.read_u8(); r.read_u8(); r.read_i32()  # 0x10, slot, -1
-        group[7] = r.read_byte_seq(group_mask[7])
-        r.read_byte_seq(0); r.read_byte_seq(0)  # leaderGuid[3], [1]
-        r.read_u32()                            # counter
-        group[0] = r.read_byte_seq(group_mask[0])
-        group[2] = r.read_byte_seq(group_mask[2])
-        group[5] = r.read_byte_seq(group_mask[5])
-        group[3] = r.read_byte_seq(group_mask[3])
-
-        self.group_guid = int.from_bytes(bytes(group), "little")
-        self.leader_guid = None
-        self.loot_method = None
-        self.group_members = {}
-        log("SMSG_GROUP_LIST: no group (removed)")
-        self.emit("group", members=0, names="-", leader=None, loot_method=None)
-
-    def _parse_group_list(self, body):
-        """SMSG_GROUP_LIST parse (Groups/Group.cpp:1902-2077 SendUpdateToPlayer).
-        Bit-packed; replays the write order exactly (a normal, non-LFG group is
-        assumed - the two LFG-only bit/field extensions are skipped). A player
-        with no group gets the shorter SendGroupRemoved shape instead (below);
-        that layout diverges right after the loot-mode bit, so a parse failure
-        here is retried against it before giving up."""
-        try:
-            r = ByteReader(body)
-            group_mask = [0] * 8
-            leader_mask = [0] * 8
-            group_mask[0] = r.read_bit()
-            leader_mask[7] = r.read_bit()
-            leader_mask[1] = r.read_bit()
-            r.read_bit()                       # has dungeon/raid difficulty
-            group_mask[7] = r.read_bit()
-            leader_mask[6] = r.read_bit()
-            leader_mask[5] = r.read_bit()
-            count = r.read_bits(21)
-
-            members = []
-            for _ in range(count):
-                m_mask = [0] * 8
-                m_mask[1] = r.read_bit()
-                m_mask[2] = r.read_bit()
-                m_mask[5] = r.read_bit()
-                m_mask[6] = r.read_bit()
-                name_len = r.read_bits(6)
-                m_mask[7] = r.read_bit()
-                m_mask[3] = r.read_bit()
-                m_mask[0] = r.read_bit()
-                m_mask[4] = r.read_bit()
-                members.append({"mask": m_mask, "name_len": name_len})
-
-            leader_mask[3] = r.read_bit()
-            leader_mask[0] = r.read_bit()
-            r.read_bit()                       # has loot mode
-            group_mask[5] = r.read_bit()
-            looter_mask = [0] * 8
-            for idx in (6, 4, 5, 2, 1, 0, 7, 3):
-                looter_mask[idx] = r.read_bit()
-            group_mask[2] = r.read_bit()
-            group_mask[4] = r.read_bit()
-            group_mask[1] = r.read_bit()
-            is_lfg = r.read_bit()
-            leader_mask[2] = r.read_bit()
-            group_mask[6] = r.read_bit()
-            if is_lfg:
-                r.read_bit()
-                r.read_bit()
-            leader_mask[4] = r.read_bit()
-            group_mask[3] = r.read_bit()
-
-            leader = [0] * 8
-            group = [0] * 8
-            looter = [0] * 8
-            leader[0] = r.read_byte_seq(leader_mask[0])
-            dungeon_diff = r.read_u32()
-            raid_diff = r.read_u32()
-
-            for m in members:
-                mm = m["mask"]
-                g = [0] * 8
-                g[6] = r.read_byte_seq(mm[6])
-                g[3] = r.read_byte_seq(mm[3])
-                m["roles"] = r.read_u8()
-                m["online"] = r.read_u8()
-                g[7] = r.read_byte_seq(mm[7])
-                g[4] = r.read_byte_seq(mm[4])
-                g[1] = r.read_byte_seq(mm[1])
-                m["name"] = r.read_string(m["name_len"]).decode("utf-8", "replace")
-                g[5] = r.read_byte_seq(mm[5])
-                g[2] = r.read_byte_seq(mm[2])
-                m["subgroup"] = r.read_u8()
-                g[0] = r.read_byte_seq(mm[0])
-                m["flags"] = r.read_u8()
-                m["guid"] = int.from_bytes(bytes(g), "little")
-
-            group[1] = r.read_byte_seq(group_mask[1])
-            if is_lfg:
-                r.read_f32()
-                r.read_u8()
-                r.read_u8()
-                r.read_u32()
-                r.read_u8()
-                r.read_u8()
-                r.read_u8()
-                r.read_u32()
-            leader[4] = r.read_byte_seq(leader_mask[4])
-            leader[2] = r.read_byte_seq(leader_mask[2])
-            loot_method = r.read_u8()
-            looter[0] = r.read_byte_seq(looter_mask[0])
-            looter[5] = r.read_byte_seq(looter_mask[5])
-            looter[4] = r.read_byte_seq(looter_mask[4])
-            looter[3] = r.read_byte_seq(looter_mask[3])
-            looter[2] = r.read_byte_seq(looter_mask[2])
-            loot_threshold = r.read_u8()
-            looter[7] = r.read_byte_seq(looter_mask[7])
-            looter[1] = r.read_byte_seq(looter_mask[1])
-            looter[6] = r.read_byte_seq(looter_mask[6])
-            group[6] = r.read_byte_seq(group_mask[6])
-            group[4] = r.read_byte_seq(group_mask[4])
-            group_type = r.read_u8()
-            group_slot = r.read_u8()
-            group_position = r.read_u32()
-            group[7] = r.read_byte_seq(group_mask[7])
-            leader[3] = r.read_byte_seq(leader_mask[3])
-            leader[1] = r.read_byte_seq(leader_mask[1])
-            counter = r.read_u32()
-            group[0] = r.read_byte_seq(group_mask[0])
-            group[2] = r.read_byte_seq(group_mask[2])
-            group[5] = r.read_byte_seq(group_mask[5])
-            group[3] = r.read_byte_seq(group_mask[3])
-            leader[7] = r.read_byte_seq(leader_mask[7])
-            r.read_u8()
-            leader[5] = r.read_byte_seq(leader_mask[5])
-            leader[6] = r.read_byte_seq(leader_mask[6])
-
-            self.group_guid = int.from_bytes(bytes(group), "little")
-            self.leader_guid = int.from_bytes(bytes(leader), "little")
-            self.loot_method = loot_method
-            self.group_members = {m["name"].lower(): m["guid"] for m in members if m["name"]}
-            names = ",".join(m["name"] for m in members if m["name"]) or "-"
-            log("SMSG_GROUP_LIST: %d member(s) [%s], leader=%s, lootMethod=%d" %
-                (len(members), names, self.leader_guid, loot_method))
-            self.emit("group", members=len(members), names=names,
-                       leader=self.leader_guid, loot_method=loot_method)
-        except (IndexError, struct.error) as exc:
-            try:
-                self._parse_group_removed(body)
-            except (IndexError, struct.error):
-                log("SMSG_GROUP_LIST parse failed: %s" % exc)
 
     def _parse_party_member_stats(self, body):
         """SMSG_PARTY_MEMBER_STATS parse (GroupHandler.cpp:1172-1514
@@ -4122,36 +3932,6 @@ class WorldClient:
         `EVT lfg rolecheck` without needing the field layout."""
         self.emit("lfg", action="rolecheck")
 
-    def _parse_ready_check_confirm(self, body):
-        """SMSG_RAID_READY_CHECK_CONFIRM (GroupHandler.cpp:1112-1158): 17 bits (16 guid-presence
-        flags for groupGuid/playerGuid, with a `status` bit at position 4), FlushBits, then 16
-        conditional byteseq bytes; the player guid is decoded and emitted as `player=` (#142 L7)."""
-        try:
-            r = ByteReader(body)
-            order = ["g4", "p5", "p3", "status", "g2", "p6", "g3", "p0",
-                     "p1", "g1", "g5", "p7", "p4", "g6", "p2", "g0", "g7"]
-            status = 0
-            mask = {}
-            for name in order:
-                v = r.read_bit()
-                if name == "status":
-                    status = v
-                else:
-                    mask[name] = v
-            # #142 L7: decode the responder's guid too (byte order GroupHandler.cpp:1135-1150), so the
-            # evaluator can count distinct responders; `status` alone is the 0/1 ready bit, identical
-            # for every bot that answers "ready".
-            pg = [0] * 8
-            for name in ["p4", "p2", "p1", "g4", "g2", "p0", "g5", "g3",
-                         "p7", "g6", "g1", "p6", "p3", "p5", "g0", "g7"]:
-                v = r.read_byte_seq(mask[name])
-                if name[0] == "p":
-                    pg[int(name[1])] = v
-            player = sum(b << (8 * i) for i, b in enumerate(pg))
-            self.emit("readycheck", event="confirm", status=status, player=player)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_RAID_READY_CHECK_CONFIRM parse failed: %s" % exc)
-
     def queue_bg_group(self, bg_type, join_as_group=False):
         body = struct.pack("<II", 0, 0)
         bw = BitWriter()
@@ -4617,6 +4397,9 @@ def run_verb(w, args_cli, line, *, strict=False):
 
     if verb in PLAY_VERBS and run_play_verb(w, args_cli, verb, rest):
         return
+    if verb in party.COMMANDS:
+        party.execute(w, verb, rest)
+        return
 
     def resolve(arg):
         g = w.resolve_target(arg)
@@ -4725,20 +4508,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         g = w.obj_guid(rest[0]) if rest[0].lower() in ("npc", "go", "corpse") else resolve(rest[0])
         if g:
             w.set_selection(g)
-    elif verb == "invite":
-        w.invite_to_group(rest[0])
-    elif verb == "accept":
-        w.group_accept()
-    elif verb in ("leave", "disband"):
-        w.group_disband()
     elif verb == "uninvite":
         g = resolve(rest[0])
         if g:
             w.group_uninvite(g, rest[1] if len(rest) > 1 else "")
-    elif verb == "leader":
-        g = resolve(rest[0])
-        if g:
-            w.group_set_leader(g)
     elif verb == "loot-method":
         method = {"freeforall": 0, "roundrobin": 1, "master": 2, "group": 3, "needbeforegreed": 4}.get(
             rest[0].lower(), 3)
@@ -4764,10 +4537,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         symbol = 0xFF if rest[0] in ("clear", "list") else int(rest[0])
         target = resolve(rest[1]) if len(rest) > 1 else None
         w.group_raid_icon(symbol, target)
-    elif verb == "ready-check":
-        w.ready_check()
-    elif verb == "ready":
-        w.ready_check_confirm(rest[0].lower() not in ("no", "decline", "0"))
     elif verb in ("say", "party", "raid-chat", "whisper"):
         chat_type = "raid" if verb == "raid-chat" else verb
         target = rest[0] if chat_type == "whisper" else None

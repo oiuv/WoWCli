@@ -1,0 +1,182 @@
+"""Group packets used by the 5.4.8 build 18414 client."""
+
+from wowcli.packet import PacketGuid
+
+
+INVITE = 0x0A8F
+DECLINE = 0x17A3
+ROSTER = 0x0CBB
+PARTY_RESULT = 0x0F86
+READY_START, READY_REPLY, READY_END = 0x1C8E, 0x02AF, 0x15C2
+
+
+def _finished(reader):
+    if reader.remaining():
+        raise ValueError("invalid group packet length")
+
+
+def decode_invitation(reader):
+    invited = PacketGuid()
+    reader.read_bits(16)
+    invited.masks(reader, (2,))
+    reader.read_bit()
+    length = reader.read_bits(6)
+    invited.masks(reader, (7, 5))
+    can_accept = bool(reader.read_bit())
+    auto_decline = bool(reader.read_bit())
+    invited.masks(reader, (1,))
+    cross_realm = bool(reader.read_bit())
+    reader.read_bit()  # realm transfer warning
+    counter = reader.read_bits(22)
+    invited.masks(reader, (3, 0, 4, 6))
+    invited.seqs(reader, (6, 7, 2, 0))
+    reader.skip(16)
+    invited.seqs(reader, (1, 5, 4))
+    reader.read_i32()
+    inviter = reader.read_string(length).decode("utf-8", "replace")
+    invited.seqs(reader, (3,))
+    reader.read_u32()
+    _finished(reader)
+    if counter or not inviter:
+        raise ValueError("invalid party invitation")
+    return {"inviter": inviter, "invited_guid": str(invited.value()),
+            "can_accept": can_accept and not auto_decline, "cross_realm": cross_realm}
+
+
+def decode_party_result(reader):
+    operation = reader.read_u32()
+    member = reader.read_cstr().decode("utf-8", "replace")
+    result, detail = reader.read_u32(), reader.read_u32()
+    reason_guid = reader.read_u64()
+    _finished(reader)
+    return {"operation": operation, "member": member, "result_code": result,
+            "detail": detail, "reason_guid": str(reason_guid) if reason_guid else None}
+
+
+def decode_decline(reader):
+    member = reader.read_cstr().decode("utf-8", "replace")
+    _finished(reader)
+    return member
+
+
+def _member_header(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (1, 2, 5, 6))
+    length = reader.read_bits(6)
+    guid.masks(reader, (7, 3, 0, 4))
+    return guid, length
+
+
+def _member(reader, header):
+    guid, length = header
+    guid.seqs(reader, (6, 3))
+    roles, status = reader.read_u8(), reader.read_u8()
+    guid.seqs(reader, (7, 4, 1))
+    name = reader.read_string(length).decode("utf-8", "replace")
+    guid.seqs(reader, (5, 2))
+    subgroup = reader.read_u8()
+    guid.seqs(reader, (0,))
+    flags = reader.read_u8()
+    return {"guid": str(guid.value()), "name": name, "roles": roles, "online": bool(status & 1),
+            "subgroup": subgroup, "flags": flags}
+
+
+def decode_roster(reader):
+    group, leader, looter = PacketGuid(), PacketGuid(), PacketGuid()
+    group.masks(reader, (0,))
+    leader.masks(reader, (7, 1))
+    difficulty = bool(reader.read_bit())
+    group.masks(reader, (7,))
+    leader.masks(reader, (6, 5))
+    count = reader.read_bits(21)
+    if count > 40:
+        raise ValueError("invalid group member count")
+    headers = [_member_header(reader) for _ in range(count)]
+    leader.masks(reader, (3, 0))
+    loot = bool(reader.read_bit())
+    group.masks(reader, (5,))
+    if loot:
+        looter.masks(reader, (6, 4, 5, 2, 1, 0, 7, 3))
+    group.masks(reader, (2, 4, 1))
+    lfg = bool(reader.read_bit())
+    leader.masks(reader, (2,))
+    group.masks(reader, (6,))
+    if lfg:
+        reader.read_bits(2)
+    leader.masks(reader, (4,))
+    group.masks(reader, (3,))
+
+    leader.seqs(reader, (0,))
+    dungeon, raid = (reader.read_u32(), reader.read_u32()) if difficulty else (None, None)
+    members = [_member(reader, header) for header in headers]
+    group.seqs(reader, (1,))
+    if lfg:
+        reader.skip(17)
+    leader.seqs(reader, (4, 2))
+    method = threshold = None
+    if loot:
+        method = reader.read_u8()
+        looter.seqs(reader, (0, 5, 4, 3, 2))
+        threshold = reader.read_u8()
+        looter.seqs(reader, (7, 1, 6))
+    group.seqs(reader, (6, 4))
+    group_type, slot, position = reader.read_u8(), reader.read_u8(), reader.read_i32()
+    group.seqs(reader, (7,))
+    leader.seqs(reader, (3, 1))
+    counter = reader.read_u32()
+    group.seqs(reader, (0, 2, 5, 3))
+    leader.seqs(reader, (7,))
+    reader.read_u8()
+    leader.seqs(reader, (5, 6))
+    _finished(reader)
+    if slot not in (0, 1):
+        raise ValueError("invalid party slot")
+    if not members and group_type & 0x10:
+        return slot, None
+    if not members or not group.value() or not leader.value():
+        raise ValueError("active roster has no group or leader")
+    return slot, {"guid": str(group.value()), "leader_guid": str(leader.value()), "group_type": group_type,
+                  "raid": bool(group_type & 2), "lfg": lfg, "position": position, "counter": counter,
+                  "dungeon_difficulty": dungeon, "raid_difficulty": raid, "loot_method": method,
+                  "loot_threshold": threshold, "members": members}
+
+
+def _read_pair(reader, group, player, order, *, bits=False):
+    for token in order.split():
+        guid = group if token[0] == "g" else player
+        index = int(token[1])
+        if bits:
+            guid.masks(reader, (index,))
+        else:
+            guid.seqs(reader, (index,))
+
+
+def decode_ready_start(reader):
+    group, player = PacketGuid(), PacketGuid()
+    _read_pair(reader, group, player, "g4 g2 p4 g3 g7 g1 g0 p6 p5 g6 g5 p0 p1 p2 p7 p3", bits=True)
+    duration = reader.read_u32()
+    _read_pair(reader, group, player, "g2 g7 g3 p4 g1 g0 p1 p2 p6 p5 g6 p0")
+    reader.read_u8()
+    _read_pair(reader, group, player, "p7 g4 p3 g5")
+    _finished(reader)
+    return str(group.value()), str(player.value()), duration
+
+
+def decode_ready_reply(reader):
+    group, player = PacketGuid(), PacketGuid()
+    _read_pair(reader, group, player, "g4 p5 p3", bits=True)
+    ready = bool(reader.read_bit())
+    _read_pair(reader, group, player, "g2 p6 g3 p0 p1 g1 g5 p7 p4 g6 p2 g0 g7", bits=True)
+    _read_pair(reader, group, player, "p4 p2 p1 g4 g2 p0 g5 g3 p7 g6 g1 p6 p3 p5 g0 g7")
+    _finished(reader)
+    return str(group.value()), str(player.value()), ready
+
+
+def decode_ready_end(reader):
+    group = PacketGuid()
+    group.masks(reader, (4, 2, 5, 7, 1, 0, 3, 6))
+    group.seqs(reader, (6, 0, 3, 1, 5))
+    reader.read_u8()
+    group.seqs(reader, (7, 2, 4))
+    _finished(reader)
+    return str(group.value())
