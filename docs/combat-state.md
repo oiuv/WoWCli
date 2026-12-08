@@ -97,7 +97,30 @@ if the ensuing request times out. When a cooldown for the requested spell
 or item is confirmed by the realm, `cast-confirm` and `use-item-confirm`
 return `cooldown` with the observed timer and an empty cast sequence.
 
+## Check skill charges
+
+Run `spell-charges` to see recovering charges. Filter a skill with
+`spell-charges spell=109132` or query a known category with
+`spell-charges category=1365`. The realm's charge snapshot and clear
+messages work with no extracted tables. The tables provide spell-to-category
+mappings, base charge counts, and the recovery interval.
+
+Each row shows consumed charges and the time until the next charge returns.
+`source` identifies data from the realm and estimates based on successful
+casts or locally timed recovery. With category data available, `available`
+shows remaining charges against the base maximum. When the realm reports
+multiple consumed charges and the recovery interval is unavailable, the
+client knows the first timer and waits for the realm to clear the category.
+
 ## Live check
+
+A level 11 monk used Roll (109132) once through `cast-confirm` and once
+through `cast`. The client tracked two consumed charges with a shared
+20-second recovery interval. After logging in again with the extracted
+tables disabled, the realm reported one remaining consumed charge for
+category 1365 and about 12 seconds until recovery. The realm then cleared
+the category and the client showed zero consumed charges.
+
 
 A draenei test character used Gift of the Naaru (59544), logged out and
 signed back in with the local data tables disabled. The realm's history

@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1189,6 +1189,7 @@ class WorldClient:
         self.casts = casting.CastConfirmation()
         self.player_actions = spellbook.ActionBar()
         self.client_catalog = ClientCatalog()
+        self.spell_charges = spell_charges.SpellCharges(self.client_catalog)
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
         self.quest_sharing = quest_sharing.QuestSharing()
@@ -1790,10 +1791,16 @@ class WorldClient:
             except struct.error as exc:
                 log("SMSG_CAST_FAILED parse failed: %s" % exc)
         elif op == SMSG_SPELL_GO:
-            try:
-                self.casts.receive_success(self.char_guid, ByteReader(body))
-            except (IndexError, struct.error, ValueError) as exc:
-                log("spell result decode failed: %s" % exc)
+            if self.spell_charges.watching or self.casts.pending is not None:
+                try:
+                    reply = casting.decode_spell_go(ByteReader(body))
+                    self.casts.match_success(self.char_guid, reply)
+                    category = self.spell_charges.observe_cast(self.char_guid, reply)
+                    if category is not None:
+                        session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
+                except (IndexError, struct.error, ValueError) as exc:
+                    if self.casts.pending is not None:
+                        log("spell result decode failed: %s" % exc)
             # Spell.cpp:4873-5358 SendSpellGo (bit-packed, variable length). The spellId is a uint32
             # near the END of the packet, followed by [elevation float if ADJUST_MISSILE] and the
             # non-zero bytes of casterUnitGuid[0,3,4] and casterGuid[7] (5343-5351). For a self-cast
@@ -4289,6 +4296,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "combat-log":
         positional, options = _kv_split(rest)
         w.combat_log.execute(w, positional, options)
+        return
+    if verb == "spell-charges":
+        positional, options = _kv_split(rest)
+        w.spell_charges.execute(w, positional, options)
         return
     if verb == "cooldowns":
         positional, options = _kv_split(rest)
@@ -7117,6 +7128,9 @@ class PlayState:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
                 self.pending_run_speeds.append((counter, speed))
+        elif op in spell_charges.REPLIES:
+            if w.spell_charges.receive(w.char_guid, op, ByteReader(body)):
+                session.emit_data(w, "spell_charges_changed", w.spell_charges.snapshot())
         elif op == combat_state.SPELL_HISTORY:
             self.combat.receive_history(w.char_guid, ByteReader(body))
         elif op in combat_state.OPCODES:
@@ -7167,6 +7181,7 @@ class PlayState:
             r.read_bit()
             n = r.read_bits(22)
             self.known_spells = set(r.read_u32() for _ in range(n))
+            w.spell_charges.set_spellbook(self.known_spells)
             self.spellbook_seen = True
             rot = [s for s, _k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if s in self.known_spells]
             log("[SPELLS] initial known=%d rotation=%s" % (len(self.known_spells), rot or "-"))
@@ -7176,6 +7191,7 @@ class PlayState:
             r.read_bit()
             new = [r.read_u32() for _ in range(n)]
             self.known_spells.update(new)
+            w.spell_charges.set_spellbook(self.known_spells)
             log("[SPELLS] learned %s" % new)
             session.emit_data(self.w, "spellbook_changed", {"learned": new, "removed": []})
         elif op == SMSG_REMOVED_SPELL:
@@ -7183,6 +7199,7 @@ class PlayState:
             n = r.read_bits(22)
             gone = [r.read_u32() for _ in range(n)]
             self.known_spells.difference_update(gone)
+            w.spell_charges.set_spellbook(self.known_spells)
             session.emit_data(self.w, "spellbook_changed", {"learned": [], "removed": gone})
         elif op == SMSG_CAST_FAILED and len(body) >= 9:
             spell, res, sequence = struct.unpack_from("<IIB", body)

@@ -33,6 +33,7 @@ LINKED_TABLES = {
     "glyph": "GlyphProperties.dbc",
     "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
+    "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
@@ -252,6 +253,25 @@ class ClientCatalog:
                 if spell_ms or category_ms:
                     return category, spell_ms, category_ms
         return None
+
+    def spell_charge_category(self, spell_id):
+        spells, _ = self._table("spell")
+        row = spells.records.get(spell_id)
+        if row is None:
+            return None
+        categories, _ = self._table("spell-categories")
+        category = categories.records.get(spells.number(row, 13))
+        if category is None:
+            return None
+        return categories.number(category, 9) or None
+
+    def charge_category(self, category_id):
+        categories, _ = self._table("spell-category")
+        row = categories.records.get(category_id)
+        if row is None:
+            return None
+        interval = categories.number(row, 5)
+        return (categories.number(row, 4) or None, interval) if interval else None
 
     def spell_global_recovery(self, spell_id):
         spell, _ = self._table("spell")

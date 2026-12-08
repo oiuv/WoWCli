@@ -267,7 +267,7 @@ verb in `wowcli/cli.py`.
 | Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |
 | Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/trade.md) |
-| Combat and spells | `cooldowns [item=ID|spell=ID]`, `attack NPC`, `attack-stop`, `cast SPELL [target]`, `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item-confirm BAG SLOT [timeout=SECONDS]`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, `duel NAME`, `duel-accept [decline]` |
+| Combat and spells | `cooldowns [item=ID|spell=ID]`, `spell-charges [spell=ID|category=ID]`, `attack NPC`, `attack-stop`, `cast SPELL [target]`, `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item-confirm BAG SLOT [timeout=SECONDS]`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, `duel NAME`, `duel-accept [decline]` |
 | Combat log | `combat-log [GUID\|all] [limit=N] [type=damage\|heal\|kill]`. [Combat records](docs/combat-state.md#combat-log) |
 | Spellbook and action bar | `spellbook [NAME_OR_ID]`, `action-bar [SLOT]`, `action-set SLOT SPELL_ID`, `action-clear SLOT`, `action-cast SLOT [GUID] [timeout=SECONDS]`. [Commands and results](docs/combat-state.md#spellbook-and-action-bar) |
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |

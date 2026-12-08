@@ -268,9 +268,12 @@ class CastConfirmation:
                            "status": "rejected", "reason": reason}
 
     def receive_success(self, guid, reader):
+        if self.pending is not None and self.result is None:
+            self.match_success(guid, decode_spell_go(reader))
+
+    def match_success(self, guid, reply):
         if self.pending is None or self.result is not None:
             return
-        reply = decode_spell_go(reader)
         spell, sequence = self.pending
         if reply["caster_guid"] != str(guid) or reply["cast_sequence"] != sequence:
             return
