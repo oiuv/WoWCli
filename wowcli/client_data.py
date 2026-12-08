@@ -23,6 +23,7 @@ LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "taxi-path": "TaxiPath.dbc",
+    "broadcast-text": "BroadcastText.db2",
     "lock": "Lock.dbc",
     "quest-v2": "QuestV2.dbc",
     "faction": "Faction.dbc",
@@ -245,6 +246,15 @@ class ClientCatalog:
         if category_row is None:
             return None
         return categories.number(category_row, 8), duration
+
+    def broadcast_text(self, record_id):
+        table, _ = self._table("broadcast-text")
+        if table.fields != 13:
+            raise ValueError("expected the 13-column BroadcastText.db2 from build 18414")
+        row = table.records.get(record_id)
+        if row is None:
+            return None
+        return [table.text(row, column) for column in (2, 3)]
 
     def taxi_edges(self):
         paths, _ = self._table("taxi-path")

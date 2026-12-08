@@ -1,0 +1,197 @@
+"""Native NPC and game object conversations for build 18414."""
+
+import shlex
+
+from wowcli.gameplay.dialogue_text import DialogueText, display_text
+from wowcli.packet import PacketGuid
+from wowcli.session import emit_data
+
+
+COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose"}
+MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
+WINDOWS = {
+    0x02D4: "quest_list", 0x134C: "quest_details", 0x0277: "quest_request_items", 0x074F: "quest_reward",
+    0x1AAE: "vendor", 0x189F: "trainer", 0x1E1A: "flight_map", 0x0007: "bank",
+    0x1287: "bind_confirmation", 0x1613: "pet_stable",
+}
+
+
+def decode_menu(reader):
+    """Read the menu and quest records in GossipDef.cpp's write order."""
+    count = reader.read_bits(19)
+    if count > reader.remaining() // 20:
+        raise ValueError("invalid gossip quest count")
+    quests = [(bool(reader.read_bit()), reader.read_bits(9)) for _ in range(count)]
+    guid = PacketGuid()
+    guid.masks(reader, (5, 7, 4, 0))
+    count = reader.read_bits(20)
+    if count > reader.remaining() // 10:
+        raise ValueError("invalid gossip option count")
+    guid.masks(reader, (6, 2))
+    sizes = [(reader.read_bits(12), reader.read_bits(12)) for _ in range(count)]
+    guid.masks(reader, (3, 1))
+
+    quest_list = []
+    for repeatable, length in quests:
+        title = reader.read_string(length).decode("utf-8", errors="replace")
+        flags, level = reader.read_u32(), reader.read_i32()
+        icon, quest, flags_ex = (reader.read_u32() for _ in range(3))
+        quest_list.append({"id": quest, "title": display_text(title), "level": level, "icon": icon,
+                           "repeatable": repeatable, "flags": flags, "flags_ex": flags_ex})
+    guid.seqs(reader, (1, 0))
+    options = []
+    for box_length, length in sizes:
+        money = reader.read_u32()
+        box = reader.read_string(box_length).decode("utf-8", errors="replace")
+        option, coded = reader.read_u32(), bool(reader.read_u8())
+        text = reader.read_string(length).decode("utf-8", errors="replace")
+        options.append({"id": option, "text": display_text(text), "icon": reader.read_u8(),
+                        "coded": coded, "money": money, "box": display_text(box)})
+    guid.seqs(reader, (5, 3))
+    menu = reader.read_u32()
+    guid.seqs(reader, (2, 6, 4))
+    reader.skip(4)  # Friend faction ID.
+    guid.seqs(reader, (7,))
+    text_id = reader.read_u32()
+    if reader.remaining():
+        raise ValueError("unexpected gossip menu trailer")
+    return {"guid": guid.value(), "menu": menu, "text": text_id, "options": options, "quests": quest_list}
+
+
+def decode_point(reader, map_id):
+    flags, x, y = reader.read_u32(), reader.read_f32(), reader.read_f32()
+    icon, importance = reader.read_u32(), reader.read_u32()
+    name = reader.read_cstr().decode("utf-8", errors="replace")
+    if reader.remaining():
+        raise ValueError("unexpected gossip point trailer")
+    return {"name": name, "map": map_id, "position": [x, y], "flags": flags,
+            "icon": icon, "importance": importance}
+
+
+class Conversation:
+    def __init__(self):
+        self.revision = 0
+        self.text = DialogueText()
+        self.source_guid = None
+        self.response = None
+
+    def snapshot(self, world):
+        menu = world.gossip
+        if menu is None:
+            return None
+        obj = world.play.objs.get(menu["guid"])
+        return {"guid": str(menu["guid"]), "entry": obj.entry if obj is not None else None,
+                "menu_id": menu["menu"], "text_id": menu["text"], "revision": self.revision,
+                "options": menu["options"], "quests": menu["quests"]}
+
+    def receive_menu(self, world, menu):
+        world.gossip = menu
+        self.revision += 1
+        snapshot = self.snapshot(world)
+        if self.source_guid == menu["guid"] and self.response is not None:
+            self.response["menu"] = snapshot
+        emit_data(world, "gossip_menu", snapshot)
+
+    def receive_close(self, world):
+        previous = world.gossip
+        world.gossip = None
+        if self.response is not None:
+            self.response.pop("menu", None)
+            self.response["closed"] = True
+        if previous is not None:
+            emit_data(world, "gossip_closed", {"guid": str(previous["guid"]), "revision": self.revision})
+
+    def receive_point(self, world, point):
+        if self.response is not None:
+            self.response["point_of_interest"] = point
+        emit_data(world, "gossip_point", point)
+
+    def receive_window(self, opcode):
+        if self.response is not None:
+            self.response["window"] = WINDOWS[opcode]
+
+    def _with_text(self, world, writer, packed, menu):
+        if menu is not None:
+            menu["greeting"] = self.text.resolve(world, writer, packed, int(menu["guid"]), menu["text_id"])
+        return menu
+
+    def _request(self, world, writer, packed, guid, send):
+        self.response = {}
+        self.source_guid = guid
+        try:
+            send()
+            world.play._wait(lambda: bool(self.response), 6.0)
+            if self.response:
+                world.pump(0.3)  # A point and its submenu can arrive in two packets.
+            response = self.response
+        finally:
+            self.response = None
+            self.source_guid = None
+
+        menu = self._with_text(world, writer, packed, response.get("menu"))
+        if menu is not None:
+            status = "menu"
+        elif "window" in response:
+            status = "window"
+        elif "point_of_interest" in response:
+            status = "point_of_interest"
+        elif response.get("closed"):
+            status = "closed"
+        else:
+            status = "unconfirmed"
+        return dict(response, status=status, guid=str(guid))
+
+    def execute(self, world, writer, packed, verb, line):
+        args = shlex.split(line)[1:]
+        if verb == "gossip-menu":
+            if args:
+                raise ValueError("usage: gossip-menu")
+            menu = self._with_text(world, writer, packed, self.snapshot(world))
+            emit_data(world, "gossip_state", {"menu": menu})
+            return
+
+        if verb == "gossip-open":
+            if not 1 <= len(args) <= 2 or (len(args) == 2 and args[1] != "go=1"):
+                raise ValueError("usage: gossip-open ENTRY [go=1]")
+            entry = int(args[0])
+            is_go = len(args) == 2
+            source = world.play.goto_object(verb, args, entry, ("go",) if is_go else ("unit",), 3.5, 90.0, 15.0)
+            world.play.face(source.position())
+            world.gossip = None
+            opener = world.gameobject_use if is_go else world.gossip_hello
+            result = self._request(world, writer, packed, source.guid, lambda: opener(source.guid))
+            emit_data(world, "gossip_open", dict(result, entry=entry))
+            return
+
+        menu = world.gossip
+        if menu is None:
+            raise ValueError("no gossip menu is open")
+        if not args:
+            raise ValueError("usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT]")
+        requested, *flags = args
+        opts = {}
+        for flag in flags:
+            key, sep, value = flag.partition("=")
+            if not sep or key not in {"code", "revision"} or key in opts:
+                raise ValueError("usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT]")
+            opts[key] = value
+        if "revision" in opts and int(opts["revision"]) != self.revision:
+            raise ValueError("gossip menu changed. Read gossip-menu before choosing again.")
+        if requested.startswith("text=") and requested[5:]:
+            needle = requested[5:].casefold()
+            exact = [row for row in menu["options"] if row["text"].casefold() == needle]
+            matches = exact or [row for row in menu["options"] if needle in row["text"].casefold()]
+        elif requested.isdecimal():
+            matches = [row for row in menu["options"] if row["id"] == int(requested)]
+        else:
+            raise ValueError("choose an option ID or use text=TEXT")
+        if len(matches) != 1:
+            raise ValueError("option is missing or ambiguous. Read gossip-menu for option IDs.")
+        option = matches[0]
+        code = opts.get("code", "")
+        if option["coded"] != bool(code) or len(code.encode("utf-8")) > 255 or "\x00" in code:
+            raise ValueError("use a code only when the option requires one, with up to 255 UTF-8 bytes")
+        guid = menu["guid"]
+        result = self._request(world, writer, packed, guid,
+                               lambda: world.gossip_select(option["id"], guid, menu["menu"], code))
+        emit_data(world, "gossip_choose", dict(result, option_id=option["id"], previous_menu_id=menu["menu"]))

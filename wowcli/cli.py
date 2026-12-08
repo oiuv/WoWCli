@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, flight_routes, gathering, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -257,7 +257,7 @@ CMSG_GAMEOBJ_REPORT_USE = 0x06D9
 CMSG_ATTACKSWING = 0x02E7
 CMSG_ATTACKSTOP = 0x0345
 CMSG_SPELLCLICK = 0x067A
-SMSG_GOSSIP_MESSAGE = 0x0244
+SMSG_GOSSIP_MESSAGE = gossip.MESSAGE
 HIGHGUID_GAMEOBJECT = 0xF11
 # #470 response observers (logged by name+size so a run can prove the server accepted the verb)
 OBSERVED_470 = {0x0B01: "SMSG_TRIGGER_CINEMATIC", 0x1A9E: "SMSG_ATTACKSTART", 0x12AF: "SMSG_ATTACKSTOP", 0x06AA: "SMSG_ATTACKERSTATEUPDATE",
@@ -1178,7 +1178,8 @@ class WorldClient:
         # path (board_natural(), below) - see its docstring. None means "use the anchor/self.pos
         # arithmetic instead" (the older board_transport() path).
         self.transport_local = None
-        self.gossip = None                # last SMSG_GOSSIP_MESSAGE (gossip-select / talk)
+        self.gossip = None                # Active native menu, shared with quest actions.
+        self.conversation = gossip.Conversation()
         self.char_class = None
         self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
         self.battle_pet_journal_body = None
@@ -1613,6 +1614,10 @@ class WorldClient:
         self.play.on_packet(op, body)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
+        if op in gossip.WINDOWS:
+            self.conversation.receive_window(op)
+        elif op == gossip.COMPLETE:
+            self.conversation.receive_close(self)
         if op in quest_progress.REPLIES:
             try:
                 self.quest_progress.receive(op, ByteReader(body))
@@ -1953,8 +1958,18 @@ class WorldClient:
         elif op == SMSG_GOSSIP_MESSAGE:
             try:
                 self._parse_gossip_message(body)
-            except (IndexError, struct.error) as exc:
-                log("SMSG_GOSSIP_MESSAGE parse failed: %s (body=%s)" % (exc, body[:64].hex()))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("SMSG_GOSSIP_MESSAGE parse failed: %s" % exc)
+        elif op == gossip.POINT_OF_INTEREST:
+            try:
+                self.conversation.receive_point(self, gossip.decode_point(ByteReader(body), self.map_id))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("SMSG_GOSSIP_POI parse failed: %s" % exc)
+        elif op in (dialogue_text.NPC_TEXT_UPDATE, dialogue_text.DB_REPLY):
+            try:
+                self.conversation.text.receive(op, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("NPC dialogue text decode failed for 0x%04X: %s" % (op, exc))
 
     def logout(self, timeout=30.0):
         """#8 (wave27): end the session like a real client. A bare socket close leaves the character IN the
@@ -2368,58 +2383,20 @@ class WorldClient:
         self.emit("gossip_select", option=int(option), menu=int(menu_id), guid=guid)
 
     def _parse_gossip_message(self, body):
-        """SMSG_GOSSIP_MESSAGE (GossipDef.cpp:188-278)."""
-        r = ByteReader(body)
-        nq = r.read_bits(19)
-        quests = []
-        for _ in range(nq):
-            repeatable = r.read_bit()
-            quests.append([repeatable, r.read_bits(9)])
-        gb = [0] * 8
-        for idx in (5, 7, 4, 0):
-            gb[idx] = r.read_bit()
-        no = r.read_bits(20)
-        for idx in (6, 2):
-            gb[idx] = r.read_bit()
-        opts = []
-        for _ in range(no):
-            opts.append([r.read_bits(12), r.read_bits(12)])
-        for idx in (3, 1):
-            gb[idx] = r.read_bit()
-        qlist = []
-        for rep, tl in quests:
-            title = r.read_string(tl).decode("utf-8", "replace")
-            flags, level, icon, qid, flagsex = [r.read_i32() for _ in range(5)]
-            qlist.append({"id": qid, "title": title, "level": level, "icon": icon})
-        guid = [0] * 8
-        for idx in (1, 0):
-            guid[idx] = r.read_byte_seq(gb[idx])
-        olist = []
-        for boxlen, msglen in opts:
-            money = r.read_i32()
-            box = r.read_string(boxlen).decode("utf-8", "replace")
-            oid = r.read_i32()
-            coded = r.read_u8()
-            msg = r.read_string(msglen).decode("utf-8", "replace")
-            icon = r.read_u8()
-            olist.append({"id": oid, "text": msg, "icon": icon, "coded": coded, "money": money, "box": box})
-        for idx in (5, 3):
-            guid[idx] = r.read_byte_seq(gb[idx])
-        menu = r.read_i32()
-        for idx in (2, 6, 4):
-            guid[idx] = r.read_byte_seq(gb[idx])
-        r.read_i32()
-        guid[7] = r.read_byte_seq(gb[7])
-        text_id = r.read_i32()
-        raw = sum(b << (8 * i) for i, b in enumerate(guid))
-        self.gossip = {"guid": raw, "menu": menu, "text": text_id, "options": olist, "quests": qlist}
-        log("SMSG_GOSSIP_MESSAGE guid=%d menu=%d text=%d options=%d quests=%d" % (raw, menu, text_id, len(olist), len(qlist)))
-        for o in olist:
-            log("  gossip option id=%d icon=%d coded=%d text=%r" % (o["id"], o["icon"], o["coded"], o["text"]))
-        for q in qlist:
-            log("  gossip quest id=%d level=%d icon=%d title=%r" % (q["id"], q["level"], q["icon"], q["title"]))
-        self.emit("gossip", guid=raw, menu=menu, options=len(olist), quests=len(qlist),
-                  ids=",".join(str(o["id"]) for o in olist))
+        menu = gossip.decode_menu(ByteReader(body))
+        self.conversation.receive_menu(self, menu)
+        guid, menu_id, text_id = menu["guid"], menu["menu"], menu["text"]
+        options, quests = menu["options"], menu["quests"]
+        log("SMSG_GOSSIP_MESSAGE guid=%d menu=%d text=%d options=%d quests=%d"
+            % (guid, menu_id, text_id, len(options), len(quests)))
+        for option in options:
+            log("  gossip option id=%d icon=%d coded=%d text=%r"
+                % (option["id"], option["icon"], option["coded"], option["text"]))
+        for quest in quests:
+            log("  gossip quest id=%d level=%d icon=%d title=%r"
+                % (quest["id"], quest["level"], quest["icon"], quest["title"]))
+        self.emit("gossip", guid=guid, menu=menu_id, options=len(options), quests=len(quests),
+                  ids=",".join(str(option["id"]) for option in options))
 
     # --- #969: BattlePay (in-game shop) -------------------------------------------------------------
     def _parse_battle_pay(self, op, body):
@@ -4301,6 +4278,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         except (ValueError, IndexError, struct.error, RuntimeError) as exc:
             w.emit("quest_command_error", command=verb, reason=json.dumps(str(exc)))
             raise SystemExit(str(exc)) from None
+        return
+    if verb in gossip.COMMANDS:
+        w.conversation.execute(w, BitWriter, packed_guid, verb, line)
         return
     if verb in services.COMMANDS:
         w.npc_services.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)

@@ -257,7 +257,8 @@ verb in `wowcli/cli.py`.
 | Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/npc-services.md#mounts-and-riding) |
 | Hearthstone | `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
-| Quests and NPCs | `quest-journal [QUEST_ID]`, `quest-offer GIVER_ENTRY QUEST_ID [go=1]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, `quest-share QUEST_ID`, `quest-share-state`, `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `gossip-hello NPC`, `gossip-select ID\|text=SUBSTR [code=] [guid=] [menu=]`, `faction-select horde\|alliance`, `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
+| Quests and NPCs | `quest-journal [QUEST_ID]`, `quest-offer GIVER_ENTRY QUEST_ID [go=1]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, `quest-share QUEST_ID`, `quest-share-state`, `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `faction-select horde\|alliance`, `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
+| NPC conversations | `gossip-open ENTRY [go=1]`, `gossip-menu`, `gossip-choose ID\|text="TEXT" [revision=N]`. [NPC conversations](docs/gossip.md) |
 | Loot | `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `roll`, `master-give`. [Loot guide](docs/loot.md) |
 | Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |

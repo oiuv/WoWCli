@@ -24,6 +24,8 @@ COMMAND_HELP = {
                    "taxi-list NPC_ENTRY", "taxi-route NPC_ENTRY NODE_ID_OR_NAME",
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME", "home-location", "bind-home NPC_ENTRY",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount"],
+    "NPC conversations": ["gossip-open ENTRY [go=1]", "gossip-menu",
+                          'gossip-choose ID|text="TEXT" [revision=N] [code="TEXT"]'],
     "Merchants": ["vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]",
                   "vendor-sell NPC_ENTRY BAG SLOT COUNT", "vendor-buyback-list NPC_ENTRY",
                   "vendor-buyback NPC_ENTRY SLOT"],
