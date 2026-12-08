@@ -18,6 +18,23 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
+## Character sheet
+
+Run `character-stats` to read the active character's current attributes,
+armor, resistances, weapon damage, and combat ratings. WoWCli reads the
+realm's player update fields. Run the command again after changing equipment
+or gaining an aura to see the updated values.
+
+- `attributes` and `attribute_modifiers` show the five primary attributes
+  and the separate modifier fields.
+- `defense` includes armor, each magic resistance, and percentages for block,
+  dodge, and parry.
+- `attack_power` uses the realm's value and multiplier. Weapon swing times
+  are in milliseconds. The weapon rows include damage ranges and crit chances.
+  Use `inventory-state` to see which weapons and shield are equipped.
+- `spells` shows the cast time multiplier, healing bonus, and per-school
+  damage bonuses and crit chances. Combat ratings are raw rating points.
+
 ## Spellbook and action bar
 
 Run `spellbook [NAME_OR_ID]` to list learned spells or search by name or ID.
@@ -70,3 +87,10 @@ assignment in slot 10 remained available.
 A second character bought apprentice First Aid from Michelle Belle. The
 realm reported *First Aid* (3273) and *Linen Bandage* (3275) through
 `spellbook_changed`. Both appeared in the next `spellbook` query.
+
+An ordinary level 3 shaman's character sheet showed 87 armor with a Worn
+Wooden Shield equipped and 30 after removing it. Equipping the same shield
+restored 87 armor. *Blood Fury* raised melee attack power from 38 to 49
+and Nature damage and healing bonuses from 10 to 15. Those bonuses returned
+to their original values after the aura expired. A fresh login showed the
+original attack power and shield equipped.

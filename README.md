@@ -258,7 +258,7 @@ verb in `wowcli/cli.py`.
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |
 | Dungeon finder | `lfg-join`, `lfg-roles`, `lfg-accept`, `lfg-teleport`, `lfg-leave` |
 | Battlegrounds and arenas | `bg-join`, `bg-accept`, `bg-leave`, `bg-queue-leave`, `arena-join SLOT [rated]` |
-| Character | `create NAME RACE CLASS [gender]` |
+| Character | `character-stats`, `create NAME RACE CLASS [gender]`. [Character sheet](docs/combat-state.md#character-sheet) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |
 
 The real-player verbs, which need no GM help, are described in "Playing without GM help" below.
