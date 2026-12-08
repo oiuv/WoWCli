@@ -393,10 +393,7 @@ class NpcServices:
                         spell["name"] = record.get("name")
             elif flag == merchant.VENDOR_FLAG:
                 data = dict(self.open_vendor(world, encode, npc), entry=npc.entry)
-                for offer in data["offers"]:
-                    if offer["type"] == 1:
-                        record = self.client_record(world, "item", offer["entry"])
-                        offer["name"] = record.get("name")
+                data["offers"] = [merchant.describe_offer(world, offer) for offer in data["offers"]]
             else:
                 data = self.open_taxi(world, encode, npc)
                 if command == "taxi-list":

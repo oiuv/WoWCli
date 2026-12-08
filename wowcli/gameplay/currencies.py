@@ -56,6 +56,11 @@ class CurrencyWallet:
         self.received = False
         self.currencies = {}
         self.names = {}
+        self._updates = {}
+
+    def observation(self, currency_id):
+        currency = self.currencies.get(currency_id, Currency())
+        return currency.balance, self._updates.get(currency_id, 0)
 
     def describe(self, world, currency_id):
         if currency_id not in self.names:
@@ -86,6 +91,7 @@ class CurrencyWallet:
             else:
                 week_limit = 0
             self.currencies[currency_id] = Currency(balance, week_earned, week_limit, season_earned, old.flags)
+            self._updates[currency_id] = self._updates.get(currency_id, 0) + 1
             change = balance - old.balance if old.balance is not None else None
             emit_data(world, "currency_changed",
                       dict(self.describe(world, currency_id), change=change, show_gain=show_gain))

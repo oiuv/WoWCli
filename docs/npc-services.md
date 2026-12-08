@@ -81,13 +81,20 @@ for the innkeeper confirmation.
 
 ## Merchants
 
-- `vendor-list NPC_ENTRY` shows item IDs, copper prices, stock, bundle sizes
-  and extended-cost IDs. A stock value of `-1` means unlimited stock.
+- `vendor-list NPC_ENTRY` shows item IDs, copper prices, stock, and bundle
+  sizes. Extended prices list currency amounts, trade-in items and eligibility
+  requirements when `ItemExtendedCost.db2` is available. A stock value of
+  `-1` means unlimited stock. Inspect a record offline with
+  `python -m wowcli data lookup item-extended-cost 3934`.
 - `buy NPC_ENTRY ITEM_ID [slot=N] [count=N]` buys the number of individual
   items specified by `count`, which defaults to one. The listed price is for
-  the displayed bundle. Use `slot=N` if the same item has multiple offers.
-  `vendor_buy` reports the items received, the observed copper spent and any
-  failure code from the realm.
+  the displayed bundle. Choose a whole number of bundles for extended prices.
+  Use `slot=N` if the same item has multiple offers. The `vendor_buy` event
+  reports received items, copper spent and the realm's rejection reason when
+  supplied. For extended prices, `cost_verified` confirms that observed
+  item and currency deductions agree with the quote at the realm's displayed
+  precision. A completed purchase can have an unverified cost when the price
+  table or debit observation is unavailable.
 - `vendor-sell NPC_ENTRY BAG SLOT COUNT` sells the specified quantity from
   one carried stack. Use `inventory-state` to find its bag and slot. A
   confirmed sale reports the copper received and the buyback slot.
@@ -144,6 +151,15 @@ a full stack of nine. Both transactions added an item to the buyback list
 and credited one copper per water. Buying both stacks back cleared their
 buyback slots and restored their quantities and cost. The final balance and
 inventory persisted after logging back in.
+
+Aldric traded one Epicurean's Award to Bario Matalli (49701) for Imported
+Supplies (68689). The purchase receipt and inventory showed one item received,
+and the currency update showed a debit of one. Both values persisted after
+reconnecting. A repeat attempt with an empty currency balance returned
+`missing_vendor_requirements` and left the item count at one. The same build
+also bought five Refreshing Spring Water from Innkeeper Allison for 23 copper.
+Material deductions and fractional currency costs are covered by regression
+tests.
 
 ## Live riding check
 

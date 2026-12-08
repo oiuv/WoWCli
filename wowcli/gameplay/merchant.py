@@ -98,9 +98,80 @@ def _inventory_error(world, guid=0):
     return None
 
 
+def _client_record(world, kind, entry):
+    try:
+        return world.client_catalog.lookup(kind, entry) or {}
+    except (OSError, ValueError, struct.error):
+        return {}
+
+
+def extended_price(world, entry):
+    if not entry:
+        return None
+    price = _client_record(world, "item-extended-cost", entry)
+    if not price:
+        return None
+    items = [dict(row, name=_client_record(world, "item", row["id"]).get("name")) for row in price["items"]]
+    currencies = []
+    for row in price["currencies"]:
+        currency = _client_record(world, "currency", row["id"])
+        precision = currency.get("precision")
+        amount = row["raw_amount"] / precision if precision else None
+        currencies.append(dict(row, name=currency.get("name"), amount=amount, precision=precision))
+    return dict(price, items=items, currencies=currencies)
+
+
+def describe_offer(world, offer):
+    kind = {1: "item", 2: "currency"}.get(offer["type"])
+    record = _client_record(world, kind, offer["entry"]) if kind else {}
+    return dict(offer, name=record.get("name"), cost=extended_price(world, offer.get("extended_cost")))
+
+
+def _spending_snapshot(world, price):
+    items, currencies = {}, {}
+    for row in price["items"]:
+        item_id = row["id"]
+        required, _, name = items.get(item_id, (0, 0, row["name"]))
+        items[item_id] = (required + row["count"], world.play.item_count(item_id), name)
+    for row in price["currencies"]:
+        if row["season_earned"]:
+            continue
+        currency_id = row["id"]
+        required, *_ = currencies.get(currency_id, (0,))
+        balance, revision = world.currency_wallet.observation(currency_id)
+        currencies[currency_id] = (required + row["raw_amount"], balance, revision, row["precision"], row["name"])
+    return items, currencies
+
+
+def _spending_result(world, snapshot, bundles):
+    materials, currencies, verified = [], [], True
+    for item_id, (per_bundle, before, name) in snapshot[0].items():
+        spent = before - world.play.item_count(item_id)
+        materials.append({"id": item_id, "name": name, "count": spent})
+        verified &= spent == per_bundle * bundles
+    for currency_id, (per_bundle, before, revision, precision, name) in snapshot[1].items():
+        balance, updated_revision = world.currency_wallet.observation(currency_id)
+        spent = before - balance if before is not None and balance is not None and updated_revision != revision else None
+        currencies.append({"id": currency_id, "name": name, "amount": spent})
+        if spent is None or precision is None:
+            verified = False
+            continue
+        # Currency packets expose the integer part of the balance. Allow either
+        # rounded difference for costs that include a fraction of a visible unit.
+        raw = per_bundle * bundles
+        verified &= raw // precision <= spent <= (raw + precision - 1) // precision
+    return {"spent_materials": materials, "spent_currencies": currencies, "cost_verified": verified}
+
+
 def purchase(world, writer_type, npc, offer, count, money_field, timeout):
     player = world.play
     entry, slot = offer["entry"], offer["slot"]
+    extended = offer.get("extended_cost")
+    bundle = offer.get("bundle_count", 1)
+    if extended and (bundle <= 0 or count % bundle):
+        raise ValueError(f"this offer requires a whole bundle of {bundle} items")
+    quote = extended_price(world, extended)
+    payment = _spending_snapshot(world, quote) if quote is not None else None
     before, balance = player.item_count(entry), player.me().u64(money_field)
     replies = world.npc_services.replies
     for opcode in (BOUGHT, BUY_FAILED):
@@ -108,11 +179,14 @@ def purchase(world, writer_type, npc, offer, count, money_field, timeout):
     world.inventory_failure = None
     world.send_packet(BUY, buy_packet(writer_type, npc.guid, world.char_guid, entry, slot, count))
 
-    def confirmed():
+    def received():
         reply = replies.get(BOUGHT)
         return (reply and reply[:2] == (npc.guid, slot) and reply[2] > 0
                 and player.item_count(entry) - before == reply[2]
                 and (offer["price_copper"] == 0 or player.me().u64(money_field) < balance))
+
+    def confirmed():
+        return received() and (payment is None or _spending_result(world, payment, replies[BOUGHT][2] // bundle)["cost_verified"])
 
     def failure():
         return _matching_failure(world, BUY_FAILED, npc.guid, entry) or _inventory_error(world)
@@ -121,8 +195,12 @@ def purchase(world, writer_type, npc, offer, count, money_field, timeout):
     result = {"vendor": npc.entry, "item": entry, "slot": slot, "requested_count": count,
               "gained": player.item_count(entry) - before, "total": player.item_count(entry),
               "spent_copper": balance - player.me().u64(money_field)}
-    if confirmed():
+    if received():
         reply = replies[BOUGHT]
+        if extended:
+            spending = (_spending_result(world, payment, reply[2] // bundle) if payment is not None else
+                        {"spent_materials": None, "spent_currencies": None, "cost_verified": False})
+            result.update(spending, extended_cost=extended)
         status = "bought" if count == reply[2] else "partially_bought"
         return dict(result, status=status, server_count=reply[2], stock=reply[3])
     error = failure()

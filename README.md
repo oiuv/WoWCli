@@ -130,6 +130,7 @@ python -m wowcli data lookup item 6948
 python -m wowcli data lookup pet 378
 python -m wowcli data lookup taxi-node 582
 python -m wowcli data lookup currency 81
+python -m wowcli data lookup item-extended-cost 3934
 ```
 
 Results are JSON with the record ID and source table. Pet records include their creature

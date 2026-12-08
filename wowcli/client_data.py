@@ -19,6 +19,7 @@ TABLES = {
     "area": "AreaTable.dbc",
     "achievement": "Achievement.dbc",
     "currency": "CurrencyTypes.dbc",
+    "item-extended-cost": "ItemExtendedCost.db2",
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
@@ -398,7 +399,23 @@ class ClientCatalog:
         elif kind == "currency":
             if table.fields != 12:
                 raise ValueError("expected the 12-column CurrencyTypes.dbc from build 18414")
-            result.update(name=table.text(row, 2), category_id=table.number(row, 1))
+            flags = table.number(row, 9)
+            result.update(name=table.text(row, 2), category_id=table.number(row, 1), precision=100 if flags & 0x08 else 1)
+        elif kind == "item-extended-cost":
+            if table.fields != 31:
+                raise ValueError("expected the 31-column ItemExtendedCost.db2 from build 18414")
+            flags = table.number(row, 28)
+            result.update(
+                items=[{"id": table.number(row, 4 + i), "count": table.number(row, 9 + i)}
+                       for i in range(5) if table.number(row, 4 + i)],
+                currencies=[{"id": table.number(row, 16 + i), "raw_amount": table.number(row, 21 + i),
+                             "season_earned": bool(flags & (0x02 << i))}
+                            for i in range(5) if table.number(row, 16 + i)],
+                requirements={"arena_slot": table.number(row, 3), "arena_rating": table.number(row, 14),
+                              "faction_id": table.number(row, 26), "faction_rank": table.number(row, 27),
+                              "guild": bool(flags & 0x01), "guild_level": table.number(row, 29),
+                              "achievement_id": table.number(row, 30)},
+            )
         elif kind == "taxi-node":
             result.update(name=table.text(row, 5), map=table.number(row, 1),
                           position=[table.float(row, column) for column in (2, 3, 4)])

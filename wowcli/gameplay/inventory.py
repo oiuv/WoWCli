@@ -47,15 +47,19 @@ REJECTION_REASONS = {
     49: "loot_gone",
     50: "inventory_full",
     51: "bank_full",
+    52: "vendor_sold_out",
     53: "bag_full",
     54: "item_not_found",
     55: "cannot_stack",
     56: "bag_full",
+    57: "vendor_sold_out",
     60: "in_combat",
     62: "bag_full",
     66: "loot_unavailable",
+    68: "missing_vendor_requirements",
     74: "bag_full",
     91: "inventory_full_mailed",
+    93: "invalid_purchase_quantity",
 }
 
 
