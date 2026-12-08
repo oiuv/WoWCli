@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, mail, merchant
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, flight_routes, mail, merchant
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -17,7 +17,7 @@ NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
 TRAINER_FLAG, FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 0x10, 0x2000, 0x10000
-COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-take", "vendor-list",
+COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-route", "taxi-take", "vendor-list",
             "home-location", "bind-home"}
 
 
@@ -137,7 +137,9 @@ DECODERS = {
 class NpcServices:
     def __init__(self):
         self.replies = {}
-        self.taxi_active = False
+        self.taxi_arrival = None
+        self.taxi_legs_remaining = 0
+        self.taxi_next_spline_by = 0.0
         self.auction_search_ready_at = 0.0
         self.latest_auction_search = None
         self.buyback_counts = {}
@@ -145,7 +147,12 @@ class NpcServices:
     def receive(self, opcode, reader):
         self.replies[opcode] = DECODERS[opcode](reader)
         if opcode == TAXI_REPLY:
-            self.taxi_active = self.replies[opcode] == TAXI_OK
+            if self.replies[opcode] == TAXI_OK:
+                self.taxi_next_spline_by = time.monotonic() + 8.0
+            else:
+                self.taxi_arrival = None
+                self.taxi_legs_remaining = 0
+                self.taxi_next_spline_by = 0.0
         elif opcode == auction.SEARCH_RESULT:
             self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["search_delay_ms"] / 1000
 
@@ -242,16 +249,71 @@ class NpcServices:
             raise ValueError("flight map not received")
         return dict(result, discovered=NEW_TAXI_PATH in self.replies)
 
-    def take_taxi(self, world, npc, menu, destination):
-        if destination == menu["source"] or destination not in menu["known_nodes"]:
+    def taxi_nodes(self, world, known):
+        return [{"id": node, **self.client_record(world, "taxi-node", node)} for node in known]
+
+    def taxi_route(self, world, menu, requested, *, allow_direct=False):
+        numeric = requested.isdecimal()
+        source = menu["source"]
+        known = menu["known_nodes"]
+        nodes = self.taxi_nodes(world, known)
+        destination = int(requested) if numeric else flight_routes.resolve_destination(nodes, requested)
+        if destination == source or destination not in known:
             raise ValueError("destination must be a different known flight node")
+        try:
+            edges = world.client_catalog.taxi_edges()
+        except FileNotFoundError as exc:
+            if not (allow_direct and numeric):
+                raise ValueError("flight routing requires the extracted TaxiPath.dbc") from exc
+            path, price = [source, destination], None
+        except (OSError, struct.error) as exc:
+            raise ValueError(f"cannot read TaxiPath.dbc: {exc}") from exc
+        else:
+            route = flight_routes.cheapest_route(edges, known, source, destination)
+            if route is None:
+                raise ValueError("no route through known flight nodes")
+            path, price = route
+        names = {row["id"]: row.get("name") for row in nodes}
+        return {"source": source, "destination": destination, "path": path,
+                "nodes": [{"id": node, "name": names[node]} for node in path],
+                "base_fare_copper": price}
+
+    def awaiting_taxi_spline(self):
+        return time.monotonic() < self.taxi_next_spline_by
+
+    def finish_taxi_spline(self, map_id, position):
+        self.taxi_legs_remaining -= 1
+        if self.taxi_arrival:
+            # A cross-map leg can have more than one spline. Compare the
+            # actual endpoint to the destination instead of counting splines.
+            arrival = self.taxi_arrival
+            continues = map_id != arrival["map"] or math.dist(position, arrival["position"]) > 35
+        else:
+            continues = self.taxi_legs_remaining > 0
+        if continues:
+            self.taxi_next_spline_by = time.monotonic() + 8.0
+        else:
+            self.taxi_next_spline_by = 0.0
+            self.taxi_arrival = None
+            self.taxi_legs_remaining = 0
+
+    def take_taxi(self, world, npc, route):
         self.replies.pop(TAXI_REPLY, None)
-        world.taxi(menu["source"], destination, npc.guid)
+        path = route["path"]
+        self.taxi_legs_remaining = len(path) - 1
+        self.taxi_arrival = None
+        if len(path) > 2:
+            arrival = self.client_record(world, "taxi-node", path[-1])
+            if "map" in arrival and "position" in arrival:
+                self.taxi_arrival = arrival
+        if len(path) == 2:
+            world.taxi(*path, npc.guid)
+        else:
+            world.taxi_express(path, npc.guid)
         if not world.play._wait(lambda: TAXI_REPLY in self.replies, 5.0):
-            raise ValueError("no reply to flight request")
+            return dict(route, status="unconfirmed", result=None)
         result = self.replies[TAXI_REPLY]
-        return {"source": menu["source"], "destination": destination,
-                "status": "accepted" if result == TAXI_OK else "rejected", "result": result}
+        return dict(route, status="accepted" if result == TAXI_OK else "rejected", result=result)
 
     def home_location(self, world):
         location = self.replies.get(BIND_POINT_UPDATE)
@@ -297,17 +359,25 @@ class NpcServices:
                 raise ValueError("radius must be positive")
             data = {"nearby": self.list_nearby(world, npc_flags, radius)}
         else:
-            target_name = {"taxi-take": "flight node", "trainer-learn": "spell"}.get(command)
-            if len(args) != (2 if target_name else 1):
-                suffix = f" and a {target_name} ID" if target_name else ""
+            if command in {"taxi-route", "taxi-take"}:
+                if len(args) < 2:
+                    raise ValueError(f"usage: {command} NPC_ENTRY NODE_ID_OR_NAME")
+                requested_node = " ".join(args[1:])
+                if len(requested_node) > 1 and requested_node[0] == requested_node[-1] == '"':
+                    requested_node = requested_node[1:-1].strip()
+                if not requested_node:
+                    raise ValueError("flight destination is required")
+            elif len(args) != (2 if command == "trainer-learn" else 1):
+                suffix = " and a spell ID" if command == "trainer-learn" else ""
                 raise ValueError(f"{command} requires an NPC entry{suffix}")
             entry = int(args[0])
-            target = int(args[1]) if target_name else None
+            target = int(args[1]) if command == "trainer-learn" else None
             if entry <= 0 or (target is not None and not 0 < target <= 0xFFFFFFFF):
                 raise ValueError("NPC entry and target ID must be positive IDs")
             flag = {"trainer-list": TRAINER_FLAG, "trainer-learn": TRAINER_FLAG,
                     "vendor-list": merchant.VENDOR_FLAG, "taxi-list": FLIGHT_MASTER_FLAG,
-                    "taxi-take": FLIGHT_MASTER_FLAG, "bind-home": INNKEEPER_FLAG}[command]
+                    "taxi-route": FLIGHT_MASTER_FLAG, "taxi-take": FLIGHT_MASTER_FLAG,
+                    "bind-home": INNKEEPER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
                                          pred=lambda obj: bool(obj.u32(npc_flags) & flag))
             if flag == INNKEEPER_FLAG:
@@ -328,11 +398,9 @@ class NpcServices:
                         offer["name"] = record.get("name")
             else:
                 data = self.open_taxi(world, encode, npc)
-                if command == "taxi-take":
-                    data = self.take_taxi(world, npc, data, target)
+                if command == "taxi-list":
+                    data["nodes"] = self.taxi_nodes(world, data["known_nodes"])
                 else:
-                    data["nodes"] = [
-                        {"id": node, **self.client_record(world, "taxi-node", node)}
-                        for node in data["known_nodes"]
-                    ]
+                    route = self.taxi_route(world, data, requested_node, allow_direct=command == "taxi-take")
+                    data = self.take_taxi(world, npc, route) if command == "taxi-take" else route
         emit_data(world, command.replace("-", "_"), data)

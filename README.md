@@ -253,6 +253,7 @@ verb in `wowcli/cli.py`.
 | Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/contacts.md#inspect-a-nearby-player) |
 | Contacts | `contacts`, `friend-add NAME`, `friend-remove NAME_OR_GUID`, `ignore-add NAME`, `ignore-remove NAME_OR_GUID`, `contact-note NAME_OR_GUID "NOTE"`. [Contacts guide](docs/contacts.md) |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `taxi`, `areatrigger ID` |
+| Flight masters | `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
 | Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/npc-services.md#mounts-and-riding) |
 | Hearthstone | `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |

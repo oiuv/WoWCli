@@ -22,6 +22,7 @@ TABLES = {
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "criteria-tree": "CriteriaTree.dbc",
+    "taxi-path": "TaxiPath.dbc",
     "lock": "Lock.dbc",
     "quest-v2": "QuestV2.dbc",
     "faction": "Faction.dbc",
@@ -244,6 +245,16 @@ class ClientCatalog:
         if category_row is None:
             return None
         return categories.number(category_row, 8), duration
+
+    def taxi_edges(self):
+        paths, _ = self._table("taxi-path")
+        if paths.fields != 4:
+            raise ValueError("expected the 4-column TaxiPath.dbc from build 18414")
+        edges = {}
+        for row in paths.records.values():
+            start, end, price = (paths.number(row, column) for column in (1, 2, 3))
+            edges[start, end] = price
+        return [(start, end, price) for (start, end), price in edges.items()]
 
     def known_mount_spells(self, known_spells):
         abilities, _ = self._table("skill-abilities")

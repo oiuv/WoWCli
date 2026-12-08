@@ -13,13 +13,25 @@ that grant a different spell ID, `observed_new_spells` shows the spellbook
 additions seen during the purchase. `rejected` includes the server's numeric
 reason. If the result is `unconfirmed`, check `trainer-list` before trying again.
 
-Use `taxi-list NPC_ENTRY` to approach a flight master and read the current node and
-the character's known nodes. Visiting a new flight master may unlock its node. Local
-`TaxiNodes.dbc` supplies names and positions.
+## Flight masters
 
-Use `taxi-take NPC_ENTRY NODE_ID` for a direct flight to a known node. The `taxi_take`
-event reports the start result. A result code of 8 means the realm accepted the flight.
-Wait for `state` to report `on_taxi=false` at the destination to verify arrival.
+| Command | Effect |
+| --- | --- |
+| `taxi-list NPC_ENTRY` | Approach a flight master and list the current node and the character's known nodes. Visiting a new flight master may unlock its node. |
+| `taxi-route NPC_ENTRY NODE_ID_OR_NAME` | Preview the route, transfer points, and base fare in copper. |
+| `taxi-take NPC_ENTRY NODE_ID_OR_NAME` | Request the planned trip from the flight master. The realm handles connecting legs. |
+
+The planner uses `TaxiPath.dbc` and routes through known nodes only.
+It minimizes the base fare and prefers fewer legs when the fare is equal.
+`TaxiNodes.dbc` supplies names and positions. A unique name fragment
+can select a destination, for example `taxi-route 43000 Stormwind`.
+A numeric destination can still request a direct flight if
+`TaxiPath.dbc` is unavailable.
+
+The realm determines the actual charge, including any reputation discount.
+A `taxi_take` result of `accepted` (code 8) confirms departure.
+Check `state` for `on_taxi=false` and the destination position to
+confirm arrival. Multi-leg requests use `CMSG_ACTIVATE_TAXI_EXPRESS`.
 
 ## Mounts and riding
 
@@ -97,6 +109,13 @@ prices and trained state.
 Verified flights between Stormwind and Goldshire in both directions. The client sent the
 spline completion acknowledgment and the realm cleared the flight state at each
 destination. Both sessions logged out normally.
+
+Aldric previewed Stormwind to Darkshire through Goldshire for a base
+fare of 110 copper. The server charged 105 copper and the client
+acknowledged both splines. Logging back in confirmed the Darkshire
+landing and the same remaining copper. A later direct request to
+Goldshire returned result code 4 for insufficient funds and left
+the wallet unchanged.
 
 An ordinary test character listed Godric Rothgar's eight offers. The client rejected
 an invalid slot and then used the listed slot to buy a Small Shield, quoted at 34 copper.

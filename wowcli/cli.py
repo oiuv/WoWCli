@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, gathering, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_state, equipment, fishing, flight_routes, gathering, inspection, inventory, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, reputation, services, social, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -3385,6 +3385,10 @@ class WorldClient:
         self.send_packet(CMSG_ACTIVATE_TAXI, body)
         log("sent CMSG_ACTIVATE_TAXI %s -> %s (npc guid %d)" % (src_node, dst_node, guid))
         self.emit("taxi", src=src_node, dst=dst_node)
+
+    def taxi_express(self, route, npc_guid):
+        self.send_packet(flight_routes.ACTIVATE_EXPRESS, flight_routes.encode_express(BitWriter, npc_guid, route))
+        self.emit("taxi", src=route[0], dst=route[-1])
 
     # --- S1b: quests -----------------------------------------------------
     def quest_accept(self, quest_id, npc_guid=None):
@@ -6746,7 +6750,8 @@ class PlayState:
 
     def on_taxi(self):
         me = self.me()
-        return self.taxi_spline is not None or bool(me and me.u32(UF_UNIT_FLAGS) & UNIT_FLAG_TAXI_FLIGHT)
+        return (self.taxi_spline is not None or self.w.npc_services.awaiting_taxi_spline()
+                or bool(me and me.u32(UF_UNIT_FLAGS) & UNIT_FLAG_TAXI_FLIGHT))
 
     def run_speed(self):
         me = self.me()
@@ -7308,7 +7313,7 @@ class PlayState:
             end = time.time() + mm["duration"] / 1000.0
             destination = mm["pts"][-1]
             self.own_spline = (end, destination)
-            if mm["duration"] and fl & SPLINEFLAG_FLYING and (self.on_taxi() or self.w.npc_services.taxi_active):
+            if mm["duration"] and fl & SPLINEFLAG_FLYING and self.on_taxi():
                 self.taxi_spline = (end, self.w.map_id, mm["id"], destination)
 
     def _move_teleport(self, body):
@@ -8621,8 +8626,8 @@ class PlayState:
             _, map_id, spline, position = self.taxi_spline
             self.taxi_spline = None
             w = self.w
-            w.npc_services.taxi_active = False
             if map_id == w.map_id:
+                w.npc_services.finish_taxi_spline(map_id, position)
                 w.pos = position
                 if self.own_spline is not None and self.own_spline[0] <= now:
                     self.own_spline = None

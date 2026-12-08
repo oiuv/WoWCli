@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState
+from wowcli.cli import SPLINEFLAG_FLYING, BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState
 from wowcli.gameplay import services
 
 
@@ -111,7 +111,7 @@ class NpcServiceTests(unittest.TestCase):
         taxi = Mock(side_effect=reply)
         world = SimpleNamespace(taxi=taxi, play=SimpleNamespace(_wait=lambda predicate, timeout: predicate()))
         npc = SimpleNamespace(guid=44)
-        result = state.take_taxi(world, npc, {"source": 582, "known_nodes": [2, 582]}, 2)
+        result = state.take_taxi(world, npc, {"source": 582, "destination": 2, "path": [582, 2]})
         taxi.assert_called_once_with(582, 2, 44)
         self.assertEqual((result["status"], result["result"]), ("accepted", 8))
 
@@ -119,13 +119,37 @@ class NpcServiceTests(unittest.TestCase):
 class TaxiMovementTests(unittest.TestCase):
     def test_finished_client_spline_sends_ack_to_server(self):
         w = SimpleNamespace(map_id=0, char_guid=55, orientation=0.5, send_packet=Mock(), emit=Mock(),
-                            _move_ts=lambda: 1000, npc_services=SimpleNamespace(taxi_active=True))
+                            _move_ts=lambda: 1000, npc_services=services.NpcServices())
         player = PlayState(w)
         player.taxi_spline = (0, 0, 42, (10.0, 20.0, 30.0))
         player.tick()
         self.assertEqual(w.pos, (10.0, 20.0, 30.0))
         self.assertIsNone(player.taxi_spline)
-        self.assertFalse(w.npc_services.taxi_active)
+        self.assertFalse(w.npc_services.awaiting_taxi_spline())
         opcode, body = w.send_packet.call_args.args
         self.assertEqual(opcode, CMSG_MOVE_SPLINE_DONE)
         self.assertEqual(struct.unpack_from("<I3f", body), (42, 30.0, 20.0, 10.0))
+
+
+    def test_express_waits_for_next_spline_when_unit_flight_flag_is_between_legs(self):
+        service = services.NpcServices()
+        service.taxi_legs_remaining = 2
+        service.taxi_arrival = {"map": 0, "position": [100.0, 0.0, 0.0]}
+        world = SimpleNamespace(map_id=0, char_guid=55, orientation=0.5,
+                                send_packet=Mock(), emit=Mock(), _move_ts=lambda: 1000,
+                                npc_services=service)
+        player = PlayState(world)
+        player.taxi_spline = (0, 0, 42, (50.0, 0.0, 0.0))
+        player.tick()
+        self.assertTrue(player.on_taxi())
+
+        player._own_spline({"flags": SPLINEFLAG_FLYING, "transport": None, "duration": 1000,
+                            "id": 43, "pts": [(100.0, 0.0, 0.0)]})
+        self.assertEqual(player.taxi_spline[2], 43)
+        _, map_id, spline, position = player.taxi_spline
+        player.taxi_spline = (0, map_id, spline, position)
+        player.tick()
+        self.assertFalse(player.on_taxi())
+        self.assertEqual(world.pos, (100.0, 0.0, 0.0))
+        self.assertEqual([struct.unpack_from("<I", call.args[1])[0]
+                          for call in world.send_packet.call_args_list], [42, 43])
