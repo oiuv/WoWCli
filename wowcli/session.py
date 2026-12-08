@@ -10,7 +10,7 @@ COMMAND_HELP = {
     "Session": ["help", "state", "wait SECONDS", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]"],
-    "Character": ["inventory-state", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cast SPELL_ID [GUID]",
+    "Character": ["inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
                    "taxi-list NPC_ENTRY", "taxi-take NPC_ENTRY NODE_ID", "vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]"],

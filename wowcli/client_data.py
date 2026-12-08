@@ -19,6 +19,8 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "talent": "Talent.dbc",
+    "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
@@ -114,6 +116,37 @@ class ClientCatalog:
             )
             for trigger_id, row in table.records.items()
         ]
+
+    def talent_choices(self, class_id):
+        talents, _ = self._table("talent")
+        if talents.fields != 11:
+            raise ValueError("expected the 11-column Talent.dbc from build 18414")
+        try:
+            spells, _ = self._table("spell")
+        except FileNotFoundError:
+            spells = None
+        choices = []
+        for talent_id, row in talents.records.items():
+            if talents.number(row, 8) != class_id:
+                continue
+            spell_id = talents.number(row, 4)
+            spell = spells.records.get(spell_id) if spells is not None else None
+            choices.append({
+                "talent_id": talent_id, "spell_id": spell_id,
+                "name": spells.text(spell, 1) if spell is not None else None,
+                "tier": talents.number(row, 2) + 1, "column": talents.number(row, 3) + 1,
+            })
+        return sorted(choices, key=lambda choice: (choice["tier"], choice["column"]))
+
+    def specialization_name(self, specialization_id):
+        try:
+            table, _ = self._table("specialization")
+        except FileNotFoundError:
+            return None
+        if table.fields != 14:
+            raise ValueError("expected the 14-column ChrSpecialization.dbc from build 18414")
+        row = table.records.get(specialization_id)
+        return table.text(row, 11) if row is not None else None
 
     def spell_global_recovery(self, spell_id):
         spell, _ = self._table("spell")

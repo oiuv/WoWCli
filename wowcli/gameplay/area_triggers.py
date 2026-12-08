@@ -1,5 +1,7 @@
 """Track 18414 client area triggers during ordinary character movement."""
 
+from __future__ import annotations
+
 import math
 from collections import defaultdict
 from dataclasses import dataclass

@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import casting, combat_state, inventory, professions, quests, services, world_view
+from wowcli.gameplay import casting, combat_state, inventory, professions, quests, services, talents, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4568,6 +4568,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in professions.COMMANDS:
         professions.execute(w, UF_PLAYER_SKILLS, verb, rest)
         return
+    if verb in talents.COMMANDS:
+        talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, verb, rest)
+        return
     if verb == "inventory-state":
         if rest:
             raise ValueError("inventory-state does not take arguments")
@@ -6713,6 +6716,7 @@ UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
+UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
 UF_GO_FLAGS = UF_OBJECT_END + 0x003
 UF_GO_BYTES_1 = UF_OBJECT_END + 0x00A
 UF_CORPSE_OWNER = UF_OBJECT_END + 0x000
@@ -6973,6 +6977,7 @@ class PlayState:
         self.w = w
         self.objs = {}
         self.known_spells = set()
+        self.talent_layout = None
         self.quest_prev = None          # qid -> (state, counts) at the last own-player update
         self.quest_required = {}        # qid -> {count_value: required} from SMSG_QUESTUPDATE_ADD_CREDIT
         self.quest_credit = {}          # (qid, objectId) -> (count, required)
@@ -7383,6 +7388,8 @@ class PlayState:
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
             self.objs = keep
             log("[MOVE] worldport map=%d pos=(%.1f, %.1f, %.1f)" % (mapid, x, y, z))
+        elif op == talents.SMSG_TALENTS_INFO:
+            self.talent_layout = talents.parse_talents(body, ByteReader)
         elif op == SMSG_INITIAL_SPELLS:
             r = ByteReader(body)
             r.read_bit()
