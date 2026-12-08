@@ -10,6 +10,7 @@ COMMAND_HELP = {
     "Session": ["help", "state", "wait SECONDS", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
+               "accept GIVER_ENTRY QUEST_ID", "abandon QUEST_ID [timeout=SECONDS]",
                "quest-offer GIVER_ENTRY QUEST_ID [go=1]", "quest-claim QUEST_ID [ITEM_ID]"],
     "Character": ["inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "face-target GUID"],

@@ -1,5 +1,6 @@
 """Quest log observations and persistent quest completion bits."""
 
+import math
 import struct
 
 from wowcli.session import emit_data
@@ -8,6 +9,7 @@ from wowcli.session import emit_data
 INITIAL_SETUP = 0x0A8B
 SET_BIT, CLEAR_BIT, CLEAR_BITS = 0x0354, 0x03EC, 0x0364
 REPLIES = {INITIAL_SETUP, SET_BIT, CLEAR_BIT, CLEAR_BITS}
+REMOVE_QUEST = 0x0779
 AREA_TRIGGER, LEARN_SPELL = 10, 5
 LIVE_REQUIREMENTS = {4, 6, 7, 8}  # Currency, reputation and money have their own state.
 
@@ -46,6 +48,30 @@ def decode_initial_setup(reader):
     bits = reader.read_string(size)
     reader.read_u8()  # realm expansion
     return bits
+
+
+def abandon(world, args, options):
+    if len(args) != 1 or set(options) - {"timeout"}:
+        raise ValueError("usage: abandon QUEST_ID [timeout=SECONDS]")
+    quest = int(args[0])
+    if not 0 < quest <= 0xFFFFFFFF:
+        raise ValueError("quest ID is out of range")
+    timeout = float(options.get("timeout", 8))
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be a positive number")
+
+    player = world.play
+    if player.me() is None:
+        raise ValueError("player state has not arrived yet")
+    active = player.quest_log().get(quest)
+    result = {"quest": quest, "status": "not_in_log"}
+    if active is not None:
+        slot = active["slot"]
+        world.send_packet(REMOVE_QUEST, struct.pack("<B", slot))
+        removed = player._wait(lambda: player.me() is not None and quest not in player.quest_log(), timeout)
+        result.update(slot=slot, status="abandoned" if removed else "unconfirmed")
+    emit_data(world, "quest_abandon_result", result)
+    return result
 
 
 class QuestProgress:

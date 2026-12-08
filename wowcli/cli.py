@@ -6252,7 +6252,6 @@ CMSG_SET_PRIMARY_TALENT_TREE = 0x06C6       # u32 specialization tab (SkillHandl
 # Affliction, Windwalker, Balance
 DEFAULT_DPS_SPEC_TAB = {1: 0, 2: 2, 3: 0, 4: 0, 5: 2, 6: 1, 7: 0, 8: 0, 9: 0, 10: 1, 11: 0}
 CMSG_REPAIR_ITEM = 0x02C1        # NPCHandler.cpp HandleRepairItemOpcode (item guid 0 = repair all)
-CMSG_QUESTLOG_REMOVE_QUEST = 0x0779   # QuestHandler.cpp HandleQuestLogRemoveQuest: u8 log slot
 CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
@@ -7324,6 +7323,13 @@ class PlayState:
         for q in prev:
             if q not in snap:
                 self.quest_completed_pkt.discard(q)
+                self.quest_failed.discard(q)
+                for key in [key for key in self.quest_credit if key[0] == q]:
+                    del self.quest_credit[key]
+                if self.offer and self.offer["quest"] == q:
+                    self.offer = None
+                if self.request_items and self.request_items["quest"] == q:
+                    self.request_items = None
                 if q in self.quest_rewarded:
                     log("[QUEST] id=%d event=left-log (rewarded)" % q)
                 else:
@@ -9389,17 +9395,10 @@ def run_play_verb(w, args_cli, verb, rest):
         w.pump(1.0)
         ps.ok(verb, args, "sold=%d free-slots-used=%d" % (sold, len(ps.inventory())))
     elif verb == "abandon":
-        # abandon QUEST: CMSG_QUESTLOG_REMOVE_QUEST with the quest's log slot (right-click > Abandon Quest)
-        qid = int(pos[0])
-        q = ps.quest_log().get(qid)
-        if not q:
-            ps.ok(verb, args, "not-in-log")
-            return True
-        w.send_packet(CMSG_QUESTLOG_REMOVE_QUEST, struct.pack("<B", int(q["slot"])))
-        log("sent CMSG_QUESTLOG_REMOVE_QUEST quest=%d slot=%d" % (qid, q["slot"]))
-        if not ps._wait(lambda: qid not in ps.quest_log(), float(kv.get("timeout", 8))):
-            ps.stuck(verb, args, "still-in-log", qid)
-        ps.ok(verb, args, "removed")
+        result = quest_progress.abandon(w, pos, kv)
+        if result["status"] == "unconfirmed":
+            ps.stuck(verb, args, "still-in-log", result["quest"])
+        ps.ok(verb, args, "removed" if result["status"] == "abandoned" else "not-in-log")
     elif verb == "react":
         # react SECONDS map=KEY:SPELL,KEY:SPELL... [until=COND] [once=1]: watch incoming chat (whispers, emotes, raid-boss
         # whispers) and cast the mapped spell (self/vehicle-bar cast) when a new line contains KEY (case-insensitive,

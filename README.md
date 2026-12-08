@@ -349,7 +349,7 @@ its last position, so a later verb for the same entry walks back there.
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
 | `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/npc-services.md#merchants) |
 | `react SECONDS map=KEY:SPELL,... [until=COND]` | Watch incoming chat (whispers, emotes, raid-boss whispers) and cast the mapped spell (self or vehicle bar) when a new line contains KEY (`_` = space). For prompts such as "Use your Blastcrackers!". |
-| `abandon QUEST` | Abandon the quest (`CMSG_QUESTLOG_REMOVE_QUEST`); a no-op when it is not in the log. |
+| `abandon QUEST_ID [timeout=SECONDS]` | Abandon an active quest. `quest_abandon_result` reports the realm-confirmed result. |
 | `pet-passive`, `pet-defensive`, `pet-assist` | The pet bar reaction buttons (`CMSG_PET_ACTION`, ACT_REACTION). |
 | `cast SPELL pet`, `cast SPELL item=mainhand`/`offhand`/`ITEM` | `cast` on the character's own pet, or with an item target (for example a runeforge rune on the equipped weapon). |
 | `guild-chat TEXT...` | Guild chat (`CMSG_MESSAGECHAT_GUILD`). |

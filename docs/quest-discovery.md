@@ -26,6 +26,10 @@ actual trigger and check the quest log for progress.
   realm's completion data and the ID mapping in the extracted `QuestV2.dbc`. A
   null value means WoWCli could not determine the bit for that quest. A receipt
   is available when this session received the server's reward confirmation.
+- `abandon QUEST_ID` removes an active quest. `quest_abandon_result` reports
+  `abandoned` after the realm clears the quest's slot and `not_in_log` when
+  the quest is already absent. If confirmation times out, the result is
+  `unconfirmed`. Reaccept the quest from its giver to start a new attempt.
 - `quest-offer GIVER_ENTRY QUEST_ID` opens the turn-in dialog and reports the
   experience, copper, fixed rewards, and reward choices sent by the realm.
   Append `go=1` when the quest giver is a world object.
@@ -54,3 +58,8 @@ still showed as rewarded after reconnecting. For *Cutting Teeth* (25126), the
 journal tracked six Mottled Boar kills. Gornek offered three item choices.
 `turnin` selected Mottled Bracers (53378). WoWCli observed the item in the
 character's bags, a wallet increase of 325 copper, and a receipt for 440 XP.
+
+For *Invaders in Our Home* (25172), the orc defeated one Northwatch Scout and
+saw 1/7 in the journal. The realm removed the quest after `abandon 25172`,
+and a second call returned `not_in_log`. Reaccepting from Gornek restored the
+active quest at 0/7. A fresh login showed the same 0/7.

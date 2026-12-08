@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, PlayState
 from wowcli.gameplay import quest_progress, quest_rewards
 
 
@@ -82,3 +82,42 @@ class QuestFlowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside the offered choices"):
             quest_rewards.claim(world, 25152, 117, 0)
         world.quest_reward.assert_not_called()
+
+    def test_abandon_waits_for_the_slot_update_and_subsequent_call_is_a_noop(self):
+        quest = 25172
+        active = {quest: {"slot": 4}}
+        player = SimpleNamespace(me=lambda: object(), quest_log=lambda: active)
+        world = SimpleNamespace(play=player, send_packet=Mock(), emit=Mock())
+
+        def wait(predicate, timeout):
+            self.assertEqual(timeout, 8)
+            self.assertFalse(predicate())
+            active.clear()
+            return predicate()
+
+        player._wait = wait
+        result = quest_progress.abandon(world, [str(quest)], {})
+        self.assertEqual(result, {"quest": quest, "slot": 4, "status": "abandoned"})
+        self.assertEqual(quest_progress.abandon(world, [str(quest)], {}),
+                         {"quest": quest, "status": "not_in_log"})
+        world.send_packet.assert_called_once_with(quest_progress.REMOVE_QUEST, bytes((4,)))
+
+    def test_log_removal_discards_only_the_ended_quest_attempt(self):
+        removed, active = 25172, 25127
+        player = PlayState(SimpleNamespace())
+        player.quest_log = lambda: {active: {"state": 0, "counts": [0]}}
+        player.quest_prev = {removed: (0, (4,)), active: (0, (0,))}
+        player.quest_credit = {(removed, 39317): (4, 7), (active, 4862): (1, 8)}
+        player.quest_completed_pkt.add(removed)
+        player.quest_failed.add(removed)
+        player.offer = {"quest": removed}
+        outstanding = {"quest": active}
+        player.request_items = outstanding
+
+        player._quest_diff()
+
+        self.assertEqual(player.quest_credit, {(active, 4862): (1, 8)})
+        self.assertNotIn(removed, player.quest_completed_pkt)
+        self.assertNotIn(removed, player.quest_failed)
+        self.assertIsNone(player.offer)
+        self.assertIs(player.request_items, outstanding)
