@@ -22,6 +22,37 @@ class NpcServiceTests(unittest.TestCase):
             "required_skill": 33, "required_rank": 75, "state": 1,
         })
 
+    def test_trainer_purchase_confirms_offers_that_grant_a_different_spell(self):
+        state = services.NpcServices()
+        offer = {"spell_id": 7, "cost_copper": 10, "state": services.TRAINER_AVAILABLE}
+        npc = SimpleNamespace(guid=44)
+        world = SimpleNamespace(play=SimpleNamespace(known_spells={1}), send_packet=Mock())
+        encode = Mock(return_value=b"guid")
+
+        def refresh(*args):
+            world.play.known_spells.add(8)
+            return {"spells": [dict(offer, state=services.TRAINER_KNOWN)]}
+
+        state.open_trainer = Mock(side_effect=refresh)
+        result = state.learn(world, encode, npc, {"entry": 99, "spells": [offer]}, 7)
+        world.send_packet.assert_called_once_with(services.TRAINER_BUY, struct.pack("<II", 7, 99) + b"guid")
+        self.assertEqual((result["status"], result["observed_new_spells"]), ("learned", [8]))
+
+    def test_trainer_failure_takes_priority_over_an_unconfirmed_purchase(self):
+        state = services.NpcServices()
+        offer = {"spell_id": 7, "cost_copper": 10, "state": services.TRAINER_AVAILABLE}
+        npc = SimpleNamespace(guid=44)
+        world = SimpleNamespace(play=SimpleNamespace(known_spells=set()), send_packet=Mock())
+
+        def refresh(*args):
+            state.receive(services.TRAINER_BUY_FAILED, ByteReader(struct.pack("<BBII", 0x40, 45, 1, 7)))
+            return {"spells": [offer]}
+
+        state.open_trainer = Mock(side_effect=refresh)
+        result = state.learn(world, Mock(return_value=b"guid"), npc, {"entry": 99, "spells": [offer]}, 7)
+        self.assertEqual((result["status"], result["reason"]), ("rejected", 1))
+        world.send_packet.assert_called_once()
+
     def test_vendor_slots_and_extended_cost_are_read_from_the_packet(self):
         bits = BitWriter()
         bits.bits(0, 5)

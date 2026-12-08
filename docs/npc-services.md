@@ -6,6 +6,12 @@ Use `npc-services [RADIUS]` to find visible trainers, flight masters, and vendor
 `trainer-list NPC_ENTRY` to approach a trainer and read the trainer's current spell
 list. Prices are reported in copper. Spell state 0 means already known, 1 means
 available, and 2 means unavailable. Names come from local `Spell.dbc` when present.
+Use `trainer-learn NPC_ENTRY SPELL_ID` to buy one available offer, then read
+the `trainer_learn` event for the result. `learned` confirms the offer became
+known or the requested spell appeared in the spellbook. For profession offers
+that grant a different spell ID, `observed_new_spells` shows the spellbook
+additions seen during the purchase. `rejected` includes the server's numeric
+reason. If the result is `unconfirmed`, check `trainer-list` before trying again.
 
 Use `taxi-list NPC_ENTRY` to approach a flight master and read the current node and
 the character's known nodes. Visiting a new flight master may unlock its node. Local
@@ -34,3 +40,8 @@ destination. Both sessions logged out normally.
 An ordinary test character listed Godric Rothgar's eight offers. The client rejected
 an invalid slot and then used the listed slot to buy a Small Shield, quoted at 34 copper.
 The backpack count increased by one.
+
+An ordinary test character bought Apprentice First Aid (offer 3279) from
+Michelle Belle for 95 copper. The offer became known and spells 3273 and
+3275 appeared in the spellbook. Repeating the request reported 'already_known'.
+Both spells remained in the spellbook after logging out and back in.

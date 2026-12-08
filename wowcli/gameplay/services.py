@@ -8,11 +8,13 @@ from wowcli.session import emit_data
 
 
 TRAINER_LIST_REQUEST, TRAINER_LIST = 0x034B, 0x189F
+TRAINER_BUY, TRAINER_BUY_FAILED = 0x0352, 0x042E
+TRAINER_KNOWN, TRAINER_AVAILABLE = 0, 1
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 TRAINER_FLAG, FLIGHT_MASTER_FLAG, VENDOR_FLAG = 0x10, 0x2000, 0x80
-COMMANDS = {"npc-services", "trainer-list", "taxi-list", "taxi-take", "vendor-list"}
+COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-take", "vendor-list"}
 
 
 def decode_trainer(reader):
@@ -37,6 +39,16 @@ def decode_trainer(reader):
     guid.seqs(reader, (5, 0, 2))
     return {"guid": str(guid.value()), "entry": entry, "title": title,
             "trainer_type": reader.read_u32(), "spells": spells}
+
+
+def decode_trainer_failure(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (3, 0, 4, 7, 6, 1, 5, 2))
+    guid.seqs(reader, (1, 2, 0, 3, 4))
+    reason = reader.read_u32()
+    guid.seqs(reader, (5, 6, 7))
+    spell_id = reader.read_u32()
+    return {"guid": str(guid.value()), "spell_id": spell_id, "reason": reason}
 
 
 def decode_taxi(reader):
@@ -94,7 +106,7 @@ def decode_new_node(_reader):
 
 
 DECODERS = {
-    TRAINER_LIST: decode_trainer,
+    TRAINER_LIST: decode_trainer, TRAINER_BUY_FAILED: decode_trainer_failure,
     TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
     VENDOR_LIST: decode_vendor,
 }
@@ -134,6 +146,38 @@ class NpcServices:
         if not world.play._wait(lambda: self.replies.get(TRAINER_LIST, {}).get("guid") == str(npc.guid), 5.0):
             raise ValueError("trainer list not received")
         return self.replies[TRAINER_LIST]
+
+    def learn(self, world, encode, npc, menu, spell_id):
+        offer = next((row for row in menu["spells"] if row["spell_id"] == spell_id), None)
+        result = {"trainer": menu["entry"], "spell_id": spell_id}
+        if offer is None:
+            return dict(result, status="not_offered")
+        result["cost_copper"] = offer["cost_copper"]
+        if offer["state"] == TRAINER_KNOWN:
+            return dict(result, status="already_known")
+        if offer["state"] != TRAINER_AVAILABLE:
+            return dict(result, status="unavailable")
+
+        known_before = world.play.known_spells.copy()
+        self.replies.pop(TRAINER_BUY_FAILED, None)
+        guid = encode(npc.guid, (1, 4, 0, 6, 3, 2, 5, 7), (3, 1, 4, 7, 0, 5, 6, 2))
+        world.send_packet(TRAINER_BUY, struct.pack("<II", spell_id, menu["entry"]) + guid)
+        try:
+            updated = self.open_trainer(world, encode, npc)
+        except ValueError:
+            updated = None
+
+        failed = self.replies.get(TRAINER_BUY_FAILED)
+        if failed and failed["guid"] == str(npc.guid) and failed["spell_id"] == spell_id:
+            return dict(result, status="rejected", reason=failed["reason"])
+
+        learned_spells = world.play.known_spells - known_before
+        learned_offer = updated and any(
+            row["spell_id"] == spell_id and row["state"] == TRAINER_KNOWN for row in updated["spells"]
+        )
+        if learned_offer or spell_id in learned_spells:
+            return dict(result, status="learned", observed_new_spells=sorted(learned_spells))
+        return dict(result, status="unconfirmed")
 
     def open_vendor(self, world, encode, npc):
         self.replies.pop(VENDOR_LIST, None)
@@ -194,20 +238,27 @@ class NpcServices:
                 raise ValueError("radius must be positive")
             data = {"nearby": self.list_nearby(world, npc_flags, radius)}
         else:
-            has_target = command == "taxi-take"
-            if len(args) != (2 if has_target else 1):
-                suffix = " and a flight node ID" if has_target else ""
+            target_name = {"taxi-take": "flight node", "trainer-learn": "spell"}.get(command)
+            if len(args) != (2 if target_name else 1):
+                suffix = f" and a {target_name} ID" if target_name else ""
                 raise ValueError(f"{command} requires an NPC entry{suffix}")
             entry = int(args[0])
-            flag = {"trainer-list": TRAINER_FLAG, "vendor-list": VENDOR_FLAG,
-                    "taxi-list": FLIGHT_MASTER_FLAG, "taxi-take": FLIGHT_MASTER_FLAG}[command]
+            target = int(args[1]) if target_name else None
+            if entry <= 0 or (target is not None and not 0 < target <= 0xFFFFFFFF):
+                raise ValueError("NPC entry and target ID must be positive IDs")
+            flag = {"trainer-list": TRAINER_FLAG, "trainer-learn": TRAINER_FLAG,
+                    "vendor-list": VENDOR_FLAG, "taxi-list": FLIGHT_MASTER_FLAG,
+                    "taxi-take": FLIGHT_MASTER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
                                          pred=lambda obj: bool(obj.u32(npc_flags) & flag))
             if flag == TRAINER_FLAG:
                 data = self.open_trainer(world, encode, npc)
-                for spell in data["spells"]:
-                    record = self.client_record(world, "spell", spell["spell_id"])
-                    spell["name"] = record.get("name")
+                if command == "trainer-learn":
+                    data = self.learn(world, encode, npc, data, target)
+                else:
+                    for spell in data["spells"]:
+                        record = self.client_record(world, "spell", spell["spell_id"])
+                        spell["name"] = record.get("name")
             elif flag == VENDOR_FLAG:
                 data = dict(self.open_vendor(world, encode, npc), entry=npc.entry)
                 for offer in data["offers"]:
@@ -216,8 +267,8 @@ class NpcServices:
                         offer["name"] = record.get("name")
             else:
                 data = self.open_taxi(world, encode, npc)
-                if has_target:
-                    data = self.take_taxi(world, npc, data, int(args[1]))
+                if command == "taxi-take":
+                    data = self.take_taxi(world, npc, data, target)
                 else:
                     data["nodes"] = [
                         {"id": node, **self.client_record(world, "taxi-node", node)}
