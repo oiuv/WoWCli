@@ -5,6 +5,17 @@ import queue
 import threading
 
 
+COMMAND_HELP = {
+    "Session": ["help", "state", "wait SECONDS", "exit"],
+    "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
+               "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]"],
+    "Character": ["inventory-state", "combat-state [GUID]", "cast SPELL_ID [GUID]"],
+    "Navigation": ["goto-path X,Y,Z", "npc-services [RADIUS]", "trainer-list NPC_ENTRY",
+                   "taxi-list NPC_ENTRY", "taxi-take NPC_ENTRY NODE_ID"],
+    "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-battle-start [CREATURE_ENTRY]"],
+}
+
+
 def emit_data(world, event, data):
     world.emit(event, data=json.dumps(data, ensure_ascii=True, separators=(",", ":")))
 
@@ -35,7 +46,7 @@ def _read_commands(stream, pending):
             pending.put((number, None, str(exc)))
             continue
         pending.put((request_id, command, None))
-        if command == "exit":
+        if command.lower() == "exit":
             return
     pending.put(None)
 
@@ -58,7 +69,7 @@ def run_interactive(world, dispatch, stream):
             if error is not None:
                 emit_data(world, "command_result", {"id": request_id, "status": "error", "error": error})
                 continue
-            if command == "exit":
+            if command.lower() == "exit":
                 emit_data(world, "command_result", {"id": request_id, "status": "dispatched"})
                 return 0
             try:

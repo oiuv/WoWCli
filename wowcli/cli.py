@@ -4484,11 +4484,24 @@ def wait_for_server_pos(log_path, name, tx, ty, tz, tol, timeout, poll=1.0, w=No
 # --- S1a: common --script/--step verb dispatcher (identical verb set and
 # EVT output on both headless clients). Movement/quest/loot/trade/LFG/BG/
 # death verbs are S1b (issue #165 scopes only the verbs below into S1a).
-def run_verb(w, args_cli, line):
+def run_verb(w, args_cli, line, *, strict=False):
     parts = line.strip().split()
     if not parts:
         return
     verb, rest = parts[0].lower(), parts[1:]
+    if verb == "help":
+        if rest:
+            raise ValueError("help does not take arguments")
+        session.emit_data(w, "command_help", {"commands": session.COMMAND_HELP})
+        return
+    if verb == "wait":
+        if len(rest) != 1:
+            raise ValueError("usage: wait SECONDS")
+        duration = float(rest[0])
+        if not math.isfinite(duration) or duration < 0:
+            raise ValueError("wait duration must be finite and non-negative")
+        w.pump(duration)
+        return
     if verb == "state":
         if rest:
             raise SystemExit("state does not take arguments")
@@ -4959,6 +4972,8 @@ def run_verb(w, args_cli, line):
         # value, so resolve_target() passes it through unchanged (> 0xFFFFFFFF).
         kvc = dict(t.split("=", 1) for t in rest if "=" in t)      # autoloot=1: loot-all after the cast
         rest = [t for t in rest if "=" not in t]
+        if not 1 <= len(rest) <= 2:
+            raise ValueError("usage: cast SPELL_ID [GUID] [item=mainhand|offhand|ENTRY]")
         if "item" in kvc:
             # cast SPELL item=mainhand|offhand|ENTRY: an item-targeted cast (runeforging a rune onto the weapon)
             me_ = w.play.me()
@@ -5228,6 +5243,8 @@ def run_verb(w, args_cli, line):
                     % (verb, key, w.harness_guid[key]))
             w.emit("harness", verb=verb, guid=m.group(1))
     else:
+        if strict:
+            raise ValueError(f"unknown command: {verb}. Enter help for common commands.")
         log("verb %r not implemented (see issue #172)" % verb)
 
 
@@ -9051,6 +9068,8 @@ def run_play_verb(w, args_cli, verb, rest):
 
     if verb == "goto-path":
         # goto-path x,y,z [map=M] [range=R] [timeout=S] [stuck=S]
+        if len(pos) != 1:
+            raise ValueError("usage: goto-path X,Y,Z [map=ID] [range=R] [timeout=S]")
         goal = _xyz(pos[0])
         if "map" in kv and w.map_id != int(kv["map"]):
             ps.stuck(verb, args, "wrong-map have=%s want=%s" % (w.map_id, kv["map"]))
@@ -10360,7 +10379,7 @@ def main():
 
     if args.interactive:
         try:
-            return session.run_interactive(w, lambda command: run_verb(w, args, command), sys.stdin)
+            return session.run_interactive(w, lambda command: run_verb(w, args, command, strict=True), sys.stdin)
         finally:
             _PUMP_CLIENT = None
             if w.s.fileno() != -1:

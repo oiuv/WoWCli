@@ -207,7 +207,7 @@ gate (`wait-for-server-pos`) or a session timeout.
 ## Interactive gameplay
 
 Start `python -m wowcli --cmd play --interactive` using the normal account settings.
-Use `--char NAME` to select a character by name. Enter one command per line. An agent can send
+Use `--char NAME` to select a character by name. Enter `help` for common commands. Enter one command per line. An agent can send
 JSON requests over the same stdin stream and wait for observations before sending its next action.
 
 ```text
@@ -215,6 +215,7 @@ JSON requests over the same stdin stream and wait for observations before sendin
 {"id":"nearby","command":"quest-nearby 100"}
 {"id":"bags","command":"inventory-state"}
 {"id":"combat","command":"combat-state"}
+{"id":"pause","command":"wait 1"}
 {"id":"quit","command":"exit"}
 ```
 
