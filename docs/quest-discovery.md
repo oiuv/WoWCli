@@ -40,6 +40,20 @@ actual trigger and check the quest log for progress.
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
 
+## Share quests with the group
+
+1. Run `quest-share QUEST_ID` for an active quest that supports sharing.
+2. On the receiving character, run `quest-share-state` to see the pending quest
+   and the character who shared it.
+3. Use `quest-share-accept [QUEST_ID]` or `quest-share-decline [QUEST_ID]`.
+   Supplying the quest ID checks that it matches the pending invitation.
+   WoWCli confirms acceptance when the quest appears in the receiver's log.
+
+The sharer receives a `quest_share_result` for each responding member. Results
+identify the member and the status sent by the realm. `quest-share-state`
+keeps the most recent result per member. The receiver's `decline_sent` confirms
+the request was sent. The sharer's `declined` records the realm's response.
+
 ## Live check
 
 An ordinary level 1 paladin found Marshal McBride with `quest-nearby`. Opening his dialog
@@ -63,3 +77,10 @@ For *Invaders in Our Home* (25172), the orc defeated one Northwatch Scout and
 saw 1/7 in the journal. The realm removed the quest after `abandon 25172`,
 and a second call returned `not_in_log`. Reaccepting from Gornek restored the
 active quest at 0/7. A fresh login showed the same 0/7.
+
+Two test characters shared *Kobold Candles* (60) on the 5.4.8 realm. The first
+invitation was declined, and the quest stayed out of the receiver's log.
+The second invitation was accepted, the quest appeared in the receiver's log,
+and the sharer received `accepted`. A third share returned
+`already_has_quest` for that member. The temporary party member then left,
+restoring the original roster.

@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quests, services, talents, trade, world_view
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bags, bank, casting, combat_state, equipment, inventory, loot, mail, mail_send, merchant, party, professions, quest_progress, quest_rewards, quest_sharing, quests, services, talents, trade, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1180,6 +1180,7 @@ class WorldClient:
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
+        self.quest_sharing = quest_sharing.QuestSharing()
         self.npc_services = services.NpcServices()
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
@@ -1594,6 +1595,11 @@ class WorldClient:
                 self.quest_progress.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest progress decode failed for 0x%04X: %s" % (op, exc))
+        elif op == quest_sharing.PUSH_RESULT:
+            try:
+                self.quest_sharing.receive_result(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("quest share decode failed for 0x%04X: %s" % (op, exc))
         elif op in quests.DECODERS:
             try:
                 self.quest_discovery.receive(op, ByteReader(body))
@@ -4203,6 +4209,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-journal":
         w.quest_progress.journal(w, rest)
         return
+    if verb in quest_sharing.COMMANDS:
+        w.quest_sharing.execute(w, verb, rest)
+        return
     if verb in quest_rewards.COMMANDS:
         positional, options = _kv_split(rest)
         quest_rewards.execute(w, verb, positional, options, UF_PLAYER_COINAGE)
@@ -4501,8 +4510,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.taxi(rest[0], rest[1], int(rest[2]) if len(rest) > 2 else None)
     elif verb == "quest-accept":
         w.quest_accept(int(rest[0]), int(rest[1]) if len(rest) > 1 else None)
-    elif verb == "quest-share":
-        w.quest_share(int(rest[0]))
     elif verb == "quest-complete":
         w.quest_complete(int(rest[0]), int(rest[1]) if len(rest) > 1 else None)
     elif verb == "quest-reward":
@@ -6222,7 +6229,6 @@ SMSG_LEARNED_SPELL = 0x129A
 SMSG_REMOVED_SPELL = 0x14C3
 SMSG_SPELL_FAILURE = 0x04AF
 SMSG_ATTACK_SWING_ERROR = 0x11E1
-SMSG_QUESTGIVER_QUEST_DETAILS = 0x134C
 SMSG_QUESTGIVER_QUEST_FAILED = 0x12DE
 SMSG_QUESTGIVER_QUEST_INVALID = 0x027D
 SMSG_QUESTGIVER_QUEST_LIST = 0x02D4
@@ -7047,7 +7053,9 @@ class PlayState:
             self.quest_window_t = time.time()     # a quest-giver answer to a hello (talk on a quest-only NPC)
         elif op == SMSG_ATTACK_SWING_ERROR and body:
             self.swing_error = (time.time(), body[0] >> 6)
-        elif op == SMSG_QUESTGIVER_QUEST_DETAILS and len(body) >= 92:
+        elif op == quest_sharing.DETAILS and len(body) >= 92:
+            if self.w.quest_sharing.receive_details(self.w, ByteReader(body)):
+                return
             self.quest_window_t = time.time()
             self.quest_details = struct.unpack_from("<I", body, 88)[0]
             log("[QUEST] id=%d event=details" % self.quest_details)
