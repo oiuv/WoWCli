@@ -49,6 +49,9 @@ import threading
 import zlib
 import faulthandler
 
+import battle_pet
+import pet_battle
+
 
 # Stall watchdog: a verb that spins without pumping the socket shows nothing in the log. When pump() has not run for
 # HEADLESS_STALL_DUMP seconds (default 45, 0 = off), dump every thread's Python stack once per stall.
@@ -1159,6 +1162,8 @@ class WorldClient:
         self.gossip = None                # last SMSG_GOSSIP_MESSAGE (gossip-select / talk)
         self.char_class = None
         self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
+        self.battle_pet_journal_body = None
+        self.wild_battle = pet_battle.WildBattle()
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
 
     # --- S1a: common EVT output (kept identical to headless335.py) --------
@@ -1563,7 +1568,11 @@ class WorldClient:
     # --- housekeeping -----------------------------------------------------
     def auto(self, op, body):
         self.play.on_packet(op, body)
-        if op == SMSG_TIME_SYNC_REQUEST:
+        if op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
+            self.battle_pet_journal_body = body
+        elif op in pet_battle.REPLIES:
+            self.wild_battle.receive(op, body)
+        elif op == SMSG_TIME_SYNC_REQUEST:
             counter = struct.unpack("<I", body[:4])[0] if len(body) >= 4 else 0
             # w32: a sync request before login_time is set made ticks = epoch ms (1.8e12) and struct.pack('<I') raised, killing the
             # session (t6xx-ssb-w32-1818). The client's tick counter is a wrapping uint32, so mask it.
@@ -4442,6 +4451,58 @@ def run_verb(w, args_cli, line):
     if not parts:
         return
     verb, rest = parts[0].lower(), parts[1:]
+    if verb in pet_battle.COMMANDS:
+        try:
+            if verb == "pet-battle-start":
+                if len(rest) > 1:
+                    raise ValueError("usage: pet-battle-start [creature-entry]")
+                if w.play.is_dead():
+                    raise ValueError("the player must be alive")
+                if w.wild_battle.active:
+                    raise ValueError("a wild pet battle is already in progress")
+                entry = int(rest[0]) if rest else None
+                candidates = [
+                    obj for obj in w.play.objs.values()
+                    if obj.kind == "unit" and obj.alive() and obj.position()
+                    and obj.u32(UF_UNIT_NPC_FLAGS) & pet_battle.WILD_PET_FLAG
+                    and (entry is None or obj.entry == entry)
+                ]
+                if not candidates:
+                    raise ValueError("no matching wild battle pet in sight")
+                target = min(candidates, key=lambda obj: _d3(obj.position(), w.pos))
+                if w.play.walk_to(target.position, 8.0, verb, rest, timeout=45, stuck_s=12) != "ok":
+                    raise ValueError("could not approach the wild battle pet")
+                w.wild_battle.start(w, ByteReader, BitWriter, target.guid, target.position())
+            else:
+                w.wild_battle.move(w, ByteReader, BitWriter, verb, rest)
+        except (ValueError, struct.error, IndexError) as exc:
+            w.emit("pet_battle_error", command=verb, reason=json.dumps(str(exc)))
+            raise SystemExit(str(exc)) from None
+        return
+
+    if verb == "pet-journal":
+        if rest:
+            raise SystemExit("pet-journal does not take arguments")
+        w.battle_pet_journal_body = None
+        w.send_packet(battle_pet.CMSG_BATTLE_PET_REQUEST_JOURNAL, b"")
+        w.pump(5.0, stop_on=(battle_pet.SMSG_BATTLE_PET_JOURNAL,))
+        body = w.battle_pet_journal_body
+        if body is None:
+            w.emit("battle_pet_journal", status="timeout")
+            raise SystemExit("pet-journal reply not received")
+        try:
+            pets, slots = battle_pet.decode_journal(ByteReader(body))
+        except (IndexError, struct.error, ValueError):
+            w.emit("battle_pet_journal", status="invalid")
+            raise SystemExit("could not decode pet-journal reply") from None
+        w.emit("battle_pet_journal", status="ok", pets=len(pets), slots=len(slots))
+        for slot in slots:
+            w.emit("battle_pet_slot", **slot)
+        for pet in pets:
+            pet["nickname"] = json.dumps(pet["nickname"], ensure_ascii=True)
+            w.emit("battle_pet", **pet)
+        return
+
     if verb in PLAY_VERBS and run_play_verb(w, args_cli, verb, rest):
         return
 

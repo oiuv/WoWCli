@@ -1,0 +1,51 @@
+import struct
+import unittest
+
+from headless import BitWriter, ByteReader
+from pet_battle import MOVE_CAST, MOVE_CATCH, MOVE_SWAP_OR_PASS, battle_input, decode_final, decode_round, wild_request
+
+
+class WildPetBattleTests(unittest.TestCase):
+    def test_wild_request_coordinates_and_guid(self):
+        body = wild_request(BitWriter(), 0x0012000000003400, (1, 2, 3), (5, 6, 7))
+        expected = (1, 3.35, 2, 5, 7.35, 6, 5.35, 4, 3)
+        for actual, value in zip(struct.unpack_from("<9f", body), expected):
+            self.assertAlmostEqual(actual, value, places=5)
+        self.assertEqual(body[36:40], bytes.fromhex("21401335"))
+        self.assertAlmostEqual(struct.unpack_from("<f", body, 40)[0], 0.785398, places=6)
+
+    def test_cast_catch_and_swap_inputs(self):
+        self.assertEqual(
+            battle_input(BitWriter(), MOVE_CAST, 2, ability=429),
+            bytes.fromhex("680102000000ad010000"),
+        )
+        self.assertEqual(
+            battle_input(BitWriter(), MOVE_CATCH, 3), bytes.fromhex("e80303000000"),
+        )
+        self.assertEqual(
+            battle_input(BitWriter(), MOVE_SWAP_OR_PASS, 4, front=1),
+            bytes.fromhex("a8020400000001"),
+        )
+
+    def test_round_health_and_trap_state(self):
+        bits = BitWriter()
+        bits.bits(1, 22)  # One effect
+        bits.bits(0b10, 2)  # No ability effect ID, effect kind present
+        bits.bits(1, 25)  # One target
+        bits.bit(1)  # No auxiliary field
+        bits.bits(3, 3)  # Health effect
+        bits.bits(0, 2)  # Target and health fields present
+        bits.bits(0b1111, 4)  # No source, turn, depth, or effect flags
+        bits.bit(0)  # Round result present
+        bits.bits(0, 23)  # Reserved fields and zero cooldown updates
+        body = struct.pack("<BBHBBHI", 1, 0, 0, 0, 0, 0, 6)
+        body += bits.flush() + struct.pack("<BIBB", 3, 34, 11, 1)
+        self.assertEqual(decode_round(ByteReader(body)), (6, 1, 0, {3: 34}, [], []))
+
+    def test_final_player_win_and_capture(self):
+        bits = BitWriter()
+        bits.bits(0b010, 3)  # Player won
+        bits.bits(2, 20)
+        bits.bits(0, 7)  # Player pet
+        bits.bits(0x24, 7)  # Wild pet was caged and captured
+        self.assertEqual(decode_final(ByteReader(bits.flush())), ("player", 1))

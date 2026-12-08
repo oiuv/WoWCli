@@ -1,0 +1,389 @@
+"""Wild pet battle protocol and session state for client build 18414."""
+
+import math
+import struct
+
+REQUEST_WILD = 0x06C5
+SET_FRONT_PET = 0x1A07
+BATTLE_INPUT = 0x17BA
+
+INITIAL_UPDATE = 0x0E1E
+FIRST_ROUND = 0x0613
+ROUND_RESULT = 0x0C1A
+FINAL_ROUND = 0x1C2F
+FINISHED = 0x04BB
+REQUEST_FAILED = 0x022F
+REPLIES = (INITIAL_UPDATE, FIRST_ROUND, ROUND_RESULT, FINAL_ROUND, FINISHED, REQUEST_FAILED)
+
+WILD_PET_FLAG = 0x40000000
+TRAP_READY = 1
+REPLACE_FRONT = 0x08
+MOVE_LEAVE = 0
+MOVE_CAST = 1
+MOVE_SWAP_OR_PASS = 2
+MOVE_CATCH = 3
+COMMANDS = {
+    "pet-battle-start", "pet-battle-cast", "pet-battle-pass",
+    "pet-battle-swap", "pet-battle-catch", "pet-battle-forfeit",
+}
+
+
+def wild_request(writer, guid, player_pos, target_pos):
+    px, py, pz = player_pos
+    tx, ty, tz = target_pos
+    # Both teams start on terrain already occupied by a world unit.
+    player_height = pz + 0.35
+    target_height = tz + 0.35
+    body = struct.pack(
+        "<9f", px, player_height, py, tx, target_height, ty,
+        (player_height + target_height) / 2, (py + ty) / 2, (px + tx) / 2,
+    )
+    parts = guid.to_bytes(8, "little")
+    writer.bit(parts[0])
+    writer.bit(0)  # Battle facing included
+    for index in (6, 3, 5, 2, 7, 1, 4):
+        writer.bit(parts[index])
+    writer.bit(1)  # No client location error
+    packed = bytes(parts[index] ^ 1 for index in (3, 6, 5, 2, 7, 1, 0, 4) if parts[index])
+    return body + writer.flush() + packed + struct.pack("<f", math.atan2(ty - py, tx - px))
+
+
+def battle_input(writer, move, round_number, ability=None, front=None):
+    for bit in (ability is None, front is None, 1, 0, 1, 0, 0):
+        writer.bit(bit)
+    return (
+        writer.flush()
+        + struct.pack("<BI", move, round_number)
+        + (struct.pack("<I", ability) if ability is not None else b"")
+        + (struct.pack("<B", front) if front is not None else b"")
+    )
+
+
+def _expect_empty(reader, bits, description):
+    if reader.read_bits(bits):
+        raise ValueError("unsupported initial battle " + description)
+
+
+def _initial_pet_header(reader):
+    _expect_empty(reader, 21, "pet auras")
+    guid = bytearray(8)
+    guid[3] = reader.read_bit()
+    _expect_empty(reader, 21, "pet states")
+    guid[0] = reader.read_bit()
+    flags = not reader.read_bit()
+    guid[5] = reader.read_bit()
+    guid[1] = reader.read_bit()
+    ability_count = reader.read_bits(20)
+    reader.read_bit()
+    nickname_length = reader.read_bits(7)
+    guid[2] = reader.read_bit()
+    guid[4] = reader.read_bit()
+    reader.read_bits(ability_count)
+    guid[6] = reader.read_bit()
+    guid[7] = reader.read_bit()
+    return guid, flags, ability_count, nickname_length
+
+
+def _read_guid_bytes(reader, guid, order):
+    for index in order:
+        guid[index] = reader.read_byte_seq(guid[index])
+
+
+def _initial_pet(reader, header, team):
+    guid, flags, ability_count, nickname_length = header
+    local_index = reader.read_u8()
+    abilities = []
+    for _ in range(ability_count):
+        ability_id = reader.read_u32()
+        slot = reader.read_u8()
+        index = reader.read_u8()
+        cooldown = reader.read_u16()
+        lockdown = reader.read_u16()
+        abilities.append({"id": ability_id, "slot": slot, "index": index,
+                          "cooldown": cooldown, "lockdown": lockdown})
+
+    reader.read_u32()
+    _read_guid_bytes(reader, guid, (4,))
+    level = reader.read_u16()
+    _read_guid_bytes(reader, guid, (7,))
+    quality = reader.read_u16()
+    _read_guid_bytes(reader, guid, (6,))
+    power = reader.read_u32()
+    _read_guid_bytes(reader, guid, (0,))
+    max_health = reader.read_u32()
+    _read_guid_bytes(reader, guid, (5, 2))
+    speed = reader.read_u32()
+    health = reader.read_u32()
+    _read_guid_bytes(reader, guid, (3,))
+    reader.read_u32()
+    _read_guid_bytes(reader, guid, (1,))
+    reader.read_u32()
+    xp = reader.read_u16()
+    if flags:
+        reader.read_u16()
+    reader.read_string(nickname_length)
+    return {
+        "team": team, "index": team * 3 + local_index,
+        "pet_id": int.from_bytes(guid, "little"), "species": reader.read_u32(),
+        "level": level, "quality": quality, "health": health, "max_health": max_health,
+        "power": power, "speed": speed, "xp": xp, "abilities": abilities,
+    }
+
+
+def decode_initial(reader):
+    for _ in range(3):
+        _expect_empty(reader, 21, "environment auras")
+        _expect_empty(reader, 21, "environment states")
+    headers = []
+    for _ in range(2):
+        trap = not reader.read_bit()
+        pet_count = reader.read_bits(2)
+        owner = bytearray(8)
+        owner[2] = reader.read_bit()
+        pet_headers = [_initial_pet_header(reader) for _ in range(pet_count)]
+        front = not reader.read_bit()
+        round_time = not reader.read_bit()
+        for index in (5, 3, 4, 6, 7, 0, 1):
+            owner[index] = reader.read_bit()
+        headers.append((trap, owner, pet_headers, front, round_time))
+
+    penalty = not reader.read_bit()
+    reader.read_bit()  # Can award XP
+    pvp = reader.read_bit()
+    display = not reader.read_bit()
+    creature = not reader.read_bit()
+    waiting = not reader.read_bit()
+    reader.read_bit()  # No wild pet GUID
+    wild_guid = bytearray(8)
+    for index in (2, 4, 5, 1, 3, 6, 7, 0):
+        wild_guid[index] = reader.read_bit()
+    pvp_time = not reader.read_bit()
+    reader.read_bit()
+    if pvp:
+        raise ValueError("expected a wild pet battle")
+
+    pets, fronts = [], []
+    for team, (trap, owner, pet_headers, front, round_time) in enumerate(headers):
+        pets.extend(_initial_pet(reader, header, team) for header in pet_headers)
+        if trap:
+            reader.read_u32()
+        reader.read_u32()  # Trap ability
+        _read_guid_bytes(reader, owner, (5, 7, 6, 1, 4, 0))
+        fronts.append(team * 3 + reader.read_u8() if front else None)
+        reader.read_u8()
+        if round_time:
+            reader.read_u16()
+        _read_guid_bytes(reader, owner, (3, 2))
+
+    if penalty:
+        reader.read_u8()
+    reader.read_u8()
+    _read_guid_bytes(reader, wild_guid, (5, 4, 3, 2, 7, 0, 1, 6))
+    if display:
+        reader.read_u32()
+    if pvp_time:
+        reader.read_u16()
+    round_number = reader.read_u32()
+    if waiting:
+        reader.read_u16()
+    if creature:
+        reader.read_u32()
+    if reader.pos != len(reader.data):
+        raise ValueError("unexpected bytes at end of initial battle data")
+    return pets, fronts, round_number
+
+
+# Optional stats carried by each round effect target.
+TARGET_FIELD_COUNTS = {0: 1, 1: 2, 2: 3, 5: 1, 6: 1, 7: 4}
+
+
+def _round_target_header(reader):
+    kind = reader.read_bits(3)
+    fields = [not reader.read_bit() for _ in range(TARGET_FIELD_COUNTS.get(kind, 0))]
+    has_target = not reader.read_bit()
+    if kind == 3:  # Health update
+        fields.append(not reader.read_bit())
+    return kind, has_target, fields
+
+
+def decode_round(reader):
+    trap, flags = reader.read_u8(), reader.read_u8()
+    reader.read_u16()  # Player timer
+    reader.read_u32()  # Opponent trap status, input flags, and timer
+    round_number = reader.read_u32()
+    effects = []
+    for _ in range(reader.read_bits(22)):
+        ability_effect, effect_type = not reader.read_bit(), not reader.read_bit()
+        target_count = reader.read_bits(25)
+        auxiliary = not reader.read_bit()
+        targets = [_round_target_header(reader) for _ in range(target_count)]
+        source, turn, depth, effect_flags = (not reader.read_bit() for _ in range(4))
+        effects.append((ability_effect, effect_type, auxiliary, targets,
+                        source, turn, depth, effect_flags))
+    has_result = not reader.read_bit()
+    reader.read_bits(3)
+    cooldown_targets = [not reader.read_bit() for _ in range(reader.read_bits(20))]
+    cooldowns = []
+    for has_target in cooldown_targets:
+        cooldown, lockdown = reader.read_u16(), reader.read_u16()
+        ability, slot = reader.read_u32(), reader.read_u8()
+        index = reader.read_u8() if has_target else None
+        cooldowns.append((index, ability, cooldown, lockdown))
+
+    health, swaps = {}, []
+    for ability_effect, effect_type, auxiliary, targets, source, turn, depth, effect_flags in effects:
+        if effect_flags:
+            reader.read_u16()
+        if auxiliary:
+            reader.read_u16()
+        if ability_effect:
+            reader.read_u32()
+        for kind, has_target, fields in targets:
+            index = reader.read_u8() if has_target else None
+            # Ability-change, trigger, and emote updates write reserved values.
+            reserved = {2: 3, 5: 1, 6: 1}.get(kind, 0)
+            values = [reader.read_u32() for _ in range(reserved)] if reserved else [
+                reader.read_u32() if present else 0 for present in fields
+            ]
+            if index is not None and kind == 3:
+                health[index] = values[0]
+            if index is not None and kind == 1 and values == [1, 1]:
+                health[index] = 0
+        effect = reader.read_u8() if effect_type else None
+        if turn:
+            reader.read_u16()
+        source_index = reader.read_u8() if source else None
+        if effect == 4 and source_index is not None:
+            swaps.append(source_index)
+        if depth:
+            reader.read_u8()
+    if has_result:
+        reader.read_u8()
+    if reader.pos != len(reader.data):
+        raise ValueError("unexpected bytes at end of battle round")
+    return round_number, trap, flags, health, swaps, cooldowns
+
+
+def decode_final(reader):
+    reader.read_bit()
+    player_won, wild_won = reader.read_bit(), reader.read_bit()
+    pet_bits = [reader.read_bits(7) for _ in range(reader.read_bits(20))]
+    winner = "player" if player_won else "wild" if wild_won else "none"
+    return winner, sum(1 for bits in pet_bits if bits & 0x04)
+
+
+class WildBattle:
+    def __init__(self):
+        self.packets = {}
+        self.pets = {}
+        self.fronts = []
+        self.round = 0
+        self.trap = 0
+        self.flags = 0
+        self.active = False
+        self.winner = None
+        self.captured = 0
+
+    def receive(self, op, body):
+        self.packets[op] = body
+        if op == FINISHED:
+            self.active = False
+
+    def _wait(self, world, *opcodes):
+        for _ in range(15):
+            for opcode in opcodes:
+                if opcode in self.packets:
+                    return opcode, self.packets.pop(opcode)
+            world.pump(0.35)
+        for opcode in opcodes:
+            if opcode in self.packets:
+                return opcode, self.packets.pop(opcode)
+        raise ValueError("pet battle reply not received")
+
+    def _emit_state(self, world):
+        own = self.pets[self.fronts[0]]
+        wild = self.pets[self.fronts[1]]
+        world.emit("pet_battle_state", round=self.round, player_pet=own["index"] + 1,
+                   player_hp=own["health"], player_max_hp=own["max_health"],
+                   wild_hp=wild["health"], wild_max_hp=wild["max_health"],
+                   wild_species=wild["species"], wild_quality=wild["quality"],
+                   trap_ready=int(self.trap == TRAP_READY), input_flags=self.flags)
+
+    def start(self, world, reader, writer, target, position):
+        if self.active:
+            raise ValueError("a wild pet battle is already in progress")
+        self.packets.clear()
+        self.pets.clear()
+        self.winner, self.captured = None, 0
+        world.send_packet(REQUEST_WILD, wild_request(writer(), target, world.pos, position))
+        opcode, body = self._wait(world, INITIAL_UPDATE, REQUEST_FAILED)
+        if opcode == REQUEST_FAILED:
+            response = reader(body)
+            response.read_bit()
+            raise ValueError("wild pet battle refused by server (code %d)" % response.read_u8())
+        pets, self.fronts, self.round = decode_initial(reader(body))
+        self.pets = {pet["index"]: pet for pet in pets}
+        if any(index not in self.pets for index in self.fronts):
+            raise ValueError("initial battle data did not identify both front pets")
+
+        world.send_packet(SET_FRONT_PET, struct.pack("<B", self.fronts[0]))
+        _, body = self._wait(world, FIRST_ROUND)
+        _, self.trap, self.flags, _, _, _, initial = struct.unpack_from("<HBBHBBI", body)
+        self.round = initial + 1
+        self.active = True
+        for pet in pets:
+            world.emit("pet_battle_entry", side="player" if pet["team"] == 0 else "wild",
+                       slot=pet["index"] + 1, species=pet["species"], level=pet["level"],
+                       quality=pet["quality"], health=pet["health"], max_health=pet["max_health"],
+                       abilities=",".join(str(ability["id"]) for ability in pet["abilities"]))
+        self._emit_state(world)
+
+    def move(self, world, reader, writer, verb, args):
+        if not self.active:
+            raise ValueError("no active wild pet battle")
+        moves = {
+            "pet-battle-cast": MOVE_CAST, "pet-battle-swap": MOVE_SWAP_OR_PASS,
+            "pet-battle-pass": MOVE_SWAP_OR_PASS, "pet-battle-catch": MOVE_CATCH,
+            "pet-battle-forfeit": MOVE_LEAVE,
+        }
+        if len(args) != int(verb in ("pet-battle-cast", "pet-battle-swap")):
+            raise ValueError("invalid arguments for " + verb)
+        ability, front = None, None
+        if verb == "pet-battle-cast":
+            ability = int(args[0])
+            available = self.pets[self.fronts[0]]["abilities"]
+            if not any(option["id"] == ability for option in available):
+                raise ValueError("ability is not on the active pet")
+        elif verb == "pet-battle-swap":
+            front = int(args[0]) - 1
+            pet = self.pets.get(front)
+            if not pet or pet["team"] or not pet["health"] or front == self.fronts[0]:
+                raise ValueError("choose a living player pet on the bench")
+        elif verb == "pet-battle-catch" and self.trap != TRAP_READY:
+            raise ValueError("the server has not enabled the trap")
+        if self.flags & REPLACE_FRONT and front is None and verb != "pet-battle-forfeit":
+            raise ValueError("the server requires a replacement pet")
+
+        if front is not None and self.flags & REPLACE_FRONT:
+            world.send_packet(SET_FRONT_PET, struct.pack("<B", front))
+        else:
+            world.send_packet(BATTLE_INPUT, battle_input(writer(), moves[verb], self.round, ability, front))
+        opcode, body = self._wait(world, ROUND_RESULT, FINAL_ROUND)
+        if opcode == ROUND_RESULT:
+            last, self.trap, self.flags, health, swaps, cooldowns = decode_round(reader(body))
+            self.round = last + 1
+            for index, value in health.items():
+                self.pets[index]["health"] = value
+            for index in swaps:
+                self.fronts[self.pets[index]["team"]] = index
+            for index, ability, cooldown, lockdown in cooldowns:
+                if index in self.pets:
+                    for option in self.pets[index]["abilities"]:
+                        if option["id"] == ability:
+                            option.update(cooldown=cooldown, lockdown=lockdown)
+            self._emit_state(world)
+            body = self.packets.pop(FINAL_ROUND, None)
+        if body is not None:
+            self.winner, self.captured = decode_final(reader(body))
+            self.active = False
+            world.emit("pet_battle_finished", winner=self.winner, captured=self.captured)

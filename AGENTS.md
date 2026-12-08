@@ -12,7 +12,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 - Use the same gameplay operations for people and AI scripts. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
 - Prefer machine-readable output for analysis and gameplay events. Identify the client build and data source where relevant. Preserve the distinction between the action requested, the client observation, and the server result.
-- Define repeatable scenarios with a starting state, objective, and observable outcome. The first planned end-to-end scenario covers wild pet battles and a blue-quality capture verified after relogging.
+- Define repeatable scenarios with a starting state, objective, and observable outcome. Use the [wild pet battle playtest](docs/wild-pet-battle.md#live-check--2026-12-08) as the first end-to-end example, including a blue-quality capture verified after relogging.
 
 ## Client architecture and compatibility
 

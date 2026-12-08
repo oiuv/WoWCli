@@ -47,9 +47,9 @@ capable strategies room to improve while the basic client remains usable on its 
 2. **Make scenarios repeatable.** Specify the starting state, objective, and pass condition.
    Record completion, elapsed time, retries, and the evidence needed to reproduce a failure.
    Keep AI decisions, client observations, and server outcomes identifiable in the records.
-3. **Build the first end-to-end scenario around wild pet battles.** Read the Pet Journal, select
-   a battle pet, complete a wild battle, and verify a blue-quality capture in the journal after
-   relogging. This scenario is planned.
+3. **Build the first end-to-end scenario around wild pet battles.** The built-in client has
+   verified starting a battle, casting, trapping a blue-quality pet, and finding the capture in
+   the journal after logging back in. [Protocol and live check](docs/wild-pet-battle.md)
 
 ## Quick start
 
@@ -274,6 +274,10 @@ its last position, so a later verb for the same entry walks back there.
 | `use-go ENTRY [loot=1]` | Walk to the gameobject, use it (`USE` + `REPORT_USE`) and loot any window that opens. |
 | `use-item ITEM [on=ENTRY\|on=go:ENTRY\|at=x,y,z\|self]` | Find the item in the bags and use it, on a unit or gameobject (walks into `range=`, default 5), at a ground point, or on yourself. `use-item BAG SLOT` keeps its old meaning. |
 | `equip ITEM` | `CMSG_AUTOEQUIP_ITEM` from the bag slot that holds the item (a right-click equip). |
+| `pet-journal` | Read the Battle Pet Journal and loadout with structured events. [Protocol reference](docs/battle-pet-journal.md) |
+| `pet-battle-start [ENTRY]` | Approach and challenge a visible wild pet. [Wild battle protocol](docs/wild-pet-battle.md) |
+| `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
+| `pet-battle-catch`, `pet-battle-forfeit` | Use the trap when enabled or request a standard forfeit. |
 | `pet-attack [target=ENTRY]`, `pet-follow`, `pet-stay` | Pet or charm commands through `CMSG_PET_ACTION`. With no `target=`, `pet-attack` attacks what is attacking you. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |
