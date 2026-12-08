@@ -52,7 +52,7 @@ import faulthandler
 from wowcli import session
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import bank, casting, combat_state, inventory, professions, quests, services, talents, world_view
+from wowcli.gameplay import bank, casting, combat_state, equipment, inventory, professions, quests, services, talents, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1196,6 +1196,7 @@ class WorldClient:
         self.client_catalog = ClientCatalog()
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.npc_services = services.NpcServices()
+        self.inventory_failure = None
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
 
     # --- S1a: common EVT output (kept identical to headless335.py) --------
@@ -1758,10 +1759,12 @@ class WorldClient:
             self.events.append(("spell_go", cand_s))
             self.emit("spell_go", size=len(body), spell=cand_s)
         elif op == SMSG_INVENTORY_CHANGE_FAILURE:
-            # Player::SendEquipError - the usual reply when CMSG_USE_ITEM is rejected before a cast
-            # (ITEM_NOT_FOUND on a bad bag/slot/guid, cooldown, level, ...). Diagnostic hex only.
             log("SMSG_INVENTORY_CHANGE_FAILURE (%d bytes) %s" % (len(body), body[:24].hex()))
             self.emit("inventory_change_failure", size=len(body))
+            try:
+                self.inventory_failure = equipment.decode_failure(ByteReader(body))
+            except (IndexError, struct.error):
+                self.inventory_failure = None
         elif op == SMSG_TRANSFER_PENDING:
             log("transfer pending (teleport), map=%s" %
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
@@ -4574,7 +4577,12 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "inventory-state":
         if rest:
             raise ValueError("inventory-state does not take arguments")
-        session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS))
+        durability = (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
+        session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS, durability))
+        return
+    if verb in equipment.COMMANDS:
+        positional, options = _kv_split(rest)
+        equipment.execute(w, UF_PLAYER_INV_SLOTS, verb, positional, options)
         return
     if verb == "cast-confirm":
         w.casts.execute(w, rest)
@@ -6626,7 +6634,6 @@ CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
 CMSG_QUESTGIVER_STATUS_QUERY = 0x036A
 CMSG_CORPSE_QUERY = 0x1FBE
 CMSG_PET_ACTION = 0x025B
-CMSG_AUTOEQUIP_ITEM = 0x025F
 CMSG_SELL_ITEM = 0x1358
 CMSG_SET_PRIMARY_TALENT_TREE = 0x06C6       # u32 specialization tab (SkillHandler.cpp HandeSetTalentSpecialization)
 # `spec`: the damage specialization a player picks at level 10 when the step does not name one (tab order of
@@ -6695,6 +6702,8 @@ UF_DYNAMIC_FLAGS = 0x006
 UF_ITEM_OWNER = UF_OBJECT_END + 0x000
 UF_ITEM_CONTAINED = UF_OBJECT_END + 0x002
 UF_ITEM_STACK = UF_OBJECT_END + 0x008
+UF_ITEM_DURABILITY = UF_OBJECT_END + 0x039
+UF_ITEM_MAX_DURABILITY = UF_OBJECT_END + 0x03A
 UF_ITEM_END = UF_OBJECT_END + 0x03D
 UF_CONTAINER_SLOTS = UF_ITEM_END + 0x000            # 36 slot guids
 UF_CONTAINER_NUM_SLOTS = UF_ITEM_END + 0x048
@@ -6728,7 +6737,7 @@ QUEST_SLOT_FIELDS = 15
 QUEST_STATE_COMPLETE = 0x1
 QUEST_STATE_FAIL = 0x2
 PLAYER_FLAGS_GHOST = 0x10
-INVENTORY_SLOT_BAG_0 = 255
+INVENTORY_SLOT_BAG_0 = inventory.BACKPACK
 UNIT_FLAG_NON_ATTACKABLE = 0x2
 UNIT_FLAG_IMMUNE_TO_PC = 0x100
 UNIT_FLAG_IN_COMBAT = 0x80000
@@ -7252,7 +7261,7 @@ class PlayState:
 
     def inventory(self):
         """[(bag, slot, item guid, entry, count)] for the backpack and the four bags."""
-        return self._storage_items(range(23, 39), range(19, 23))
+        return self._storage_items(range(23, 39), inventory.CARRIED_BAG_SLOTS)
 
     def bank_inventory(self):
         """Occupied slots in the personal bank and its equipped bags."""
@@ -9664,22 +9673,23 @@ def run_play_verb(w, args_cli, verb, rest):
     elif verb == "equip":
         # equip ITEM_ENTRY - CMSG_AUTOEQUIP_ITEM (ItemHandler.cpp: u8 slot, u8 bag) from the bag slot holding it
         item = int(pos[0])
-        found = ps.find_item(item)
-        if not found:
-            # already worn (a resumed run): equipment slots 0-18 of PLAYER_FIELD_INV_SLOTS
-            me_ = ps.me()
-            worn = [es for es in range(19) if me_ is not None and me_.u64(UF_PLAYER_INV_SLOTS + 2 * es)
-                    and getattr(ps.objs.get(me_.u64(UF_PLAYER_INV_SLOTS + 2 * es)), "entry", 0) == item]
+        found = next((row for row in ps.inventory() if row[3] == item), None)
+        if found is None:
+            worn = next(((slot, guid) for slot, guid in inventory.equipment_slots(ps, UF_PLAYER_INV_SLOTS).items()
+                         if getattr(ps.objs.get(guid), "entry", 0) == item), None)
             if worn:
-                ps.ok(verb, args, "already-equipped slot=%d" % worn[0])
+                slot, guid = worn
+                session.emit_data(w, "equipment_move", dict(equipment.report(w, slot, guid, item),
+                                                              direction="equip", status="already_equipped"))
+                ps.ok(verb, args, "already-equipped slot=%d" % slot)
                 return True
             ps.stuck(verb, args, "item-not-in-bags item=%d" % item)
-        bag, slot, iguid = found
-        w.send_packet(CMSG_AUTOEQUIP_ITEM, struct.pack("<BB", slot, bag))
-        log("sent CMSG_AUTOEQUIP_ITEM bag=%d slot=%d item=%d" % (bag, slot, item))
-        if not ps._wait(lambda: all(g != iguid for _b, _s, g, _e, _c in ps.inventory()), float(kv.get("wait", 5))):
+        log("equipping item=%d bag=%d slot=%d" % (item, found[0], found[1]))
+        result = equipment.equip_carried(w, UF_PLAYER_INV_SLOTS, found, timeout=float(kv.get("wait", 5)))
+        session.emit_data(w, "equipment_move", result)
+        if result["status"] != "equipped":
             ps.stuck(verb, args, "equip-failed item=%d" % item)
-        ps.ok(verb, args)
+        ps.ok(verb, args, "equipped slot=%d" % result["slot"])
     elif verb in ("pet-attack", "pet-follow", "pet-stay"):
         # pet-attack [target=ENTRY] / pet-follow / pet-stay - CMSG_PET_ACTION with ACT_COMMAND (7) << 24 | command
         pet = ps.controlled_guid()
@@ -9983,7 +9993,7 @@ def run_play_verb(w, args_cli, verb, rest):
                     continue
             else:
                 continue
-            w.send_packet(CMSG_AUTOEQUIP_ITEM, struct.pack("<BB", s_, b))
+            w.send_packet(equipment.AUTO_EQUIP_ITEM, struct.pack("<BB", s_, b))
             log("gear-up: CMSG_AUTOEQUIP_ITEM bag=%d slot=%d item=%d (ilvl %d)" % (b, s_, e, ilvl))
             ps._wait(lambda: all(gg != g for _b2, _s2, gg, _e2, _c2 in ps.inventory()), 3.0)
             if all(gg != g for _b2, _s2, gg, _e2, _c2 in ps.inventory()):

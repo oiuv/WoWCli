@@ -235,7 +235,7 @@ Record structured gameplay events during a test run with
 The file contains one JSON event per line, with elapsed milliseconds and typed
 fields. Choose a new filename for each run. Console output is still available.
 
-[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [NPC services](docs/npc-services.md) · [Personal bank](docs/bank.md) · [Professions](docs/professions.md) · [Talents](docs/talents.md) · [Battle pets](docs/wild-pet-battle.md)
+[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [NPC services](docs/npc-services.md) · [Personal bank](docs/bank.md) · [Equipment](docs/equipment.md) · [Professions](docs/professions.md) · [Talents](docs/talents.md) · [Battle pets](docs/wild-pet-battle.md)
 
 ## Step verbs
 
@@ -324,7 +324,7 @@ its last position, so a later verb for the same entry walks back there.
 | `talk ENTRY [option=text_substring]` | Gossip hello, then optionally select the option whose text contains the substring (`_` stands for a space). |
 | `use-go ENTRY [loot=1]` | Walk to the gameobject, use it (`USE` + `REPORT_USE`) and loot any window that opens. |
 | `use-item ITEM [on=ENTRY\|on=go:ENTRY\|at=x,y,z\|self]` | Find the item in the bags and use it, on a unit or gameobject (walks into `range=`, default 5), at a ground point, or on yourself. `use-item BAG SLOT` keeps its old meaning. |
-| `equip ITEM` | `CMSG_AUTOEQUIP_ITEM` from the bag slot that holds the item (a right-click equip). |
+| `equip ITEM` | Equip a carried item by its entry and confirm the resulting equipment slot. |
 | `pet-journal` | Read the Battle Pet Journal and loadout with structured events. [Protocol reference](docs/battle-pet-journal.md) |
 | `pet-battle-start [ENTRY]` | Approach and challenge a visible wild pet. [Wild battle protocol](docs/wild-pet-battle.md) |
 | `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
