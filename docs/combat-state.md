@@ -112,6 +112,19 @@ shows remaining charges against the base maximum. When the realm reports
 multiple consumed charges and the recovery interval is unavailable, the
 client knows the first timer and waits for the realm to clear the category.
 
+## Monk Roll
+
+Use `cast-confirm 109132` to cast Roll. It also works through `cast` and
+the spell's action bar slot. Face the intended direction before casting.
+When the realm applies the Roll aura, WoWCli follows the traversable ground
+ahead using the realm's run speed and the local navigation mesh. It stops
+when the aura ends or when it reaches the end of the forward path.
+
+The `roll_movement` event reports the client's movement, including
+`distance_yards`, `start`, `end`, and the reason it stopped. With no usable
+forward path the outcome is `blocked`. Use `spell-charges spell=109132` to
+inspect the separate charge outcome.
+
 ## Live check
 
 A level 11 monk used Roll (109132) once through `cast-confirm` and once
@@ -120,6 +133,13 @@ through `cast`. The client tracked two consumed charges with a shared
 tables disabled, the realm reported one remaining consumed charge for
 category 1365 and about 12 seconds until recovery. The realm then cleared
 the category and the client showed zero consumed charges.
+
+
+The same monk subsequently rolled 14.63 yards with `cast-confirm 109132`
+and 14.69 yards with `cast 109132` on open ground. The realm raised the
+run speed from 7.7 to 19.25 yards per second for each Roll, then restored
+it. After a normal logout, a fresh login returned the second Roll's
+endpoint within 0.001 yard.
 
 
 A draenei test character used Gift of the Naaru (59544), logged out and

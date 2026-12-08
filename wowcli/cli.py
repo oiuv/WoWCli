@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, bags, bank, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1617,6 +1617,8 @@ class WorldClient:
         self.play.on_packet(op, body)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
+        if op == combat_state.AURA_UPDATE:
+            self.play.roll.observe_aura()
         if op in gossip.WINDOWS:
             self.conversation.receive_window(op)
         elif op == gossip.COMPLETE:
@@ -2028,16 +2030,22 @@ class WorldClient:
         deadline = time.time() + seconds
         events = []
         while time.time() < deadline:
+            self.play.roll.tick()
             # #209 w14: never block past the deadline waiting for the NEXT packet. read_packet() runs on
             # the 20 s socket timeout, so on a quiet map (the Deeprun Tram) pump(1) between two steps took
             # 11 s and the master stepped off the car 24 s after it left the Stormwind dock. Wait for the
             # first byte with select() bounded by the deadline (no byte consumed, so the crypt stream stays
             # aligned), then read the whole packet as before. Same bound headless335.py's pump() has.
             try:
-                ready, _, _ = select.select([self.s], [], [], max(0.0, deadline - time.time()))
+                wait = deadline - time.time()
+                if self.play.roll.active:
+                    wait = min(wait, self.play.roll.next_at - time.monotonic())
+                ready, _, _ = select.select([self.s], [], [], max(0.0, wait))
             except (OSError, ValueError):
                 ready = [self.s]
             if not ready:
+                if self.play.roll.active:
+                    continue
                 break
             try:
                 op, body = self.read_packet()
@@ -2051,6 +2059,7 @@ class WorldClient:
             if stop_map is not None and self.map_id == stop_map and op == SMSG_LOGIN_VERIFY_WORLD:
                 events.append(op)
                 break
+        self.play.roll.tick()
         self.play.tick()
         return events
 
@@ -3129,6 +3138,14 @@ class WorldClient:
             "would corrupt the server-authoritative `board` placement - see docstring); "
             "relying on the transport's own per-tick passenger relocation instead")
         self.emit("board", transport=self.transport_guid)
+
+    def move_forward(self, position, orientation, *, start=False):
+        self.pos, self.orientation = position, orientation
+        opcode, fields = (MSG_MOVE_START_FORWARD, MSE_START_FORWARD) if start else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT)
+        self.send_packet(opcode, build_movement_body(
+            fields, self._mguid(), *position, orientation,
+            movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags,
+            timestamp_ms=self._move_ts(), transport=self._transport_tuple()))
 
     def move_stop(self):
         x, y, z = self.pos
@@ -6746,6 +6763,7 @@ class PlayState:
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
+        self.roll = roll_movement.RollMovement(self)
         self.cast_fail = []             # (t, spell, result)
         self.swing_error = None         # (t, code)
         self.death = death_recovery.DeathRecovery()
@@ -7627,16 +7645,16 @@ class PlayState:
             self.w.move_face(o)
 
     # ------------------------------------------------------------------ movement
-    def nav_path(self, start, end):
+    def nav_path(self, start, end, *, step=None):
         nav = nav_module()
         if nav is None:
             return None, "nonav"
         status = "ok"
         try:
-            pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end))
+            pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end), step=step)
             if not pts:
                 # a partial path (transport, portal, off-mesh goal) still gets this character most of the way
-                pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end), allow_partial=True)
+                pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end), step=step, allow_partial=True)
                 status = "partial"
         except Exception as exc:          # noqa: BLE001
             log("NAV-FALLBACK find_path raised %s: %s" % (type(exc).__name__, exc))
@@ -7671,6 +7689,11 @@ class PlayState:
                 if w.map_id != map_id:
                     result = "abort"
                     return result
+                if self.roll.active:
+                    moving = False
+                    path = None
+                    w.pump(roll_movement.HEARTBEAT)
+                    continue
                 goal = goal_fn()
                 if goal is None:
                     result = "gone"
@@ -7801,10 +7824,7 @@ class PlayState:
                         remaining = 0.0
                 if idx < len(path):
                     o = math.atan2(path[idx][1] - y, path[idx][0] - x) % (2 * math.pi)
-                w.pos, w.orientation = (x, y, z), o
-                w.send_packet(MSG_MOVE_HEARTBEAT, build_movement_body(
-                    MSE_HEARTBEAT, w._mguid(), x, y, z, o, movement_flags=MOVEMENTFLAG_FORWARD | self.extra_move_flags,
-                    timestamp_ms=w._move_ts(), transport=w._transport_tuple()))
+                w.move_forward((x, y, z), o)
                 w.pump(dt)
                 if w.map_id == map_id:
                     w._observe_walk_area_triggers()
