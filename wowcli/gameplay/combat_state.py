@@ -1,0 +1,189 @@
+"""Combat observations from 5.4.8 server packets, independent of combat policy."""
+
+import time
+
+from wowcli.packet import PacketGuid
+
+
+POWER_UPDATE = 0x109F
+AURA_UPDATE = 0x0072
+SPELL_COOLDOWN = 0x0452
+CLEAR_COOLDOWN = 0x162A
+CLEAR_COOLDOWNS = 0x1458
+
+
+def decode_power(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (4, 6, 7, 5, 2, 3, 0, 1))
+    count = reader.read_bits(21)
+    guid.seqs(reader, (7, 0, 5, 3, 1, 2, 4))
+    if count > reader.remaining() // 5:
+        raise ValueError("invalid power count")
+    values = {reader.read_u8(): reader.read_i32() for _ in range(count)}
+    guid.seqs(reader, (6,))
+    return guid.value(), values
+
+
+def decode_auras(reader):
+    target = PacketGuid()
+    target.masks(reader, (7,))
+    full = bool(reader.read_bit())
+    count = reader.read_bits(24)
+    target.masks(reader, (6, 1, 3, 0, 4, 2, 5))
+    if count > 256:
+        raise ValueError("invalid aura slot count")
+
+    headers = []
+    for _ in range(count):
+        if not reader.read_bit():
+            headers.append(None)
+            continue
+        effects = reader.read_bits(22)
+        caster = PacketGuid() if reader.read_bit() else None
+        if caster is not None:
+            caster.masks(reader, (3, 4, 6, 1, 5, 2, 0, 7))
+        extra_effects = reader.read_bits(22)
+        duration, max_duration = bool(reader.read_bit()), bool(reader.read_bit())
+        if effects > 32 or extra_effects:
+            raise ValueError("unsupported aura effects")
+        headers.append((effects, caster, duration, max_duration))
+
+    slots = {}
+    for header in headers:
+        if header is None:
+            slots[reader.read_u8()] = None
+            continue
+
+        effects, caster, duration, max_duration = header
+        if caster is not None:
+            caster.seqs(reader, (3, 2, 1, 6, 4, 0, 5, 7))
+        flags = reader.read_u8()
+        caster_level_or_item_level = reader.read_u16()
+        spell = reader.read_u32()
+        maximum = reader.read_u32() if max_duration else None
+        remaining = reader.read_u32() if duration else None
+        stacks = reader.read_u8()
+        effect_mask = reader.read_u32()
+        amounts = [reader.read_f32() for _ in range(effects)]
+        slots[reader.read_u8()] = {
+            "spell_id": spell, "flags": flags, "source_level": caster_level_or_item_level,
+            "caster_guid": str(caster.value()) if caster is not None else None,
+            "max_duration_ms": maximum, "remaining_ms": remaining, "stacks_or_charges": stacks,
+            "effect_mask": effect_mask, "effect_amounts": amounts,
+        }
+
+    target.seqs(reader, (2, 6, 7, 1, 3, 4, 0, 5))
+    guid = target.value()
+    for aura in slots.values():
+        if aura is not None and aura["caster_guid"] is None:
+            aura["caster_guid"] = str(guid)
+    return guid, full, slots
+
+
+def decode_cooldowns(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (0, 6))
+    flags_missing = reader.read_bit()
+    guid.masks(reader, (7, 3, 1, 5))
+    count = reader.read_bits(21)
+    guid.masks(reader, (2, 4))
+    if not flags_missing or count > reader.remaining() // 8:
+        raise ValueError("unsupported spell cooldown packet")
+    spells = {reader.read_u32(): reader.read_u32() for _ in range(count)}
+    guid.seqs(reader, (5, 3, 7, 4, 1, 0, 2, 6))
+    return guid.value(), spells
+
+
+def decode_clear_cooldown(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (3, 6, 2))
+    reader.read_bit()
+    guid.masks(reader, (7, 0, 1, 5, 4))
+    guid.seqs(reader, (0, 1, 2, 7, 3, 6, 5))
+    spell = reader.read_u32()
+    guid.seqs(reader, (4,))
+    return guid.value(), [spell]
+
+
+def decode_clear_cooldowns(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (5, 6, 7, 3, 2))
+    count = reader.read_bits(22)
+    guid.masks(reader, (1, 0, 4))
+    guid.seqs(reader, (0, 1, 7, 4, 3, 5, 6))
+    if count > reader.remaining() // 4:
+        raise ValueError("invalid cooldown clear count")
+    spells = [reader.read_u32() for _ in range(count)]
+    guid.seqs(reader, (2,))
+    return guid.value(), spells
+
+
+class CombatState:
+    def __init__(self):
+        self.power = {}
+        self.auras = {}
+        self.complete_auras = set()
+        self.cooldowns = {}
+        self.last_cast_failure = None
+
+    def forget(self, guid):
+        self.power.pop(guid, None)
+        self.auras.pop(guid, None)
+        self.complete_auras.discard(guid)
+        self.cooldowns.pop(guid, None)
+
+    def handle(self, opcode, reader, is_visible):
+        if opcode == POWER_UPDATE:
+            guid, values = decode_power(reader)
+            if is_visible(guid):
+                self.power.setdefault(guid, {}).update(values)
+        elif opcode == AURA_UPDATE:
+            guid, full, slots = decode_auras(reader)
+            if is_visible(guid):
+                if full:
+                    self.auras[guid] = {}
+                    self.complete_auras.add(guid)
+                observed = self.auras.setdefault(guid, {})
+                now = time.monotonic()
+                for slot, aura in slots.items():
+                    if aura is None:
+                        observed.pop(slot, None)
+                    else:
+                        observed[slot] = (now, aura)
+        else:
+            if opcode == SPELL_COOLDOWN:
+                guid, spells = decode_cooldowns(reader)
+            else:
+                decoder = decode_clear_cooldown if opcode == CLEAR_COOLDOWN else decode_clear_cooldowns
+                guid, cleared = decoder(reader)
+                spells = dict.fromkeys(cleared, 0)
+            if is_visible(guid):
+                observed = self.cooldowns.setdefault(guid, {})
+                now = time.monotonic()
+                for spell in list(observed):
+                    if observed[spell] <= now:
+                        del observed[spell]
+                for spell, delay in spells.items():
+                    if delay > 0:
+                        observed[spell] = now + delay / 1000
+                    else:
+                        observed.pop(spell, None)
+
+    def snapshot(self, guid):
+        now = time.monotonic()
+        auras = []
+        for slot, (updated, data) in sorted(self.auras.get(guid, {}).items()):
+            aura = dict(data, slot=slot)
+            if aura["remaining_ms"] is not None:
+                aura["remaining_ms"] = max(0, aura["remaining_ms"] - int((now - updated) * 1000))
+            auras.append(aura)
+        cooldowns = [
+            {"spell_id": spell, "remaining_ms": max(0, int((until - now) * 1000))}
+            for spell, until in sorted(self.cooldowns.get(guid, {}).items()) if until > now
+        ]
+        return {"guid": str(guid), "power_by_type": self.power.get(guid, {}),
+                "aura_baseline_received": guid in self.complete_auras,
+                "auras": auras, "observed_cooldowns": cooldowns}
+
+
+OPCODES = {POWER_UPDATE, AURA_UPDATE, SPELL_COOLDOWN, CLEAR_COOLDOWN, CLEAR_COOLDOWNS}

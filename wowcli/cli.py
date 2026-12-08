@@ -51,7 +51,7 @@ import faulthandler
 
 from wowcli import session
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import inventory, quests
+from wowcli.gameplay import combat_state, inventory, quests
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4484,6 +4484,17 @@ def run_verb(w, args_cli, line):
             raise ValueError("inventory-state does not take arguments")
         session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS))
         return
+    if verb == "combat-state":
+        if len(rest) > 1:
+            raise ValueError("usage: combat-state [GUID]")
+        guid = int(rest[0], 0) if rest else w.char_guid
+        if guid != w.char_guid and guid not in w.play.objs:
+            raise ValueError("target GUID is outside the client's current view")
+        result = w.play.combat.snapshot(guid)
+        if guid == w.char_guid:
+            result["last_cast_failure"] = w.play.combat.last_cast_failure
+        session.emit_data(w, "combat_state", result)
+        return
     if verb in quests.COMMANDS:
         try:
             w.quest_discovery.execute(w, BitWriter, verb, rest, nav_module() if verb == "quest-go" else None)
@@ -6889,6 +6900,7 @@ class PlayState:
         self.request_items = None       # last SMSG_QUESTGIVER_REQUEST_ITEMS {quest, can_complete}
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
+        self.combat = combat_state.CombatState()
         self.cast_fail = []             # (t, spell, result)
         self.swing_error = None         # (t, code)
         self.corpse_pos = None          # (map, x, y, z) from SMSG_CORPSE_QUERY
@@ -6943,6 +6955,7 @@ class PlayState:
 
     def _forget(self, guid):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
+        self.combat.forget(guid)
         o = self.objs.pop(guid, None)
         if o is not None and o.kind in ("unit", "go") and o.position():
             per = self.last_seen.setdefault((o.kind, o.entry), {})
@@ -7240,6 +7253,8 @@ class PlayState:
             self._update_object(body)
         elif op == SMSG_COMPRESSED_UPDATE_OBJECT:
             self._update_object(zlib.decompress(body[4:]))
+        elif op in combat_state.OPCODES:
+            self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
         elif op == SMSG_DESTROY_OBJECT:
             r = MvReader(body)
             g = MvGuid()
@@ -7298,8 +7313,9 @@ class PlayState:
             n = r.read_bits(22)
             gone = [r.read_u32() for _ in range(n)]
             self.known_spells.difference_update(gone)
-        elif op == SMSG_CAST_FAILED and len(body) >= 8:
-            spell, res = struct.unpack("<II", body[:8])
+        elif op == SMSG_CAST_FAILED and len(body) >= 9:
+            spell, res, sequence = struct.unpack_from("<IIB", body)
+            self.combat.last_cast_failure = {"spell_id": spell, "result": res, "cast_sequence": sequence}
             self.cast_fail.append((time.time(), spell, res))
             del self.cast_fail[:-50]
         elif op == SMSG_SPELL_FAILURE:
