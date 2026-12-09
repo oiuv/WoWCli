@@ -2,11 +2,12 @@
 
 import struct
 
+from wowcli.gameplay import scenario_poi
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 STATE, PROGRESS = 0x088F, 0x02BA
-REPLIES = {STATE, PROGRESS}
+REPLIES = {STATE, PROGRESS, scenario_poi.REPLY}
 REMOVED = 0x1
 
 
@@ -104,42 +105,62 @@ class Scenario:
         self.map_id = None
         self.details = {}
         self.progress = {}
+        self.bonus_progress = {}
+        self.poi_pending = None
+        self.poi_reply = None
         self.completion = None
 
-    def _stage_for(self, objective):
-        current = self.state["stage"]
-        stages = self.details.get("stages", {})
-        matches = []
-        for stage, entry in stages.items():
-            if any(objective in (row["criterion_id"], row["tree_id"]) for row in entry["objectives"]):
-                matches.append(stage)
-        if current not in matches and len(matches) == 1:
-            return matches[0]
-        return current
+    def _sections(self):
+        for stage, info in self.details.get("stages", {}).items():
+            yield False, stage, info
+        for bonus_id, info in self.details.get("bonus_steps", {}).items():
+            yield True, bonus_id, info
 
-    def _apply_progress(self, record, stage):
-        by_id = self.progress.setdefault(stage, {})
+    def _scope_for(self, objective):
+        current = (False, self.state["stage"])
+        trees, criteria = [], []
+        for bonus, number, info in self._sections():
+            objectives = info["objectives"]
+            scope = (bonus, number)
+            if objective in info.get("tree_ids", ()) or any(row["tree_id"] == objective for row in objectives):
+                trees.append(scope)
+            elif any(row["criterion_id"] == objective for row in objectives):
+                criteria.append(scope)
+        matches = trees or criteria
+        return matches[0] if len(matches) == 1 else current
+
+    def _apply_progress(self, record):
         objective = record["objective_id"]
+        bonus, number = self._scope_for(objective)
+        progress = self.bonus_progress if bonus else self.progress
+        by_id = progress.setdefault(number, {})
         if record["flags"] & REMOVED:
             by_id.pop(objective, None)
         else:
             by_id[objective] = record
+        return {"stage": None, "bonus_step_id": number} if bonus else {"stage": number}
 
-    def _stage_details(self, stage):
-        data = self.details.get("stages", {}).get(stage, {})
-        records = self.progress.get(stage, {})
+    @staticmethod
+    def _section_details(data, records):
         objectives = []
         for objective in data.get("objectives", ()):
-            record = records.get(objective["criterion_id"]) or records.get(objective["tree_id"])
+            record = records.get(objective["tree_id"]) or records.get(objective["criterion_id"])
             quantity = record["quantity"] if record is not None else None
             objectives.append(dict(
                 objective, quantity=quantity,
                 complete=quantity >= objective["required_count"] if quantity is not None else None,
             ))
-        return {
-            "stage": stage, "name": data.get("name"), "description": data.get("description"),
-            "objectives": objectives, "progress": list(records.values()),
-        }
+        return {"name": data.get("name"), "description": data.get("description"), "tree_id": data.get("tree_id"),
+                "objectives": objectives, "progress": list(records.values())}
+
+    def _stage_details(self, stage):
+        row = self.details.get("stages", {}).get(stage, {})
+        return dict(self._section_details(row, self.progress.get(stage, {})), stage=stage)
+
+    def _bonus_details(self):
+        rows = self.details.get("bonus_steps", {})
+        return [dict(self._section_details(data, self.bonus_progress.get(step, {})), step_id=step,
+                     order=data["order"]) for step, data in sorted(rows.items(), key=lambda pair: (pair[1]["order"], pair[0]))]
 
     def snapshot(self, world):
         if self.state is None:
@@ -151,10 +172,15 @@ class Scenario:
             "stage_details": self._stage_details(stage) if stage >= 0 else None,
             "previous_stages": [self._stage_details(number) for number in sorted(self.progress)
                                 if 0 <= number < stage],
-            "completion": self.completion,
+            "bonus_steps": self._bonus_details(), "completion": self.completion,
         }
 
     def receive(self, world, opcode, reader):
+        if opcode == scenario_poi.REPLY:
+            reply = scenario_poi.decode_reply(reader)
+            if self.poi_pending is not None and reply.keys() <= self.poi_pending:
+                self.poi_reply = reply
+            return
         if opcode == STATE:
             state, records = decode_state(reader)
             if (self.state is None or self.state["scenario_id"] != state["scenario_id"]
@@ -167,7 +193,7 @@ class Scenario:
                     pass
             self.state = state
             for record in records:
-                self._apply_progress(record, self._stage_for(record["objective_id"]))
+                self._apply_progress(record)
             emit_data(world, "scenario_update", self.snapshot(world))
             return
 
@@ -175,10 +201,9 @@ class Scenario:
         if self.state is None:
             emit_data(world, "scenario_progress", dict(record, map_id=world.map_id, scenario_id=None, stage=None))
             return
-        stage = self._stage_for(record["objective_id"])
-        self._apply_progress(record, stage)
+        scope = self._apply_progress(record)
         emit_data(world, "scenario_progress", dict(
-            record, map_id=self.map_id, scenario_id=self.state["scenario_id"], stage=stage,
+            record, map_id=self.map_id, scenario_id=self.state["scenario_id"], **scope,
         ))
 
     def observe_completion(self, world, reward):
@@ -198,3 +223,64 @@ class Scenario:
         if args:
             raise ValueError("usage: scenario-state")
         emit_data(world, "scenario_state", self.snapshot(world))
+
+    def _poi_sections(self, all_stages):
+        current = self.state["stage"]
+        selected = {}
+        for bonus, number, info in self._sections():
+            if not bonus and not all_stages and number != current:
+                continue
+            section = {"bonus_step_id": number} if bonus else {"stage": number}
+            section["name"] = info["name"]
+            for tree_id in info.get("tree_ids", ()):
+                selected.setdefault(tree_id, []).append(section)
+        return selected
+
+    def _pois(self, world, writer, all_stages):
+        if self.state is None:
+            return {"status": "unobserved", "map_id": world.map_id, "markers": []}
+
+        details = self.details
+        selected = self._poi_sections(all_stages)
+        ids = list(selected)
+        result = {"map_id": self.map_id, "scenario_id": self.state["scenario_id"], "stage": self.state["stage"],
+                  "scope": "all" if all_stages else "current", "criteria_tree_ids": ids,
+                  "confirmed_tree_ids": [], "markers": []}
+        if not ids:
+            return dict(result, status="objectives_unavailable")
+        observed = {}
+        status = "confirmed"
+        for start in range(0, len(ids), scenario_poi.BATCH_SIZE):
+            batch = ids[start:start + scenario_poi.BATCH_SIZE]
+            self.poi_pending = set(batch)
+            self.poi_reply = None
+            try:
+                world.send_packet(scenario_poi.REQUEST, scenario_poi.encode_query(writer, batch))
+                world.play._wait(lambda: self.poi_reply is not None or self.details is not details, 5)
+                if self.details is not details:
+                    return dict(result, status="scenario_changed", markers=[], confirmed_tree_ids=[])
+                reply = self.poi_reply
+            finally:
+                self.poi_pending = None
+            if reply is None:
+                status = "unconfirmed"
+                break
+            result["confirmed_tree_ids"].extend(batch)
+            observed.update(reply)
+
+        try:
+            local = world.client_catalog.scenario_markers if any(not observed.get(key) for key in ids) else {}
+        except (OSError, ValueError):
+            local = {}
+        for tree_id in ids:
+            native = observed.get(tree_id)
+            markers = native or local.get(tree_id)
+            if markers:
+                result["markers"].append({"criteria_tree_id": tree_id, "sections": selected[tree_id],
+                                          "source": "realm" if native else "local_world_data", "markers": markers})
+        return dict(result, status=status)
+
+    def execute_pois(self, world, writer, args):
+        if args not in ([], ["all"]):
+            raise ValueError("usage: scenario-pois [all]")
+        emit_data(world, "scenario_pois", self._pois(world, writer, bool(args)))

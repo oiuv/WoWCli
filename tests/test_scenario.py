@@ -4,8 +4,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from wowcli.cli import ByteReader
-from wowcli.gameplay import scenario
+from wowcli import scenario_data
+from wowcli.cli import BitWriter, ByteReader
+from wowcli.gameplay import scenario, scenario_poi
 
 
 STATE_PACKET = bytes.fromhex("0400000015000000020000003a00000001000000000000000300000000002ffed000cc008e000000bd79000000f1df44332211aa44226657889b79138d4b0000")
@@ -35,6 +36,31 @@ class ScenarioPacketsTests(unittest.TestCase):
         self.assertEqual(records, [])
 
 
+def marker_reply():
+    header = BitWriter()
+    header.bits(2, 21)
+    for count in (1, 2):
+        header.bits(1, 19)
+        header.bits(count, 21)
+    stage = struct.pack("<11i", 0, 0, 1229, 2253, -1139, 0, 0, 1005, 0, 878, 21994)
+    bonus = struct.pack("<13i", 7, 1, 1235, 2198, -1056, 2200, -1058, 0, 0, 1005, 0, 878, 32820)
+    return header.flush() + stage + bonus
+
+
+class ScenarioMapMarkerTests(unittest.TestCase):
+    def test_decode_preserves_order_and_signed_coordinates(self):
+        rows = scenario_poi.decode_reply(ByteReader(marker_reply()))
+        self.assertEqual(rows[21994][0]["points"], [{"x": 2253, "y": -1139}])
+        self.assertEqual(rows[32820], [{
+            "blob_index": 7, "floor": 1, "world_effect_id": 1235,
+            "points": [{"x": 2198, "y": -1056}, {"x": 2200, "y": -1058}],
+            "player_condition_id": 0, "map_id": 1005, "world_map_area_id": 878,
+        }])
+        self.assertEqual(scenario_poi.decode_reply(ByteReader(bytes(3))), {})
+        with self.assertRaisesRegex(ValueError, "size"):
+            scenario_poi.decode_reply(ByteReader(marker_reply() + b"\x00"))
+
+
 class ScenarioTrackerTests(unittest.TestCase):
     def setUp(self):
         def objective(criterion, tree):
@@ -48,7 +74,7 @@ class ScenarioTrackerTests(unittest.TestCase):
             },
         }
         catalog = SimpleNamespace(
-            scenario_details=lambda scenario_id: details,
+            scenario_details=lambda scenario_id: details, scenario_markers={},
             lookup=lambda kind, dungeon_id: {"map_id": 1031 if dungeon_id == 511 else 43},
         )
         self.world = SimpleNamespace(
@@ -93,3 +119,88 @@ class ScenarioTrackerTests(unittest.TestCase):
         status = self.tracker.snapshot(self.world)
         self.assertEqual(status["status"], "unobserved")
         self.assertEqual(status["last_completion"]["dungeon_id"], 511)
+
+    def test_bonus_progress_is_separate_and_persists_across_regular_stages(self):
+        self.state(0)
+        self.tracker.details["bonus_steps"] = {
+            565: {"order": 3, "name": "Bonus", "tree_id": 32818, "tree_ids": [32818, 32820],
+                  "objectives": [{"criterion_id": 23350, "tree_id": 32820,
+                                  "name": "Timed objective", "required_count": 1}]},
+        }
+        self.assertIsNone(self.tracker.snapshot(self.world)["bonus_steps"][0]["objectives"][0]["quantity"])
+        self.progress(23350)
+        event, row = self.events[-1]
+        self.assertEqual((event, row["stage"], row["bonus_step_id"]), ("scenario_progress", None, 565))
+        self.state(1)
+        snapshot = self.tracker.snapshot(self.world)
+        self.assertTrue(snapshot["bonus_steps"][0]["objectives"][0]["complete"])
+        self.assertEqual(snapshot["previous_stages"], [])
+        self.assertIsNone(snapshot["stage_details"]["objectives"][0]["quantity"])
+        self.progress(23350, flags=scenario.REMOVED)
+        self.assertIsNone(self.tracker.snapshot(self.world)["bonus_steps"][0]["objectives"][0]["complete"])
+
+    def test_marker_request_associates_results_with_the_current_and_bonus_steps(self):
+        self.state(0)
+        self.tracker.details["stages"][0]["tree_ids"] = [21993, 21994]
+        self.tracker.details["stages"][1]["tree_ids"] = [21995, 21996]
+        self.tracker.details["bonus_steps"] = {
+            565: {"order": 3, "name": "Bonus", "tree_ids": [32818, 32820], "objectives": []},
+        }
+        packet = marker_reply()
+        sent = []
+
+        def wait(predicate, timeout):
+            self.tracker.receive(self.world, scenario_poi.REPLY, ByteReader(packet))
+            return predicate()
+
+        self.world.play = SimpleNamespace(_wait=wait)
+        self.world.send_packet = lambda opcode, body: sent.append((opcode, body))
+        self.tracker.execute_pois(self.world, BitWriter, [])
+        self.assertEqual(sent, [(scenario_poi.REQUEST, bytes.fromhex("000010") +
+                                 struct.pack("<4I", 21993, 21994, 32818, 32820))])
+        event, data = self.events[-1]
+        self.assertEqual(event, "scenario_pois")
+        self.assertEqual(data["status"], "confirmed")
+        self.assertEqual([entry["sections"] for entry in data["markers"]], [
+            [{"stage": 0, "name": "Round 1"}], [{"bonus_step_id": 565, "name": "Bonus"}],
+        ])
+
+    def test_local_markers_only_fill_missing_groups(self):
+        self.state(0)
+        self.tracker.details["stages"][0]["tree_ids"] = [21994, 32820]
+        self.world.client_catalog.scenario_markers = {
+            21994: [{"blob_index": 999}], 32820: [{"blob_index": 123}],
+        }
+        packet = BitWriter()
+        packet.bits(1, 21)
+        packet.bits(1, 19)
+        packet.bits(1, 21)
+        body = packet.flush() + struct.pack("<11i", 7, 0, 0, 2253, -1139, 0, 0, 1005, 0, 878, 21994)
+
+        def wait(predicate, timeout):
+            self.tracker.receive(self.world, scenario_poi.REPLY, ByteReader(body))
+            return predicate()
+
+        self.world.play = SimpleNamespace(_wait=wait)
+        self.world.send_packet = lambda opcode, payload: None
+        data = self.tracker._pois(self.world, BitWriter, False)
+        first, second = data["markers"]
+        self.assertEqual((first["source"], first["markers"][0]["blob_index"]), ("realm", 7))
+        self.assertEqual((second["source"], second["markers"][0]["blob_index"]), ("local_world_data", 123))
+
+
+class ScenarioMarkerExportTests(unittest.TestCase):
+    def test_extracts_only_marker_tables_and_sorts_vertices(self):
+        statements = b"""INSERT INTO other_table VALUES (99,2,4);
+INSERT INTO scenario_poi VALUES (32820,7,1,1005,878,1,0,0,1235,9,18414);
+INSERT INTO scenario_poi_points VALUES
+(32820,1,3,2202,-1055,18414),
+(32820,1,1,2198,-1056,18414),
+(9,1,1,0,0,18414);
+"""
+        markers = scenario_data.export_markers(statements.splitlines())
+        self.assertEqual(markers, {"build": 18414, "markers": {"32820": [{
+            "blob_index": 7, "floor": 1, "world_effect_id": 1235, "map_id": 1005,
+            "world_map_area_id": 878, "player_condition_id": 9,
+            "points": [{"x": 2198, "y": -1056}, {"x": 2202, "y": -1055}],
+        }]}})

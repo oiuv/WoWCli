@@ -9,6 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
+from wowcli import scenario_data
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -387,27 +388,46 @@ class ClientCatalog:
             for trigger_id, row in table.records.items()
         ]
 
-    def achievement_requirements(self, root_id):
+    @cached_property
+    def _criteria_children(self):
         tree, _ = self._table("criteria-tree")
         if tree.fields != 8:
             raise ValueError("expected the eight-column CriteriaTree.dbc from build 18414")
         children = {}
         for node_id, row in tree.records.items():
             children.setdefault(tree.number(row, 5), []).append(node_id)
+        return children
 
-        pending, visited, requirements = [root_id], set(), []
+    def _criteria_branch(self, root_id):
+        tree, _ = self._table("criteria-tree")
+        children = self._criteria_children
+        pending, visited, nodes = [root_id], set(), []
         while pending:
             node_id = pending.pop()
-            row = tree.records.get(node_id)
-            if row is None or node_id in visited:
+            if node_id not in tree.records or node_id in visited:
                 continue
             visited.add(node_id)
+            nodes.append(node_id)
             pending.extend(reversed(children.get(node_id, ())))
+        return nodes
+
+    def _criteria_requirements(self, nodes):
+        tree, _ = self._table("criteria-tree")
+        requirements = []
+        for node_id in nodes:
+            row = tree.records[node_id]
             criterion_id = tree.number(row, 1)
             if criterion_id:
                 requirements.append({"criterion_id": criterion_id, "tree_id": node_id,
                                      "name": tree.text(row, 7), "required_count": tree.number(row, 2)})
         return requirements
+
+    def achievement_requirements(self, root_id):
+        return self._criteria_requirements(self._criteria_branch(root_id))
+
+    @cached_property
+    def scenario_markers(self):
+        return scenario_data.load_markers(self.directory)
 
     def scenario_details(self, scenario_id):
         scenarios, _ = self._table("scenario")
@@ -417,15 +437,21 @@ class ClientCatalog:
         scenario = scenarios.records.get(scenario_id)
         if scenario is None:
             return {}
-        stages = {}
-        for row in steps.records.values():
-            if steps.number(row, 2) != scenario_id or steps.number(row, 6) & 1:
+        stages, bonus = {}, {}
+        for step_id, row in steps.records.items():
+            if steps.number(row, 2) != scenario_id:
                 continue
-            stages[steps.number(row, 3)] = {
-                "name": steps.text(row, 5), "description": steps.text(row, 4),
-                "objectives": self.achievement_requirements(steps.number(row, 1)),
-            }
-        return {"name": scenarios.text(scenario, 1), "stages": stages}
+            root = steps.number(row, 1)
+            nodes = self._criteria_branch(root)
+            step = {"name": steps.text(row, 5), "description": steps.text(row, 4),
+                    "tree_id": root, "tree_ids": nodes or ([root] if root else []),
+                    "objectives": self._criteria_requirements(nodes)}
+            order = steps.number(row, 3)
+            if steps.number(row, 6) & 1:  # SCENARIO_STEP_FLAG_BONUS_OBJECTIVE
+                bonus[step_id] = dict(step, order=order)
+            else:
+                stages[order] = step
+        return {"name": scenarios.text(scenario, 1), "stages": stages, "bonus_steps": bonus}
 
     def quest_completion_bit(self, quest_id):
         table, _ = self._table("quest-v2")
@@ -855,8 +881,19 @@ def run_data(args):
     lookup.add_argument("id", type=int)
     lookup.add_argument("--data", type=Path, help="data directory containing dbc/")
     lookup.add_argument("--locale", help="prefer an available locale subdirectory")
+    scenario_export = commands.add_parser("scenario-pois", help="export markers from an offline 18414 world SQL dump or ZIP")
+    scenario_export.add_argument("world_sql", type=Path)
+    scenario_export.add_argument("--output", type=Path, help="write the marker JSON to this file")
     options = parser.parse_args(args)
     try:
+        if options.operation == "scenario-pois":
+            markers = scenario_data.read_dump(options.world_sql)
+            payload = json.dumps(markers, ensure_ascii=True) + "\n"
+            if options.output is not None:
+                options.output.write_text(payload, encoding="utf-8")
+            else:
+                print(payload, end="")
+            return 0
         result = ClientCatalog(options.data, options.locale).lookup(options.kind, options.id)
     except (OSError, ValueError, struct.error) as exc:
         parser.exit(1, f"{exc}\n")

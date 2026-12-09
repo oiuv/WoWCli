@@ -4325,6 +4325,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
+    if verb == "scenario-pois":
+        w.scenario.execute_pois(w, BitWriter, rest)
+        return
     if verb in challenge_mode.COMMANDS:
         w.challenge_mode.execute(w, verb, rest)
         return
