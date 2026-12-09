@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 from wowcli.cli import (BitWriter, ByteReader, TrackedObject, UF_OBJECT_DATA,
-                        UF_PLAYER_GUILD_LEVEL, UF_PLAYER_GUILD_RANK_ID, run_verb)
-from wowcli.gameplay import guild
+                        UF_PLAYER_GUILD_LEVEL, UF_PLAYER_GUILD_RANK_ID, WorldClient, run_verb)
+from wowcli.gameplay import guild, guild_members
 
 
 PLAYER = 0x0700000000000013
@@ -61,6 +61,22 @@ class GuildTests(unittest.TestCase):
         self.assertEqual(current.args, (event,))
         return json.loads(current.kwargs["data"])
 
+    def test_early_system_chat_uses_the_world_chat_type_table(self):
+        bits = BitWriter()
+        bits.bits(0b10010011, 8)
+        bits.bits(0, 8)     # Group GUID
+        bits.bit(0)
+        bits.bits(0, 8)     # Receiver GUID
+        bits.bits(0b011, 3)
+        bits.bits(0, 8)     # Sender GUID
+        bits.bits(0b10, 2)
+        bits.bits(7, 12)
+        bits.bits(0b110, 3)
+        bits.bits(0, 8)     # Guild GUID
+        client = object.__new__(WorldClient)
+        result = client._parse_messagechat(bits.flush() + b"\x00Welcome")
+        self.assertEqual((result["type_name"], result["message"]), ("SYSTEM", "Welcome"))
+
     def test_no_guild_reports_without_sending_packet(self):
         run_verb(self.world, None, "guild-info", strict=True)
         self.world.send_packet.assert_not_called()
@@ -78,6 +94,48 @@ class GuildTests(unittest.TestCase):
         self.assertEqual((row["guid"], row["online"], row["public_note"]), (str(PLAYER), True, "Ready"))
         self.assertEqual(row["professions"], [{"rank": 1, "skill_id": 755, "value": 31}])
         self.assertNotIn("secret", json.dumps(roster))
+
+    def test_officer_roster_stops_when_the_realm_denies_note_access(self):
+        self.player.fields.update({UF_OBJECT_DATA: GUILD & 0xFFFFFFFF, UF_OBJECT_DATA + 1: GUILD >> 32,
+                                   UF_PLAYER_GUILD_RANK_ID: 4})
+        reply = struct.pack("<IIII", 4, 0, 0, 0x40) + (8 << 3).to_bytes(3, "big") + bytes(64)
+
+        def wait(predicate, _timeout):
+            self.world.guild.receive(self.world, guild.PERMISSIONS_REPLY, ByteReader(reply))
+            return predicate()
+
+        self.world.play._wait = wait
+        run_verb(self.world, None, "guild-roster officer", strict=True)
+        self.world.send_packet.assert_called_once_with(guild.PERMISSIONS)
+        self.assertEqual(self.result("guild_roster")["status"], "permission_denied")
+
+    def test_officer_roster_uses_the_verified_view_right(self):
+        self.player.fields.update({UF_OBJECT_DATA: GUILD & 0xFFFFFFFF, UF_OBJECT_DATA + 1: GUILD >> 32,
+                                   UF_PLAYER_GUILD_RANK_ID: 4})
+        reply = struct.pack("<IIII", 4, 0, 0, 0x4040) + (8 << 3).to_bytes(3, "big") + bytes(64)
+
+        def wait(predicate, _timeout):
+            if self.world.guild.permissions_rank is not None:
+                self.world.guild.receive(self.world, guild.PERMISSIONS_REPLY, ByteReader(reply))
+            else:
+                self.world.guild.receive(self.world, guild.QUERY_REPLY, ByteReader(profile_packet()))
+                self.world.guild.receive(self.world, guild.ROSTER_REPLY, ByteReader(roster_packet()))
+            return predicate()
+
+        self.world.play._wait = wait
+        run_verb(self.world, None, "guild-roster officer", strict=True)
+        row = self.result("guild_roster")["members"][0]
+        self.assertEqual(row["officer_note"], "secret")
+
+    def test_rank_assignment_respects_order_with_noncontiguous_ids(self):
+        state = guild_members.GuildMembers()
+        snapshot = {"guild": {"ranks": [{"id": 0, "order": 0}, {"id": 8, "order": 1},
+                                       {"id": 19, "order": 2}, {"id": 13, "order": 3}]}}
+        actor, target = {"rank_id": 8}, {"rank_id": 13}
+        self.assertEqual(state._rank_request(snapshot, actor, target, "guild-rank", ["0"]),
+                         {"status": "rank_too_high"})
+        self.assertEqual(state._rank_request(snapshot, actor, target, "guild-rank", ["19"]),
+                         {"rank_id": 19, "index": 2})
 
     def test_roster_reports_confirmed_online_members_by_rank_name(self):
         self.player.fields.update({UF_OBJECT_DATA: GUILD & 0xFFFFFFFF, UF_OBJECT_DATA + 1: GUILD >> 32,

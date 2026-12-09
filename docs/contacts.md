@@ -136,12 +136,44 @@ means the client sent a request and received no matching result.
 Run `guild-info` for your guild's name, level, ranks, announcement, and
 member counts. `guild-roster` also lists member names, ranks, online
 status, public notes, and professions. Append `online` to show currently
-online members.
+online members. Append `officer` to request officer notes. The client reads the current
+rank permissions from the realm before showing officer notes. `guild-permissions`
+reports the current rank, rights mask, and guild bank allowances.
+
+| Command | Effect |
+| --- | --- |
+| `guild-invite NAME` | Invite an online character. |
+| `guild-invitation`, `guild-accept`, `guild-decline` | Read or respond to the current invitation. |
+| `guild-promote MEMBER`, `guild-demote MEMBER` | Move a member up or down one rank. |
+| `guild-rank MEMBER RANK_ID` | Assign an existing rank listed by `guild-info`. |
+| `guild-note MEMBER public\|officer TEXT` | Edit a note when the realm grants the relevant permission. Quote a multiword note or use `""` to clear it. |
+| `guild-kick MEMBER confirm=1` | Remove a member. |
+| `guild-leave confirm=1` | Leave the current guild as a member. |
+| `guild-lead MEMBER confirm=1` | Transfer leadership as the current guild leader. |
+
+Use an exact roster name or GUID for `MEMBER`. Invitation acceptance checks the
+joining character's guild identity. A declined invite sends a separate notice to
+the inviter. Member and rank changes are confirmed by a fresh roster. Notes
+are confirmed by the realm's matching update packet. The `guild_member_result`
+event distinguishes confirmed changes, permission refusals, and unconfirmed
+requests.
 
 `guild_info` and `guild_roster` report `confirmed` after receiving both
 the guild profile and the member list. A `partial` result contains the
 data the realm supplied. A character without a guild receives
 `not_in_guild`.
+
+### Guild member live check
+
+Two ordinary accounts on an isolated 5.4.8 realm exercised invitation delivery,
+decline, acceptance, promotion, demotion, and direct rank assignment.
+A guild leader set a UTF-8 public note and an officer note. A regular member
+could see the public note, and the realm rejected their officer note edit.
+The client also withheld the officer-only view for that rank.
+Both accounts transferred guild leadership in turn. One note was edited while
+its member was offline and remained in the roster after reconnecting.
+Kicking a member and a later voluntary departure both cleared the membership
+confirmed by the realm.
 
 ## Text emotes
 

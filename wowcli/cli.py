@@ -59,6 +59,7 @@ from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales,
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
+from wowcli.gameplay import guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
@@ -174,8 +175,6 @@ CMSG_MESSAGECHAT_WHISPER = 0x123E
 CMSG_MESSAGECHAT_CHANNEL = 0x00BB
 CMSG_MESSAGECHAT_GUILD = 0x0CAE
 CMSG_JOIN_CHANNEL = 0x148E
-CMSG_GUILD_ACCEPT = 0x18A2
-SMSG_GUILD_INVITE = 0x0F71
 SMSG_MESSAGECHAT = 0x1A9A
 
 CMSG_GROUP_INVITE_RESPONSE = 0x0D61
@@ -1199,7 +1198,6 @@ class WorldClient:
         self.void_storage = void_storage.VoidStorage()
         self.char_class = None
         self.battle_pet_journal_body = None
-        self.guild_invite = None
         self.chat_lines = []
         self.melee_log = []
         self.last_attack_guid = None
@@ -1228,6 +1226,7 @@ class WorldClient:
         self.whispers = whispers.Whispers()
         self.channels = channels.ChatChannels()
         self.guild = guild.Guild()
+        self.guild_members = guild_members.GuildMembers()
         self.emotes = emotes.Emotes()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
@@ -2028,12 +2027,11 @@ class WorldClient:
                 self.guild.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("guild decode failed for 0x%04X: %s" % (op, exc))
-        elif op == SMSG_GUILD_INVITE:
-            gi = self._parse_guild_invite(body)
-            if gi:
-                self.guild_invite = gi
-                log("[GUILD] SMSG_GUILD_INVITE from=%s guild=%s" % (gi[0], gi[1]))
-                self.emit("guild_invite", frm=gi[0], guild=json.dumps(gi[1]))
+        elif op in guild_members.REPLIES:
+            try:
+                self.guild_members.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("guild member decode failed for 0x%04X: %s" % (op, exc))
         elif op in (channels.NOTICE, channels.MEMBERS):
             try:
                 if op == channels.NOTICE:
@@ -2846,52 +2844,6 @@ class WorldClient:
         self.send_packet(CMSG_JOIN_CHANNEL, body)
         log("sent CMSG_JOIN_CHANNEL id=%d name=%r" % (channel_id, name))
         self.emit("join_channel", name=name, id=channel_id)
-
-    def guild_accept(self):
-        """CMSG_GUILD_ACCEPT (GuildHandler.cpp HandleGuildAcceptOpcode): empty body."""
-        self.send_packet(CMSG_GUILD_ACCEPT, b"")
-        log("sent CMSG_GUILD_ACCEPT")
-        self.emit("guild_accept")
-
-    def _parse_guild_invite(self, body):
-        """SMSG_GUILD_INVITE (Guild.cpp Guild::HandleInviteMember send): bit-packed, returns
-        (inviter, guild_name, old_guild_name) or None."""
-        try:
-            r = ByteReader(body)
-            ng = [0] * 8
-            og = [0] * 8
-            ng[4] = r.read_bit()
-            guild_len = r.read_bits(7)
-            og[4] = r.read_bit()
-            ng[6] = r.read_bit()
-            for i in (2, 1, 5, 7):
-                og[i] = r.read_bit()
-            ng[0] = r.read_bit()
-            og[3] = r.read_bit()
-            ng[5] = r.read_bit()
-            og[6] = r.read_bit()
-            inviter_len = r.read_bits(6)
-            ng[1] = r.read_bit()
-            ng[3] = r.read_bit()
-            og[0] = r.read_bit()
-            ng[7] = r.read_bit()
-            old_len = r.read_bits(7)
-            ng[2] = r.read_bit()
-            r.read_byte_seq(ng[1]); r.read_u32()
-            r.read_byte_seq(ng[4])
-            inviter = r.read_string(inviter_len).decode("utf-8", "replace")
-            r.read_u32()
-            r.read_byte_seq(og[7]); r.read_byte_seq(ng[0]); r.read_byte_seq(ng[2])
-            r.read_u32()
-            r.read_byte_seq(og[2]); r.read_byte_seq(og[5])
-            r.read_u32(); r.read_u32()
-            r.read_byte_seq(ng[7]); r.read_byte_seq(ng[3]); r.read_byte_seq(og[4])
-            r.read_u32()
-            gname = r.read_string(guild_len).decode("utf-8", "replace")
-            return inviter, gname, ""
-        except (IndexError, struct.error) as exc:
-            log("SMSG_GUILD_INVITE parse failed: %s" % exc)
-            return None
 
     # ChatMsg values (SharedDefines.h:3826-3876) - verified against this repo,
     # NOT assumed: SYSTEM=0 shifts every other type up by one versus a naive
@@ -4738,9 +4690,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.channels.execute(w, verb, line.strip())
     elif verb in guild.COMMANDS:
         w.guild.execute(w, BitWriter, (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL), verb, rest)
-    elif verb == "guild-accept":
-        # accept the pending guild invite (SMSG_GUILD_INVITE is logged as "[GUILD] SMSG_GUILD_INVITE from=.. guild=..")
-        w.guild_accept()
+    elif verb in guild_members.COMMANDS:
+        fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
+        w.guild_members.execute(w, BitWriter, packed_guid, fields, verb, line)
     elif verb == "create":
         # create <name> <race> <class> [gender]
         w.char_create(rest[0], int(rest[1]), int(rest[2]),
