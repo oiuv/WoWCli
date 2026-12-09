@@ -1,0 +1,54 @@
+import json
+import struct
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli import cli
+from wowcli.gameplay import flying_mount as flight
+
+
+class FlyingMountTests(unittest.TestCase):
+    def test_only_own_permission_updates_flight_and_keeps_root_on_ack(self):
+        guid = 0x0700000000001122
+        state = flight.Flight()
+        world = SimpleNamespace(char_guid=guid, pos=(0.0, 0.0, 25.0),
+                                play=SimpleNamespace(rooted=True, pending_worldport=None),
+                                flight_packet=Mock())
+        state.receive(world, cli.ByteReader(bytes.fromhex("5411000000227706")), flight.SET_CAN_FLY)
+        self.assertFalse(state.authorized)
+        state.receive(world, cli.ByteReader(bytes.fromhex("5411000000102306")), flight.SET_CAN_FLY)
+        state.receive(world, cli.ByteReader(struct.pack("<fI", 17.5, 8) + bytes.fromhex("2c230610")),
+                      flight.SET_FLIGHT_SPEED)
+        state.acknowledge(world)
+        self.assertEqual(state.speed, 17.5)
+        self.assertEqual(world.flight_packet.call_args_list[0].kwargs["flags"], flight.CAN_FLY | flight.movement_root.FLAG)
+        self.assertEqual(world.flight_packet.call_args_list[1].kwargs["speed"], 17.5)
+        state.airborne = True
+        state.receive(world, cli.ByteReader(bytes.fromhex("2506110000001023")), flight.UNSET_CAN_FLY)
+        self.assertFalse(state.authorized)
+        self.assertFalse(state.airborne)
+
+    def test_takeoff_requires_a_server_flight_grant(self):
+        state = flight.Flight()
+        state.available = Mock(return_value=True)
+        world = SimpleNamespace(map_id=0, pos=(0.0, 0.0, 5.0), emit=Mock(), flight_packet=Mock())
+        state.command(world, "fly-takeoff", [], lambda: {"mounted": True}, Mock())
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(result["status"], "flight_unavailable")
+        world.flight_packet.assert_not_called()
+
+    def test_route_checks_intermediate_ground_and_missing_data(self):
+        terrain = SimpleNamespace(height=lambda _map, x, _y, **opts: [3.0, 10.0] if x == 5.0 else [1.0])
+        self.assertEqual(flight._clear_route(terrain, 0, (0, 0, 10), (10, 0, 10)), "terrain_clearance")
+        self.assertIsNone(flight._clear_route(terrain, 0, (0, 0, 13), (10, 0, 13)))
+        terrain.height = lambda _map, x, _y, **opts: [] if x == 5.0 else [1.0]
+        self.assertEqual(flight._clear_route(terrain, 0, (0, 0, 13), (10, 0, 13)), "terrain_unavailable")
+
+
+    def test_interactive_command_uses_the_mount_display_field(self):
+        play = SimpleNamespace(flight=flight.Flight(), me=lambda: None, on_taxi=lambda: False)
+        world = SimpleNamespace(play=play, map_id=0, pos=(1.0, 2.0, 3.0), emit=Mock())
+        cli.run_verb(world, None, "fly-state", strict=True)
+        self.assertEqual(world.emit.call_args.args, ("flight_state",))
+        self.assertFalse(json.loads(world.emit.call_args.kwargs["data"])["flight_authorized"])

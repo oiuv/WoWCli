@@ -61,6 +61,27 @@ Use `trainer-learn` to train riding. Buy a mount item with `buy`,
 locate it with `inventory-state`, and use it with `use-item BAG SLOT`.
 The mount appears in `mounts` when the realm adds its spell to your spellbook.
 
+## Flying mounts
+
+| Command | Effect |
+| --- | --- |
+| `fly-state` | Read the realm's flight permission and speed and the client's current position and flight state. |
+| `fly-takeoff [HEIGHT] [timeout=SECONDS]` | Climb above the local ground on a flight-authorized mount. The default height is 12 yards. |
+| `fly-to X,Y,Z [timeout=SECONDS]` | Fly a straight segment to absolute coordinates on the current map. |
+| `fly-land [timeout=SECONDS]` | Descend to the surface below and resume ground movement while mounted. |
+
+Summon your flying mount with `mount` and check `fly-state` for
+`flight_authorized=true`. The realm determines flight permission and speed
+from the mount, riding skill and location. Use extracted `mmaps/` for
+takeoff height, landing height and terrain clearance along each flight leg.
+Choose open-air waypoints. Clearance checks use the terrain samples along the
+direct segment. Flight commands report their outcome in `flight_result`.
+
+On an isolated 5.4.8 realm an ordinary character used a Golden Gryphon to
+take off, fly to a waypoint, land and walk. A second ordinary session saw
+the airborne and grounded coordinates from the realm. A ground mount could
+not take off, and a waypoint below the required clearance was rejected.
+
 ## Hearthstone
 
 Use `home-location` to see the map, coordinates, and area ID the realm

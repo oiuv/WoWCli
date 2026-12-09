@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import movement_root, transport_ride, transports, travel
+from wowcli.gameplay import flying_mount, movement_root, transport_ride, transports, travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -769,11 +769,11 @@ MSE_SPLINE_DONE = (
 
 
 def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NONE,
-                         movement_flags2=0, timestamp_ms=0, transport=None, *, count=None, extra_float=None):
+                         movement_flags2=0, timestamp_ms=0, transport=None, *, count=None, extra_float=None, pitch=None):
     """Encode one client MSG_MOVE_* body for `table` (write side of
     ReadMovementInfo, see the module comment above). hasMovementFlags/
     hasMovementFlags2/hasTimestamp/hasOrientation are always sent;
-    hasPitch/hasFallData/hasSplineElevation/hasCounter are always false.
+    Pitch is optional. hasFallData/hasSplineElevation/hasCounter are always false.
 
     `transport`: optional (tguid, tx, ty, tz, to, ttime, tseat) tuple (issue
     #191). When given, hasTransportData is sent true and every Transport*
@@ -852,7 +852,7 @@ def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NON
             if transport:
                 bw.bit(0)
         elif el == "HasPitch":
-            bw.bit(1)     # inverted: 1 = absent
+            bw.bit(pitch is None)
         elif el == "HasFallData":
             bw.bit(0)     # direct: 0 = absent
         elif el == "HasFallDirection":
@@ -889,7 +889,11 @@ def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NON
             flush(); out += struct.pack("<f", o)
         elif el in ("TransportTime2", "TransportTime3"):
             pass          # HasTransportTime2/3 were always sent false above
-        elif el in ("Pitch", "FallTime", "FallVerticalSpeed", "FallCosAngle",
+        elif el == "Pitch":
+            if pitch is not None:
+                flush()
+                out += struct.pack("<f", pitch)
+        elif el in ("FallTime", "FallVerticalSpeed", "FallCosAngle",
                     "FallSinAngle", "FallHorizontalSpeed", "SplineElevation",
                     "Counter"):
             pass          # every corresponding Has* bit above was sent false
@@ -1671,6 +1675,8 @@ class WorldClient:
         self.play.on_packet(op, body)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
+        if self.play.flight.pending:
+            self.play.flight.acknowledge(self)
         if op == combat_state.AURA_UPDATE:
             self.play.roll.observe_aura()
         if op in gossip.WINDOWS:
@@ -3301,20 +3307,31 @@ class WorldClient:
             "relying on the transport's own per-tick passenger relocation instead")
         self.emit("board", transport=self.transport_guid)
 
-    def move_forward(self, position, orientation, *, start=False):
+    def flight_packet(self, opcode, fields, *, flags, count=None, speed=None):
+        body = build_movement_body(fields, self.char_guid, *self.pos, self.orientation, movement_flags=flags,
+                                   timestamp_ms=self._move_ts(), transport=self._transport_tuple(),
+                                   count=count, extra_float=speed)
+        self.send_packet(opcode, body)
+
+    def flight_heartbeat(self, position, flags):
+        self.pos = position
+        self.flight_packet(MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT, flags=self.play.flight.flags | flags)
+
+    def move_forward(self, position, orientation, *, start=False, pitch=None):
         if start:
             self.play.posture.stand_for_movement(self)
         self.pos, self.orientation = position, orientation
         opcode, fields = (MSG_MOVE_START_FORWARD, MSE_START_FORWARD) if start else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT)
         self.send_packet(opcode, build_movement_body(
             fields, self._mguid(), *position, orientation,
-            movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags,
-            timestamp_ms=self._move_ts(), transport=self._transport_tuple()))
+            movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags | self.play.flight.flags,
+            timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
     def move_stop(self):
         x, y, z = self.pos
         body = build_movement_body(MSE_STOP, self._mguid(), x, y, z, self.orientation,
-                                    timestamp_ms=self._move_ts(), transport=self._transport_tuple())
+                                    movement_flags=self.play.flight.flags, timestamp_ms=self._move_ts(),
+                                    transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_STOP, body)
 
     def move_face(self, orientation):
@@ -3322,7 +3339,8 @@ class WorldClient:
         self.orientation = orientation % (2 * math.pi)
         x, y, z = self.pos
         body = build_movement_body(MSE_SET_FACING, self._mguid(), x, y, z, self.orientation,
-                                    timestamp_ms=self._move_ts(), transport=self._transport_tuple())
+                                    movement_flags=self.play.flight.flags, timestamp_ms=self._move_ts(),
+                                    transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_SET_FACING, body)
         log("sent MSG_MOVE_SET_FACING o=%.2f" % self.orientation)
 
@@ -4288,6 +4306,12 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in posture.COMMANDS:
         w.play.posture.execute(w, verb, rest)
         return
+    if verb in flying_mount.COMMANDS:
+        def observe_mount():
+            return mounts.state(w, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
+
+        w.play.flight.command(w, verb, rest, observe_mount, None if verb == "fly-state" else nav_module())
+        return
     if verb in mounts.COMMANDS:
         mounts.execute(w, verb, rest, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
         return
@@ -5240,6 +5264,7 @@ def _session_budget(args_cli, steps):
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "travel-to": travel.DEFAULT_TIMEOUT,
+                    **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
@@ -6951,6 +6976,7 @@ class PlayState:
         self.vehicle_why = None
         self.last_vehicle_status = None
         self.rooted = False
+        self.flight = flying_mount.Flight()
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
         self.pending_worldport = None
         self.teleport_arrival = None
@@ -7005,7 +7031,7 @@ class PlayState:
             player.speeds["run"] = speed
             body = build_movement_body(
                 movement_speed.RUN_SPEED_ACK_FIELDS, world.char_guid, *world.pos, world.orientation,
-                movement_flags=self.extra_move_flags, timestamp_ms=world._move_ts(),
+                movement_flags=self.extra_move_flags | self.flight.flags, timestamp_ms=world._move_ts(),
                 transport=world._transport_tuple(), count=counter, extra_float=speed,
             )
             world.send_packet(movement_speed.ACK_RUN_SPEED, body)
@@ -7334,6 +7360,8 @@ class PlayState:
             self._update_object(zlib.decompress(body[4:]))
         elif op == posture.UPDATE:
             self.posture.receive(w, body)
+        elif op in flying_mount.UPDATES:
+            self.flight.receive(w, ByteReader(body), op)
         elif op == movement_speed.SET_RUN_SPEED:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
@@ -7675,6 +7703,7 @@ class PlayState:
                 self.w.orientation = mv.get("orient", self.w.orientation)
                 self.rooted = bool(mv.get("mflags", 0) & movement_root.FLAG)
                 transport_ride.observe_self(self.w, mv)
+                self.flight.observe_self(mv)
                 if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
                     self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
                     self.pending_worldport = None
@@ -7908,6 +7937,8 @@ class PlayState:
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
         more than `repath` yd or the server moves this character. Returns ok | gone | abort; on no progress it
         logs STUCK and exits 3 (fail="return" returns "stuck" instead)."""
+        if self.flight.airborne:
+            raise ValueError("land with fly-land before walking")
         w = self.w
         t0 = time.time()
         dt = 0.5
