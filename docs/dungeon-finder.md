@@ -57,3 +57,29 @@ The test queue was cancelled and the original party roster was preserved.
 On an isolated realm, a solo character entered the queue and received elapsed
 time and missing role counts. A two-player party selected tank and healer,
 entered the queue, and received removal confirmation for both players.
+
+## Proposals and instance travel
+
+`lfg-status` shows pending proposals and the latest matching outcome. Each
+proposal includes the displayed Dungeon Finder entry, the assigned role
+masks, and each slot's pending, accepted, or declined answer. A random queue
+can still display its random category in the proposal.
+
+Use `lfg-accept auto` when only one proposal is pending, or supply its ID.
+Add `decline` to refuse. The `lfg_proposal_response` event confirms the
+character's own answer. The separate `lfg_proposal` event reports
+`matched` once everyone has accepted.
+
+After matching, `lfg-status` shows the actual instance from the realm's
+group roster. The extracted client data supplies its name and map ID.
+The dungeon's position is `inside`, `outside`, `loading`, or `unknown`.
+Use `lfg-teleport out` to return to the previous area and
+`lfg-teleport in` to rejoin the instance. The `lfg_teleport` event
+reports the completed arrival, the realm's rejection, or a timeout.
+
+The hosted realm sent a Random Classic Dungeon proposal after four PlayerBots
+accepted. The human player declined, the realm closed the proposal, and the
+original party was preserved. On an isolated realm, five ordinary characters
+accepted a Wailing Caverns proposal and loaded map 43. The same session
+confirmed teleporting out and back in, plus the rejection received when
+requesting a transfer while solo.

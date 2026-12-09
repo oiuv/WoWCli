@@ -1,5 +1,7 @@
 """Dungeon Finder queue packets from the 5.4.8 realm."""
 
+import struct
+
 from wowcli.gameplay.lfg_eligibility import LOCK_REASONS
 from wowcli.packet import PacketGuid
 
@@ -172,3 +174,82 @@ def decode_role_check(reader):
     _finish(reader)
     return {"party_index": party_index, "code": state, "status": ROLE_STATES.get(state, "unknown"),
             "dungeon_ids": dungeons, "leader_guid": members[0]["guid"] if members else None, "members": members}
+
+PROPOSAL, PROPOSAL_REPLY, TELEPORT_DENIED = 0x1E3B, 0x1D9D, 0x063B
+PROPOSAL_STATES = {0: "pending", 1: "failed", 2: "matched"}
+TELEPORT_REASONS = {1: "dead", 2: "falling", 3: "in_vehicle", 4: "fatigue", 6: "invalid_location",
+                    7: "unavailable", 8: "charmed"}
+
+
+def decode_proposal(reader):
+    owner, dungeon = PacketGuid(), PacketGuid()
+    dungeon.masks(reader, (6, 0))
+    owner.masks(reader, (1, 7, 5))
+    dungeon.masks(reader, (5,))
+    owner.masks(reader, (4,))
+    silent = bool(reader.read_bit())
+    dungeon.masks(reader, (2,))
+    owner.masks(reader, (6,))
+    dungeon.masks(reader, (3, 7))
+    owner.masks(reader, (3,))
+    count = reader.read_bits(21)
+    if count * 4 > reader.remaining():
+        raise ValueError("invalid Dungeon Finder proposal member count")
+
+    players = []
+    for _ in range(count):
+        in_dungeon, self_player, answered, accepted, same_group = (bool(reader.read_bit()) for _ in range(5))
+        answer = ("accepted" if accepted else "declined") if answered else "pending"
+        players.append({"self": self_player, "answer": answer, "in_dungeon": in_dungeon, "same_group": same_group})
+    owner.masks(reader, (2,))
+    dungeon.masks(reader, (4,))
+    reader.read_bit()
+    owner.masks(reader, (0,))
+    dungeon.masks(reader, (1,))
+
+    dungeon.seqs(reader, (1,))
+    owner.seqs(reader, (4,))
+    dungeon.seqs(reader, (4,))
+    owner.seqs(reader, (7, 2, 0))
+    entry, state, queue_id = reader.read_u32(), reader.read_u8(), reader.read_u32()
+    dungeon.seqs(reader, (6,))
+    proposal_id = reader.read_u32()
+    owner.seqs(reader, (5, 3))
+    join_time = reader.read_u32()
+    dungeon.seqs(reader, (5,))
+    owner.seqs(reader, (6,))
+    for player in players:
+        mask = reader.read_u32()
+        player.update(role_mask=mask, roles=role_names(mask))
+    encounters = reader.read_u32()
+    dungeon.seqs(reader, (7,))
+    owner.seqs(reader, (1,))
+    dungeon.seqs(reader, (0, 2))
+    flags = reader.read_u32()
+    dungeon.seqs(reader, (3,))
+    _finish(reader)
+    return {"id": proposal_id, "queue_id": queue_id, "code": state, "status": PROPOSAL_STATES.get(state, "unknown"),
+            "dungeon_id": entry & 0xFFFFFF, "dungeon_guid": str(dungeon.value()), "owner_guid": str(owner.value()),
+            "join_time": join_time, "flags": flags, "silent": silent, "encounter_mask": encounters, "players": players}
+
+
+def encode_proposal_reply(writer, proposal, accept):
+    owner = int(proposal["owner_guid"]).to_bytes(8, "little")
+    dungeon = int(proposal["dungeon_guid"]).to_bytes(8, "little")
+    body = struct.pack("<4I", proposal["id"], proposal["queue_id"], proposal["flags"], proposal["join_time"])
+    mask_order = ((owner, 6), (owner, 0), (owner, 2), (owner, 4), (dungeon, 6), (dungeon, 7),
+                  (owner, 3), (dungeon, 4), (owner, 7), (dungeon, 1), (owner, 5), (dungeon, 0),
+                  (owner, 1), (dungeon, 2), (dungeon, 3), (dungeon, 5))
+    byte_order = ((owner, 3), (owner, 6), (owner, 4), (owner, 1), (dungeon, 7), (dungeon, 0),
+                  (owner, 7), (dungeon, 6), (owner, 5), (dungeon, 3), (dungeon, 1), (dungeon, 5),
+                  (dungeon, 4), (owner, 0), (owner, 2), (dungeon, 2))
+    writer.bit(accept)
+    for guid, index in mask_order:
+        writer.bit(guid[index] != 0)
+    return body + writer.flush() + bytes(guid[index] ^ 1 for guid, index in byte_order if guid[index])
+
+
+def decode_teleport_denial(reader):
+    code = reader.read_bits(4)
+    _finish(reader)
+    return {"code": code, "reason": TELEPORT_REASONS.get(code, "unknown")}

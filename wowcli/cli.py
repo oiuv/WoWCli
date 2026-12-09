@@ -53,6 +53,7 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
+from wowcli.gameplay.lfg_queue_packets import PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
@@ -217,10 +218,7 @@ SMSG_LOOT_ROLL_WON = 0x0A3A
 
 CMSG_LFG_JOIN = 0x046B
 CMSG_LFG_SET_ROLES = 0x08A2
-CMSG_LFG_PROPOSAL_RESULT = 0x1D9D
-CMSG_LFG_TELEPORT = 0x1AA6
 CMSG_LFG_LEAVE = 0x01E0
-SMSG_LFG_PROPOSAL_UPDATE = 0x1E3B
 CMSG_BATTLEFIELD_LEAVE = 0x0257
 
 CMSG_SET_SELECTION = 0x0740
@@ -1142,7 +1140,6 @@ class WorldClient:
         self.char_race = None
         self.language = LANG_COMMON
         self.bg_slot = None
-        self.lfg_proposal_id = None
         self.duel_request = None
         self.events = []          # notable observation events for the runner
         self.bp_confirm = None    # #969: last SMSG_BATTLE_PAY_CONFIRM_PURCHASE (server token + price)
@@ -1783,8 +1780,6 @@ class WorldClient:
             log("BF status: FAILED reason=%d (body=%s)" % (reason, body[:24].hex()))
             self.events.append(("bg_failed", reason))
             self.emit("bg", status="none", slot=self.bg_slot, map=self.map_id)
-        elif op == SMSG_LFG_PROPOSAL_UPDATE:
-            self._parse_lfg_proposal_update(body)
         elif op in lfg_queue.REPLIES:
             try:
                 self.lfg_queue.receive(self, op, ByteReader(body))
@@ -3757,43 +3752,9 @@ class WorldClient:
         log("sent CMSG_LFG_SET_ROLES roles=0x%X" % roles)
         self.emit("lfg", action="roles", roles=roles)
 
-    def lfg_proposal_result(self, proposal_id, accept=True):
-        """CMSG_LFG_PROPOSAL_RESULT (LFGHandler.cpp:147-198): u32 proposalID,
-        u32 queueId, 2x u32 skip, then accept bit + 16 interleaved guid1/guid2
-        mask bits, then 16 byteseq bytes. NOTE (lower confidence): the source
-        only names these `guid1`/`guid2`; we send the player's own guid and
-        group guid respectively, which is a best-effort guess at their
-        semantics - flagged in the report for review."""
-        guid1 = self.char_guid or 0
-        guid2 = self.group_guid or 0
-        g1 = guid1.to_bytes(8, "little")
-        g2 = guid2.to_bytes(8, "little")
-        body = struct.pack("<IIII", int(proposal_id), 0, 0, 0)
-        bw = BitWriter()
-        bw.bit(1 if accept else 0)
-        mask_order = [(1, 6), (1, 0), (1, 2), (1, 4), (2, 6), (2, 7), (1, 3), (2, 4),
-                      (1, 7), (2, 1), (1, 5), (2, 0), (1, 1), (2, 2), (2, 3), (2, 5)]
-        for which, idx in mask_order:
-            b = g1 if which == 1 else g2
-            bw.bit(b[idx] != 0)
-        body += bw.flush()
-        byte_order = [(1, 3), (1, 6), (1, 4), (1, 1), (2, 7), (2, 0), (1, 7), (2, 6),
-                      (1, 5), (2, 3), (2, 1), (2, 5), (2, 4), (1, 0), (1, 2), (2, 2)]
-        for which, idx in byte_order:
-            b = g1 if which == 1 else g2
-            if b[idx]:
-                body += bytes([b[idx] ^ 1])
-        self.send_packet(CMSG_LFG_PROPOSAL_RESULT, body)
-        log("sent CMSG_LFG_PROPOSAL_RESULT proposal=%s accept=%s" % (proposal_id, accept))
-        self.emit("lfg", action="proposal_result", proposal=proposal_id, accept=int(accept))
-
-    def lfg_teleport(self, direction="in"):
-        """CMSG_LFG_TELEPORT (LFGHandler.cpp:229-236): a single bit (`out`)."""
-        bw = BitWriter()
-        bw.bit(1 if direction == "out" else 0)
-        self.send_packet(CMSG_LFG_TELEPORT, bw.flush())
-        log("sent CMSG_LFG_TELEPORT direction=%s" % direction)
-        self.emit("lfg", action="teleport", direction=direction)
+    def lfg_proposal_result(self, proposal, accept):
+        self.send_packet(PROPOSAL_REPLY, encode_proposal_reply(BitWriter(), proposal, accept))
+        self.emit("lfg", action="proposal_result", proposal=proposal["id"], accept=int(accept))
 
     # --- #210/#215 S10 P6: LFG queue-state parsers/verbs, ready-check confirm parse, and
     # bg-leave/bg-queue-leave. Self-contained block; leave_bg()/accept_bg() above are untouched.
@@ -3831,58 +3792,6 @@ class WorldClient:
         until now. Named separately so the verb table matches the doc's "bg-leave (from inside)
         and bg-queue-leave" distinction 1:1."""
         self.leave_bg(slot=slot)
-
-    def _parse_lfg_proposal_update(self, body):
-        """SMSG_LFG_PROPOSAL_UPDATE (LFGHandler.cpp:1111-1201, SendLfgUpdateProposal): bit-packs
-        guid1 (the original group, or the player) and guid2 (dungeonEntry|0x1F45<<48) around the
-        fixed fields. Only proposal.id is captured - the exact same derivation as the server-side
-        port (modules/mod_playerbots/src/strategy/actions/LfgActions.cpp, LfgAcceptAction::Execute),
-        kept in sync with it."""
-        try:
-            r = ByteReader(body)
-            g1 = [0] * 8
-            g2 = [0] * 8
-            g2[6] = r.read_bit()
-            g2[0] = r.read_bit()
-            g1[1] = r.read_bit()
-            g1[7] = r.read_bit()
-            g1[5] = r.read_bit()
-            g2[5] = r.read_bit()
-            g1[4] = r.read_bit()
-            r.read_bit()                    # silent
-            g2[2] = r.read_bit()
-            g1[6] = r.read_bit()
-            g2[3] = r.read_bit()
-            g2[7] = r.read_bit()
-            g1[3] = r.read_bit()
-            player_count = r.read_bits(21)
-            for _ in range(player_count):
-                r.read_bit()                # is group in dungeon
-                r.read_bit()                # is this player
-                r.read_bit()                # answered
-                r.read_bit()                # accepted
-                r.read_bit()                # same group as the receiving player
-            g1[2] = r.read_bit()
-            g2[4] = r.read_bit()
-            r.read_bit()                    # unk
-            g1[0] = r.read_bit()
-            g2[1] = r.read_bit()
-            r.read_byte_seq(g2[1])
-            r.read_byte_seq(g1[4])
-            r.read_byte_seq(g2[4])
-            r.read_byte_seq(g1[7])
-            r.read_byte_seq(g1[2])
-            r.read_byte_seq(g1[0])
-            r.read_u32()                    # dungeonEntry
-            state = r.read_u8()
-            r.read_u32()                    # ClientQueueId
-            r.read_byte_seq(g2[6])
-            proposal_id = r.read_u32()
-            self.lfg_proposal_id = proposal_id
-            self.events.append(("lfg_proposal", proposal_id))
-            self.emit("lfg", action="proposal", id=proposal_id, state=state, players=player_count)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_LFG_PROPOSAL_UPDATE parse failed: %s" % exc)
 
     def queue_bg_group(self, bg_type, join_as_group=False):
         body = struct.pack("<II", 0, 0)
@@ -4720,20 +4629,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         target = resolve(rest[1])
         if target:
             w.loot_master_give(int(rest[0]), target)
-    elif verb == "lfg-accept":
-        # #210/#215 S10 P6: "lfg-accept auto" uses the id SMSG_LFG_PROPOSAL_UPDATE's parser
-        # (_parse_lfg_proposal_update) already captured, instead of needing it on the command
-        # line (previously the only option, and unusable in practice - nothing parsed the id).
-        if rest and rest[0].lower() == "auto":
-            if w.lfg_proposal_id is None:
-                log("lfg-accept auto: no SMSG_LFG_PROPOSAL_UPDATE seen yet")
-            else:
-                w.lfg_proposal_result(w.lfg_proposal_id,
-                                       accept=(len(rest) < 2 or rest[1].lower() not in ("no", "decline", "0")))
-        else:
-            w.lfg_proposal_result(int(rest[0]), accept=(len(rest) < 2 or rest[1].lower() not in ("no", "decline", "0")))
-    elif verb == "lfg-teleport":
-        w.lfg_teleport(rest[0] if rest else "in")
     elif verb == "lfg-leave":
         w.lfg_leave(int(rest[0]) if rest else None)
     elif verb == "bg-join":

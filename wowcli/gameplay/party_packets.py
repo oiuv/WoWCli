@@ -110,8 +110,11 @@ def decode_roster(reader):
     dungeon, raid = (reader.read_u32(), reader.read_u32()) if difficulty else (None, None)
     members = [_member(reader, header) for header in headers]
     group.seqs(reader, (1,))
+    lfg_dungeon_id = None
     if lfg:
-        reader.skip(17)
+        reader.skip(6)
+        lfg_dungeon_id = (reader.read_u32() & 0xFFFFFF) or None
+        reader.skip(7)
     leader.seqs(reader, (4, 2))
     method = threshold = None
     if loot:
@@ -136,7 +139,8 @@ def decode_roster(reader):
     if not members or not group.value() or not leader.value():
         raise ValueError("active roster has no group or leader")
     return slot, {"guid": str(group.value()), "leader_guid": str(leader.value()), "group_type": group_type,
-                  "raid": bool(group_type & 2), "lfg": lfg, "position": position, "counter": counter,
+                  "raid": bool(group_type & 2), "lfg": lfg, "lfg_dungeon_id": lfg_dungeon_id,
+                  "position": position, "counter": counter,
                   "dungeon_difficulty": dungeon, "raid_difficulty": raid, "loot_method": method,
                   "loot_threshold": threshold, "members": members}
 

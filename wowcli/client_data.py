@@ -512,7 +512,8 @@ class ClientCatalog:
         elif kind == "lfg-dungeon":
             if table.fields != 29:
                 raise ValueError("expected the 29-column LfgDungeons.dbc from build 18414")
-            result.update(name=table.text(row, 1), difficulty_id=table.number(row, 8), category=table.number(row, 25))
+            result.update(name=table.text(row, 1), map_id=table.signed_number(row, 7),
+                          difficulty_id=table.number(row, 8), category=table.number(row, 25))
         elif kind == "difficulty":
             if table.fields != 12:
                 raise ValueError("expected the 12-column Difficulty.dbc from build 18414")
