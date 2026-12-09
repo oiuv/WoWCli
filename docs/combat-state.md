@@ -55,6 +55,17 @@ The original damage, heal, and kill data come from `SMSG_ATTACKERSTATEUPDATE`,
 `SMSG_SPELLNONMELEEDAMAGELOG`, `SMSG_SPELLHEALLOG`,
 `SMSG_SPELL_PERIODIC_AURA_LOG` and `SMSG_PARTYKILLLOG`.
 
+## Character posture
+
+Run `posture` to read the character's current pose, also included in `state`.
+Use `sit`, `stand`, `kneel`, or `sleep` to change it. The result is
+`confirmed` when the realm acknowledges the pose and `already_set` if
+the character was already in it. The realm reports posture updates in
+`posture_observed`.
+
+Walking sends a stand request before moving a seated, kneeling, or sleeping
+character. Use `emote NAME` to send a text emote to nearby units and players.
+
 ## Character sheet
 
 Run `character-stats` to read the active character's current attributes,

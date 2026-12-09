@@ -276,6 +276,7 @@ verb in `wowcli/cli.py`.
 | Battlegrounds and arenas | `bg-join`, `bg-accept`, `bg-leave`, `bg-queue-leave`, `arena-join SLOT [rated]` |
 | Achievements | `achievements [ID_OR_NAME]`, `achievement-info ACHIEVEMENT_ID`, `achievement-progress [CRITERION_ID]`. [Achievement journal](docs/achievements.md) |
 | Character | `character-stats`, `create NAME RACE CLASS [gender]`. [Character sheet](docs/combat-state.md#character-sheet) |
+| Posture | `posture`, `sit`, `stand`, `kneel`, `sleep`. [Character posture](docs/combat-state.md#character-posture) |
 | Specializations | `specializations`, `spec-select ID_OR_NAME`, `loot-spec [current\|ID_OR_NAME]`. [Specialization guide](docs/talents.md#combat-and-loot-specialization) |
 | Repairs | `repair-list`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Repairs](docs/equipment.md#repairs) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |

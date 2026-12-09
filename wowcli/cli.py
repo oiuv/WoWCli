@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -3147,6 +3147,8 @@ class WorldClient:
         self.emit("board", transport=self.transport_guid)
 
     def move_forward(self, position, orientation, *, start=False):
+        if start:
+            self.play.posture.stand_for_movement(self)
         self.pos, self.orientation = position, orientation
         opcode, fields = (MSG_MOVE_START_FORWARD, MSE_START_FORWARD) if start else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT)
         self.send_packet(opcode, build_movement_body(
@@ -3196,6 +3198,7 @@ class WorldClient:
         tx, ty, tz = waypoints[0]
         o = math.atan2(ty - cy, tx - cx) % (2 * math.pi)
         self.orientation = o
+        self.play.posture.stand_for_movement(self)
         body = build_movement_body(MSE_START_FORWARD, self._mguid(), cx, cy, cz, o,
                                     movement_flags=MOVEMENTFLAG_FORWARD,
                                     timestamp_ms=self._move_ts(), transport=self._transport_tuple())
@@ -4222,6 +4225,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
             "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
             "money_copper": w.play.money_copper(),
+            **posture.describe(w.play.posture.current(w)),
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
@@ -4245,6 +4249,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise ValueError("target is outside the client's current view")
         w.play.face(position)
         session.emit_data(w, "target_facing", {"guid": str(guid), "orientation": w.orientation})
+        return
+    if verb in posture.COMMANDS:
+        w.play.posture.execute(w, verb, rest)
         return
     if verb in mounts.COMMANDS:
         mounts.execute(w, verb, rest, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
@@ -6494,6 +6501,7 @@ UF_UNIT_FACTION = UF_OBJECT_END + 0x031
 UF_UNIT_FLAGS = UF_OBJECT_END + 0x035
 UF_UNIT_FLAGS2 = UF_OBJECT_END + 0x036
 UF_UNIT_MOUNT_DISPLAY = UF_OBJECT_END + 0x03F
+UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
 UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
@@ -6783,6 +6791,7 @@ class PlayState:
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
         self.cast_control = cast_control.CastControl()
+        self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
         self.cast_fail = []             # (t, spell, result)
         self.swing_error = None         # (t, code)
@@ -7167,6 +7176,8 @@ class PlayState:
             self._update_object(body)
         elif op == SMSG_COMPRESSED_UPDATE_OBJECT:
             self._update_object(zlib.decompress(body[4:]))
+        elif op == posture.UPDATE:
+            self.posture.receive(w, body)
         elif op == movement_speed.SET_RUN_SPEED:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
@@ -7832,12 +7843,7 @@ class PlayState:
                 nxt = path[min(idx, len(path) - 1)]
                 o = math.atan2(nxt[1] - w.pos[1], nxt[0] - w.pos[0]) % (2 * math.pi)
                 if not moving:
-                    w.orientation = o
-                    x, y, z = w.pos
-                    w.send_packet(MSG_MOVE_START_FORWARD, build_movement_body(
-                        MSE_START_FORWARD, w._mguid(), x, y, z, o,
-                        movement_flags=MOVEMENTFLAG_FORWARD | self.extra_move_flags,
-                        timestamp_ms=w._move_ts(), transport=w._transport_tuple()))
+                    w.move_forward(w.pos, o, start=True)
                     moving = True
                     w.pump(dt)
                     continue
@@ -9697,7 +9703,7 @@ def run_play_verb(w, args_cli, verb, rest):
                 fights += 1
         ps.ok(verb, args, "foes=%d moved=%d fights=%d" % (len(foes), moved, fights))
     elif verb == "rest":
-        # rest [full=F] [max=S]: out of combat, sit until F (default 0.95) of max health, like a player before the next leg
+        # rest [full=F] [max=S]: wait out of combat until F (default 0.95) of max health.
         ps._careful_rest(verb, full=float(kv.get("full", 0.95)), max_s=float(kv["max"]) if "max" in kv else None)
         me_ = ps.me()
         ps.ok(verb, args, "hp=%s" % ("%d/%d" % (me_.health, me_.max_health) if me_ is not None else "?"))
