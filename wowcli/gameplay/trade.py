@@ -3,7 +3,7 @@
 import struct
 from collections import Counter
 
-from wowcli.gameplay import inventory
+from wowcli.gameplay import enchantments, inventory
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -12,8 +12,10 @@ STATUS, OFFER = 0x1963, 0x181E
 OPEN, BEGIN, ACCEPT, UNACCEPT, CANCEL = 0x0267, 0x1CE3, 0x144D, 0x0023, 0x1941
 SET_ITEM, CLEAR_ITEM, SET_GOLD = 0x03D5, 0x00A7, 0x14E3
 SLOT_COUNT, TRANSFER_SLOTS = 7, 6
+NONTRADED_SLOT = TRANSFER_SLOTS
+CAST_DEFERRED = 29  # SPELL_FAILED_DONT_REPORT after the realm queues the spell for trade completion.
 COMMANDS = {"trade-state", "trade-open", "trade-begin", "trade-item", "trade-clear", "trade-gold",
-            "trade-accept", "trade-unaccept", "trade-cancel"}
+            "trade-accept", "trade-unaccept", "trade-cancel", "trade-enchant"}
 
 STATUS_NAMES = {
     0: "failed", 1: "target_stunned", 2: "initiated", 3: "currency_not_tradable",
@@ -107,8 +109,23 @@ def _empty_offer():
     return {"money_copper": 0, "spell_id": 0, "items": []}
 
 
+def nontraded_item(offer):
+    return next((item for item in offer["items"] if item["slot"] == NONTRADED_SLOT), None)
+
+
+def enchant_preview(world, spell, level=None):
+    try:
+        recipe, slot = enchantments.spell_recipe(world.client_catalog, (spell,), level)
+    except (AttributeError, OSError, ValueError, struct.error):
+        return {"spell_id": spell}
+    description = recipe["description"] if level else recipe["template"]
+    return {"spell_id": spell, "enchantment_id": recipe["id"], "slot": recipe["slot"],
+            "slot_index": slot, "description": description, "target_level": level}
+
+
 class TradeSession:
-    def __init__(self):
+    def __init__(self, *, level_field=None):
+        self.level_field = level_field
         self.revision = 0
         self._start("idle", None)
 
@@ -169,13 +186,21 @@ class TradeSession:
                 self.own = offer
                 self._offer_changed()
         emit_data(world, "trade_offer", {"side": "partner" if from_partner else "own",
-                                         "revision": self.revision, **self._offer_view(world, offer)})
+                                         "revision": self.revision, **self._offer_view(world, offer, from_partner)})
 
-    def _offer_view(self, world, offer):
-        return dict(offer, items=[
+    def _offer_view(self, world, offer, from_partner):
+        shown = dict(offer, items=[
             dict(row, name=inventory.describe_item(world, int(row.get("guid", 0)), row["entry"], row["count"])["name"])
             for row in sorted(offer["items"], key=lambda row: row["slot"])
         ])
+        if offer["spell_id"]:
+            level = None
+            if self.level_field is not None:
+                target = world.play.me() if from_partner else world.play.objs.get(self.partner_guid)
+                if target is not None:
+                    level = target.u32(self.level_field) or None
+            shown["enchant"] = enchant_preview(world, offer["spell_id"], level)
+        return shown
 
     def snapshot(self, world, money_field):
         receipt = None
@@ -184,8 +209,8 @@ class TradeSession:
             receipt = self.receipt or {"status": "unconfirmed"}
         return {"phase": self.phase, "revision": self.revision,
                 "partner_guid": str(self.partner_guid) if self.partner_guid else None,
-                "own": dict(self._offer_view(world, self.own), source="local_selection"),
-                "partner": dict(self._offer_view(world, self.partner), source="realm"),
+                "own": dict(self._offer_view(world, self.own, False), source="local_selection"),
+                "partner": dict(self._offer_view(world, self.partner, True), source="realm"),
                 "accept_sent": self.accept_sent, "partner_accepted": self.partner_accepted,
                 "server_status": self.last_status, "settlement": receipt}
 
@@ -211,6 +236,29 @@ class TradeSession:
                 "items": {entry: (player.item_count(entry), count) for entry, count in sorted(items.items())},
                 "outgoing_guids": {int(row["guid"]) for row in self.own["items"] if row["transfers"] and "guid" in row}}
 
+    def record_enchant_plan(self, world, plan, field):
+        if self.own["spell_id"]:
+            plan["offered_enchant_spell"] = self.own["spell_id"]
+        spell = self.partner["spell_id"]
+        if not spell:
+            return
+        target = nontraded_item(self.own)
+        if target is None or not target.get("guid"):
+            raise ValueError("select your own item in trade slot 6 before accepting the enchantment")
+        guid = int(target["guid"])
+        item = world.play.objs.get(guid)
+        if item is None or item.entry != target["entry"]:
+            raise ValueError("the item in trade slot 6 is no longer available")
+        planned = enchant_preview(world, spell)
+        expected = {"spell_id": spell, "item_guid": str(guid)}
+        if field is not None and "slot_index" in planned:
+            slot = planned["slot_index"]
+            previous = enchantments.enchantment_field(item, field, slot)[0]
+            expected.update(enchantment_id=planned["enchantment_id"], slot=planned["slot"],
+                            previous_enchantment_id=previous or None)
+            plan["enchant_field"] = field + slot * 3
+        plan["received_enchant"] = expected
+
     def confirm_settlement(self, world, money_field):
         if self.receipt is not None:
             return True
@@ -226,9 +274,25 @@ class TradeSession:
             row["quantity_delta"] != plan["items"][row["entry"]][1] for row in observed
         ):
             return False
-        if plan["outgoing_guids"] & {row[2] for row in player.inventory()}:
+        carried = {row[2] for row in player.inventory()}
+        if plan["outgoing_guids"] & carried:
             return False
-        self.receipt = {"status": "verified", "copper_delta": copper, "items": observed}
+        result = {"status": "verified", "copper_delta": copper, "items": observed}
+        if plan.get("offered_enchant_spell"):
+            result["offered_enchant_spell"] = plan["offered_enchant_spell"]
+        expected = plan.get("received_enchant")
+        if expected:
+            guid = int(expected["item_guid"])
+            item = player.objs.get(guid)
+            if guid not in carried or item is None:
+                return False
+            if "enchant_field" in plan:
+                if item.u32(plan["enchant_field"]) != expected["enchantment_id"]:
+                    return False
+                result["received_enchant"] = dict(expected, status="verified")
+            else:
+                result["received_enchant"] = dict(expected, status="unverified")
+        self.receipt = result
         return True
 
 
@@ -250,13 +314,58 @@ def _set_item(world, session, seat, bag, slot):
     session._offer_changed()
 
 
-def execute(world, encode, command, args, money_field):
+def propose_enchant(world, session, spell, replace):
+    player = world.play
+    if player.me() is None or player.is_dead():
+        raise ValueError("the player must be alive and in the world")
+    if spell not in player.known_spells:
+        raise ValueError(f"the character has not learned spell {spell}")
+    original = nontraded_item(session.partner)
+    if original is None or original.get("wrapped") or original.get("locked") or original["count"] != 1:
+        raise ValueError("your partner must display one usable item in trade slot 6")
+    recipe, slot = enchantments.spell_recipe(world.client_catalog, (spell,), None)
+    if session.own["spell_id"] and session.own["spell_id"] != spell:
+        raise ValueError("there is already a different enchantment proposed for this trade")
+    details = {"spell_id": spell, "enchantment_id": recipe["id"], "item_entry": original["entry"],
+               "slot": recipe["slot"], "partner_guid": str(session.partner_guid)}
+    if session.own["spell_id"] == spell:
+        return dict(details, status="already_proposed", revision=session.revision)
+    if slot != 0 and not replace:
+        raise ValueError("this enchantment uses a slot the trade window does not show; use replace=1")
+    if slot == 0 and original.get("enchantment_id") and not replace:
+        raise ValueError("the item already has a permanent enchantment; use replace=1")
+
+    def observed():
+        return session.phase == "open" and session.own["spell_id"] == spell and nontraded_item(session.partner) == original
+
+    def rejected():
+        reply = world.casts.result
+        return (reply if reply and reply["status"] == "rejected" and reply["reason"] != CAST_DEFERRED else None)
+
+    with world.casts.expect(spell=spell) as sequence:
+        world.cast(spell, sequence=sequence, trade_item=True)
+        player._wait(lambda: observed() or rejected() is not None or session.phase != "open"
+                     or nontraded_item(session.partner) != original, 15.0)
+        if observed():
+            return dict(details, status="proposed", revision=session.revision)
+        if rejected():
+            return dict(details, status="rejected", reason=rejected()["reason"])
+        return dict(details, status="unconfirmed", revision=session.revision)
+
+
+def execute(world, encode, command, args, money_field, *, enchant_field=None):
     session = world.trade_session
     forms = {"trade-state": "", "trade-open": "TARGET", "trade-begin": "PARTNER_GUID",
              "trade-item": "TRADE_SLOT BAG SLOT", "trade-clear": "TRADE_SLOT", "trade-gold": "COPPER",
-             "trade-accept": "[REVISION]", "trade-unaccept": "", "trade-cancel": ""}
-    expected = len(forms[command].split())
-    if len(args) != expected and not (command == "trade-accept" and not args):
+             "trade-accept": "[REVISION]", "trade-unaccept": "", "trade-cancel": "",
+             "trade-enchant": "SPELL_ID [replace=1]"}
+    if command == "trade-enchant":
+        valid = len(args) == 1 or len(args) == 2 and args[1] == "replace=1"
+    elif command == "trade-accept":
+        valid = len(args) <= 1
+    else:
+        valid = len(args) == len(forms[command].split())
+    if not valid:
         raise ValueError(f"usage: {command} {forms[command]}".rstrip())
 
     if command == "trade-open":
@@ -283,7 +392,15 @@ def execute(world, encode, command, args, money_field):
     else:
         if session.phase != "open":
             raise ValueError("the trade window has not opened")
-        if command in {"trade-item", "trade-clear"}:
+        if command == "trade-enchant":
+            world.pump(0.15)
+            if session.phase != "open":
+                raise ValueError("the trade ended before the enchantment was proposed")
+            spell = int(args[0])
+            if not 0 < spell <= 0xFFFFFFFF:
+                raise ValueError("spell ID must be a positive 32-bit integer")
+            emit_data(world, "trade_enchant", propose_enchant(world, session, spell, len(args) == 2))
+        elif command in {"trade-item", "trade-clear"}:
             seat = int(args[0])
             if not 0 <= seat < SLOT_COUNT:
                 raise ValueError("trade slot must be between 0 and 6")
@@ -312,7 +429,11 @@ def execute(world, encode, command, args, money_field):
                 raise ValueError("the trade ended before acceptance")
             if args and int(args[0]) != session.revision:
                 raise ValueError("the offer changed. Read trade-state before accepting")
-            session.plan = session.capture_plan(world.play, money_field)
+            if not args and (session.own["spell_id"] or session.partner["spell_id"]):
+                raise ValueError("inspect the enchantment in trade-state and supply its revision to trade-accept")
+            plan = session.capture_plan(world.play, money_field)
+            session.record_enchant_plan(world, plan, enchant_field)
+            session.plan = plan
             session.accept_sent = True
             world.send_packet(ACCEPT)
             if session.partner_accepted:

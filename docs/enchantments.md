@@ -18,6 +18,8 @@ Get exact scroll, vellum or equipment GUIDs from `inventory-state`. `enchant-spe
 
 Replacing an existing enchant requires `replace=1`. `enchant_result` reports `applied` after the item's enchantment is observed and the source item or one of its charges is spent. `enchant_vellum_result` reports `crafted` after vellum disappears from the selected stack and the scroll arrives in the bags.
 
+To enchant another character's item using a learned spell, use the non-transfer slot. [Trade-slot enchanting](trade.md#trade-slot-enchanting)
+
 ## Live verification
 
 On an isolated build 18414 realm, an ordinary level-90 priest used and replaced a chest scroll, cast a learned bracer enchant, and consumed vellum and reagents to make a scroll. Weapon oil spent one charge and showed a temporary timer. A steel buckle opened a prismatic socket on a carried belt. A fresh login confirmed the permanent enchants and the crafted scroll. The level comparison showed +6 and +160 Agility at levels 60 and 90, and the socket bonus displayed +120 Intellect at level 90.

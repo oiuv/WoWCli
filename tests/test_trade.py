@@ -1,9 +1,10 @@
 import struct
+from contextlib import nullcontext
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader, packed_guid
+from wowcli.cli import BitWriter, ByteReader, CMSG_CAST_SPELL, WorldClient, packed_guid
 from wowcli.gameplay import trade
 
 
@@ -65,3 +66,83 @@ class TradeTests(unittest.TestCase):
         self.assertTrue(tracked.confirm_settlement(world, 0))
         self.assertEqual(tracked.receipt, {"status": "verified", "copper_delta": 11,
                                           "items": [{"entry": 159, "quantity_delta": -2}]})
+
+    def test_trade_cast_encodes_slot_six_and_the_trade_target_mask(self):
+        world = WorldClient.__new__(WorldClient)
+        world.send_packet = Mock()
+        world.emit = Mock()
+        world.cast(7418, sequence=9, trade_item=True)
+        world.send_packet.assert_called_once_with(CMSG_CAST_SPELL, bytes.fromhex("40360080020000 07 09 fa1c0000"))
+        world.emit.assert_called_once_with("cast", spell=7418, trade_slot=6)
+        with self.assertRaisesRegex(ValueError, "only cast target"):
+            world.cast(7418, item_guid=123, trade_item=True)
+
+    def test_enchant_proposal_waits_for_offer_and_does_not_accept_trade(self):
+        session = trade.TradeSession()
+        session._start("open", 77)
+        session.partner["items"] = [{"slot": 6, "entry": 86183, "count": 1, "enchantment_id": 4414}]
+        recipe = {"id": 4720, "skill_id": 0, "effects": [], "description": "+4 Health", "template": "+$k1 Health"}
+        catalog = SimpleNamespace(spell_enchantments={7418: ((53, 4720, 38679),)},
+                                  enchantment_details=lambda *_: recipe)
+        player = SimpleNamespace(me=lambda: object(), is_dead=lambda: False, known_spells={7418})
+        casts = SimpleNamespace(result=None, expect=Mock(return_value=nullcontext(2)))
+        world = SimpleNamespace(play=player, client_catalog=catalog, casts=casts, cast=Mock())
+
+        def wait(predicate, timeout):
+            casts.result = {"status": "rejected", "reason": trade.CAST_DEFERRED}
+            self.assertFalse(predicate())
+            session.own["spell_id"] = 7418
+            session._offer_changed()
+            self.assertTrue(predicate())
+
+        player._wait = wait
+        with self.assertRaisesRegex(ValueError, "replace=1"):
+            trade.propose_enchant(world, session, 7418, False)
+        world.cast.assert_not_called()
+        result = trade.propose_enchant(world, session, 7418, True)
+        self.assertEqual((result["status"], result["enchantment_id"]), ("proposed", 4720))
+        self.assertFalse(session.accept_sent)
+        world.cast.assert_called_once_with(7418, sequence=2, trade_item=True)
+
+    def test_incoming_enchant_receipt_keeps_ownership_and_waits_for_enchant_update(self):
+        session = trade.TradeSession()
+        session._start("open", 42)
+        session.own["items"] = [{"slot": 6, "entry": 86183, "count": 1, "guid": "8", "transfers": False}]
+        session.partner["spell_id"] = 7418
+        current = [4414]
+        item = SimpleNamespace(entry=86183, u32=lambda _: current[0])
+        player = SimpleNamespace(me=lambda: SimpleNamespace(u64=lambda _: 100),
+                                 inventory=lambda: [(255, 27, 8, 86183, 1)], objs={8: item})
+        catalog = SimpleNamespace(spell_enchantments={7418: ((53, 4720, 38679),)},
+                                  enchantment_details=lambda *_: {"id": 4720, "skill_id": 0,
+                                                                   "effects": [], "description": "+4 Health",
+                                                                   "template": "+$k1 Health"})
+        world = SimpleNamespace(play=player, client_catalog=catalog)
+        plan = session.capture_plan(player, 0)
+        session.record_enchant_plan(world, plan, 10)
+        session.plan, session.phase = plan, "complete"
+        self.assertFalse(session.confirm_settlement(world, 0))
+        current[0] = 4720
+        self.assertTrue(session.confirm_settlement(world, 0))
+        self.assertEqual(session.receipt["received_enchant"],
+                         {"spell_id": 7418, "item_guid": "8", "enchantment_id": 4720, "slot": "permanent",
+                          "previous_enchantment_id": 4414, "status": "verified"})
+
+    def test_preview_uses_the_owner_of_the_item_being_enchanted(self):
+        tracked = trade.TradeSession(level_field=100)
+        tracked._start("open", 42)
+        owner = SimpleNamespace(u32=lambda _: 90)
+        partner = SimpleNamespace(u32=lambda _: 60)
+        play = SimpleNamespace(me=lambda: owner, objs={42: partner})
+        catalog = SimpleNamespace(
+            spell_enchantments={7418: ((53, 4720, 38679),)},
+            enchantment_details=lambda _, level: {
+                "id": 4720, "skill_id": 0, "effects": [], "template": "+$k1 Health", "description": f"+{level} Health",
+            },
+        )
+        world = SimpleNamespace(play=play, client_catalog=catalog)
+        offer = {"spell_id": 7418, "money_copper": 0, "items": []}
+        self.assertEqual(tracked._offer_view(world, offer, True)["enchant"]["description"], "+90 Health")
+        self.assertEqual(tracked._offer_view(world, offer, False)["enchant"]["description"], "+60 Health")
+        play.objs.clear()
+        self.assertEqual(tracked._offer_view(world, offer, False)["enchant"]["description"], "+$k1 Health")

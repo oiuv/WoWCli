@@ -240,6 +240,7 @@ CMSG_USE_ITEM = 0x1CC1
 TARGET_FLAG_UNIT = 0x00000002
 TARGET_FLAG_DEST_LOCATION = 0x00000040
 TARGET_FLAG_ITEM = 0x00000010
+TARGET_FLAG_TRADE_ITEM = 0x00001000
 TARGET_FLAG_GAMEOBJECT = 0x00000800   # SpellDefines.h:198; targetGuid is a GO guid (HighGuid::GameObject 0xF11)
 
 # --- #470 additions: start-zone quest-chain verbs. Opcode wire numbers from
@@ -1225,7 +1226,7 @@ class WorldClient:
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
         self.black_market = black_market.BlackMarket()
-        self.trade_session = trade.TradeSession()
+        self.trade_session = trade.TradeSession(level_field=UF_UNIT_LEVEL)
         self.inventory_failure = None
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
         self.combat_log = combat_log.CombatLog()
@@ -3437,7 +3438,8 @@ class WorldClient:
         self.emit("areatrigger", id=trigger_id, entered=int(entered))
 
     # --- S1b: mount / taxi ---------------------------------------------------
-    def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None, *, sequence=1):
+    def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None, *,
+             sequence=1, trade_item=False):
         """CMSG_CAST_SPELL with a real TARGET, for the player-facing "use this spell on that
         NPC" mechanic (issue #207: the Hot Rod's 61178 Grab Passenger on Ace/Izzy/Gobber).
 
@@ -3485,6 +3487,11 @@ class WorldClient:
         bw.bits(0, 2)  # researchDataCount=0
         # item_guid: an item target (TARGET_FLAG_ITEM), e.g. a runeforge rune engraved on the equipped weapon.
         # itemTargetGuid mask bits [1,0,7,4,6,5,3,2] (SpellHandler.cpp:822-829), byte seq [4,2,1,5,7,3,6,0] (939-946).
+        if trade_item:
+            if item_guid is not None or target_guid is not None or dest is not None:
+                raise ValueError("the trade slot must be the only cast target")
+            item_guid = trade.NONTRADED_SLOT
+        item_flag = TARGET_FLAG_TRADE_ITEM if trade_item else TARGET_FLAG_ITEM
         ib = int(item_guid).to_bytes(8, "little") if item_guid else bytes(8)
         has_mask = target_guid is not None or dest is not None or bool(item_guid)
         bw.bit(0 if has_mask else 1)  # hasTargetMask (inverted)
@@ -3507,7 +3514,7 @@ class WorldClient:
             # SpellCastTargets::Update resolves the object by mask, and the quest-chest lock cast
             # (OPEN_LOCK, GetGOTarget, SpellHandler.cpp:1078) needs the GO target, not a unit one.
             tflag = TARGET_FLAG_GAMEOBJECT if (guid >> 52) == 0xF11 else TARGET_FLAG_UNIT
-            mask = (tflag if target_guid is not None else 0) |                    (TARGET_FLAG_DEST_LOCATION if dest is not None else 0) |                    (TARGET_FLAG_ITEM if item_guid else 0)
+            mask = (tflag if target_guid is not None else 0) |                    (TARGET_FLAG_DEST_LOCATION if dest is not None else 0) |                    (item_flag if item_guid else 0)
             bw.bits(mask, 20)             # hasTargetMask=true
         # hasCastFlags=false, so no 5-bit castFlags. researchDataCount==0 consumes no bytes.
         tail = bytearray()
@@ -3530,6 +3537,9 @@ class WorldClient:
             log("sent CMSG_CAST_SPELL spell=%d dest=(%.2f,%.2f,%.2f) target=%s elev=%s speed=%s (%d bytes)"
                 % (spell_id, dest[0], dest[1], dest[2], target_guid, elevation, speed, len(body)))
             self.emit("cast", spell=spell_id, dest="%g,%g,%g" % tuple(dest))
+        elif trade_item:
+            log("sent CMSG_CAST_SPELL spell=%d trade_slot=%d (%d bytes)" % (spell_id, trade.NONTRADED_SLOT, len(body)))
+            self.emit("cast", spell=spell_id, trade_slot=trade.NONTRADED_SLOT)
         elif item_guid:
             log("sent CMSG_CAST_SPELL spell=%d item=%d (%d bytes)" % (spell_id, int(item_guid), len(body)))
             self.emit("cast", spell=spell_id, item=int(item_guid))
@@ -4494,7 +4504,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         loot.execute(w, BitWriter, verb, rest, UF_PLAYER_COINAGE)
         return
     if verb in trade.COMMANDS:
-        trade.execute(w, packed_guid, verb, rest, UF_PLAYER_COINAGE)
+        trade.execute(w, packed_guid, verb, rest, UF_PLAYER_COINAGE, enchant_field=UF_ITEM_ENCHANTMENT)
         return
     if verb == "mail-send":
         mail_send.execute(w, BitWriter, line, UF_PLAYER_COINAGE)

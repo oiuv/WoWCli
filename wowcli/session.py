@@ -72,6 +72,7 @@ COMMAND_HELP = {
                "whisper NAME TEXT", "reply TEXT", "whispers [NAME_OR_GUID]"],
     "Trade": ["trade-open TARGET", "trade-begin PARTNER_GUID", "trade-state",
               "trade-item TRADE_SLOT BAG SLOT", "trade-clear TRADE_SLOT", "trade-gold COPPER",
+              "trade-enchant SPELL_ID [replace=1]",
               "trade-accept [REVISION]", "trade-unaccept", "trade-cancel"],
     "Mail": ["mail-list MAILBOX_ENTRY", "mail-take MAILBOX_ENTRY MAIL_ID ATTACHMENT_ID [cod=N]",
              "mail-money MAILBOX_ENTRY MAIL_ID",
