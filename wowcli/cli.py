@@ -57,6 +57,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
+from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import journal as battle_pet
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -4543,6 +4544,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         except (ValueError, struct.error, IndexError) as exc:
             w.emit("pet_battle_error", command=verb, reason=json.dumps(str(exc)))
             raise SystemExit(str(exc)) from None
+        return
+
+    if verb in pet_care.COMMANDS:
+        pet_care.execute(w, ByteReader, packed_guid, UF_PLAYER_FLAGS, UF_UNIT_NPC_FLAGS, verb, rest)
         return
 
     if verb in battle_pet.COMMANDS:

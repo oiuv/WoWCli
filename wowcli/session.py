@@ -98,7 +98,9 @@ COMMAND_HELP = {
                   "repair-list", "repair-item NPC_ENTRY EQUIPMENT_SLOT", "repair-item NPC_ENTRY BAG SLOT",
                   "repair-all NPC_ENTRY"],
     "Bank": ["bank-list BANKER_ENTRY", "bank-deposit BANKER_ENTRY BAG SLOT", "bank-withdraw BANKER_ENTRY BAG SLOT"],
-    "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-battle-start [CREATURE_ENTRY]"],
+    "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-training", "pet-train NPC_ENTRY",
+                    "pet-heal", "pet-bandage [ITEM_GUID]", "pet-stable-heal NPC_ENTRY",
+                    "pet-battle-start [CREATURE_ENTRY]"],
 }
 
 

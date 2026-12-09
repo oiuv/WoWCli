@@ -18,6 +18,23 @@ the account's existing Pet Journal loadout.
 | `pet-lineup` | Read owned pets and unlocked loadout slots as JSON. |
 | `pet-equip SLOT PET_ID` | Assign an owned pet to an unlocked slot and confirm the change in the journal. Slots are numbered 1 to 3. |
 
+## Training and healing
+
+| Command | Use |
+| --- | --- |
+| `pet-training` | Check the character's battle pet flag, learned spells, and unlocked slots. |
+| `pet-train NPC_ENTRY` | Approach a battle pet trainer and buy the unlock spell offered by the realm. In Goldshire, use `pet-train 63014` near Marcus Jensen. |
+| `pet-heal` | Cast Revive Battle Pets (125439) outside battle. The result reports an observed cooldown when one is active. |
+| `pet-bandage [ITEM_GUID]` | Use a carried Battle Pet Bandage (86143). Omit the GUID to use the first available stack. |
+| `pet-stable-heal NPC_ENTRY` | Approach an NPC with the battle pet healing gossip option and pay the price shown by the realm. |
+
+Training is confirmed by the battle pet flag, the three unlock spells, and the first journal slot.
+`pet_training` reports the trainer's quote and the observed cost after purchase.
+Healing compares journal health before and after the action, including pets outside the active lineup.
+`pet_heal_result` reports each observed health change, the number fully healed and revived, and the
+item consumption or NPC fee when applicable. A healthy journal causes the command to return
+`already_healthy` without casting, using an item, or paying a fee.
+
 Keep battle actions in the same login using `--step` or `--script`. The `pet_battle_entry` events
 identify the pets and their abilities. `pet_battle_state` reports health, wild quality, whether
 the trap is enabled, and the next round number. The `pet_battle_finished` event records the
@@ -54,3 +71,14 @@ Protocol reference from LoA-Pandaria-Playerbots at the migration revision.
 [Pet Journal reference](battle-pet-journal.md)
 
 On the same level 11 test character, swapping the two occupied slots and restoring the original lineup both produced the expected journal state.
+
+## Training and healing live check
+
+The 5.4.8 build 18414 test realm used two ordinary Alliance accounts. Each account started with
+training locked and two pets in its journal, one injured and one at zero health. Marcus Jensen
+(63014) charged the trainer's quoted 902 copper, unlocked the first slot, and taught all three
+training spells. Training and the recovered health were still present after relogging.
+
+Revive Battle Pets, one Battle Pet Bandage, and Oriana's healing option (NPC 72005, menu 15753,
+option 0) each restored both pets to full health in independent trials. Oriana charged 1000
+copper. Repeating the commands with a healthy journal consumed no items or money.
