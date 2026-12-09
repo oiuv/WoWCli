@@ -2114,6 +2114,8 @@ class WorldClient:
             except socket.timeout:
                 break
             self.auto(op, body)
+            if op in QUEST_TRACKING_UPDATES:
+                self.quest_progress.observe_tracking(self)
             if op in stop_on:
                 events.append(op)
                 if len(events) >= len(stop_on):
@@ -4306,6 +4308,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-journal":
         w.quest_progress.journal(w, rest)
         return
+    if verb == "quest-track":
+        w.quest_progress.track(w, rest)
+        return
     if verb in quest_items.COMMANDS:
         positional, options = _kv_split(rest)
         quest_items.execute(w, verb, positional, options)
@@ -6433,6 +6438,11 @@ QUEST_LOG_SLOTS = 50
 QUEST_SLOT_FIELDS = 15
 QUEST_STATE_COMPLETE = 0x1
 QUEST_STATE_FAIL = 0x2
+QUEST_TRACKING_UPDATES = {
+    SMSG_UPDATE_OBJECT, SMSG_COMPRESSED_UPDATE_OBJECT, SMSG_QUEST_UPDATE_COMPLETE,
+    SMSG_QUESTUPDATE_FAILED, SMSG_QUESTUPDATE_FAILEDTIMER, quest_rewards.RECEIPT,
+    SMSG_INITIAL_SPELLS, SMSG_LEARNED_SPELL, SMSG_REMOVED_SPELL,
+} | quest_progress.REPLIES | currencies.REPLIES | reputation.REPLIES
 PLAYER_FLAGS_GHOST = 0x10
 INVENTORY_SLOT_BAG_0 = inventory.BACKPACK
 UNIT_FLAG_NON_ATTACKABLE = 0x2
@@ -7459,6 +7469,8 @@ class PlayState:
                 if q not in self.quest_completed_pkt:
                     log("[QUEST] id=%d event=complete" % q)
                 self.quest_completed_pkt.add(q)
+            elif pst & QUEST_STATE_COMPLETE and not st & QUEST_STATE_COMPLETE:
+                self.quest_completed_pkt.discard(q)
             if st & QUEST_STATE_FAIL and not pst & QUEST_STATE_FAIL:
                 log("[QUEST] id=%d event=failed" % q)
         for q in prev:

@@ -199,3 +199,59 @@ class QuestFlowTests(unittest.TestCase):
         self.assertNotIn(removed, player.quest_failed)
         self.assertIsNone(player.offer)
         self.assertIs(player.request_items, outstanding)
+
+
+    def test_tracking_reports_event_credit_and_waits_for_other_required_objectives(self):
+        quest, event_id, kill_id, optional_id = 27152, 261620, 261619, 266666
+        objectives = [
+            {"id": event_id, "type": 10, "storage": 1, "object": 0xFFFFFFFF, "amount": 0, "flags": 0},
+            {"id": kill_id, "type": 0, "storage": 0, "object": 45155, "amount": 1, "flags": 0},
+            {"id": optional_id, "type": 0, "storage": 2, "object": 45156, "amount": 1, "flags": 4},
+        ]
+        definition = {"found": True, "title": "Test quest", "next_quest": 27153, "objectives": objectives}
+        discovery = SimpleNamespace(quest=Mock(return_value=definition), quests={quest: definition})
+        progress = quest_progress.QuestProgress(None)
+        world = SimpleNamespace(emit=Mock(), quest_discovery=discovery, quest_progress=progress)
+        player = world.play = PlayState(world)
+        fields = {}
+        player.me = lambda: SimpleNamespace(fields=fields)
+        progress.track(world, [str(quest)])
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["progress"]["status"]), ("tracking", "none"))
+
+        fields[UF_PLAYER_QUEST_LOG] = quest
+        progress.observe_tracking(world)
+        accepted = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(accepted["progress"]["remaining_objectives"], [event_id, kill_id])
+
+        fields[UF_PLAYER_QUEST_LOG + 1] = 0x100 << 1
+        progress.observe_tracking(world)
+        first = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((first["progress"]["status"], first["changed_objectives"]), ("incomplete", [event_id]))
+        self.assertEqual(first["progress"]["remaining_objectives"], [kill_id])
+        world.emit.reset_mock()
+        progress.observe_tracking(world)
+        world.emit.assert_not_called()
+
+        fields[UF_PLAYER_QUEST_LOG + 2] = 1
+        fields[UF_PLAYER_QUEST_LOG + 1] |= 1
+        progress.observe_tracking(world)
+        done = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((done["previous_status"], done["progress"]["status"]), ("incomplete", "complete"))
+        self.assertEqual(done["changed_objectives"], [kill_id])
+        self.assertEqual(done["progress"]["remaining_objectives"], [])
+        self.assertEqual(done["progress"]["next_quest"], 27153)
+
+        progress.track(world, ["off"])
+        world.emit.reset_mock()
+        progress.observe_tracking(world)
+        world.emit.assert_not_called()
+
+    def test_quest_log_can_revoke_completion_after_progress_is_lost(self):
+        quest = 27152
+        player = PlayState(SimpleNamespace())
+        player.quest_log = lambda: {quest: {"state": 0, "counts": [0]}}
+        player.quest_prev = {quest: (1, (0,))}
+        player.quest_completed_pkt.add(quest)
+        player._quest_diff()
+        self.assertEqual(player.quest_status(quest), "incomplete")

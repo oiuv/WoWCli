@@ -10,6 +10,7 @@ COMMAND_HELP = {
     "Session": ["help", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
                 "resume", "plugins", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
+               "quest-track [QUEST_ID|off]",
                "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
                "quest-item QUEST_ID", "quest-use QUEST_ID [GUID|self|at=X,Y,Z] [timeout=SECONDS]",
                "accept GIVER_ENTRY QUEST_ID", "abandon QUEST_ID [timeout=SECONDS]",

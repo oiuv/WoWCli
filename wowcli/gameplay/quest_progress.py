@@ -1,4 +1,4 @@
-"""Quest log observations and persistent quest completion bits."""
+"""Quest log observations, live tracking, and persistent quest completion bits."""
 
 import math
 import struct
@@ -14,6 +14,7 @@ REMOVE_QUEST = 0x0779
 CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, AREA_TRIGGER = 4, 5, 6, 7, 8, 10
 LIVE_REQUIREMENTS = {CURRENCY, MIN_REPUTATION, MAX_REPUTATION, MONEY}
 META_CONQUEST_CATEGORY = 89  # This realm omits these currencies from the wallet packets.
+OPTIONAL_OBJECTIVE = 0x04
 
 
 def currency_requirement(world, currency_id, amount):
@@ -143,6 +144,8 @@ class QuestProgress:
     def __init__(self, catalog):
         self.catalog = catalog
         self.bits = None
+        self.tracked_quest = None
+        self.last_observation = None
 
     def receive(self, opcode, reader):
         if opcode == INITIAL_SETUP:
@@ -173,6 +176,18 @@ class QuestProgress:
         offset, index = divmod(bit - 1, 8)
         return bool(self.bits[offset] & (1 << index))
 
+    def _entry(self, world, quest, active):
+        player = world.play
+        definition = world.quest_discovery.quests.get(quest, {})
+        objectives = [dict(row, **objective_progress(world, row, active))
+                      for row in definition.get("objectives", ())]
+        return {
+            "quest": quest, "title": definition.get("title"), "status": player.quest_status(quest),
+            "rewarded_bit": self.completed(quest), "objectives": objectives,
+            "slot": active["slot"] if active else None, "timer": timer_snapshot(active),
+            "receipt": player.quest_receipts.get(quest),
+        }
+
     def journal(self, world, args):
         if len(args) > 1:
             raise ValueError("usage: quest-journal [QUEST_ID]")
@@ -180,18 +195,61 @@ class QuestProgress:
         ids = [int(args[0])] if args else sorted(player.quest_log())
         if any(not 0 < quest <= 0xFFFFFFFF for quest in ids):
             raise ValueError("quest ID is out of range")
-        discovery = world.quest_discovery
-        discovery.prime_quests(world, ids)
+        world.quest_discovery.prime_quests(world, ids)
         log = player.quest_log()
-        entries = []
-        for quest in ids:
-            definition = discovery.quests.get(quest, {})
-            active = log.get(quest)
-            objectives = [dict(row, **objective_progress(world, row, active))
-                          for row in definition.get("objectives", ())]
-            entry = {"quest": quest, "title": definition.get("title"), "status": player.quest_status(quest),
-                     "rewarded_bit": self.completed(quest), "objectives": objectives,
-                     "slot": active["slot"] if active else None, "timer": timer_snapshot(active),
-                     "receipt": player.quest_receipts.get(quest)}
-            entries.append(entry)
-        emit_data(world, "quest_journal", {"quests": entries})
+        emit_data(world, "quest_journal", {"quests": [self._entry(world, quest, log.get(quest)) for quest in ids]})
+
+    def _tracking_snapshot(self, world, quest):
+        active = world.play.quest_log().get(quest)
+        snapshot = self._entry(world, quest, active)
+        definition = world.quest_discovery.quests.get(quest, {})
+        timer = snapshot.pop("timer")
+        snapshot["deadline_unix"] = timer["deadline_unix"] if timer else None
+        snapshot["next_quest"] = definition.get("next_quest") or None
+        if active:
+            required = [row for row in snapshot["objectives"] if not row["flags"] & OPTIONAL_OBJECTIVE]
+            snapshot["remaining_objectives"] = [row["id"] for row in required if row["complete"] is False]
+            snapshot["unobserved_objectives"] = [row["id"] for row in required if row["complete"] is None]
+        else:
+            snapshot["remaining_objectives"] = []
+            snapshot["unobserved_objectives"] = []
+        return snapshot
+
+    def track(self, world, args):
+        if len(args) > 1:
+            raise ValueError("usage: quest-track [QUEST_ID|off]")
+        if args and args[0].lower() == "off":
+            previous = self.tracked_quest
+            self.tracked_quest = self.last_observation = None
+            emit_data(world, "quest_track", {"status": "stopped", "quest": previous})
+            return
+        quest = self.tracked_quest
+        if args:
+            quest = int(args[0])
+            if not 0 < quest <= 0xFFFFFFFF:
+                raise ValueError("quest ID is out of range")
+            definition = world.quest_discovery.quest(world, quest)
+            if not definition:
+                raise ValueError("quest details did not arrive from the realm")
+            if not definition["found"]:
+                raise ValueError("quest was not found on this realm")
+        if quest is None:
+            emit_data(world, "quest_track", {"status": "inactive", "quest": None})
+            return
+        self.last_observation = self._tracking_snapshot(world, quest)
+        self.tracked_quest = quest
+        emit_data(world, "quest_track", {"status": "tracking", "progress": self.last_observation})
+
+    def observe_tracking(self, world):
+        if self.tracked_quest is None:
+            return
+        current = self._tracking_snapshot(world, self.tracked_quest)
+        previous = self.last_observation
+        if current == previous:
+            return
+        self.last_observation = current
+        before = {row["id"]: row for row in previous["objectives"]}
+        changed = [row["id"] for row in current["objectives"] if row != before.get(row["id"])]
+        emit_data(world, "quest_progress_changed", {
+            "previous_status": previous["status"], "changed_objectives": changed, "progress": current,
+        })

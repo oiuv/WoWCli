@@ -52,6 +52,23 @@ actual trigger and check the quest log for progress.
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
 
+## Track a multi-stage quest
+
+Run `quest-track QUEST_ID` to select one quest. The `quest_track` event gives
+its current state. Keep playing with the usual commands. A
+`quest_progress_changed` event lists changed objective IDs and the updated
+quest snapshot when the realm updates the tracked quest. The snapshot lists
+known incomplete required objectives in `remaining_objectives` and required
+objectives with unavailable counts in `unobserved_objectives`. Check the
+quest's `status` before turning it in. A finished objective can leave other
+objectives open.
+
+Use `quest-track` to print the current selection, or `quest-track off` to clear
+it. The tracker can be selected before acceptance. It includes the realm's
+next quest ID when the quest template provides one. Use the quest giver to
+check whether that quest is available. Select the tracker again after
+changing character or reconnecting.
+
 ## Use an item provided by a quest
 
 Run `quest-item QUEST_ID` to see the item listed by the realm as part of
@@ -125,3 +142,13 @@ the same deadline showed 49 seconds remaining. The realm sent
 `quest_timer_failed` at expiry, and the journal reported `failed`.
 On the live realm, *Fel Moss Corruption* (28714) continued to show its
 objectives with no timer.
+
+An ordinary level 60 priest selected and accepted *Unusual Behavior... Even
+For Gnolls* (27152) on an isolated build 18414 realm. The fixture supplied the
+prerequisite and moved the priest between the quest giver and the investigation
+area. The priest walked into trigger 6238 normally. The
+tracker recorded objective 261620 and showed the quest in progress with
+Moldfang (261619) remaining. After the priest killed Moldfang and turned in
+the quest, the tracker saw the reward and named quest 27153. The realm also
+added 27153 to the quest log. The JSONL log recorded the stages, and
+`quest-track off` cleared the selection.
