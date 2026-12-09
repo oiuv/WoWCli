@@ -4,7 +4,7 @@ from collections import deque
 import shlex
 import struct
 
-from wowcli.gameplay import guild_bank_packets as wire, inventory
+from wowcli.gameplay import guild_bank_packets as wire, inventory, item_use
 from wowcli.gameplay.guild import membership
 from wowcli.session import emit_data
 
@@ -12,6 +12,7 @@ from wowcli.session import emit_data
 USAGE = {
     "guild-bank": "BANK_ENTRY [TAB]",
     "guild-bank-buy-tab": "BANK_ENTRY confirm=1",
+    "guild-bank-redeem-voucher": "BANK_ENTRY TAB confirm=1",
     "guild-bank-deposit-money": "BANK_ENTRY COPPER",
     "guild-bank-withdraw-money": "BANK_ENTRY COPPER",
     "guild-bank-deposit": "BANK_ENTRY BAG BAG_SLOT TAB BANK_SLOT [count=N]",
@@ -26,6 +27,9 @@ VIEW, PUT, MODIFY_TAB, WITHDRAW_GOLD = 0x01, 0x02, 0x00400000, 0x00080000
 GO_TYPE = 34
 MAX_MONEY = 99999999999
 TAB_PRICES = (1000000, 2500000, 5000000, 10000000, 25000000, 50000000)
+# The two tab-8 items share the same unlock spell in build 18414.
+TAB_VOUCHERS = {7: (62286,), 8: (62287, 68136)}
+SPELL_FAILED_NOT_READY = 70
 
 
 def _position(text, limit, label):
@@ -156,7 +160,7 @@ class GuildBank:
         if tab >= wire.TABS:
             return {"status": "all_tabs_unlocked"}
         if tab >= len(TAB_PRICES):
-            return {"status": "voucher_required", "tab": tab + 1}
+            return {"status": "voucher_required", "tab": tab + 1, "voucher_item_ids": TAB_VOUCHERS[tab + 1]}
         price, before = TAB_PRICES[tab], world.play.me().u64(wallet_field)
         if before < price:
             return {"status": "insufficient_money", "price_copper": price}
@@ -169,6 +173,37 @@ class GuildBank:
         result = {"status": "purchased" if purchased else "unconfirmed", "tab": tab + 1,
                   "price_copper": price, "spent_copper": spent, "tabs": current["tabs"] if current else None}
         return result if purchased else result | (self._failure(world) or {})
+
+    def _redeem(self, world, writer, pack, guid, bank, permissions, guild_field, guild_guid, tab):
+        next_tab = permissions["purchased_tabs"] + 1
+        result = {"tab": tab, "voucher_item_ids": TAB_VOUCHERS[tab]}
+        if permissions["rank_id"] != 0:
+            return dict(result, status="permission_denied")
+        if tab < next_tab:
+            return dict(result, status="tab_already_unlocked")
+        if tab > next_tab:
+            return dict(result, status="previous_tabs_locked", next_tab=next_tab)
+        if len(bank["tabs"]) != next_tab - 1:
+            return dict(result, status="unconfirmed")
+
+        items = world.play.inventory()
+        voucher = next((row for row in items if row[3] in TAB_VOUCHERS[tab] and row[4] > 0), None)
+        if voucher is None:
+            return dict(result, status="voucher_required")
+        bag, slot, item_guid, entry, _ = voucher
+        before = sum(count for _, _, _, item, count in items if item == entry)
+        use = item_use.confirm(world, bag, slot, item_guid, entry, timeout=12.0)
+        current = self._list(world, writer, pack, guid)
+        consumed = before - world.play.item_count(entry)
+        same_guild = membership(world, guild_field) == guild_guid
+        unlocked = current is not None and same_guild and len(current["tabs"]) == tab
+        status = "unconfirmed"
+        if unlocked and consumed == 1:
+            status = "redeemed"
+        elif not unlocked and consumed == 0 and use["status"] in {"cooldown", "rejected"}:
+            status = "cooldown" if use.get("reason") == SPELL_FAILED_NOT_READY else use["status"]
+        return dict(result, status=status, voucher_item_id=entry, consumed=consumed, item_use=use,
+                    tabs=current["tabs"] if current is not None and same_guild else None)
 
     def _state(self, world, writer, pack, guid, tab, bank):
         return bank if tab == 0 else self._list(world, writer, pack, guid, tab)
@@ -330,13 +365,21 @@ class GuildBank:
     def execute(self, world, writer, pack, fields, wallet_field, verb, line):
         args = shlex.split(line)[1:]
         limits = {"guild-bank": (1, 2), "guild-bank-buy-tab": (2,), "guild-bank-deposit-money": (2,),
-                  "guild-bank-withdraw-money": (2,), "guild-bank-deposit": (5, 6), "guild-bank-withdraw": (3, 4),
+                  "guild-bank-redeem-voucher": (3,), "guild-bank-withdraw-money": (2,),
+                  "guild-bank-deposit": (5, 6), "guild-bank-withdraw": (3, 4),
                   "guild-bank-move": (5, 6), "guild-bank-tab": (4,), "guild-bank-note": (2, 3), "guild-bank-log": (2,)}
-        if len(args) not in limits[verb] or (verb == "guild-bank-buy-tab" and args[1] != "confirm=1"):
+        confirmation_required = verb in {"guild-bank-buy-tab", "guild-bank-redeem-voucher"}
+        if len(args) not in limits[verb] or (confirmation_required and args[-1] != "confirm=1"):
             raise ValueError(f"usage: {verb} {USAGE[verb]}")
         entry = int(args[0])
         if not 0 < entry <= 0xFFFFFFFF or world.play.is_dead():
             raise ValueError("a living character and positive bank entry are required")
+
+        tab = None
+        if verb == "guild-bank-redeem-voucher":
+            tab = int(args[1])
+            if tab not in TAB_VOUCHERS:
+                raise ValueError("choose voucher tab 7 or 8")
 
         guild_guid = membership(world, fields[0])
         if not guild_guid:
@@ -355,6 +398,9 @@ class GuildBank:
                 result = self._overview(world, writer, pack, obj.guid, bank, permissions, args[1:])
             elif verb == "guild-bank-buy-tab":
                 result = self._buy(world, writer, pack, obj.guid, bank, permissions, wallet_field)
+            elif verb == "guild-bank-redeem-voucher":
+                result = self._redeem(world, writer, pack, obj.guid, bank, permissions,
+                                      fields[0], guild_guid, tab)
             elif verb in {"guild-bank-deposit-money", "guild-bank-withdraw-money"}:
                 result = self._balance(world, verb, pack, obj.guid, wallet_field, bank, permissions, args[1])
             elif verb in {"guild-bank-tab", "guild-bank-note"}:

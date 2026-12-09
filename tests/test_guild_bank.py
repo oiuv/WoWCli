@@ -1,8 +1,10 @@
 import struct
 import unittest
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader, packed_guid
 from wowcli.gameplay import guild_bank_packets as wire
+from wowcli.gameplay.guild_bank import GuildBank
 
 
 class GuildBankPacketTests(unittest.TestCase):
@@ -62,6 +64,56 @@ class GuildBankPacketTests(unittest.TestCase):
             "actor_guid": "19", "event": "deposit_money", "event_code": 4, "age_seconds": 15,
             "item_id": None, "count": None, "money_copper": 123456, "destination_tab": None,
         }])
+
+
+class GuildBankVoucherTests(unittest.TestCase):
+    def setUp(self):
+        self.bank = GuildBank()
+        self.world = Mock()
+        self.items = [(255, 24, 123, 62286, 1), (255, 25, 124, 68136, 1)]
+        self.world.play.inventory.return_value = self.items
+        self.permissions = {"purchased_tabs": 6, "rank_id": 0}
+        self.initial = {"tabs": [{"tab": tab} for tab in range(1, 7)]}
+
+    def redeem(self, tab):
+        return self.bank._redeem(self.world, BitWriter, packed_guid, 100, self.initial,
+                                 self.permissions, 0, 200, tab)
+
+    def test_out_of_order_leaves_the_carried_voucher_alone(self):
+        with patch("wowcli.gameplay.guild_bank.item_use.confirm") as use:
+            result = self.redeem(8)
+        self.assertEqual(result["status"], "previous_tabs_locked")
+        self.assertEqual(result["next_tab"], 7)
+        use.assert_not_called()
+
+    def test_uses_only_the_voucher_for_the_requested_tab(self):
+        self.items.pop(0)
+        with patch("wowcli.gameplay.guild_bank.item_use.confirm") as use:
+            result = self.redeem(7)
+        self.assertEqual(result["status"], "voucher_required")
+        self.assertEqual(result["voucher_item_ids"], (62286,))
+        use.assert_not_called()
+
+    def test_consumption_without_a_new_tab_is_unconfirmed(self):
+        self.world.play.item_count.return_value = 0
+        with (patch("wowcli.gameplay.guild_bank.membership", return_value=200),
+              patch.object(self.bank, "_list", return_value=self.initial),
+              patch("wowcli.gameplay.guild_bank.item_use.confirm",
+                    return_value={"status": "executed"}) as use):
+            result = self.redeem(7)
+        use.assert_called_once_with(self.world, 255, 24, 123, 62286, timeout=12.0)
+        self.assertEqual(result["status"], "unconfirmed")
+        self.assertEqual(result["consumed"], 1)
+
+    def test_not_ready_cast_reports_cooldown_without_consumption(self):
+        self.world.play.item_count.return_value = 1
+        with (patch("wowcli.gameplay.guild_bank.membership", return_value=200),
+              patch.object(self.bank, "_list", return_value=self.initial),
+              patch("wowcli.gameplay.guild_bank.item_use.confirm",
+                    return_value={"status": "rejected", "reason": 70})):
+            result = self.redeem(7)
+        self.assertEqual(result["status"], "cooldown")
+        self.assertEqual(result["consumed"], 0)
 
 
 if __name__ == "__main__":

@@ -79,6 +79,7 @@ COMMAND_HELP = {
                              "guild-rank-delete RANK_ID confirm=1", "guild-rank-move RANK_ID up|down",
                              "guild-disband confirm=1"],
     "Guild bank": ["guild-bank BANK_ENTRY [TAB]", "guild-bank-buy-tab BANK_ENTRY confirm=1",
+                   "guild-bank-redeem-voucher BANK_ENTRY TAB confirm=1",
                    "guild-bank-deposit-money BANK_ENTRY COPPER", "guild-bank-withdraw-money BANK_ENTRY COPPER",
                    "guild-bank-deposit BANK_ENTRY BAG BAG_SLOT TAB BANK_SLOT [count=N]",
                    "guild-bank-withdraw BANK_ENTRY TAB BANK_SLOT [count=N]",

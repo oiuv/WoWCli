@@ -273,7 +273,7 @@ verb in `wowcli/cli.py`.
 | Guild charters | `guild-charter-buy`, `guild-charter-offer`, `guild-charter-sign`, `guild-charter-turn-in`. [Guild charter guide](docs/guild-charter.md) |
 | Guild administration | `guild-ranks`, `guild-rank-add`, `guild-rank-edit`, `guild-rank-move`, `guild-rank-delete`, `guild-disband`. [Guild administration guide](docs/guild-administration.md) |
 | Guild Finder | `guild-find`, `guild-recruit-post`, `guild-recruits`. [Guild Finder guide](docs/guild-finder.md) |
-| Guild bank | `guild-bank`, item and money transfers, tab purchases and notes, item and money logs. [Guild bank guide](docs/guild-bank.md) |
+| Guild bank | `guild-bank`, item and money transfers, tab purchases and voucher redemption, tab notes and logs. [Guild bank guide](docs/guild-bank.md) |
 | Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/contacts.md#chat-channels) |
 | Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/contacts.md#find-online-players) |
 | Text emotes | `emotes [NAME_OR_ID]`, `emote NAME_OR_ID [TARGET_GUID\|self]`. [Text emotes](docs/contacts.md#text-emotes) |
