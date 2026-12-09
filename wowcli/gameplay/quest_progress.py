@@ -2,6 +2,7 @@
 
 import math
 import struct
+import time
 
 from wowcli.session import emit_data
 
@@ -34,6 +35,16 @@ def objective_progress(objective, log_entry, known_spells):
             required = 1
     return {"progress": count, "progress_source": source,
             "complete": count >= required if count is not None and required > 0 else None}
+
+
+def timer_snapshot(log_entry):
+    # The realm sends an absolute Unix deadline, zero for untimed quests, or one on failure.
+    deadline = log_entry.get("deadline_unix", 0) if log_entry else 0
+    if deadline <= 1:
+        return None
+    return {"deadline_unix": deadline,
+            "remaining_seconds": max(0, deadline - int(time.time())),
+            "source": "quest_log"}
 
 
 def decode_initial_setup(reader):
@@ -126,6 +137,7 @@ class QuestProgress:
                           for row in definition.get("objectives", ())]
             entry = {"quest": quest, "title": definition.get("title"), "status": player.quest_status(quest),
                      "rewarded_bit": self.completed(quest), "objectives": objectives,
-                     "slot": active["slot"] if active else None, "receipt": player.quest_receipts.get(quest)}
+                     "slot": active["slot"] if active else None, "timer": timer_snapshot(active),
+                     "receipt": player.quest_receipts.get(quest)}
             entries.append(entry)
         emit_data(world, "quest_journal", {"quests": entries})

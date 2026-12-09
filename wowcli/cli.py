@@ -7019,7 +7019,8 @@ class PlayState:
             for i in range(12):
                 v = me.fields.get(base + 2 + i, 0)
                 counts += [v & 0xFFFF, v >> 16]
-            out[qid] = {"slot": s, "state": me.fields.get(base + 1, 0), "counts": counts}
+            out[qid] = {"slot": s, "state": me.fields.get(base + 1, 0), "counts": counts,
+                        "deadline_unix": me.fields.get(base + 14, 0)}
         return out
 
     def quest_status(self, qid):
@@ -7028,7 +7029,7 @@ class PlayState:
         log_ = self.quest_log()
         if qid in log_:
             st = log_[qid]["state"]
-            if st & QUEST_STATE_FAIL:
+            if st & QUEST_STATE_FAIL or qid in self.quest_failed:
                 return "failed"
             if st & QUEST_STATE_COMPLETE or qid in self.quest_completed_pkt:
                 return "complete"
@@ -7257,7 +7258,13 @@ class PlayState:
                 log("[QUEST] id=%d event=complete" % qid)
         elif op in (SMSG_QUESTUPDATE_FAILED, SMSG_QUESTUPDATE_FAILEDTIMER, SMSG_QUESTGIVER_QUEST_FAILED) and len(body) >= 4:
             qid = struct.unpack_from("<I", body, 0)[0]
-            self.quest_failed.add(qid)
+            if op != SMSG_QUESTGIVER_QUEST_FAILED:
+                self.quest_failed.add(qid)
+            if op == SMSG_QUESTUPDATE_FAILEDTIMER:
+                timer = quest_progress.timer_snapshot(self.quest_log().get(qid))
+                session.emit_data(w, "quest_timer_failed", {
+                    "quest": qid, "deadline_unix": timer["deadline_unix"] if timer else None,
+                })
             reason = struct.unpack_from("<I", body, 4)[0] if op == SMSG_QUESTGIVER_QUEST_FAILED and len(body) >= 8 else None
             # SMSG_QUESTGIVER_QUEST_FAILED carries an InventoryResult (e.g. 50 = bags full): the reward did not fit
             log("[QUEST] id=%d event=failed%s" % (qid, "" if reason is None else " reward-error=%d" % reason))

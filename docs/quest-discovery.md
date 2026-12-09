@@ -27,6 +27,10 @@ actual trigger and check the quest log for progress.
   realm's completion data and the ID mapping in the extracted `QuestV2.dbc`. A
   null value means WoWCli could not determine the bit for that quest. A receipt
   is available when this session received the server's reward confirmation.
+- For a timed quest, `quest-journal` also reports the realm's Unix deadline
+  and estimated remaining seconds in `timer`. The estimate uses the local
+  clock. The `quest_timer_failed` event reports a timer failure sent by the
+  realm.
 - `abandon QUEST_ID` removes an active quest. `quest_abandon_result` reports
   `abandoned` after the realm clears the quest's slot and `not_in_log` when
   the quest is already absent. If confirmation times out, the result is
@@ -106,3 +110,11 @@ found Foreman's Blackjack (16114) in the player's bags. Using it with
 `quest-use 25134 GUID` woke a sleeping peon and advanced the objective from
 0/4 to 1/4. The item remained in the bags. A fresh login confirmed both the
 saved objective count and the item.
+
+On an isolated game realm, a level 1 night elf accepted *The Balance of
+Nature* (28713) from a test quest giver with a 75-second limit. The journal
+showed 75 seconds, then 72 seconds. After a normal logout and fresh login,
+the same deadline showed 49 seconds remaining. The realm sent
+`quest_timer_failed` at expiry, and the journal reported `failed`.
+On the live realm, *Fel Moss Corruption* (28714) continued to show its
+objectives with no timer.

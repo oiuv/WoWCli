@@ -1,9 +1,11 @@
+import json
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from wowcli.cli import BitWriter, ByteReader, PlayState
+from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_QUESTGIVER_QUEST_FAILED,
+                        SMSG_QUESTUPDATE_FAILEDTIMER, UF_PLAYER_QUEST_LOG)
 from wowcli.gameplay import quest_progress, quest_rewards
 
 
@@ -30,6 +32,38 @@ class QuestFlowTests(unittest.TestCase):
             with self.subTest(log=log):
                 self.assertEqual(quest_progress.objective_progress(objective, log, set()),
                                  {"progress": 1, "progress_source": "quest_log", "complete": True})
+
+    def test_quest_journal_reads_and_counts_down_the_realm_deadline(self):
+        quest, start = 3522, 1800000000
+        world = SimpleNamespace(emit=Mock(), quest_discovery=SimpleNamespace(prime_quests=Mock(), quests={}))
+        world.quest_progress = quest_progress.QuestProgress(None)
+        player = world.play = PlayState(world)
+        fields = {UF_PLAYER_QUEST_LOG: quest, UF_PLAYER_QUEST_LOG + 14: start + 300}
+        player.me = lambda: SimpleNamespace(fields=fields)
+        with patch("wowcli.gameplay.quest_progress.time.time", side_effect=(start, start + 13, start + 301)):
+            for remaining in (300, 287, 0):
+                world.quest_progress.journal(world, [str(quest)])
+                result = json.loads(world.emit.call_args.kwargs["data"])["quests"][0]
+                self.assertEqual(result["timer"], {"deadline_unix": start + 300,
+                                                    "remaining_seconds": remaining, "source": "quest_log"})
+                self.assertEqual(result["status"], "incomplete")
+        for sentinel in (0, 1):
+            fields[UF_PLAYER_QUEST_LOG + 14] = sentinel
+            self.assertIsNone(quest_progress.timer_snapshot(player.quest_log()[quest]))
+
+    def test_timer_failure_updates_status_without_confusing_a_reward_rejection(self):
+        quest, end = 3522, 1800000300
+        world = SimpleNamespace(emit=Mock())
+        player = PlayState(world)
+        player.quest_log = lambda: {quest: {"state": 0, "deadline_unix": end}}
+        player._on_packet(SMSG_QUESTGIVER_QUEST_FAILED, struct.pack("<II", quest, 50))
+        self.assertEqual(player.quest_status(quest), "incomplete")
+        world.emit.assert_not_called()
+
+        player._on_packet(SMSG_QUESTUPDATE_FAILEDTIMER, struct.pack("<I", quest))
+        self.assertEqual(player.quest_status(quest), "failed")
+        self.assertEqual(world.emit.call_args.args, ("quest_timer_failed",))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {"quest": quest, "deadline_unix": end})
 
     def test_offer_keeps_server_giver_and_each_reward_quantity(self):
         values = [0] * 72
