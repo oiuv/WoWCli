@@ -1,0 +1,104 @@
+import json
+import struct
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli.cli import BitWriter, ByteReader, run_verb
+from wowcli.gameplay import lfg_eligibility as lfg
+
+
+def player_reply():
+    bits = BitWriter()
+    bits.bits(1, 20)
+    bits.bit(1)
+    bits.bits(1, 17)
+    bits.bit(1)
+    bits.bit(1)
+    for size, count in ((21, 0), (19, 1), (20, 1), (21, 0), (20, 1), (21, 0), (21, 1)):
+        bits.bits(count, size)
+    bits.bits(0x44, 8)  # Character GUID 0x1234.
+    fields = [
+        800, 0, 124, 2, 1003, 4, 0,    # XP and one shortage reward.
+        0, 0, 150, 2, 1005, 125,       # Copper and one ordinary reward item.
+        0, 0, 1, 1, 0, 0x06000102,    # Random Classic Dungeon.
+        396, 200, 0, 0, 0, 1, 1, 14, 1,
+        0x01000001, 2, 100, 70,        # Wailing Caverns lock.
+    ]
+    return bits.flush() + b"\x35\x13" + struct.pack("<" + "I" * len(fields), *fields)
+
+
+def party_reply():
+    bits = BitWriter()
+    bits.bits(1, 22)
+    bits.bit(1)
+    bits.bits(0x21, 8)  # Character GUID 0x1234.
+    bits.bits(1, 20)
+    return bits.flush() + struct.pack("<IIII", 70, 0x01000001, 100, 4) + b"\x35\x13"
+
+
+class LfgEligibilityTests(unittest.TestCase):
+    def test_player_rewards_and_lock(self):
+        guid, options, locks = lfg.decode_player_info(ByteReader(player_reply()))
+        self.assertEqual(guid, str(0x1234))
+        option, = options
+        self.assertEqual((option["id"], option["type_id"], option["experience"], option["encounter_mask"]),
+                         (258, 6, 800, 14))
+        self.assertEqual(option["items"], [{"id": 1005, "count": 2, "display_id": 125}])
+        self.assertEqual(option["currencies"], [{"id": 396, "amount": 2}])
+        self.assertEqual(option["shortages"], [
+            {"tier": 0, "role_mask": 4, "items": [{"id": 124, "count": 2, "display_id": 1003}]}
+        ])
+        self.assertEqual(locks, [{"id": 1, "type_id": 1, "code": 2, "reason": "level_too_low",
+                                  "required_item_level": 100, "current_item_level": 70}])
+        with self.assertRaises(ValueError):
+            lfg.decode_player_info(ByteReader(player_reply() + b"\0"))
+
+    def test_party_filters_and_uses_distinct_request(self):
+        client = lfg.LfgEligibility()
+        world = SimpleNamespace(lfg_eligibility=client, send_packet=Mock(), emit=Mock(),
+                                party=SimpleNamespace(group=None),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Wailing Caverns"}))
+        run_verb(world, None, "lfg-party-locks 1", strict=True)
+        world.send_packet.assert_not_called()
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "not_in_group")
+
+        def wait(condition, timeout):
+            self.assertFalse(condition())
+            client.receive(lfg.PARTY_INFO, ByteReader(party_reply()))
+            return condition()
+
+        world.play = SimpleNamespace(_wait=wait)
+        world.party.group = {"members": [{"guid": str(0x1234), "name": "Starwillow"}]}
+        run_verb(world, None, "lfg-party-locks wAiling caVerns", strict=True)
+        world.send_packet.assert_called_once_with(lfg.REQUEST, b"\x00\x00")
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(result["status"], "confirmed")
+        member, = result["members"]
+        self.assertEqual(member["name"], "Starwillow")
+        lock, = member["locks"]
+        self.assertEqual((lock["reason"], lock["required_item_level"], lock["current_item_level"]),
+                         ("item_level_too_low", 100, 70))
+
+    def test_player_requires_matching_character_reply(self):
+        client = lfg.LfgEligibility()
+        world = SimpleNamespace(lfg_eligibility=client, char_guid=100,
+                                send_packet=Mock(), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+
+        def wait(condition, timeout):
+            self.assertFalse(condition())
+            client.receive(lfg.PLAYER_INFO, ByteReader(player_reply()))
+            return condition()
+
+        world.play = SimpleNamespace(_wait=wait)
+        run_verb(world, None, "lfg-list", strict=True)
+        world.send_packet.assert_called_once_with(lfg.REQUEST, b"\x00\x80")
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {"status": "unconfirmed", "entries": None})
+
+        world.char_guid = 0x1234
+        run_verb(world, None, "lfg-locks 1", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(result["status"], "confirmed")
+        lock, = result["entries"]
+        self.assertEqual((lock["id"], lock["name"]), (1, None))

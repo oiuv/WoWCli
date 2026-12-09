@@ -53,7 +53,7 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_lockouts, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_lockouts, inventory, item_use, lfg_eligibility, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1205,6 +1205,7 @@ class WorldClient:
         self.reputation = reputation.Reputation()
         self.currency_wallet = currencies.CurrencyWallet()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
+        self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.achievements = achievements.Achievements()
         self.social = social.Contacts()
         self.whispers = whispers.Whispers()
@@ -1673,6 +1674,11 @@ class WorldClient:
                 self.currency_wallet.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("currency decode failed for 0x%04X: %s" % (op, exc))
+        elif op in lfg_eligibility.REPLIES:
+            try:
+                self.lfg_eligibility.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("LFG eligibility decode failed for 0x%04X: %s" % (op, exc))
         elif op == instance_lockouts.REPLY:
             try:
                 self.instance_lockouts.receive(ByteReader(body))
@@ -4328,6 +4334,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in achievements.COMMANDS:
         w.achievements.execute(w, verb, rest)
+        return
+    if verb in lfg_eligibility.COMMANDS:
+        w.lfg_eligibility.execute(w, verb, rest)
         return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)

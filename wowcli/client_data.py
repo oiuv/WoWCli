@@ -20,6 +20,7 @@ TABLES = {
     "area": "AreaTable.dbc",
     "map": "Map.dbc",
     "difficulty": "Difficulty.dbc",
+    "lfg-dungeon": "LfgDungeons.dbc",
     "achievement": "Achievement.dbc",
     "currency": "CurrencyTypes.dbc",
     "item-extended-cost": "ItemExtendedCost.db2",
@@ -508,6 +509,10 @@ class ClientCatalog:
             if table.fields != 19:
                 raise ValueError("expected the 19-column Map.dbc from build 18414")
             result.update(name=table.text(row, 5))
+        elif kind == "lfg-dungeon":
+            if table.fields != 29:
+                raise ValueError("expected the 29-column LfgDungeons.dbc from build 18414")
+            result.update(name=table.text(row, 1), difficulty_id=table.number(row, 8), category=table.number(row, 25))
         elif kind == "difficulty":
             if table.fields != 12:
                 raise ValueError("expected the 12-column Difficulty.dbc from build 18414")
