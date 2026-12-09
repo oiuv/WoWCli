@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import transports, travel
+from wowcli.gameplay import transport_ride, transports, travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4329,6 +4329,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "transports":
         transports.execute(w, rest)
         return
+    if verb == "transport-take":
+        transport_ride.execute(w, rest)
+        return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
@@ -5235,7 +5238,7 @@ def _session_budget(args_cli, steps):
     # chain step list would be killed by the budget it is supposed to merely backstop.
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
-                    "hearthstone": hearthstone.DEFAULT_TIMEOUT,
+                    "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
@@ -6036,15 +6039,21 @@ def mv_read_create_movement(r):
         r.u32()
     if has_living:
         if ut is not None:
-            ut.seq(r, 7); r.f32()
+            ut.seq(r, 7)
+            tx = r.f32()
             if ut_t3:
                 r.u32()
-            r.f32(); r.f32()
-            ut.seqs(r, (4, 1, 3)); r.f32()
+            to, ty = r.f32(), r.f32()
+            ut.seqs(r, (4, 1, 3))
+            tz = r.f32()
             ut.seq(r, 5)
             if ut_t2:
                 r.u32()
-            ut.seq(r, 0); r.i8(); ut.seqs(r, (6, 2)); r.u32()
+            ut.seq(r, 0)
+            out["transport_seat"] = r.i8()
+            ut.seqs(r, (6, 2))
+            out["transport_time"] = r.u32()
+            out["transport_local"] = (tx, ty, tz, to)
         g.seq(r, 4)
         spd = {}
         if has_spline:
@@ -7662,6 +7671,7 @@ class PlayState:
             if mv.get("pos") is not None and mv.get("self"):
                 self.w.pos = mv["pos"]
                 self.w.orientation = mv.get("orient", self.w.orientation)
+                transport_ride.observe_self(self.w, mv)
                 if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
                     self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
                     self.pending_worldport = None

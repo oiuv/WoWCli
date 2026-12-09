@@ -57,6 +57,22 @@ and departure from that sample. `sample_dock_node` identifies a stop when the
 reported position and progress agree. Until the object is observed, the command
 shows the schedule with `observation.status=unobserved`.
 
+## Taking a ferry
+
+From Ratchet, use `transport-take 20808 0` to ride The Maiden's Fancy
+to Booty Bay. From Booty Bay, use `transport-take 20808 1` to return.
+Use the same transport bundle and ground navigation data as above.
+
+The command walks to the pier, waits for the ferry's dock window and walks
+across the gangway. It follows the server's passenger state during the map
+change and continues to the pier at the destination. The default timeout is
+600 seconds and includes walking, waiting and sailing. Set it with
+`timeout=SECONDS`. Follow `transport_ride_progress` for boarding
+and map changes and `transport_ride_result` for the final position.
+
+The Maiden's Fancy has built-in gangway paths at both ports.
+`transports` lists the published schedules for the other boats and zeppelins.
+
 ## Live check
 
 An ordinary level 90 character on an isolated 5.4.8 realm walked through
@@ -76,3 +92,9 @@ A normal character on the isolated 5.4.8 realm observed The Maiden's Fancy
 at both Ratchet and Booty Bay. The realm reported the same transport GUID at
 both stops. Each reported position matched its dock while the progress sample
 was within the expected dwell interval.
+
+The same route was sailed both ways on the isolated realm. The fixture placed
+an ordinary player on the Ratchet pier to start. The client walked to the
+gangway, attached as a passenger, received the cross-map passenger state and
+walked onto each destination pier. The character continued inland after each
+leg. The final save showed the character on Kalimdor with no active transport.

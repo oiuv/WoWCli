@@ -1,0 +1,219 @@
+"""Walk onto scheduled transports, ride as a passenger and leave at a dock."""
+
+from dataclasses import dataclass
+import math
+import struct
+import time
+
+from wowcli.gameplay import transports
+from wowcli.session import emit_data
+
+
+DEFAULT_TIMEOUT = 600.0
+DOCK_MARGIN = 2.0
+WALK_SPEED = 3.5
+HEARTBEAT = 0.25
+
+
+@dataclass(frozen=True)
+class Gangway:
+    # The first point is on the pier. The other points follow the walkable
+    # ramp from its outer edge to a place on the main deck.
+    pier: tuple[float, float, float]
+    deck: tuple[tuple[float, float, float], ...]
+
+
+# Candidate paths measured on the 18414 world and the matching collision model.
+GANGWAYS = {
+    (20808, 6): Gangway((-3, -14.25, 5.865),
+                        ((-3, -12.8, 5.83), (-3, -11, 6.02), (-3, -9.5, 6.10), (-3, 0, 6.10))),
+    (20808, 16): Gangway((-3, 14.25, 6.677),
+                         ((-3, 12.8, 5.86), (-3, 11, 6.08), (-3, 10, 6.10), (-3, 0, 6.10))),
+}
+
+
+def _world_point(dock, local):
+    x, y, z = local
+    ax, ay, az = dock.node.position
+    cos, sin = math.cos(dock.orientation), math.sin(dock.orientation)
+    return ax + x * cos - y * sin, ay + x * sin + y * cos, az + z
+
+
+def _local_point(dock, position):
+    ax, ay, az = dock.node.position
+    x, y, z = (component - anchor for component, anchor in zip(position, (ax, ay, az)))
+    cos, sin = math.cos(dock.orientation), math.sin(dock.orientation)
+    return x * cos + y * sin, -x * sin + y * cos, z
+
+
+def _is_transport(world, route):
+    guid = world.transport_guid
+    return (world.on_transport and guid is not None and transports.is_world_transport(guid)
+            and (guid & 0xFFFFFFFF) == route.spawn_id and world.transport_local is not None)
+
+
+def observe_self(world, movement):
+    """Adopt the passenger attached to our character by a server create block."""
+    guid = movement.get("transport", 0)
+    if transports.is_world_transport(guid) and "transport_local" in movement:
+        world.on_transport = True
+        world.transport_guid = guid
+        world.transport_local = movement["transport_local"]
+        world.transport_seat = movement["transport_seat"]
+    elif transports.is_world_transport(getattr(world, "transport_guid", None) or 0):
+        world.on_transport = False
+        world.transport_guid = None
+        world.transport_local = None
+
+
+def _phase(world, route):
+    sample = transports._observation(world, route, time.monotonic())
+    return sample.get("estimated_progress_ms"), sample.get("guid")
+
+
+def _docked(world, route, dock, minimum=0.0):
+    if world.map_id != dock.node.map_id or world.play.pending_worldport is not None:
+        return None
+    phase, guid = _phase(world, route)
+    if phase is not None and dock.arrival_ms + DOCK_MARGIN * 1000 <= phase < dock.departure_ms - minimum * 1000:
+        return int(guid)
+    return None
+
+
+def _walk_segments(world, dock, points, speed, allowed, swap=None):
+    """Use ordinary start, heartbeat and stop movement over a measured gangway."""
+    for index, destination in enumerate(points):
+        if not allowed():
+            return False
+        start = world.pos
+        distance = math.dist(start, destination)
+        if distance > 0.02:
+            heading = math.atan2(destination[1] - start[1], destination[0] - start[0]) % math.tau
+            count = math.ceil(distance / (speed * HEARTBEAT))
+            duration = distance / speed
+            world.move_forward(start, heading, start=True)
+            for step in range(1, count + 1):
+                world.pump(duration / count)
+                if not allowed():
+                    return False
+                fraction = step / count
+                point = tuple(a + (b - a) * fraction for a, b in zip(start, destination))
+                if world.on_transport:
+                    world.transport_local = (*_local_point(dock, point), (heading - dock.orientation) % math.tau)
+                world.move_forward(point, heading)
+            world.move_stop()
+        if swap is not None and swap[0] == index:
+            swap[1]()
+    return True
+
+
+def _report(world, route, status, **details):
+    data = {"status": status, "entry": route.entry, "spawn_id": route.spawn_id,
+            "map_id": world.map_id, "position": world.pos, **details}
+    emit_data(world, "transport_ride_result", data)
+
+
+def _step_off(world, route, dock, gangway, deadline):
+    speed = min(WALK_SPEED, world.play.run_speed())
+    deck = tuple(_world_point(dock, point) for point in reversed(gangway.deck))
+    pier = _world_point(dock, gangway.pier)
+    while time.monotonic() < deadline and _is_transport(world, route):
+        if world.play.is_dead():
+            return "character_unavailable"
+        if _docked(world, route, dock, minimum=15):
+            world.pos = _world_point(dock, world.transport_local[:3])
+            def allowed():
+                return time.monotonic() < deadline and not world.play.is_dead() and _docked(world, route, dock) is not None
+            detach = (len(deck), world.leave_transport_natural)
+            return "arrived" if _walk_segments(world, dock, (*deck, pier), speed, allowed, detach) else "walk_interrupted"
+        world.pump(0.5)
+    return "destination_dock_unconfirmed"
+
+
+def ride(world, route, origin, target, deadline):
+    """Run a route with known gangways. Stop on a valid deck if arrival times out."""
+    play = world.play
+    departure = GANGWAYS[(route.entry, origin.node.index)]
+    arrival = GANGWAYS[(route.entry, target.node.index)]
+    pier = _world_point(origin, departure.pier)
+    speed = min(WALK_SPEED, play.run_speed())
+    deck = tuple(_world_point(origin, point) for point in departure.deck)
+    remaining = lambda: max(0.0, deadline - time.monotonic())
+
+    def unavailable():
+        return play.is_dead() or play.on_taxi() or play.vehicle or play.pending_worldport is not None or not remaining()
+
+    if play.walk_to(lambda: pier, 0.2, "transport-take", [], timeout=remaining(), fail="return",
+                    abort_fn=unavailable, require_path=True) != "ok" or math.dist(world.pos, pier) > 0.55:
+        return "pier_unreachable"
+
+    minimum = math.dist(pier, deck[0]) + sum(math.dist(a, b) for a, b in zip(deck, deck[1:]))
+    minimum = minimum / speed + 5
+    emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "waiting_at_pier", "map_id": world.map_id})
+    while not unavailable():
+        guid = _docked(world, route, origin, minimum=minimum)
+        if guid is not None:
+            phase, _ = _phase(world, route)
+            to_arrival = ((target.arrival_ms - phase) % route.period_ms) / 1000
+            if remaining() < to_arrival + 12:
+                return "insufficient_time_for_voyage"
+
+            def allowed():
+                return not unavailable() and _docked(world, route, origin) == guid
+
+            def attach():
+                x, y, z = _local_point(origin, world.pos)
+                world.board_natural(guid, x, y, z)
+
+            if not _walk_segments(world, origin, deck, speed, allowed, (0, attach)):
+                return "walk_interrupted"
+            break
+        world.pump(0.5)
+    else:
+        return "departure_dock_unconfirmed"
+
+    emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "on_deck", "map_id": world.map_id})
+    while remaining() and not play.is_dead():
+        if world.map_id == target.node.map_id and play.pending_worldport is None:
+            if not _is_transport(world, route):
+                return "passenger_unconfirmed"
+            emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "cross_map_passenger",
+                                                        "map_id": world.map_id})
+            return _step_off(world, route, target, arrival, deadline)
+        world.pump(0.5)
+    return "worldport_unconfirmed"
+
+
+def execute(world, args):
+    positional = list(args)
+    timeout = DEFAULT_TIMEOUT
+    if positional and positional[-1].startswith("timeout="):
+        timeout = float(positional.pop().partition("=")[2])
+    if len(positional) != 2 or not all(value.isdecimal() for value in positional) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("usage: transport-take ENTRY MAP_ID [timeout=SECONDS]")
+    entry, map_id = map(int, positional)
+    try:
+        routes = world.client_catalog.transport_routes
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        routes = ()
+    route = next((route for route in routes if route.entry == entry), None)
+    if route is None:
+        emit_data(world, "transport_ride_result", {"status": "transport_route_unavailable", "entry": entry})
+        return
+    play = world.play
+    if world.pos is None or play.pending_worldport is not None or play.is_dead() or play.on_taxi() or play.vehicle:
+        _report(world, route, "character_unavailable")
+        return
+    docks = [dock for dock in route.docks if (entry, dock.node.index) in GANGWAYS]
+    target = next((dock for dock in docks if dock.node.map_id == map_id), None)
+    origin = next((dock for dock in docks if dock.node.map_id == world.map_id), None)
+    deadline = time.monotonic() + timeout
+    if target is None:
+        status = "destination_dock_unavailable"
+    elif _is_transport(world, route):
+        status = _step_off(world, route, target, GANGWAYS[(entry, target.node.index)], deadline)
+    elif origin is None or origin == target or world.on_transport:
+        status = "departure_dock_unavailable"
+    else:
+        status = ride(world, route, origin, target, deadline)
+    _report(world, route, status, target_map_id=map_id)

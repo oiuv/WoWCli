@@ -1,0 +1,57 @@
+from types import SimpleNamespace
+import unittest
+
+from wowcli.gameplay import transport_ride
+from wowcli.transport_data import Dock, PathNode
+
+
+class TransportRideTests(unittest.TestCase):
+    def test_regular_worldport_adopts_the_server_passenger_offset(self):
+        world = SimpleNamespace(on_transport=False, transport_guid=None, transport_local=None)
+        guid = 0x1FC0000000000007
+        transport_ride.observe_self(world, {"transport": guid, "transport_seat": -1,
+                                            "transport_local": (-3.0, 0.0, 6.1, 0.5)})
+        self.assertTrue(world.on_transport)
+        self.assertEqual(world.transport_guid, guid)
+        self.assertEqual(world.transport_local, (-3.0, 0.0, 6.1, 0.5))
+        transport_ride.observe_self(world, {"transport": 0})
+        self.assertFalse(world.on_transport)
+        self.assertIsNone(world.transport_local)
+
+    def test_transforms_use_ship_orientation_and_height(self):
+        dock = Dock(PathNode(6, 1, (10.0, 20.0, 4.0), 2, 60), 0, 60_000, 1.7)
+        local = (-3.0, 12.8, 5.8)
+        point = transport_ride._world_point(dock, local)
+        returned = transport_ride._local_point(dock, point)
+        for a, b in zip(local, returned):
+            self.assertAlmostEqual(a, b)
+
+    def test_crossing_keeps_the_passenger_offset_at_each_step(self):
+        class Walker:
+            pos = (100.0, 200.0, 6.0)
+            on_transport = False
+            transport_local = None
+
+            def move_forward(self, position, orientation, *, start=False):
+                self.pos = position
+                if not start and self.on_transport:
+                    observed_offsets.append(self.transport_local[:3])
+
+            def move_stop(self):
+                pass
+
+            def pump(self, seconds):
+                elapsed.append(seconds)
+
+        world = Walker()
+        dock = Dock(PathNode(6, 1, (100.0, 200.0, 0.0), 2, 60), 0, 60_000, 0.0)
+        observed_offsets, elapsed = [], []
+
+        def attach():
+            world.on_transport = True
+
+        self.assertTrue(transport_ride._walk_segments(world, dock,
+                        [(100.0, 201.0, 6.0), (100.0, 204.0, 6.0)], 3.5, lambda: True, (0, attach)))
+        self.assertEqual(observed_offsets[-1], (0.0, 4.0, 6.0))
+        self.assertGreater(len(observed_offsets), 1)
+        self.assertAlmostEqual(sum(elapsed), 4 / 3.5)
