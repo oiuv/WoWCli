@@ -1,10 +1,11 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from wowcli.gameplay import travel
+from wowcli.gameplay import transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.portal_data import GameObjectPortal, Portal, _gameobject_portals, export_portals
+from wowcli.transport_data import Dock, PathNode, Route
 
 
 def edge(trigger_id, source_map, x, target_map, arrival_x):
@@ -101,3 +102,43 @@ class ClickablePortalTests(unittest.TestCase):
                ]}
         self.assertEqual(list(_gameobject_portals([row], {(65728, 0)})), [self.portal])
         self.assertEqual(list(_gameobject_portals([row], {(65728, 0), (65728, 1)})), [])
+
+
+class TransportRouteTests(unittest.TestCase):
+    def setUp(self):
+        origin = Dock(PathNode(6, 1, (0.0, 0.0, 0.0), 2, 60), 30_000, 90_000, 0.0)
+        target = Dock(PathNode(16, 0, (5.0, 0.0, 0.0), 2, 60), 140_000, 200_000, 0.0)
+        route = Route(7, 20808, "Ratchet and Booty Bay", "The Maiden's Fancy", 3015, 231_000, (origin, target))
+        self.ship, self.reverse = transport_ride.cross_map_legs([route])
+
+    def test_walk_and_sailing_estimates_choose_a_crossing(self):
+        nearby_gate = edge(3, 1, 20, 0, 10)
+        distant_gate = edge(4, 1, 1500, 0, 10)
+        start, goal = self.ship.entrance, self.ship.destination
+        self.assertEqual(travel.plan_route([self.ship, nearby_gate], 1, start, 0, goal), [nearby_gate])
+        self.assertEqual(travel.plan_route([self.ship, distant_gate], 1, start, 0, goal), [self.ship])
+
+    def test_mixed_route_uses_the_disembarkation_pier_as_an_arrival(self):
+        nearby = edge(5, 0, 4, 530, 10)
+        distant = edge(6, 0, 950, 530, 10)
+        plan = travel.plan_route([self.reverse, self.ship, distant, nearby], 1, self.ship.entrance, 530)
+        self.assertEqual(plan, [self.ship, nearby])
+        self.assertEqual(travel._describe(self.ship)["expected_arrival"], self.ship.destination)
+
+
+    def test_unreachable_pier_allows_replanning_on_land(self):
+        gate = edge(4, 1, 1500, 0, 10)
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False)
+        world = SimpleNamespace(map_id=1, pos=self.ship.entrance, on_transport=False, play=play)
+
+        def cross(world, portal, remaining):
+            world.map_id = portal.target_map
+            world.pos = portal.destination
+            return {"status": "arrived"}
+
+        with patch.object(travel, "_cross_transport", return_value={"status": "pier_unreachable"}), \
+                patch.object(travel, "_cross", side_effect=cross):
+            result = travel._travel(world, [self.ship, gate], 0, None, 300)
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(result["unavailable_transport_spawns"], [7])
+        self.assertEqual([leg["kind"] for leg in result["legs"]], ["transport", "area_trigger"])

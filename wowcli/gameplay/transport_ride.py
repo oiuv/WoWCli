@@ -7,6 +7,7 @@ import time
 
 from wowcli.gameplay import transports
 from wowcli.session import emit_data
+from wowcli.transport_data import Dock, Route
 
 
 DEFAULT_TIMEOUT = 600.0
@@ -32,6 +33,60 @@ GANGWAYS = {
     (164871, 4): Gangway((-6, 1.5, -17.307), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
     (164871, 19): Gangway((-6, 1.5, -17.837), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
 }
+
+
+SHIP_MODELS = {20808: 3015, 164871: 3031}
+
+
+def usable_docks(route):
+    if SHIP_MODELS.get(route.entry) != route.display_id:
+        return ()
+    return tuple(dock for dock in route.docks if (route.entry, dock.node.index) in GANGWAYS)
+
+
+@dataclass(frozen=True)
+class TransportLeg:
+    route: Route
+    origin: Dock
+    target: Dock
+
+    @property
+    def key(self):
+        return "transport", self.route.spawn_id, self.origin.node.index, self.target.node.index
+
+    @property
+    def name(self):
+        return self.route.name
+
+    @property
+    def source_map(self):
+        return self.origin.node.map_id
+
+    @property
+    def target_map(self):
+        return self.target.node.map_id
+
+    @property
+    def entrance(self):
+        return _world_point(self.origin, GANGWAYS[(self.route.entry, self.origin.node.index)].pier)
+
+    @property
+    def destination(self):
+        return _world_point(self.target, GANGWAYS[(self.route.entry, self.target.node.index)].pier)
+
+    @property
+    def estimated_seconds(self):
+        sailing_ms = (self.target.arrival_ms - self.origin.departure_ms) % self.route.period_ms
+        return (self.route.period_ms / 2 + sailing_ms) / 1000
+
+
+def cross_map_legs(routes):
+    for route in routes:
+        docks = usable_docks(route)
+        for origin in docks:
+            for target in docks:
+                if target.node.map_id != origin.node.map_id:
+                    yield TransportLeg(route, origin, target)
 
 
 def _world_point(dock, local):
@@ -213,7 +268,7 @@ def execute(world, args):
     if world.pos is None or play.pending_worldport is not None or play.is_dead() or play.on_taxi() or play.vehicle:
         _report(world, route, "character_unavailable")
         return
-    docks = [dock for dock in route.docks if (entry, dock.node.index) in GANGWAYS]
+    docks = usable_docks(route)
     target = next((dock for dock in docks if dock.node.map_id == map_id), None)
     origin = next((dock for dock in docks if dock.node.map_id == world.map_id), None)
     deadline = time.monotonic() + timeout

@@ -15,10 +15,10 @@ the extracted `mmaps/`. Re-export an existing area-trigger bundle to add portal
 objects.
 
 `travel-route MAP_ID [X,Y,Z]` returns a route without moving. It prefers fewer
-portals, then shorter estimated ground approaches. `travel-to MAP_ID [X,Y,Z]`
-walks to each entrance and recalculates after the realm places the character
-on the next map. Give X, Y and Z as one comma-separated argument to also walk
-to a point on the destination map.
+map crossings, then a shorter estimated trip. The estimate includes ground
+approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z]`
+follows the route and recalculates after each crossing. Give X, Y and Z as one
+comma-separated argument to also walk to a point on the destination map.
 
 ```text
 travel-route 530
@@ -30,7 +30,7 @@ client approaches the portal and uses it when the expected object is visible
 within five yards. Fixed portals are eligible when a direct spell has a single
 cross-map destination in the matching game data.
 
-The command includes an overall timeout in seconds. It uses complete ground
+The overall timeout defaults to 600 seconds. It uses complete ground
 paths, tries other routes when an entrance is unreachable, and reports arrival
 after the corresponding map change. Inspect `travel_result` for the actual map
 and position. A clickable leg has `kind=gameobject` and includes the object
@@ -76,7 +76,11 @@ change and continues to the pier at the destination. The default timeout is
 and map changes and `transport_ride_result` for the final position.
 
 The Maiden's Fancy and The Thundercaller have built-in gangway paths at both
-stops. `transports` lists additional routes and schedules.
+stops. `travel-route` can include those routes when the transport bundle is
+available. The `legs` array describes each planned crossing. A transport leg
+includes the entry, both dock nodes and an estimated duration.
+`travel-to` follows a transport leg through disembarkation before continuing
+on the destination map. `transports` lists additional routes and schedules.
 
 ## Live check
 
@@ -109,3 +113,8 @@ Undercity tower and back. Both map changes retained the server's passenger
 attachment. The character walked off at both towers and the final save showed
 no active transport. A separate test with a rooted character stayed on the
 approach and returned the movement restriction when the command timed out.
+
+With both data bundles active, the planner selected the Ratchet ferry for a
+point beyond the Booty Bay pier. One command completed the ride and walked to
+the requested point. The same build also planned and completed the two portal
+crossings from Darnassus through the Blasted Lands into Outland.
