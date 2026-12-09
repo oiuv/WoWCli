@@ -48,6 +48,8 @@ LINKED_TABLES = {
     "spell-effects": "SpellEffect.dbc",
     "spell-interrupts": "SpellInterrupts.dbc",
     "spell-reagents": "SpellReagents.db2",
+    "gem-properties": "GemProperties.dbc",
+    "item-enchantment": "SpellItemEnchantment.dbc",
 }
 MOUNT_SKILL = 777
 FOOD_DRINK_CLASS = (0, 5)
@@ -133,6 +135,20 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    def gem_properties(self, properties_id):
+        table, _ = self._table("gem-properties")
+        if table.fields != 6:
+            raise ValueError("expected the six-column GemProperties.dbc from build 18414")
+        row = table.records.get(properties_id)
+        return (table.number(row, 1), table.number(row, 4)) if row is not None else None
+
+    def socket_enchantment(self, enchantment_id):
+        table, _ = self._table("item-enchantment")
+        if table.fields != 26:
+            raise ValueError("expected the 26-column SpellItemEnchantment.dbc from build 18414")
+        row = table.records.get(enchantment_id)
+        return (table.number(row, 14), table.text(row, 11)) if row is not None else None
 
     def emote_names(self):
         table, _ = self._table("emote")

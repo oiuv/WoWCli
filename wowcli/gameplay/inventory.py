@@ -59,6 +59,7 @@ REJECTION_REASONS = {
     66: "loot_unavailable",
     68: "missing_vendor_requirements",
     74: "bag_full",
+    76: "unique_socketed_gem",
     91: "inventory_full_mailed",
     93: "invalid_purchase_quantity",
 }

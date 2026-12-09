@@ -78,6 +78,8 @@ COMMAND_HELP = {
     "Bags": ["use-item-confirm BAG SLOT [timeout=SECONDS]", "item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT"],
     "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]",
+                  "item-sockets ITEM_GUID|EQUIPMENT_SLOT",
+                  "socket-gems ITEM_GUID|EQUIPMENT_SLOT N=GEM_GUID [N=GEM_GUID ...] [replace=1]",
                   "repair-list", "repair-item NPC_ENTRY EQUIPMENT_SLOT", "repair-item NPC_ENTRY BAG SLOT",
                   "repair-all NPC_ENTRY"],
     "Bank": ["bank-list BANKER_ENTRY", "bank-deposit BANKER_ENTRY BAG SLOT", "bank-withdraw BANKER_ENTRY BAG SLOT"],
