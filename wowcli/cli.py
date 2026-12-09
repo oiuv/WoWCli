@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1819,6 +1819,8 @@ class WorldClient:
                 self.emit("duel_winner", fled=fled, opponent=json.dumps(opp_name), self_name=json.dumps(self_name))
             else:
                 self.emit("duel_winner", fled="?")
+        elif op == vehicles.PET_CAST_FAILED:
+            self.casts.receive_failure(body, pet=True)
         elif op == SMSG_CAST_FAILED:
             self.casts.receive_failure(body)
             # Spell.cpp:4401-: spellId(4) + result(4) + cast_count(1), diagnostic only - not decoding
@@ -4311,6 +4313,11 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-track":
         w.quest_progress.track(w, rest)
         return
+    if verb == "vehicle-state":
+        if rest:
+            raise ValueError("vehicle-state does not take arguments")
+        session.emit_data(w, "vehicle_state", vehicles.snapshot(w))
+        return
     if verb in quest_items.COMMANDS:
         positional, options = _kv_split(rest)
         quest_items.execute(w, verb, positional, options)
@@ -5393,8 +5400,7 @@ def mv_read_monster_move(body):
     if mtype == 2:
         r.f32(); r.f32(); r.f32()
     g.seq(r, 0)
-    if has_seat:
-        r.i8()
+    seat = r.i8() if has_seat else None
     g.seqs(r, (7, 2, 4))
     dur = r.u32() if has_dur else 0
     start = (x0, y0, z0)
@@ -5406,8 +5412,8 @@ def mv_read_monster_move(body):
         mid = ((x0 + dest[0]) / 2.0, (y0 + dest[1]) / 2.0, (z0 + dest[2]) / 2.0)
         offsets = [mv_unpack_xyz(p) for p in packed]
         pts = [start] + [(mid[0] - o[0], mid[1] - o[1], mid[2] - o[2]) for o in offsets] + [dest]
-    return dict(guid=g.value(), transport=tg.value(), start=start, pts=pts, offsets=offsets, type=mtype,
-                flags=flags, duration=dur, id=sid)
+    return dict(guid=g.value(), transport=tg.value(), seat=seat, start=start, pts=pts, offsets=offsets,
+                type=mtype, flags=flags, duration=dur, id=sid)
 
 
 def mv_read_status(body, seq):
@@ -6719,7 +6725,11 @@ class PlayState:
         self.death = death_recovery.DeathRecovery()
         self.vehicle = False
         self.vehicle_guid = None
+        self.vehicle_seat = None
+        self.vehicle_control_guid = None
         self.vehicle_t = 0.0
+        self.vehicle_why = None
+        self.last_vehicle_status = None
         self.rooted = False
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
         self.pending_worldport = None
@@ -6738,8 +6748,7 @@ class PlayState:
         self._nav_fallback_logged = False
         self.cine_complete_at = 0.0
         self.movie_complete_at = 0.0
-        self.action_bar = []
-        self.action_bar_t = 0.0
+        self.control_bar = None
         self.used_targets = {}          # (verb, entry) -> guids already used (distinct-target selection)
         self.extra_move_flags = 0       # MOVEMENTFLAG_SWIMMING while a `swim=1` walk runs
         self.last_seen = {}             # (kind, entry) -> {guid: (map, pos)} of objects that left this client's view
@@ -7087,6 +7096,10 @@ class PlayState:
             self.errors[op] = n
             if n <= 20:
                 log("PLAY-PARSE-ERR op=0x%04X size=%d %s: %s" % (op, len(body), type(exc).__name__, exc))
+        else:
+            if op in (SMSG_CLIENT_CONTROL_UPDATE, SMSG_MONSTER_MOVE, SMSG_PET_SPELLS_MESSAGE,
+                      SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA):
+                self._observe_vehicle()
         # a server spline moving this character (knockback, charge, vehicle exit): adopt its end when it is done
         if self.own_spline is not None and time.time() >= self.own_spline[0]:
             self.w.pos = self.own_spline[1]
@@ -7274,18 +7287,19 @@ class PlayState:
             g.seqs(r, (1, 5, 7, 4, 2, 6, 3, 0))
             gv = g.value()
             log("[VEHICLE] client control guid=%d allowMove=%d" % (gv, allow))
-            if gv and gv != w.char_guid:
-                self.vehicle_guid = gv
+            if allow and gv and gv != w.char_guid:
+                if self.vehicle_guid != gv:
+                    self.vehicle_seat = None
+                self.vehicle_guid = self.vehicle_control_guid = gv
                 self._set_vehicle(True, "control")
-                if allow:
-                    w.move_guid = gv          # this client now moves the vehicle (MovementHandler drops other guids)
-                    log("[VEHICLE] driving: movement packets now carry the vehicle guid %d" % gv)
-            elif gv == w.char_guid:
-                if w.move_guid and w.move_guid != w.char_guid:
-                    log("[VEHICLE] control back to the character")
-                w.move_guid = None
-                if self.vehicle:
-                    self._set_vehicle(False, "control")
+                w.move_guid = gv
+                log("[VEHICLE] driving: movement packets now carry the vehicle guid %d" % gv)
+            elif allow and gv == w.char_guid:
+                self._set_vehicle(False, "control")
+            elif gv and gv == self.vehicle_control_guid:
+                self.vehicle_control_guid = None
+                if w.move_guid == gv:
+                    w.move_guid = None
         elif op == SMSG_TRIGGER_CINEMATIC:
             cid = struct.unpack_from("<I", body, 0)[0] if len(body) >= 4 else 0
             w.send_packet(CMSG_NEXT_CINEMATIC_CAMERA, b"")
@@ -7318,19 +7332,33 @@ class PlayState:
             self.vehicle = on
             self.vehicle_t = time.time()
             self.vehicle_why = why
-            if not on:
-                self.vehicle_guid = None      # a stale seat guid must not make the next ride-aura look like a seat
             log("[VEHICLE] %s (%s)" % ("entered" if on else "left", why))
+        if not on:
+            if self.control_bar and self.control_bar.owner == self.vehicle_guid:
+                self.control_bar = None
+            self.vehicle_guid = self.vehicle_seat = self.vehicle_control_guid = None
+            self.w.move_guid = None
+
+    def _observe_vehicle(self):
+        if not self.vehicle and self.last_vehicle_status is None:
+            return
+        current = vehicles.snapshot(self.w)
+        if current != self.last_vehicle_status:
+            self.last_vehicle_status = current if self.vehicle else None
+            session.emit_data(self.w, "vehicle_changed", current)
 
     def _own_spline(self, mm):
         fl = mm["flags"]
-        if fl & SPLINEFLAG_TRANSPORT_ENTER or mm["transport"]:
-            self.vehicle_guid = mm["transport"] or self.vehicle_guid
-            self._set_vehicle(True, "spline-enter")
-            return
         if fl & SPLINEFLAG_TRANSPORT_EXIT:
             self._set_vehicle(False, "spline-exit")
-            self.w.move_guid = None
+        elif fl & SPLINEFLAG_TRANSPORT_ENTER or (mm["transport"] and mm["seat"] is not None):
+            if mm["transport"] and mm["transport"] != self.vehicle_guid:
+                self.vehicle_guid = mm["transport"]
+                self.vehicle_seat = None
+            if mm["seat"] is not None:
+                self.vehicle_seat = mm["seat"]
+            self._set_vehicle(True, "spline-enter")
+            return
         if mm["pts"]:
             end = time.time() + mm["duration"] / 1000.0
             destination = mm["pts"][-1]
@@ -7695,11 +7723,6 @@ class PlayState:
                         result = "stuck"
                         return result
                     self.stuck(verb, args, "%s dist=%.1f" % (reason, d), quest)
-                # SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA alone is also sent when the character itself becomes a vehicle base
-                # (aura 296 SET_VEHICLE, e.g. the Kezan villa disguise 67435): with no seat after 3 s it is not a ride
-                if (self.vehicle and getattr(self, "vehicle_why", "") == "ride-aura" and not self.vehicle_guid
-                        and not w.move_guid and time.time() - self.vehicle_t > 3.0):
-                    self._set_vehicle(False, "ride-aura without a seat: own vehicle kit")
                 # killed mid-walk and still dead (not released) after 10 s, i.e. no scripted resurrection
                 # coming: release, run back to the corpse, then go on walking from there (was: STUCK no-position-progress)
                 if self.is_dead() and not self.is_ghost() and not getattr(self, "_walk_corpse_run", False):
@@ -8649,6 +8672,10 @@ class PlayState:
     # ------------------------------------------------------------------ cinematics, action bars, conditions
     def tick(self):
         now = time.time()
+        # The ride-aura notification can also describe the character's own vehicle kit.
+        if self.vehicle and self.vehicle_why == "ride-aura" and not self.vehicle_guid and now - self.vehicle_t > 3.0:
+            self._set_vehicle(False, "ride-aura without a seat")
+            self._observe_vehicle()
         if self.taxi_spline is not None and now >= self.taxi_spline[0]:
             _, map_id, spline, position = self.taxi_spline
             self.taxi_spline = None
@@ -8672,31 +8699,21 @@ class PlayState:
             log("[CINEMATIC] sent CMSG_COMPLETE_MOVIE")
 
     def _parse_action_bar(self, body):
-        """SMSG_PET_SPELLS_MESSAGE (Player::PetSpellInitialize / PossessSpellInitialize / VehicleSpellInitialize):
-        guid mask + three counts in bits, then the 10-button action bar (u32 MAKE_UNIT_ACTION_BUTTON(spell, type))."""
-        if len(body) < 8 + 40:
-            self.action_bar = []
+        self.control_bar = vehicles.decode_control_bar(ByteReader(body))
+        if self.control_bar:
+            log("[ACTIONBAR] %s" % " ".join("%d:%d/0x%X" % (i + 1, s, t)
+                                         for i, (s, t) in enumerate(self.control_bar.buttons) if s))
+        else:
             log("[ACTIONBAR] cleared")
-            return
-        r = ByteReader(body)
-        r.read_bits(2)
-        r.read_bits(21)
-        r.read_bits(22)
-        r.read_bit()
-        r.read_bits(20)
-        r.read_bits(5)
-        bar = [r.read_u32() for _ in range(10)]
-        self.action_bar = [(v & 0xFFFFFF, v >> 24) for v in bar]
-        self.action_bar_t = time.time()
-        log("[ACTIONBAR] %s" % " ".join("%d:%d/0x%X" % (i + 1, s, t) for i, (s, t) in enumerate(self.action_bar) if s))
 
     def bar_spell(self, tok):
         """SLOT (1-10, an action-bar button) or a spell id -> (spellId, raw button value)."""
         n = int(tok)
-        if 1 <= n <= 10 and self.action_bar and self.action_bar[n - 1][0]:
-            s, t = self.action_bar[n - 1]
+        buttons = self.control_bar.buttons if self.control_bar else ()
+        if 1 <= n <= 10 and buttons and buttons[n - 1][0]:
+            s, t = buttons[n - 1]
             return s, s | (t << 24)
-        for s, t in self.action_bar:
+        for s, t in buttons:
             if s == n:
                 return s, s | (t << 24)
         return n, n | (0xC1 << 24)          # ACT_ENABLED spell
@@ -9155,7 +9172,13 @@ def run_play_verb(w, args_cli, verb, rest):
         # CMSG_CAST_SPELL: the server casts it from the vehicle when the vehicle has the spell. `at=` adds the
         # ground target; `aim=` (radians, default 0.785 with at=) and the missile speed derived from the distance
         # fill the 5.4.8 elevation / missile-speed fields used by trajectory spells (catapults, throwers, bombs).
-        spell, _button = ps.bar_spell(pos[0])
+        if len(pos) != 1:
+            raise ValueError("usage: vehicle-cast SLOT|SPELL [target=ENTRY] [at=X,Y,Z] [wait=SECONDS]")
+        spell, slot = vehicles.resolve_spell(ps, pos[0])
+        vehicle_guid = ps.vehicle_guid
+        wait = float(kv.get("wait", 3))
+        if not math.isfinite(wait) or wait <= 0:
+            raise ValueError("vehicle cast wait must be a positive finite number")
         tgt, dest, elev, spd = None, None, None, None
         if "target" in kv:
             o = ps.nearest(int(kv["target"]), ("unit", "go"), lambda x: x.kind == "go" or x.alive(),
@@ -9211,13 +9234,12 @@ def run_play_verb(w, args_cli, verb, rest):
             if aim_p is not None:
                 ps.face(aim_p)
                 w.pump(0.3)
-        t0 = time.time()
-        w.cast(spell, tgt, dest=dest, elevation=elev, speed=spd)
-        res = ps._cast_result(spell, t0, float(kv.get("wait", 0.8)))
-        if res is not None and kv.get("strict", "0") == "1":
-            ps.stuck(verb, args, "cast-failed result=%d(%s)" % (res, SPELL_FAILED_NAMES.get(res, "?")), quest)
-        ps.ok(verb, args, "spell=%d result=%s quest=%s" % (spell, "ok" if res is None else SPELL_FAILED_NAMES.get(res, res),
-                                                          ps.quest_state_str(quest)))
+        result = vehicles.cast(w, spell, slot, vehicle_guid, tgt, destination=dest, elevation=elev,
+                               speed=spd, timeout=wait)
+        if result["status"] == "rejected" and kv.get("strict", "0") == "1":
+            code = result["reason"]
+            ps.stuck(verb, args, "cast-failed result=%d(%s)" % (code, SPELL_FAILED_NAMES.get(code, "?")), quest)
+        ps.ok(verb, args, "spell=%d result=%s quest=%s" % (spell, result["status"], ps.quest_state_str(quest)))
     elif verb == "choose-reward":
         # choose-reward [i] - answer the pending SMSG_QUESTGIVER_OFFER_REWARD (e.g. after an auto-complete quest)
         off = ps.offer
@@ -9340,7 +9362,7 @@ def run_play_verb(w, args_cli, verb, rest):
         ps.face(npc.position())
         w.spellclick(npc.guid)
         if kv.get("vehicle", "0") not in ("0", ""):
-            if not ps._wait(lambda: ps.vehicle, float(kv.get("wait", 10))):
+            if not ps._wait(lambda: ps.vehicle and ps.vehicle_guid is not None, float(kv.get("wait", 10))):
                 ps.stuck(verb, args, "no-vehicle-after-click")
         else:
             w.pump(1.5)

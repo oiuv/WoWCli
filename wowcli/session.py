@@ -31,6 +31,8 @@ COMMAND_HELP = {
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME", "home-location", "bind-home NPC_ENTRY",
                    "hearthstone [timeout=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount"],
+    "Vehicles": ["vehicle-state", "spellclick ENTRY [vehicle=1]",
+                 "vehicle-cast SLOT|SPELL [target=ENTRY] [at=X,Y,Z] [wait=SECONDS]", "vehicle-exit"],
     "Food and drink": ["refreshments [food|drink]", "eat [ITEM_ID_OR_NAME]", "drink [ITEM_ID_OR_NAME]"],
     "Posture": ["posture", "sit", "stand", "kneel", "sleep"],
     "Emotes": ["emotes [NAME_OR_ID]", "emote NAME_OR_ID [TARGET_GUID|self]"],

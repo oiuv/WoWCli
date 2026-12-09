@@ -1,0 +1,113 @@
+"""Build 18414 vehicle observations and action-bar casts."""
+
+import struct
+from typing import NamedTuple
+
+from wowcli.packet import PacketGuid
+from wowcli.session import emit_data
+
+
+PET_CAST_FAILED = 0x149B
+SLOT_COUNT = 10
+VEHICLE_ACTION_BAR = 0x0800
+
+
+class ControlBar(NamedTuple):
+    owner: int
+    buttons: tuple
+    flags: int
+
+
+def decode_control_bar(reader):
+    # Player::PetSpellInitialize / VehicleSpellInitialize share this layout.
+    guid = PacketGuid()
+    guid.masks(reader, (7, 4))
+    history = reader.read_bits(21)
+    spells = reader.read_bits(22)
+    guid.masks(reader, (2,))
+    cooldowns = reader.read_bits(20)
+    guid.masks(reader, (5, 3, 6, 0, 1))
+    if history:
+        raise ValueError("unsupported history in the control action bar")
+    if not any(guid.parts):
+        if spells or cooldowns or reader.remaining() not in (8, 12):
+            raise ValueError("invalid clear control action bar")
+        return None
+    if reader.remaining() != SLOT_COUNT * 4 + cooldowns * 14 + spells * 4 + sum(guid.parts) + 12:
+        raise ValueError("invalid control action bar size")
+
+    buttons = tuple((value & 0xFFFFFF, value >> 24)
+                    for value in (reader.read_u32() for _ in range(SLOT_COUNT)))
+    reader.read_string(cooldowns * 14)
+    guid.seqs(reader, (2,))
+    reader.read_string(spells * 4)
+    guid.seqs(reader, (7, 0, 3))
+    reader.read_u32()  # Family and specialization.
+    guid.seqs(reader, (1, 4, 6))
+    reader.read_u32()  # Duration.
+    guid.seqs(reader, (5,))
+    reader.read_u16()  # React and command states.
+    return ControlBar(guid.value(), buttons, reader.read_u16())
+
+
+def _current_bar(play):
+    bar = play.control_bar
+    return bar if play.vehicle and play.vehicle_guid and bar and bar.owner == play.vehicle_guid else None
+
+
+def _spell_name(world, spell):
+    try:
+        record = world.client_catalog.lookup("spell", spell)
+    except (OSError, ValueError, struct.error):
+        return None
+    return record["name"] if record else None
+
+
+def snapshot(world):
+    play = world.play
+    guid = play.vehicle_guid if play.vehicle else None
+    unit = play.objs.get(guid) if guid is not None else None
+    bar = _current_bar(play)
+    can_drive = guid is not None and play.vehicle_control_guid == guid
+    if not play.vehicle:
+        state = "off"
+    elif play.vehicle_seat is not None or bar and bar.flags & VEHICLE_ACTION_BAR:
+        state = "driver" if can_drive else "passenger"
+    else:
+        state = "controlling" if can_drive else "boarding"
+    return {
+        "status": state, "vehicle_guid": str(guid) if guid is not None else None,
+        "entry": unit.entry if unit else None, "seat": play.vehicle_seat if guid else None,
+        "can_drive": can_drive, "action_bar_received": bar is not None,
+        "actions": [{"slot": slot, "spell_id": spell, "name": _spell_name(world, spell)}
+                    for slot, (spell, _) in enumerate(bar.buttons if bar else (), 1) if spell],
+    }
+
+
+def resolve_spell(play, token):
+    if not play.vehicle or not play.vehicle_guid:
+        raise ValueError("no active vehicle or controlled unit")
+    number = int(token)
+    if not 0 < number <= 0xFFFFFFFF:
+        raise ValueError("vehicle spell ID is out of range")
+    if number > SLOT_COUNT:
+        return number, None
+    bar = _current_bar(play)
+    if bar is None:
+        raise ValueError("the control action bar for this vehicle has not arrived")
+    spell = bar.buttons[number - 1][0]
+    if not spell:
+        raise ValueError("the vehicle action slot is empty")
+    return spell, number
+
+
+def cast(world, spell, slot, vehicle_guid, target, *, destination, elevation, speed, timeout):
+    if not world.play.vehicle or world.play.vehicle_guid != vehicle_guid:
+        raise ValueError("the vehicle changed before the cast")
+    with world.casts.expect(spell=spell, caster_guid=vehicle_guid) as sequence:
+        world.cast(spell, target, dest=destination, elevation=elevation, speed=speed, sequence=sequence)
+        world.play._wait(lambda: world.casts.result is not None, timeout)
+        result = world.casts.result or {"spell_id": spell, "cast_sequence": sequence, "status": "timed_out"}
+    result = dict(result, vehicle_guid=str(vehicle_guid), slot=slot)
+    emit_data(world, "vehicle_cast_result", result)
+    return result

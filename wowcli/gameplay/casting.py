@@ -256,12 +256,17 @@ class CastConfirmation:
         self.sequence = 1
         self.pending = None
         self.item_guid = None
+        self.caster_guid = None
         self.result = None
 
-    def receive_failure(self, body):
+    def receive_failure(self, body, *, pet=False):
         if self.pending is None or self.result is not None or len(body) < 9:
             return
         spell, reason, sequence = struct.unpack_from("<IIB", body)
+        if pet:
+            if self.caster_guid is None:
+                return
+            spell, reason = reason, spell
         expected_spell, expected_sequence = self.pending
         if sequence == expected_sequence and (self.item_guid is not None or spell == expected_spell):
             self.result = {"spell_id": spell, "cast_sequence": sequence,
@@ -275,7 +280,8 @@ class CastConfirmation:
         if self.pending is None or self.result is not None:
             return
         spell, sequence = self.pending
-        if reply["caster_guid"] != str(guid) or reply["cast_sequence"] != sequence:
+        caster = self.caster_guid if self.caster_guid is not None else guid
+        if reply["caster_guid"] != str(caster) or reply["cast_sequence"] != sequence:
             return
         if self.item_guid is not None:
             if reply["cast_source_guid"] != str(self.item_guid):
@@ -285,16 +291,18 @@ class CastConfirmation:
         self.result = dict(reply, status="executed")
 
     @contextmanager
-    def expect(self, spell=None, item_guid=None):
+    def expect(self, spell=None, item_guid=None, *, caster_guid=None):
         self.sequence = 2 if self.sequence == 255 else self.sequence + 1
         self.pending = (spell, self.sequence)
         self.item_guid = item_guid
+        self.caster_guid = caster_guid
         self.result = None
         try:
             yield self.sequence
         finally:
             self.pending = None
             self.item_guid = None
+            self.caster_guid = None
 
     def run(self, world, spell, target, timeout):
         with self.expect(spell=spell) as sequence:

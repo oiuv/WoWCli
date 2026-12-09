@@ -373,6 +373,7 @@ its last position, so a later verb for the same entry walks back there.
 | `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
 | `pet-battle-catch`, `pet-battle-forfeit` | Use the trap when enabled or request a standard forfeit. |
 | `pet-attack [target=ENTRY]`, `pet-follow`, `pet-stay` | Pet or charm commands through `CMSG_PET_ACTION`. With no `target=`, `pet-attack` attacks what is attacking you. |
+| `vehicle-state` | Shows the vehicle, seat, movement control, and observed actions. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |
 | `sell VENDOR items=a,b` / `sell VENDOR all [except=a,b]` | Walk to the vendor, talk to it and sell those item entries (`CMSG_SELL_ITEM`). The client cannot tell junk from quest items, so list what to keep. |
@@ -380,7 +381,7 @@ its last position, so a later verb for the same entry walks back there.
 | `spirit-healer [ENTRY]` | As a ghost (it releases first if needed), walk to the spirit healer (default 6491), talk to it and accept the resurrection (`CMSG_SPIRIT_HEALER_ACTIVATE`). |
 | `cast-on SPELL ENTRY [range=R] [min=M] [go=1]` | Walk into range (default 20 yd) of the nearest ENTRY, face it, target it and cast SPELL. After a line-of-sight or range failure it moves closer (never nearer than `min=`) and tries again, up to 4 times; then STUCK. |
 | `spellclick ENTRY [vehicle=1]` | Walk to the unit and spell-click it. `vehicle=1` also waits until you are seated. |
-| `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. `at=` / `aim=` add the ground target and the elevation and missile-speed fields used by aimed launchers. |
+| `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. `at=` / `aim=` add the ground target and the elevation and missile-speed fields used by aimed launchers. See [vehicle commands](docs/vehicles.md) for state and cast results. |
 | `pet-cast SLOT\|SPELL [target=ENTRY\|at=x,y,z]` | `CMSG_PET_ACTION` with a button from the pet or charm bar. |
 | `hold x,y,z seconds=S [fight=1] [entries=a,b] [radius=R] [until=COND]` | Stay at a spot and fight what attacks you (and any `entries` in `radius`), until S seconds pass or COND is met. |
 | `leave-camp [entries=a,b] [radius=R] [dist=D]` | When live hostile units (of `entries`, else any attackable unit without NPC flags) are within R yd (default 30), walk D yd (default 35) to the side farthest from all of them, even when one is already hitting, then fight what followed out there. For a login spot or a step start inside a camp. |
