@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1918,6 +1918,14 @@ class WorldClient:
                 self.void_storage.receive(ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
                 log("SMSG_VOID_STORAGE_CONTENTS decode failed: %s" % exc)
+        elif op in (void_storage_packets.TRANSFER_RESULT, void_storage_packets.SWAP_RESULT):
+            try:
+                if op == void_storage_packets.TRANSFER_RESULT:
+                    self.void_storage.receive_transfer(ByteReader(body))
+                else:
+                    self.void_storage.receive_swap(ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("void storage result decode failed for 0x%04X: %s" % (op, exc))
         elif op == item_upgrades.RESULT:
             try:
                 self.item_upgrades.receive(ByteReader(body))
@@ -4322,6 +4330,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in bags.COMMANDS:
         bags.execute(w, verb, rest)
         return
+    if verb in void_storage.COMMANDS:
+        fields = (UF_PLAYER_FLAGS, UF_UNIT_NPC_FLAGS, UF_ITEM_ENCHANTMENT, UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_EXPIRATION)
+        w.void_storage.execute(w, BitWriter, packed_guid, fields, verb, rest)
+        return
     if verb in transmog.COMMANDS:
         fields = (UF_PLAYER_INV_SLOTS, UF_PLAYER_VISIBLE_ITEMS, UF_UNIT_NPC_FLAGS, UF_PLAYER_FLAGS)
         transmog.execute(w, BitWriter, packed_guid, fields, verb, rest)
@@ -6486,6 +6498,7 @@ UF_DYNAMIC_FLAGS = 0x006
 UF_ITEM_OWNER = UF_OBJECT_END + 0x000
 UF_ITEM_CONTAINED = UF_OBJECT_END + 0x002
 UF_ITEM_STACK = UF_OBJECT_END + 0x008
+UF_ITEM_EXPIRATION = UF_OBJECT_END + 0x009
 UF_ITEM_DYNAMIC_FLAGS = UF_OBJECT_END + 0x00F
 UF_ITEM_ENCHANTMENT = UF_OBJECT_END + 0x010
 UF_ITEM_PROPERTY_SEED = UF_OBJECT_END + 0x037

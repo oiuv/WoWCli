@@ -8,8 +8,8 @@ from wowcli.session import emit_data
 
 
 REQUEST = 0x06D7
-NPC_FLAG = 0x10000000
-COMMANDS = {"transmog-state", "transmog-options", "transmog-item", "transmog-remove", "void-storage-list"}
+NPC_FLAG = void_storage.TRANSMOG_FLAG
+COMMANDS = {"transmog-state", "transmog-options", "transmog-item", "transmog-remove"}
 APPEARANCE_MODIFIER = 1
 CANNOT_CHANGE_LOOK = 0x00400000
 CAN_USE_LOOK = 0x00800000
@@ -170,9 +170,8 @@ def apply(world, writer, target, npc, source, visible_field, quoted_price):
 def execute(world, writer, encode_guid, fields, command, args):
     inventory_field, visible_field, npc_flags, player_flags = fields
     usage = {"transmog-state": "SLOT", "transmog-options": "SLOT", "transmog-item": "NPC_ENTRY SLOT SOURCE_GUID|void:GUID",
-             "transmog-remove": "NPC_ENTRY SLOT", "void-storage-list": "NPC_ENTRY"}
-    if len(args) != {"transmog-state": 1, "transmog-options": 1, "transmog-item": 3, "transmog-remove": 2,
-                     "void-storage-list": 1}[command]:
+             "transmog-remove": "NPC_ENTRY SLOT"}
+    if len(args) != {"transmog-state": 1, "transmog-options": 1, "transmog-item": 3, "transmog-remove": 2}[command]:
         raise ValueError(f"usage: {command} {usage[command]}")
     if world.play.me() is None:
         raise ValueError("the player must be in the world")
@@ -209,16 +208,9 @@ def execute(world, writer, encode_guid, fields, command, args):
     npc_entry = int(args[0])
     if not 0 < npc_entry <= 0xFFFFFFFF:
         raise ValueError("NPC entry must be a positive ID")
-    target = equipped_target(world.play, inventory_field, args[1]) if command != "void-storage-list" else None
-    service_flags = NPC_FLAG | void_storage.NPC_FLAG if command == "void-storage-list" else NPC_FLAG
+    target = equipped_target(world.play, inventory_field, args[1])
     npc = world.play.goto_object(command, args, npc_entry, ("unit",), 3.5, 90.0, 15.0,
-                                 pred=lambda obj: bool(obj.u32(npc_flags) & service_flags))
-    if command == "void-storage-list":
-        contents = world.void_storage.refresh(world, encode_guid, npc, player_flags)
-        items = [dict(row, name=inventory.describe_item(world, int(row["guid"]), row["entry"], 1)["name"],
-                      selector=f"void:{row['guid']}") for row in contents]
-        emit_data(world, "void_storage_list", {"npc_entry": npc.entry, "items": items})
-        return
+                                 pred=lambda obj: bool(obj.u32(npc_flags) & NPC_FLAG))
 
     target = equipped_target(world.play, inventory_field, str(target.guid))
     source = None

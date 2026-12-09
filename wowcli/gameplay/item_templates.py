@@ -26,6 +26,8 @@ class ItemTemplate:
     item_level: int = 0
     random_property: int = 0
     random_suffix: int = 0
+    flags: int = 0
+    stack_size: int = 0
 
     @property
     def has_stats(self):
@@ -57,7 +59,7 @@ def decode_template(reader):
     if length != reader.remaining() or reader.read_u32() != entry:
         raise ValueError("invalid Item-sparse hotfix record")
     quality = reader.read_u32()
-    reader.skip(4)  # Flags.
+    flags = reader.read_u32()
     flags2 = reader.read_u32()
     reader.skip(4)  # Flags3.
     price_variance, price_random = reader.read_f32(), reader.read_f32()
@@ -66,7 +68,9 @@ def decode_template(reader):
     sell_price, inventory_type = reader.read_u32(), reader.read_u32()
     reader.skip(8)  # Allowable class and race.
     item_level = reader.read_u32()
-    reader.skip(11 * 4)  # Required level through ContainerSlots.
+    reader.skip(9 * 4)  # Required level through MaxCount.
+    stack_size = reader.read_i32()
+    reader.skip(4)  # ContainerSlots.
     stat_types = tuple(reader.read_u32() for _ in range(10))
     stat_values = tuple(reader.read_i32() for _ in range(10))
     stats = tuple((kind, value) for kind, value in zip(stat_types, stat_values) if kind or value)
@@ -88,7 +92,7 @@ def decode_template(reader):
         raise ValueError("unexpected Item-sparse hotfix layout")
     return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats,
                                quality, flags2, price_variance, price_random, buy_count, sell_price, inventory_type,
-                               item_level, random_property, random_suffix)
+                               item_level, random_property, random_suffix, flags, stack_size)
 
 
 class ItemTemplates:

@@ -396,7 +396,11 @@ its last position, so a later verb for the same entry walks back there.
 | `transmog-state SLOT / transmog-options SLOT` | Inspect the current appearance, compatible sources, and fee. [Equipment transmogrification](docs/transmog.md) |
 | `transmog-item NPC_ENTRY SLOT SOURCE_GUID\|void:GUID` | Apply an appearance from inventory or void storage. [Equipment transmogrification](docs/transmog.md) |
 | `transmog-remove NPC_ENTRY SLOT` | Restore the equipped item's original appearance. [Equipment transmogrification](docs/transmog.md) |
-| `void-storage-list NPC_ENTRY` | List items and appearance selectors in unlocked void storage. [Equipment transmogrification](docs/transmog.md) |
+| `void-storage-list NPC_ENTRY` | List vault slots and appearance selectors. [Void storage](docs/void-storage.md) |
+| `void-storage-unlock NPC_ENTRY` | Unlock the current character's vault. [Void storage](docs/void-storage.md) |
+| `void-storage-deposit NPC_ENTRY ITEM_GUID ... [confirm=1]` | Move carried items to the vault. [Void storage](docs/void-storage.md) |
+| `void-storage-withdraw NPC_ENTRY SLOT\|void:GUID ...` | Return items to the carried bags. [Void storage](docs/void-storage.md) |
+| `void-storage-move NPC_ENTRY SLOT\|void:GUID DESTINATION_SLOT` | Move or swap stored items. [Void storage](docs/void-storage.md) |
 | `upgrade-options ITEM_GUID\|EQUIPMENT_SLOT` | Inspect item level, the next upgrade and its cost. [Equipment upgrades](docs/item-upgrades.md) |
 | `upgrade-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]` | Apply the item's next upgrade and verify the result. [Equipment upgrades](docs/item-upgrades.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
