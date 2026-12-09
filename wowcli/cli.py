@@ -59,7 +59,7 @@ from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales,
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_members
+from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
@@ -1228,6 +1228,7 @@ class WorldClient:
         self.channels = channels.ChatChannels()
         self.guild = guild.Guild()
         self.guild_admin = guild_admin.GuildAdmin()
+        self.guild_charter = guild_charter.GuildCharter()
         self.guild_members = guild_members.GuildMembers()
         self.guild_bank = guild_bank.GuildBank()
         self.emotes = emotes.Emotes()
@@ -2037,6 +2038,11 @@ class WorldClient:
                 self.guild.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("guild decode failed for 0x%04X: %s" % (op, exc))
+        elif op in guild_charter_packets.REPLIES:
+            try:
+                self.guild_charter.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("guild charter decode failed for 0x%04X: %s" % (op, exc))
         elif op in guild_admin.REPLIES:
             try:
                 self.guild_admin.receive(self, op, ByteReader(body))
@@ -4713,6 +4719,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.channels.execute(w, verb, line.strip())
     elif verb in guild.COMMANDS:
         w.guild.execute(w, BitWriter, (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL), verb, rest)
+    elif verb in guild_charter.COMMANDS:
+        fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
+        w.guild_charter.execute(w, BitWriter, packed_guid, fields, UF_UNIT_NPC_FLAGS, verb, line)
     elif verb in guild_admin.COMMANDS:
         fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
         w.guild_admin.execute(w, BitWriter, packed_guid, fields, verb, line)
