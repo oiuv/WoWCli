@@ -120,6 +120,24 @@ both keeps. It also reports each keep's front, west and east gates as
 Run `pvp-status refresh` to see individual `bases_assaulted` and
 `bases_defended` on the scoreboard.
 
+## Strand of the Ancients
+
+Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
+teams, the owner of each capturable graveyard and the state of all six gates.
+A gate can be `intact`, `damaged` or `destroyed`.
+
+When the round clock is active, `round_ends_at` holds the realm's Unix
+timestamp and `round_seconds_remaining` is calculated using the client's
+clock. During preparation the battle clock is hidden. After the halfway switch,
+the same fields report the new roles and the gates for the next round.
+
+After using a seaforium pickup, `combat-state` shows the carrying aura
+`52415`. Aim the temporary action at a nearby enemy gate using
+`cast-at 52410 X Y Z`.
+
+Use `pvp-status refresh` for each player's `gates_destroyed` and
+`demolishers_destroyed`. The final result appears in `last_result`.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -202,3 +220,12 @@ The scoreboard recorded one assault for each player. An Alliance player used
 two native siege charges to breach the Horde's west gate. Both teams saw the
 west gate update, and the other five gates remained unbreached. The isolated
 fixture used GM positioning and lowered the west gate's health to 18,000.
+
+Four ordinary players entered Strand of the Ancients on an isolated 5.4.8
+realm. The first attacker used seaforium to damage and then destroy the green
+gate, captured the left graveyard, and broke the purple, yellow and ancient
+gates. After the Titan Relic was activated, the teams swapped roles and all
+gates reset. The second round counted down from the time set by the first
+capture. The final scoreboard awarded the match to the first attacker when
+the second attacker ran out of time. The fixture used GM positioning to
+shorten travel and reduced the health of the four tested gates.

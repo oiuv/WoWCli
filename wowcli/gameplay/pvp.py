@@ -1,7 +1,8 @@
 """Current battleground and arena observations and confirmed results."""
 
 from wowcli.gameplay import (
-    pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard, pvp_temple,
+    pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard,
+    pvp_strand, pvp_temple,
 )
 from wowcli.session import emit_data
 
@@ -29,6 +30,7 @@ OBJECTIVE_ICON_FIELDS = {
 OBJECTIVE_ICON_FIELDS.update({
     pvp_deepwind.MAP_ID: pvp_deepwind.POINT_FIELDS,
     pvp_conquest.MAP_ID: pvp_conquest.ICON_FIELDS,
+    pvp_strand.MAP_ID: pvp_strand.ICON_FIELDS,
 })
 
 
@@ -57,6 +59,8 @@ def _fields(map_id):
         return pvp_deepwind.WORLD_FIELDS
     if map_id == pvp_conquest.MAP_ID:
         return pvp_conquest.WORLD_FIELDS
+    if map_id == pvp_strand.MAP_ID:
+        return pvp_strand.WORLD_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
@@ -108,6 +112,8 @@ class PvpMatch:
             })
         if map_id == pvp_deepwind.MAP_ID:
             objectives.update({cart + "_carried": carried for cart, carried in self.deepwind_carried.items()})
+        if map_id == pvp_strand.MAP_ID:
+            pvp_strand.describe_round(objectives)
         return objectives
 
     def receive_initial(self, world, reader):

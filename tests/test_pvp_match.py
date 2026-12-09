@@ -2,6 +2,7 @@ import json
 import struct
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from wowcli.cli import ByteReader
 from wowcli.gameplay import pvp, pvp_scoreboard
@@ -356,3 +357,36 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.emitted[-1], ("pvp_objective", {
             "map_id": 628, "field_id": 4320, "objective": "horde_west_gate", "value": "breached",
         }))
+
+    def test_strand_tracks_gate_damage_graveyard_and_attackers_across_rounds(self):
+        self.world.map_id = 607
+        states = ((1, 4352), (0, 4353), (1, 3623), (1, 3849), (1, 3633))
+        header = struct.pack("<III", 607, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        self.match.receive_initial(self.world, ByteReader(header + b"".join(
+            struct.pack("<iI", *pair) for pair in states
+        )))
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {
+            "attacking_team": "alliance", "defending_team": "horde",
+            "green_gate": "intact", "ancient_gate": "intact",
+            "left_graveyard": "horde", "round_timer_visible": 0,
+        })
+        for field, value in ((3564, 1), (3557, 1600), (3623, 2)):
+            self.match.observe_world_state(self.world, field, value)
+        with patch("wowcli.gameplay.pvp_strand.time.time", return_value=1012):
+            result = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(result["round_seconds_remaining"], 588)
+        self.assertEqual(result["green_gate"], "damaged")
+
+        for field, value in ((3623, 3), (3635, 1), (3633, 0)):
+            self.match.observe_world_state(self.world, field, value)
+        result = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(result["green_gate"], "destroyed")
+        self.assertEqual(result["left_graveyard"], "alliance")
+
+        for field, value in ((3564, 0), (4353, 1), (4352, 0), (3623, 1)):
+            self.match.observe_world_state(self.world, field, value)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {
+            "attacking_team": "horde", "defending_team": "alliance",
+            "green_gate": "intact", "ancient_gate": "intact",
+            "left_graveyard": "alliance", "round_timer_visible": 0,
+        })
