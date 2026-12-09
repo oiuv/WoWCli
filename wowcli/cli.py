@@ -58,6 +58,7 @@ from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
+from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import journal as battle_pet
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -4550,6 +4551,11 @@ def run_verb(w, args_cli, line, *, strict=False):
         pet_care.execute(w, ByteReader, packed_guid, UF_PLAYER_FLAGS, UF_UNIT_NPC_FLAGS, verb, rest)
         return
 
+    if verb in pet_collection.COMMANDS:
+        fields = (UF_UNIT_CRITTER, UF_UNIT_BATTLE_PET_COMPANION_GUID)
+        pet_collection.execute(w, ByteReader, packed_guid, BitWriter, fields, verb, line)
+        return
+
     if verb in battle_pet.COMMANDS:
         battle_pet.execute(w, ByteReader, packed_guid, verb, rest)
         return
@@ -6546,8 +6552,10 @@ UF_CONTAINER_SLOTS = UF_ITEM_END + 0x000            # 36 slot guids
 UF_CONTAINER_NUM_SLOTS = UF_ITEM_END + 0x048
 UF_UNIT_CHARM = UF_OBJECT_END + 0x000
 UF_UNIT_SUMMON = UF_OBJECT_END + 0x002
+UF_UNIT_CRITTER = UF_OBJECT_END + 0x004
 UF_UNIT_CHARMED_BY = UF_OBJECT_END + 0x006
 UF_UNIT_TARGET = UF_OBJECT_END + 0x00E
+UF_UNIT_BATTLE_PET_COMPANION_GUID = UF_OBJECT_END + 0x010
 UF_UNIT_BYTES_0 = UF_OBJECT_END + 0x016
 UF_UNIT_HEALTH = UF_OBJECT_END + 0x019
 UF_UNIT_POWER = UF_OBJECT_END + 0x01A               # 5 power slots, slot 0 = the class's primary power

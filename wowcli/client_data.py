@@ -64,6 +64,8 @@ LINKED_TABLES = {
     "item-random-suffix": "ItemRandomSuffix.dbc",
     "item-enchantment": "SpellItemEnchantment.dbc",
     "enchantment-scaling": "gtSpellScaling.dbc",
+    "pet-species-ability": "BattlePetSpeciesXAbility.db2",
+    "pet-ability": "BattlePetAbility.db2",
 }
 MOUNT_SKILL = 777
 FOOD_DRINK_CLASS = (0, 5)
@@ -683,6 +685,33 @@ class ClientCatalog:
                 }
         return result
 
+    @cached_property
+    def battle_pet_abilities(self):
+        table, _ = self._table("pet-species-ability")
+        if table.fields != 5:
+            raise ValueError("expected the five-column BattlePetSpeciesXAbility.db2 from build 18414")
+        species = {}
+        for _, row in sorted(table.records.items()):
+            pet, ability, required, slot = (table.number(row, i) for i in range(1, 5))
+            if slot >= 3:
+                continue
+            options = species.setdefault(pet, {}).setdefault(slot, [])
+            if len(options) == 2:
+                options.pop()
+            options.append((ability, required))
+            options.sort(key=lambda option: option[1])
+        return species
+
+    @cached_property
+    def battle_pet_ability_names(self):
+        try:
+            table, _ = self._table("pet-ability")
+        except FileNotFoundError:
+            return {}
+        if table.fields != 8:
+            raise ValueError("expected the eight-column BattlePetAbility.db2 from build 18414")
+        return {entry: table.text(row, 6) for entry, row in table.records.items()}
+
     def lookup(self, kind, record_id):
         table, source = self._table(kind)
         row = table.records.get(record_id)
@@ -743,8 +772,11 @@ class ClientCatalog:
             result.update(name=table.text(row, 5), map=table.number(row, 1),
                           position=[table.float(row, column) for column in (2, 3, 4)])
         else:
+            if table.fields != 9:
+                raise ValueError("expected the nine-column BattlePetSpecies.db2 from build 18414")
             result.update(creature_entry=table.number(row, 1), summon_spell=table.number(row, 3),
-                          family=table.number(row, 4), description=table.text(row, 7),
+                          family=table.number(row, 4), flags=table.number(row, 6),
+                          description=table.text(row, 7),
                           flavor=table.text(row, 8))
             if result["summon_spell"]:
                 try:

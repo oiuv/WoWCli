@@ -370,6 +370,8 @@ its last position, so a later verb for the same entry walks back there.
 | `use-item ITEM [on=ENTRY\|on=go:ENTRY\|at=x,y,z\|self]` | Find the item in the bags and use it, on a unit or gameobject (walks into `range=`, default 5), at a ground point, or on yourself. `use-item BAG SLOT` keeps its old meaning. |
 | `equip ITEM` | Equip a carried item by its entry and confirm the resulting equipment slot. |
 | `pet-journal` | Read the Battle Pet Journal and loadout with structured events. [Protocol reference](docs/battle-pet-journal.md) |
+| `pet-rename`, `pet-favorite`, `pet-abilities`, `pet-ability`, `pet-summon`, `pet-dismiss` | Manage collection names, favorites, battle ability choices, and the summoned companion. [Journal commands](docs/battle-pet-journal.md#managing-the-collection) |
+| `pet-cages`, `pet-cage`, `pet-uncage`, `pet-release` | Manage cages and release eligible pets. |
 | `pet-training`, `pet-train NPC_ENTRY` | Check and unlock account-wide battle pet training. [Training and healing](docs/wild-pet-battle.md#training-and-healing) |
 | `pet-heal`, `pet-bandage [ITEM_GUID]`, `pet-stable-heal NPC_ENTRY` | Revive and heal the collection with the spell, a carried bandage, or a paid NPC service. |
 | `pet-battle-start [ENTRY]` | Approach and challenge a visible wild pet. [Wild battle protocol](docs/wild-pet-battle.md) |

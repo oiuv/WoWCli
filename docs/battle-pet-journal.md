@@ -10,6 +10,33 @@ python -m wowcli --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --st
 
 Set `MOP_PASSWORD` in the current process as described in the [connection settings](../README.md#pointing-it-at-a-server).
 
+## Managing the collection
+
+Use `pet-lineup` to find the pet ID in the collection. A pet ID identifies one owned pet.
+Use `pet-cages` to find the item GUID of a carried cage.
+
+| Command | Result |
+| --- | --- |
+| `pet-rename PET_ID NAME` | Set a nickname of up to 16 UTF-8 bytes. Quote names with spaces or use `""` to clear a nickname. |
+| `pet-favorite PET_ID on\|off` | Add or remove a favorite. |
+| `pet-abilities PET_ID` | List choices by slot with their names, required levels, and currently selected choices. |
+| `pet-ability PET_ID ABILITY_ID` | Select one unlocked choice for its slot. |
+| `pet-companion`, `pet-summon PET_ID`, `pet-dismiss` | Read, summon, or dismiss the follow-along pet. Summoning an already active pet keeps it active. |
+| `pet-cage PET_ID confirm=1` | Move a cageable pet out of the journal into an item in your bags. |
+| `pet-uncage ITEM_GUID` | Use a carried cage and confirm the new collection entry. |
+| `pet-release PET_ID confirm=1` | Permanently release an eligible pet. |
+
+Dismiss the pet and switch it out of the battle lineup before caging or releasing it.
+A cage stores the species, level, breed, and quality. Uncaging creates a new pet ID and
+resets the nickname and journal flags. The realm can reject a cage whose level exceeds
+your highest owned pet. Keep a pet of at least that level in the journal if you plan to open
+the cage yourself.
+
+Species restrictions and ability choices come from the extracted 18414
+`BattlePetSpecies.db2` and `BattlePetSpeciesXAbility.db2`. Commands confirm edits against
+the realm's journal, companion object, or bag contents. A result of `unconfirmed` means the
+expected change could not be observed. Re-read the journal and bags before retrying.
+
 ## Protocol
 
 | Direction | Opcode | Payload |
@@ -29,6 +56,20 @@ Set `MOP_PASSWORD` in the current process as described in the [connection settin
 The layouts and IDs come from the corresponding server handlers at the migration revision.
 [Journal packet writer](https://github.com/oiuv/LoA-Pandaria-Playerbots/blob/847d6744e6f82735d73d8bef3f25cb7bde581e3e/src/server/game/BattlePet/BattlePetMgr.cpp#L589) · [Request handler](https://github.com/oiuv/LoA-Pandaria-Playerbots/blob/847d6744e6f82735d73d8bef3f25cb7bde581e3e/src/server/game/Handlers/BattlePetHandler.cpp#L280)
 
+Collection mutations use the native 18414 opcodes.
+
+| Request | Opcode |
+| --- | --- |
+| Modify nickname | `0x1887` |
+| Set a favorite or select an ability tier | `0x17AC` |
+| Toggle a summoned companion | `0x1896` |
+| Cage a pet | `0x1561` |
+| Release a pet | `0x18B6` |
+
+The client sends a toggle only when the observed companion state needs to change.
+Uncaging uses the normal item-use request on item 82800. Item modifiers 3, 4, and 5 carry
+species, packed breed and quality, and level. The confirmed new pet must match those values.
+
 ## WoWCli events
 
 - `battle_pet_journal` carries `status=ok` and the `pets` and `slots` counts. A missing or malformed
@@ -37,12 +78,26 @@ The layouts and IDs come from the corresponding server handlers at the migration
 - `battle_pet` carries the pet ID, species, creature template, display ID, JSON-escaped nickname,
   level, quality, breed, flags, health, max health, power, speed, and XP.
 
+- `pet_abilities` includes the pet's species, level, and slot choices. Each choice reports whether it is unlocked and selected.
+- `pet_companion` identifies the active pet and world object, or reports an empty or unconfirmed state.
+- `pet_cages` lists carried cages and their observed metadata. `pet_collection_result` reports the requested mutation and its confirmed state.
+
 ## Verification
 
 The offline fixture contains two pets, a UTF-8 nickname, an occupied slot, and locked slots.
 It exercises optional fields plus truncated and oversized responses.
 
 Live player sessions returned an empty collection and three locked slots. See the [playtest record](playtests/2026-12-08-aldric.md).
+
+An ordinary account on an isolated build 18414 realm verified nickname changes in Chinese,
+names with spaces, clearing a nickname, favorite toggles, unlocked ability selection,
+companion switching and dismissal, and confirmed release of a disposable wild pet.
+The cage round trip preserved species, level, breed, and quality. Reconnecting confirmed the
+selected ability and favorite flags, the edited nickname, and the exact pets left in the journal.
+The realm's journal and loaded item modifiers confirmed the transfer between the collection and bags.
+
+The server's player challenge and match confirmation opcodes have no active handlers in this
+build. Wild battles continue to use their implemented request and settlement flow.
 
 ```powershell
 python -B -m unittest discover -s tests
