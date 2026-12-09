@@ -57,21 +57,26 @@ and departure from that sample. `sample_dock_node` identifies a stop when the
 reported position and progress agree. Until the object is observed, the command
 shows the schedule with `observation.status=unobserved`.
 
-## Taking a ferry
+## Taking a scheduled transport
 
-From Ratchet, use `transport-take 20808 0` to ride The Maiden's Fancy
-to Booty Bay. From Booty Bay, use `transport-take 20808 1` to return.
 Use the same transport bundle and ground navigation data as above.
 
-The command walks to the pier, waits for the ferry's dock window and walks
-across the gangway. It follows the server's passenger state during the map
+| From | To | Command |
+|---|---|---|
+| Ratchet | Booty Bay | `transport-take 20808 0` |
+| Booty Bay | Ratchet | `transport-take 20808 1` |
+| Orgrimmar | Undercity | `transport-take 164871 0` |
+| Undercity | Orgrimmar | `transport-take 164871 1` |
+
+The command waits for any active movement restriction to clear, walks to the
+pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
 change and continues to the pier at the destination. The default timeout is
 600 seconds and includes walking, waiting and sailing. Set it with
 `timeout=SECONDS`. Follow `transport_ride_progress` for boarding
 and map changes and `transport_ride_result` for the final position.
 
-The Maiden's Fancy has built-in gangway paths at both ports.
-`transports` lists the published schedules for the other boats and zeppelins.
+The Maiden's Fancy and The Thundercaller have built-in gangway paths at both
+stops. `transports` lists additional routes and schedules.
 
 ## Live check
 
@@ -98,3 +103,9 @@ an ordinary player on the Ratchet pier to start. The client walked to the
 gangway, attached as a passenger, received the cross-map passenger state and
 walked onto each destination pier. The character continued inland after each
 leg. The final save showed the character on Kalimdor with no active transport.
+
+An ordinary Horde character rode The Thundercaller from Orgrimmar to the
+Undercity tower and back. Both map changes retained the server's passenger
+attachment. The character walked off at both towers and the final save showed
+no active transport. A separate test with a rooted character stayed on the
+approach and returned the movement restriction when the command timed out.

@@ -1,8 +1,10 @@
 from types import SimpleNamespace
+import time
 import unittest
+from unittest.mock import Mock
 
 from wowcli.gameplay import transport_ride
-from wowcli.transport_data import Dock, PathNode
+from wowcli.transport_data import Dock, PathNode, Route
 
 
 class TransportRideTests(unittest.TestCase):
@@ -55,3 +57,15 @@ class TransportRideTests(unittest.TestCase):
         self.assertEqual(observed_offsets[-1], (0.0, 4.0, 6.0))
         self.assertGreater(len(observed_offsets), 1)
         self.assertAlmostEqual(sum(elapsed), 4 / 3.5)
+
+
+    def test_server_root_keeps_character_on_land(self):
+        origin = Dock(PathNode(4, 1, (0.0, 0.0, 150.0), 2, 60), 20_000, 80_000, 0.0)
+        target = Dock(PathNode(19, 0, (0.0, 0.0, 110.0), 2, 60), 160_000, 220_000, 0.0)
+        route = Route(4, 164871, "Orgrimmar and Undercity", "The Thundercaller", 3031, 250_000, (origin, target))
+        play = SimpleNamespace(rooted=True, run_speed=lambda: 7.0, walk_to=Mock(), _wait=Mock(return_value=False))
+        world = SimpleNamespace(play=play, pos=(0.0, 0.0, 130.0), map_id=1, emit=Mock())
+        result = transport_ride.ride(world, route, origin, target, time.monotonic() + 10)
+        self.assertEqual(result, "movement_locked")
+        play.walk_to.assert_not_called()
+        play._wait.assert_called_once()

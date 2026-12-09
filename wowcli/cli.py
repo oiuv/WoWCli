@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import transport_ride, transports, travel
+from wowcli.gameplay import movement_root, transport_ride, transports, travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -6533,8 +6533,6 @@ SMSG_QUESTUPDATE_FAILEDTIMER = 0x06FF
 SMSG_QUESTLOG_FULL = 0x07FD
 SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA = 0x1A2A
 SMSG_CLIENT_CONTROL_UPDATE = 0x1043
-SMSG_MOVE_ROOT = 0x15AE
-SMSG_MOVE_UNROOT = 0x1FAE
 CMSG_QUESTGIVER_HELLO = 0x02DB
 CMSG_QUESTGIVER_QUERY_QUEST = 0x12F0
 CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
@@ -7544,10 +7542,13 @@ class PlayState:
         elif op == SMSG_SPIRIT_HEALER_CONFIRM:
             self.spirit_confirm = time.time()
             log("[DEATH] spirit healer asks to confirm the resurrection")
-        elif op == SMSG_MOVE_ROOT:
-            self.rooted = True
-        elif op == SMSG_MOVE_UNROOT:
-            self.rooted = False
+        elif op in movement_root.UPDATES:
+            guid = movement_root.target(ByteReader(body), op)
+            controlled = guid == w._mguid()
+            if TRACE:
+                log("[MOVE] root update guid=%d rooted=%d controlled=%d" % (guid, op == movement_root.ROOT, controlled))
+            if controlled:
+                self.rooted = op == movement_root.ROOT
 
     def _set_vehicle(self, on, why):
         if self.vehicle != on:
@@ -7671,6 +7672,7 @@ class PlayState:
             if mv.get("pos") is not None and mv.get("self"):
                 self.w.pos = mv["pos"]
                 self.w.orientation = mv.get("orient", self.w.orientation)
+                self.rooted = bool(mv.get("mflags", 0) & movement_root.FLAG)
                 transport_ride.observe_self(self.w, mv)
                 if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
                     self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}

@@ -29,6 +29,8 @@ GANGWAYS = {
                         ((-3, -12.8, 5.83), (-3, -11, 6.02), (-3, -9.5, 6.10), (-3, 0, 6.10))),
     (20808, 16): Gangway((-3, 14.25, 6.677),
                          ((-3, 12.8, 5.86), (-3, 11, 6.08), (-3, 10, 6.10), (-3, 0, 6.10))),
+    (164871, 4): Gangway((-6, 1.5, -17.307), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
+    (164871, 19): Gangway((-6, 1.5, -17.837), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
 }
 
 
@@ -120,10 +122,11 @@ def _step_off(world, route, dock, gangway, deadline):
     while time.monotonic() < deadline and _is_transport(world, route):
         if world.play.is_dead():
             return "character_unavailable"
-        if _docked(world, route, dock, minimum=15):
+        if not world.play.rooted and _docked(world, route, dock, minimum=15):
             world.pos = _world_point(dock, world.transport_local[:3])
             def allowed():
-                return time.monotonic() < deadline and not world.play.is_dead() and _docked(world, route, dock) is not None
+                return (time.monotonic() < deadline and not world.play.is_dead() and not world.play.rooted
+                        and _docked(world, route, dock) is not None)
             detach = (len(deck), world.leave_transport_natural)
             return "arrived" if _walk_segments(world, dock, (*deck, pier), speed, allowed, detach) else "walk_interrupted"
         world.pump(0.5)
@@ -143,6 +146,12 @@ def ride(world, route, origin, target, deadline):
     def unavailable():
         return play.is_dead() or play.on_taxi() or play.vehicle or play.pending_worldport is not None or not remaining()
 
+    if play.rooted:
+        emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "waiting_for_movement",
+                                                    "map_id": world.map_id})
+        if not play._wait(lambda: not play.rooted or unavailable(), remaining()) or unavailable():
+            return "movement_locked"
+
     if play.walk_to(lambda: pier, 0.2, "transport-take", [], timeout=remaining(), fail="return",
                     abort_fn=unavailable, require_path=True) != "ok" or math.dist(world.pos, pier) > 0.55:
         return "pier_unreachable"
@@ -159,7 +168,7 @@ def ride(world, route, origin, target, deadline):
                 return "insufficient_time_for_voyage"
 
             def allowed():
-                return not unavailable() and _docked(world, route, origin) == guid
+                return not unavailable() and not play.rooted and _docked(world, route, origin) == guid
 
             def attach():
                 x, y, z = _local_point(origin, world.pos)
