@@ -378,6 +378,8 @@ its last position, so a later verb for the same entry walks back there.
 | `pet-battle-start [ENTRY]` | Approach and challenge a visible wild pet. [Wild battle protocol](docs/wild-pet-battle.md) |
 | `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
 | `pet-battle-catch`, `pet-battle-forfeit` | Use the trap when enabled or request a standard forfeit. |
+| `combat-pet`, `hunter-pets`, `hunter-tame ENTRY`, `hunter-call SLOT`, `hunter-dismiss` | Inspect, tame, call, and dismiss hunter pets. [Hunter pet commands](docs/hunter-pets.md) |
+| `stable-list NPC_ENTRY`, `stable-move NPC_ENTRY PET_ID SLOT` | Read the hunter's stable and move or swap pets between slots. |
 | `pet-attack [target=ENTRY]`, `pet-follow`, `pet-stay` | Pet or charm commands through `CMSG_PET_ACTION`. With no `target=`, `pet-attack` attacks what is attacking you. |
 | `vehicle-state` | Shows the vehicle, seat, movement control, and observed actions. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
