@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_QUESTGIVER_QUEST_FAILED,
                         SMSG_QUESTUPDATE_FAILEDTIMER, UF_PLAYER_QUEST_LOG)
-from wowcli.gameplay import quest_progress, quest_rewards
+from wowcli.gameplay import currencies, quest_progress, quest_rewards, reputation
 
 
 class QuestFlowTests(unittest.TestCase):
@@ -30,8 +30,52 @@ class QuestFlowTests(unittest.TestCase):
         saved = {"counts": [0, 0, 0, 1], "state": 0}
         for log in (live, saved):
             with self.subTest(log=log):
-                self.assertEqual(quest_progress.objective_progress(objective, log, set()),
+                self.assertEqual(quest_progress.objective_progress(None, objective, log),
                                  {"progress": 1, "progress_source": "quest_log", "complete": True})
+
+    def test_quest_resource_requirements_use_character_state_without_a_log_slot(self):
+        catalog = SimpleNamespace(
+            lookup=lambda _, key: {"name": "Token", "category_id": 1, "precision": 1} if key == 81 else None,
+            reputation_factions=lambda *_: {3: {"faction_id": 69, "base_standing": -310, "name": "Darnassus"}},
+        )
+        world = SimpleNamespace(client_catalog=catalog, char_race=4, char_class=11,
+                                currency_wallet=currencies.CurrencyWallet(), reputation=reputation.Reputation(),
+                                play=SimpleNamespace(money_copper=lambda: 550))
+
+        def progress(kind, target, amount):
+            objective = {"type": kind, "object": target, "storage": -1, "amount": amount}
+            return quest_progress.objective_progress(world, objective, None)
+
+        self.assertEqual(progress(8, 0, 500), {"progress": 550, "progress_source": "money",
+                                                  "complete": True, "comparison": "at_least"})
+        self.assertIsNone(progress(6, 69, -300)["complete"])
+        world.reputation.standings[3] = reputation.Standing(offset=10)
+        self.assertEqual(progress(6, 69, -300)["progress"], -300)
+        self.assertTrue(progress(6, 69, -300)["complete"])
+        self.assertFalse(progress(6, 69, -299)["complete"])
+        self.assertTrue(progress(7, 69, -300)["complete"])
+        self.assertFalse(progress(7, 69, -301)["complete"])
+        self.assertEqual(progress(7, 69, -300)["comparison"], "at_most")
+        self.assertIsNone(progress(4, 81, 1)["progress"])
+        world.currency_wallet.received = True
+        self.assertEqual(progress(4, 81, 1)["progress"], 0)
+        self.assertFalse(progress(4, 81, 1)["complete"])
+        world.currency_wallet.currencies[81] = currencies.Currency(balance=2)
+        self.assertEqual(progress(4, 81, 1)["progress"], 2)
+        self.assertTrue(progress(4, 81, 1)["complete"])
+
+    def test_high_precision_currency_only_passes_or_fails_a_confirmed_threshold(self):
+        wallet = currencies.CurrencyWallet()
+        world = SimpleNamespace(currency_wallet=wallet, client_catalog=SimpleNamespace(
+            lookup=lambda *_: {"name": "Honor", "category_id": 2, "precision": 100}))
+        wallet.currencies[392] = currencies.Currency(balance=2)
+        for amount, complete in ((200, True), (201, None), (299, None), (300, False)):
+            objective = {"type": 4, "object": 392, "storage": -1, "amount": amount}
+            with self.subTest(amount=amount):
+                result = quest_progress.objective_progress(world, objective, None)
+                self.assertIsNone(result["progress"])
+                self.assertEqual(result["progress_range"], {"min": 200, "max": 299})
+                self.assertIs(result["complete"], complete)
 
     def test_quest_journal_reads_and_counts_down_the_realm_deadline(self):
         quest, start = 3522, 1800000000

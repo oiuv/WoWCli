@@ -45,7 +45,7 @@ def snapshot(world, quest, definition):
         "status": player.quest_status(quest),
         "objectives": [
             {"id": row["id"], "object": row["object"], "required": row["amount"],
-             **quest_progress.objective_progress(row, active, player.known_spells)}
+             **quest_progress.objective_progress(world, row, active)}
             for row in definition["objectives"]
         ],
     }

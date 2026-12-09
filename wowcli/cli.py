@@ -4215,7 +4215,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "character": w.char_name, "guid": str(w.char_guid), "map": w.map_id, "position": w.pos,
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
             "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
-            "money_copper": me.u64(UF_PLAYER_COINAGE),
+            "money_copper": w.play.money_copper(),
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
@@ -6811,6 +6811,10 @@ class PlayState:
     # ------------------------------------------------------------------ helpers
     def me(self):
         return self.objs.get(self.w.char_guid)
+
+    def money_copper(self):
+        me = self.me()
+        return me.u64(UF_PLAYER_COINAGE) if me is not None else None
 
     def on_taxi(self):
         me = self.me()

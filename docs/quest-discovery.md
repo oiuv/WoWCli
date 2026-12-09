@@ -27,6 +27,13 @@ actual trigger and check the quest log for progress.
   realm's completion data and the ID mapping in the extracted `QuestV2.dbc`. A
   null value means WoWCli could not determine the bit for that quest. A receipt
   is available when this session received the server's reward confirmation.
+- Money, currency and faction requirements use the current character state.
+  `quest-info` can show them before you accept a quest. `progress` is
+  measured in copper, raw currency units, or absolute faction standing.
+  `comparison` reports `at_least` or `at_most`. When the realm sends a
+  rounded currency balance, `progress_range` gives the inclusive bounds
+  in raw units. `complete` is null when the available data cannot establish
+  whether the threshold has been met.
 - For a timed quest, `quest-journal` also reports the realm's Unix deadline
   and estimated remaining seconds in `timer`. The estimate uses the local
   clock. The `quest_timer_failed` event reports a timer failure sent by the

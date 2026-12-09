@@ -11,21 +11,75 @@ INITIAL_SETUP = 0x0A8B
 SET_BIT, CLEAR_BIT, CLEAR_BITS = 0x0354, 0x03EC, 0x0364
 REPLIES = {INITIAL_SETUP, SET_BIT, CLEAR_BIT, CLEAR_BITS}
 REMOVE_QUEST = 0x0779
-AREA_TRIGGER, LEARN_SPELL = 10, 5
-LIVE_REQUIREMENTS = {4, 6, 7, 8}  # Currency, reputation and money have their own state.
+CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, AREA_TRIGGER = 4, 5, 6, 7, 8, 10
+LIVE_REQUIREMENTS = {CURRENCY, MIN_REPUTATION, MAX_REPUTATION, MONEY}
+META_CONQUEST_CATEGORY = 89  # This realm omits these currencies from the wallet packets.
 
 
-def objective_progress(objective, log_entry, known_spells):
+def currency_requirement(world, currency_id, amount):
+    try:
+        currency = world.client_catalog.lookup("currency", currency_id)
+    except (OSError, ValueError, struct.error):
+        currency = None
+    result = {"progress": None, "progress_source": None, "complete": None}
+    if not currency:
+        return result
+    result["name"] = currency["name"]
+    wallet = world.currency_wallet
+    balance, _ = wallet.observation(currency_id)
+    if balance is None:
+        if (not wallet.received or currency["category_id"] == META_CONQUEST_CATEGORY
+                or currency_id in wallet.currencies):
+            return result
+        return dict(result, progress=0, progress_source="currency_wallet", complete=False)
+
+    # The realm sends whole display units but compares quest requirements to the raw count.
+    precision = currency["precision"]
+    lower = balance * precision
+    upper = lower + precision - 1
+    result["progress_source"] = "currency_wallet"
+    if lower >= amount or upper < amount:
+        result["complete"] = lower >= amount
+    if lower == upper:
+        result["progress"] = lower
+    else:
+        result["progress_range"] = {"min": lower, "max": upper}
+    return result
+
+
+def resource_progress(world, objective):
+    kind, target, amount = objective["type"], objective["object"], objective["amount"]
+    if kind == CURRENCY:
+        return dict(currency_requirement(world, target, amount), comparison="at_least")
+    if kind == MONEY:
+        count = world.play.money_copper()
+        return {"progress": count, "progress_source": "money" if count is not None else None,
+                "complete": count >= amount if count is not None else None, "comparison": "at_least"}
+
+    faction = world.reputation.for_faction(world, target) or {}
+    count = faction.get("standing")
+    maximum = kind == MAX_REPUTATION
+    result = {"progress": count, "progress_source": "reputation" if count is not None else None,
+              "complete": (count <= amount if maximum else count >= amount) if count is not None else None,
+              "comparison": "at_most" if maximum else "at_least"}
+    if faction:
+        result["name"] = faction["name"]
+    return result
+
+
+def objective_progress(world, objective, log_entry):
+    kind, index = objective["type"], objective["storage"]
+    if kind in LIVE_REQUIREMENTS:
+        return resource_progress(world, objective)
     if log_entry is None:
         return {"progress": None, "progress_source": None, "complete": None}
-    kind, index = objective["type"], objective["storage"]
     count = None
     source = None
     required = objective["amount"]
     if kind == LEARN_SPELL:
-        count = int(objective["object"] in known_spells)
+        count = int(objective["object"] in world.play.known_spells)
         source, required = "spellbook", 1
-    elif kind not in LIVE_REQUIREMENTS and 0 <= index < len(log_entry["counts"]):
+    elif 0 <= index < len(log_entry["counts"]):
         count = log_entry["counts"][index]
         source = "quest_log"
         if kind == AREA_TRIGGER:
@@ -133,7 +187,7 @@ class QuestProgress:
         for quest in ids:
             definition = discovery.quests.get(quest, {})
             active = log.get(quest)
-            objectives = [dict(row, **objective_progress(row, active, player.known_spells))
+            objectives = [dict(row, **objective_progress(world, row, active))
                           for row in definition.get("objectives", ())]
             entry = {"quest": quest, "title": definition.get("title"), "status": player.quest_status(quest),
                      "rewarded_bit": self.completed(quest), "objectives": objectives,

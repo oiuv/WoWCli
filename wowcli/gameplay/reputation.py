@@ -111,6 +111,13 @@ class Reputation:
             if observed:
                 emit_data(world, "reputation_changed", {"show_increase": show_increase, "factions": observed})
 
+    def for_faction(self, world, faction_id):
+        catalog = self._catalog(world)
+        for index, faction in catalog.items():
+            if faction["faction_id"] == faction_id and index in self.standings:
+                return self._describe(index, catalog)
+        return None
+
     def query(self, world, args):
         catalog = self._catalog(world)
         query = " ".join(args).strip().strip('"').casefold()

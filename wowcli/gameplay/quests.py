@@ -389,7 +389,7 @@ class QuestDiscovery:
         objectives = []
         log_entry = world.play.quest_log().get(quest_id)
         for objective in info["objectives"]:
-            objective = dict(objective, **objective_progress(objective, log_entry, world.play.known_spells))
+            objective = dict(objective, **objective_progress(world, objective, log_entry))
             if objective["type"] in (0, 3, 11):  # Creature, talk-to, battle pet trainer
                 if objective["object"] > 0:
                     creature = self.creature(world, objective["object"]) or {}
