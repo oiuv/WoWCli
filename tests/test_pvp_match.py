@@ -132,6 +132,45 @@ class PvpMatchTests(unittest.TestCase):
         self.match.observe_world_state(self.world, 1782, 1)
         self.assertEqual(self.match.snapshot(self.world)["objectives"]["waterworks"], "alliance_controlled")
 
+    def test_eye_of_the_storm_tower_slots_and_local_capture_bar(self):
+        self.world.map_id = 566
+        for field, value in ((2728, 1), (2728, 0), (2729, 1), (2732, 1), (2752, 1),
+                             (2753, 1), (2749, 5), (2718, 1), (2719, 30), (2720, 40)):
+            self.match.observe_world_state(self.world, field, value)
+
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(objectives, {
+            "mage_tower": "horde_controlled", "draenei_ruins": "alliance_controlled",
+            "alliance_bases": 1, "horde_bases": 1, "alliance_resources": 5,
+            "capture_bar_visible": 1, "capture_bar_progress": 30, "capture_bar_neutral_width": 40,
+        })
+
+    def test_eye_of_the_storm_flag_updates_drop_capture_and_respawn(self):
+        self.world.map_id = 566
+        for field, value in ((2757, 1), (2769, 2), (2757, 0), (2770, 1),
+                             (2769, 1), (2770, 2)):
+            self.match.observe_world_state(self.world, field, value)
+        self.match.receive_sound(self.world, ByteReader(struct.pack("<BIB", 1, 8213, 0xA3)))
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["netherstorm_flag"], "horde_carried")
+        self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8213)))
+        self.assertEqual(self.emitted[-1][1]["team"], "horde")
+        self.match.observe_world_state(self.world, 2757, 1)
+        self.assertEqual([data["value"] for event, data in self.emitted if event == "pvp_objective"], [
+            "at_center", "alliance_carried", "dropped", "horde_carried", "respawning", "at_center",
+        ])
+        self.assertEqual(self.match.snapshot(self.world)["world_states"][2770], 2)
+
+    def test_eye_of_the_storm_initial_carrier_slots_are_defaults(self):
+        self.world.map_id = 566
+        states = ((0, 2757), (1, 2769), (1, 2770))
+        header = struct.pack("<III", 566, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        snapshot = header + b"".join(struct.pack("<iI", *pair) for pair in states)
+        self.match.receive_initial(self.world, ByteReader(snapshot))
+        self.assertEqual(self.emitted[-1][1]["objectives"]["netherstorm_flag"], "away_from_center")
+        self.match.observe_world_state(self.world, 2769, 2)
+        self.match.receive_initial(self.world, ByteReader(snapshot))
+        self.assertEqual(self.emitted[-1][1]["objectives"]["netherstorm_flag"], "alliance_carried")
+
     def test_completed_arena_survives_leaving_and_is_emitted_once(self):
         self.world.map_id = 559
         self.match.execute(self.world, ["refresh"])

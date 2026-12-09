@@ -1,10 +1,11 @@
 """Current battleground and arena observations and confirmed results."""
 
-from wowcli.gameplay import pvp_bases, pvp_scoreboard
+from wowcli.gameplay import pvp_bases, pvp_eye, pvp_scoreboard
 from wowcli.session import emit_data
 
 
 INIT_STATES, UPDATE_STATE = 0x1560, 0x121B
+PLAY_SOUND = 0x102A
 ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
 BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
 ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
@@ -15,7 +16,9 @@ WARSONG_FLAG_FIELDS = {1545: "alliance_flag_position", 1546: "horde_flag_positio
 WARSONG_CARRIER_FIELDS = {2338: 1545, 2339: 1546}
 OBJECTIVE_FIELDS = {
     WARSONG_MAP: {1581: "alliance_captures", 1582: "horde_captures", 1601: "capture_limit"},
+    pvp_eye.MAP_ID: pvp_eye.WORLD_FIELDS,
 }
+CAPTURE_POINT_FIELDS = {**pvp_bases.POINT_FIELDS, pvp_eye.MAP_ID: pvp_eye.POINT_FIELDS}
 
 
 def _mode(map_id):
@@ -58,6 +61,7 @@ class PvpMatch:
     def reset(self):
         self.world_states = {}
         self.flag_positions = {}
+        self.netherstorm_flag = None
         self.capture_points = {}
         self.scoreboard = None
 
@@ -66,8 +70,10 @@ class PvpMatch:
                       if field in self.world_states}
         if map_id == WARSONG_MAP:
             objectives.update({WARSONG_FLAG_FIELDS[field]: value for field, value in self.flag_positions.items()})
-        if map_id in pvp_bases.POINT_FIELDS:
+        if map_id in CAPTURE_POINT_FIELDS:
             objectives.update(self.capture_points)
+        if map_id == pvp_eye.MAP_ID and self.netherstorm_flag is not None:
+            objectives[pvp_eye.FLAG_OBJECTIVE] = self.netherstorm_flag
         return objectives
 
     def receive_initial(self, world, reader):
@@ -77,8 +83,13 @@ class PvpMatch:
             self.world_states.update(states)
             if world.map_id == WARSONG_MAP:
                 self.flag_positions.update({field: states[field] for field in WARSONG_FLAG_FIELDS if field in states})
+            if world.map_id == pvp_eye.MAP_ID:
+                # The initial packet gives the center flag icon. Its carrier slots are defaults.
+                self.netherstorm_flag = pvp_eye.flag_status(
+                    self.netherstorm_flag, pvp_eye.CENTRAL_FLAG, states.get(pvp_eye.CENTRAL_FLAG)
+                )
             self.capture_points.update(
-                (name, state) for field, (name, state) in pvp_bases.POINT_FIELDS.get(world.map_id, {}).items()
+                (name, state) for field, (name, state) in CAPTURE_POINT_FIELDS.get(world.map_id, {}).items()
                 if states.get(field) == 1
             )
             emit_data(world, "pvp_objectives", {
@@ -102,7 +113,10 @@ class PvpMatch:
                 previous = self.flag_positions.get(flag_field)
                 self.flag_positions[flag_field] = value
                 name = WARSONG_FLAG_FIELDS[flag_field]
-        point = pvp_bases.POINT_FIELDS.get(world.map_id, {}).get(field)
+        if world.map_id == pvp_eye.MAP_ID:
+            flag = pvp_eye.flag_status(self.netherstorm_flag, field, value)
+            self._observe_netherstorm_flag(world, flag, field_id=field)
+        point = CAPTURE_POINT_FIELDS.get(world.map_id, {}).get(field)
         if point is not None:
             # The realm clears the old icon first, then enables the replacement.
             if value != 1:
@@ -114,6 +128,25 @@ class PvpMatch:
             emit_data(world, "pvp_objective", {
                 "map_id": world.map_id, "field_id": field, "objective": name, "value": value,
             })
+
+    def _observe_netherstorm_flag(self, world, flag, field_id, **details):
+        if flag == self.netherstorm_flag:
+            return
+        self.netherstorm_flag = flag
+        emit_data(world, "pvp_objective", {
+            "map_id": world.map_id, "field_id": field_id, "objective": pvp_eye.FLAG_OBJECTIVE,
+            "value": flag, **details,
+        })
+
+    def receive_sound(self, world, reader):
+        # Capture sounds are global battleground broadcasts with an empty source GUID.
+        if world.map_id != pvp_eye.MAP_ID or reader.remaining() != 5 or reader.read_u8() != 0:
+            return
+        sound_id = reader.read_u32()
+        team = pvp_eye.FLAG_CAPTURE_SOUNDS.get(sound_id)
+        if team is not None:
+            self._observe_netherstorm_flag(world, "respawning", field_id=None,
+                                           sound_id=sound_id, team=team)
 
     def receive_scoreboard(self, world, reader):
         score = pvp_scoreboard.decode(reader, world.map_id)

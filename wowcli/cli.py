@@ -1788,6 +1788,8 @@ class WorldClient:
                 self.pvp_match.receive_scoreboard(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("PvP scoreboard decode failed: %s" % exc)
+        elif op == pvp.PLAY_SOUND:
+            self.pvp_match.receive_sound(self, ByteReader(body))
         elif op == SMSG_UPDATE_WORLD_STATE:
             # Player::SendUpdateWorldState: one bit (0), then uint32 value, uint32 field.
             # The leading bit is flushed to a whole byte, so the payload is 1 + 4 + 4.

@@ -48,6 +48,20 @@ an already occupied point can be absent from the initial list. The next
 announced state for that point appears in both `pvp-status` and
 `pvp_objective`.
 
+## Eye of the Storm
+
+Queue with `bg-join 7`. The `objectives` field shows the four tower owners,
+the number of controlled towers, and each team's resource score. The
+local capture bar uses `capture_bar_visible` and `capture_bar_progress`.
+When the bar is shown, progress moves toward 0 for Horde and 100 for
+Alliance. `capture_bar_neutral_width` gives the width of the neutral band.
+
+`netherstorm_flag` reports `at_center`, `alliance_carried`, `horde_carried`,
+`dropped`, or `respawning`. If a player arrives while the flag is away and
+the initial update gives no carrier, the value is `away_from_center` until
+the next flag observation. The flag delivery event includes the scoring
+team. Player flag capture totals are available through `pvp-status refresh`.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -56,6 +70,7 @@ announced state for that point appears in both `pvp-status` and
 | `SMSG_UPDATE_WORLD_STATE` | `0x121B` | Individual objective and counter updates |
 | `CMSG_PVP_LOG_DATA` | `0x14C2` | Request the current battleground scoreboard |
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
+| `SMSG_PLAY_SOUND` | `0x102A` | Eye of the Storm flag delivery broadcast |
 
 ## Live checks
 
@@ -78,3 +93,12 @@ players used `Opening` to contest Blacksmith and Waterworks. The client
 reported both captures, resource ticks, opposing assaults, and successful
 defenses. After the opposing players left, the realm settled both matches
 using a 15-second test timer.
+
+In a live Eye of the Storm match, the two players saw their own capture
+bars while taking Mage Tower and Blood Elf Tower. Both sides saw the tower
+owners and resource gains. A Horde player picked up the central flag and
+dropped it by removing its aura. After it returned, the Alliance player
+took it to Mage Tower, earning the flag capture and its resource bonus.
+The flag returned again and the realm settled the match after the
+opposing player left. The isolated fixture used one player per side and
+GM positioning to shorten travel.
