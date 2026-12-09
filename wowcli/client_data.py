@@ -372,8 +372,26 @@ class ClientCatalog:
         return factions
 
     @cached_property
+    def teleport_effects(self):
+        table, _ = self._table("spell-effects")
+        if table.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        # SPELL_EFFECT_TELEPORT_UNITS with TARGET_DEST_DB.
+        return {(table.number(row, 27), table.number(row, 28)) for row in table.records.values()
+                if table.number(row, 1) == 0 and table.number(row, 2) == 5
+                and 17 in (table.number(row, 25), table.number(row, 26))}
+
+    @cached_property
     def travel_portals(self):
-        return portal_data.load_portals(self.directory, self.area_triggers())
+        try:
+            effects = self.teleport_effects
+        except (OSError, ValueError, struct.error):
+            effects = set()
+        try:
+            triggers = self.area_triggers()
+        except (OSError, ValueError, struct.error):
+            triggers = []
+        return portal_data.load_portals(self.directory, triggers, effects)
 
     def area_triggers(self):
         table, _ = self._table("area-trigger")

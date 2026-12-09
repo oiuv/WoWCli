@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from wowcli.gameplay import travel
 from wowcli.gameplay.area_triggers import AreaTrigger
-from wowcli.portal_data import Portal, export_portals
+from wowcli.portal_data import GameObjectPortal, Portal, _gameobject_portals, export_portals
 
 
 def edge(trigger_id, source_map, x, target_map, arrival_x):
@@ -19,7 +19,7 @@ class TravelPlannerTests(unittest.TestCase):
         self.assertEqual([portal.trigger.id for portal in route], [2, 3])
         self.assertEqual(travel.plan_route(portals, 0, (0, 0, 0), 0), [])
         self.assertIsNone(travel.plan_route(portals, 0, (0, 0, 0), 9))
-        alternate = travel.plan_route(portals, 0, (0, 0, 0), 2, excluded={2})
+        alternate = travel.plan_route(portals, 0, (0, 0, 0), 2, excluded={("area_trigger", 2)})
         self.assertEqual([portal.trigger.id for portal in alternate], [1, 3])
 
     def test_last_hop_cost_includes_requested_destination(self):
@@ -51,3 +51,53 @@ INSERT INTO areatrigger_teleport VALUES
             {"trigger_id": 221, "name": "Magister's, Terrace", "target_map": 585,
              "destination": [5.5, -2.25, 3.0]},
         ]})
+
+
+class ClickablePortalTests(unittest.TestCase):
+    def setUp(self):
+        self.portal = GameObjectPortal(7, 195141, 65728, "Portal", 1, (8.0, 0.0, 0.0), 2, (3.0, 4.0, 5.0))
+
+    def test_route_keys_keep_spawn_and_trigger_ids_separate(self):
+        crossing = edge(7, 0, 0, 1, 0)
+        self.assertEqual(travel.plan_route([crossing, self.portal], 0, (0, 0, 0), 2), [crossing, self.portal])
+        self.assertIsNone(travel.plan_route([crossing, self.portal], 0, (0, 0, 0), 2,
+                                            excluded={("gameobject", 7)}))
+
+    def test_walks_to_visible_object_before_click_and_confirms_arrival(self):
+        item = SimpleNamespace(guid=123, position=lambda: self.portal.entrance)
+        play = SimpleNamespace(nearest=Mock(return_value=item), teleport_arrival=None,
+                               pending_worldport=None, is_dead=lambda: False)
+        world = SimpleNamespace(pos=(0, 0, 0), map_id=1, play=play)
+
+        def walk(goal, *args, **kwargs):
+            self.assertTrue(kwargs["require_path"])
+            self.assertEqual(goal(), (8.0, 0.0, 0.0))
+            world.pos = (6, 0, 0)
+            return "ok"
+
+        def click(guid):
+            self.assertEqual(guid, item.guid)
+            self.assertLessEqual(abs(world.pos[0] - self.portal.entrance[0]), 5)
+            world.map_id = 2
+            play.teleport_arrival = {"map_id": 2, "kind": "cross_map", "position": self.portal.destination}
+
+        play.walk_to = Mock(side_effect=walk)
+        world.gameobject_use = Mock(side_effect=click)
+        result = travel._cross_object(world, self.portal, lambda: 10)
+        self.assertEqual(result["status"], "arrived")
+        world.gameobject_use.assert_called_once_with(item.guid)
+
+    def test_missing_object_is_never_clicked(self):
+        play = SimpleNamespace(nearest=Mock(return_value=None), teleport_arrival=None, pending_worldport=None)
+        world = SimpleNamespace(pos=self.portal.entrance, map_id=1, play=play, gameobject_use=Mock())
+        self.assertEqual(travel._cross_object(world, self.portal, lambda: 10), {"status": "portal_unavailable"})
+        world.gameobject_use.assert_not_called()
+
+    def test_only_one_compatible_spell_destination_is_joined(self):
+        row = {"spawn_id": 7, "entry": 195141, "spell_id": 65728, "name": "Portal",
+               "map_id": 1, "entrance": (8, 0, 0), "targets": [
+                   {"effect_index": 0, "target_map": 2, "destination": (3, 4, 5)},
+                   {"effect_index": 1, "target_map": 4, "destination": (4, 3, 2)},
+               ]}
+        self.assertEqual(list(_gameobject_portals([row], {(65728, 0)})), [self.portal])
+        self.assertEqual(list(_gameobject_portals([row], {(65728, 0), (65728, 1)})), [])

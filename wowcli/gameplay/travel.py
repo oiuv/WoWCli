@@ -1,4 +1,4 @@
-"""Plan and walk cross-map routes through natural area-trigger portals."""
+"""Plan and walk cross-map routes through area triggers and fixed portal objects."""
 
 from collections import defaultdict
 from heapq import heappop, heappush
@@ -6,6 +6,7 @@ import math
 import struct
 import time
 
+from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
 
 
@@ -18,12 +19,11 @@ def plan_route(portals, source_map, source, target_map, destination=None, exclud
     departures = defaultdict(list)
     by_id = {}
     for portal in portals:
-        identifier = portal.trigger.id
-        if identifier not in excluded:
-            departures[portal.trigger.map_id].append(portal)
-            by_id[identifier] = portal
+        if portal.key not in excluded:
+            departures[portal.source_map].append(portal)
+            by_id[portal.key] = portal
 
-    origin, finish = 0, -1
+    origin, finish = ("origin", 0), ("finish", 0)
     best = {origin: (0, 0.0)}
     previous = {}
     pending = [(0, 0.0, origin)]
@@ -52,15 +52,16 @@ def plan_route(portals, source_map, source, target_map, destination=None, exclud
             enqueue(finish, node, (hops, distance + tail))
             continue
         for edge in departures[map_id]:
-            enqueue(edge.trigger.id, node, (hops + 1, distance + math.dist(position, edge.trigger.center)))
+            enqueue(edge.key, node, (hops + 1, distance + math.dist(position, edge.entrance)))
     return None
 
 
 def _describe(portal):
-    trigger = portal.trigger
-    return {"kind": "area_trigger", "trigger_id": trigger.id, "name": portal.name,
-            "from_map_id": trigger.map_id, "entrance": trigger.center,
-            "to_map_id": portal.target_map, "expected_arrival": portal.destination}
+    result = {"kind": portal.key[0], "name": portal.name, "from_map_id": portal.source_map,
+              "entrance": portal.entrance, "to_map_id": portal.target_map, "expected_arrival": portal.destination}
+    if isinstance(portal, GameObjectPortal):
+        return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+    return dict(result, trigger_id=portal.trigger.id)
 
 
 def _near_side(trigger, position):
@@ -87,6 +88,22 @@ def _entrance(world, trigger):
     return None
 
 
+def _wait_arrival(world, portal, previous, remaining):
+    play = world.play
+
+    def arrived():
+        return play.teleport_arrival is not None and play.teleport_arrival is not previous
+
+    if not arrived() and remaining() > 0:
+        play._wait(arrived, min(12.0, remaining()))
+    if not arrived():
+        return {"status": "portal_unconfirmed"}
+    arrival = play.teleport_arrival
+    status = "arrived" if (arrival["kind"] == "cross_map" and arrival["map_id"] == portal.target_map
+                           and world.map_id == portal.target_map) else "unexpected_arrival"
+    return {"status": status, "arrival": arrival}
+
+
 def _cross(world, portal, remaining):
     play = world.play
     previous = play.teleport_arrival
@@ -107,18 +124,46 @@ def _cross(world, portal, remaining):
         return {"status": "character_unavailable"}
     if world.map_id == trigger.map_id and play.pending_worldport is None:
         world._observe_walk_area_triggers()
-    if not arrived() and remaining() > 0:
-        play._wait(arrived, min(12.0, remaining()))
-    if not arrived():
-        return {"status": "portal_unconfirmed"}
-    arrival = play.teleport_arrival
-    status = "arrived" if (arrival["kind"] == "cross_map" and arrival["map_id"] == portal.target_map
-                           and world.map_id == portal.target_map) else "unexpected_arrival"
-    return {"status": status, "arrival": arrival}
+    return _wait_arrival(world, portal, previous, remaining)
+
+
+def _cross_object(world, portal, remaining):
+    play = world.play
+    previous = play.teleport_arrival
+
+    def visible():
+        return play.nearest(portal.entry, ("go",),
+                            pred=lambda obj: math.dist(obj.position(), portal.entrance) <= 6.0)
+
+    def goal():
+        obj = visible()
+        return obj.position() if obj else portal.entrance
+
+    def changed_maps():
+        return world.map_id != portal.source_map or play.pending_worldport is not None
+
+    if math.dist(world.pos, goal()) > 3.0:
+        outcome = play.walk_to(goal, 3.0, "travel-to", [], timeout=remaining(), fail="return",
+                               abort_fn=lambda: changed_maps() or play.is_dead() or not remaining(),
+                               require_path=True)
+        if changed_maps():
+            return {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
+        if play.is_dead():
+            return {"status": "character_unavailable"}
+        if outcome != "ok" and math.dist(world.pos, goal()) > 5.0:
+            return {"status": "entrance_unreachable"}
+    obj = visible()
+    if obj is None or math.dist(world.pos, obj.position()) > 5.0:
+        return {"status": "portal_unavailable"}
+    if not remaining():
+        return {"status": "timed_out"}
+    world.gameobject_use(obj.guid)
+    return _wait_arrival(world, portal, previous, remaining)
 
 
 def _travel(world, portals, target_map, destination, timeout):
-    report = {"legs": [], "unreachable_triggers": []}
+    report = {"legs": [], "unreachable_triggers": [], "unavailable_portal_spawns": []}
+    excluded = set()
     deadline = time.monotonic() + timeout
 
     def remaining():
@@ -127,14 +172,19 @@ def _travel(world, portals, target_map, destination, timeout):
     while world.map_id != target_map:
         if not remaining():
             return dict(report, status="timed_out")
-        route = plan_route(portals, world.map_id, world.pos, target_map, destination, report["unreachable_triggers"])
+        route = plan_route(portals, world.map_id, world.pos, target_map, destination, excluded)
         if not route:
             return dict(report, status="route_unavailable")
         edge = route[0]
-        outcome = _cross(world, edge, remaining)
+        is_object = isinstance(edge, GameObjectPortal)
+        outcome = _cross_object(world, edge, remaining) if is_object else _cross(world, edge, remaining)
         report["legs"].append(dict(_describe(edge), **outcome))
-        if outcome["status"] == "entrance_unreachable":
-            report["unreachable_triggers"].append(edge.trigger.id)
+        if outcome["status"] in {"entrance_unreachable", "portal_unavailable"}:
+            excluded.add(edge.key)
+            if is_object:
+                report["unavailable_portal_spawns"].append(edge.spawn_id)
+            else:
+                report["unreachable_triggers"].append(edge.trigger.id)
         elif outcome["status"] != "arrived":
             return dict(report, status=outcome["status"])
 

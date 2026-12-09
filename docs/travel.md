@@ -1,15 +1,18 @@
 # Cross-map travel
 
-Export area-trigger destinations from an offline 18414 `world.sql` or a ZIP
-containing it. Use the world data that matches your realm.
+Export area triggers and fixed clickable portals from an offline 18414
+`world.sql` or a ZIP containing it. Use world data that matches your realm.
 
 ```powershell
 python -m wowcli data travel-portals "C:\path\world-database.zip" --output data/travel-portals.json
 ```
 
 Put `travel-portals.json` beside `dbc/` in the active WoWCli data directory.
-The export provides destination coordinates. `AreaTrigger.dbc` gives the
-entrance geometry. Ground movement uses the extracted `mmaps/`.
+The export provides destination coordinates and the positions of fixed portal
+objects. `AreaTrigger.dbc` provides trigger geometry and `SpellEffect.dbc`
+identifies teleport effects with a database destination. Ground movement uses
+the extracted `mmaps/`. Re-export an existing area-trigger bundle to add portal
+objects.
 
 `travel-route MAP_ID [X,Y,Z]` returns a route without moving. It prefers fewer
 portals, then shorter estimated ground approaches. `travel-to MAP_ID [X,Y,Z]`
@@ -22,11 +25,17 @@ travel-route 530
 travel-to 530 timeout=180
 ```
 
+A route can combine walking through a trigger with clicking a portal. The
+client approaches the portal and uses it when the expected object is visible
+within five yards. Fixed portals are eligible when a direct spell has a single
+cross-map destination in the matching game data.
+
 The command includes an overall timeout in seconds. It uses complete ground
-paths to reach entrances, tries other routes when an entrance is unreachable,
-and reports an arrival only after the corresponding map change. Inspect
-`travel_result` for the actual map and position. The realm applies its usual
-level, quest, group and instance-entry rules.
+paths, tries other routes when an entrance is unreachable, and reports arrival
+after the corresponding map change. Inspect `travel_result` for the actual map
+and position. A clickable leg has `kind=gameobject` and includes the object
+entry and spawn ID. The realm applies its usual level, quest, group and
+instance-entry rules.
 
 ## Live check
 
@@ -36,3 +45,9 @@ from Scarlet Halls through Tirisfal Glades to Scarlet Monastery, received
 both world arrivals, and walked to the requested coordinates inside the
 destination. The fixture placed the character near each route's starting
 portal before the client issued any travel command.
+
+An ordinary Alliance character followed a two-leg route from Darnassus. The
+client clicked the Hellfire Peninsula portal to the Blasted Lands and then
+walked through the Dark Portal into Outland. The same character clicked the
+Shrine of Seven Stars portal to Shattrath on a separate route. Each leg
+confirmed a server-reported map arrival.

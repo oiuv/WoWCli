@@ -5,6 +5,7 @@ import json
 import math
 import re
 
+from wowcli.gameobject_portals import export_objects
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import read_world_dump
 
@@ -25,6 +26,35 @@ class Portal:
     name: str
     target_map: int
     destination: tuple[float, float, float]
+
+
+    @property
+    def key(self):
+        return "area_trigger", self.trigger.id
+
+    @property
+    def source_map(self):
+        return self.trigger.map_id
+
+    @property
+    def entrance(self):
+        return self.trigger.center
+
+
+@dataclass(frozen=True)
+class GameObjectPortal:
+    spawn_id: int
+    entry: int
+    spell_id: int
+    name: str
+    source_map: int
+    entrance: tuple[float, float, float]
+    target_map: int
+    destination: tuple[float, float, float]
+
+    @property
+    def key(self):
+        return "gameobject", self.spawn_id
 
 
 def export_portals(lines):
@@ -51,10 +81,24 @@ def export_portals(lines):
 
 
 def read_dump(path):
-    return read_world_dump(path, export_portals)
+    result = read_world_dump(path, export_portals)
+    result["gameobjects"] = read_world_dump(path, export_objects)
+    return result
 
 
-def load_portals(directory, triggers):
+def _gameobject_portals(rows, teleport_effects):
+    for row in rows:
+        spell, map_id = row["spell_id"], row["map_id"]
+        destinations = {(target["target_map"], tuple(target["destination"])) for target in row["targets"]
+                        if (spell, target["effect_index"]) in teleport_effects}
+        if len(destinations) == 1:
+            target_map, destination = destinations.pop()
+            if target_map != map_id:
+                yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
+                                       tuple(row["entrance"]), target_map, destination)
+
+
+def load_portals(directory, triggers, teleport_effects=()):
     try:
         data = json.loads((directory / FILENAME).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -75,4 +119,8 @@ def load_portals(directory, triggers):
         trigger = by_id.get(trigger_id)
         if trigger_id > 0 and trigger is not None and trigger.map_id != map_id:
             portals.append(Portal(trigger, name, map_id, coordinates))
+    try:
+        portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"invalid gameobject portal row in {FILENAME}") from exc
     return portals
