@@ -131,6 +131,18 @@ Use double quotes around channel names containing spaces. `channel_result`
 reports the operation and the realm's result when available. `unconfirmed`
 means the client sent a request and received no matching result.
 
+## Guild
+
+Run `guild-info` for your guild's name, level, ranks, announcement, and
+member counts. `guild-roster` also lists member names, ranks, online
+status, public notes, and professions. Append `online` to show currently
+online members.
+
+`guild_info` and `guild_roster` report `confirmed` after receiving both
+the guild profile and the member list. A `partial` result contains the
+data the realm supplied. A character without a guild receives
+`not_in_guild`.
+
 ## Text emotes
 
 Run `emotes wave` to find an emote by name or ID. Names come from the

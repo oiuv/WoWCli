@@ -53,7 +53,7 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1208,6 +1208,7 @@ class WorldClient:
         self.social = social.Contacts()
         self.whispers = whispers.Whispers()
         self.channels = channels.ChatChannels()
+        self.guild = guild.Guild()
         self.emotes = emotes.Emotes()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
@@ -1909,6 +1910,11 @@ class WorldClient:
                 self.whispers.receive_notice(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("whisper notice decode failed for 0x%04X: %s" % (op, exc))
+        elif op in guild.REPLIES:
+            try:
+                self.guild.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("guild decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_GUILD_INVITE:
             gi = self._parse_guild_invite(body)
             if gi:
@@ -4654,6 +4660,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.send_chat("guild", " ".join(rest))
     elif verb in channels.COMMANDS:
         w.channels.execute(w, verb, line.strip())
+    elif verb in guild.COMMANDS:
+        w.guild.execute(w, BitWriter, (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL), verb, rest)
     elif verb == "guild-accept":
         # accept the pending guild invite (SMSG_GUILD_INVITE is logged as "[GUILD] SMSG_GUILD_INVITE from=.. guild=..")
         w.guild_accept()
@@ -6515,6 +6523,7 @@ SPELL_FAILED_UNIT_NOT_INFRONT = 138
 
 # UpdateFields.h (5.4.8 build 18414)
 UF_OBJECT_END = 0x008
+UF_OBJECT_DATA = 0x002
 UF_ENTRY = 0x005
 UF_DYNAMIC_FLAGS = 0x006
 UF_ITEM_OWNER = UF_OBJECT_END + 0x000
@@ -6544,6 +6553,8 @@ UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
 UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
+UF_PLAYER_GUILD_RANK_ID = UF_UNIT_END + 0x003
+UF_PLAYER_GUILD_LEVEL = UF_UNIT_END + 0x005
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD

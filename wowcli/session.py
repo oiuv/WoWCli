@@ -51,6 +51,7 @@ COMMAND_HELP = {
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave"],
+    "Guild": ["guild-info", "guild-roster [online]", "guild-chat TEXT", "guild-accept"],
     "Channels": ["channels", "join-channel NAME [ID]", "leave-channel NAME", "channel-members NAME",
                  "channel-say NAME TEXT", "channel-history [NAME]"],
     "Social": ['who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]',
