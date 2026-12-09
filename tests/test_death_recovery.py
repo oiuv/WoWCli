@@ -63,6 +63,17 @@ class DeathRecoveryTests(unittest.TestCase):
         self.assertIsNone(self.recovery.corpse)
         self.assertIsNone(self.recovery.remaining_ms())
 
+    def test_zero_delay_replaces_an_active_reclaim_timer(self):
+        for payload in (b"", b"\x80"):
+            with self.subTest(payload=payload), patch.object(death_recovery.time, "monotonic", return_value=10):
+                self.recovery.receive(self.world, death_recovery.CORPSE_RECLAIM_DELAY,
+                                      ByteReader(b"\x00" + struct.pack("<I", 30000)))
+                self.assertEqual(self.recovery.remaining_ms(), 30000)
+                self.recovery.receive(self.world, death_recovery.CORPSE_RECLAIM_DELAY, ByteReader(payload))
+                self.assertEqual(self.recovery.remaining_ms(), 0)
+                self.assertEqual(self.world.emit.call_args.args, ("corpse_reclaim_delay",))
+                self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"remaining_ms": 0})
+
     def test_release_reports_the_change_observed_on_the_character(self):
         self.play.is_ghost.return_value = False
         self.world.release_spirit.side_effect = lambda: setattr(self.play.is_ghost, "return_value", True)

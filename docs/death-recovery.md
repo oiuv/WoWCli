@@ -12,9 +12,10 @@ Use these commands in an ordinary player session.
 
 After releasing, run `corpse-location` and `corpse-return`. If `corpse-reclaim`
 reports `waiting`, use `reclaim_remaining_ms` to decide when to retry. If the
-realm has sent no timer, that field is null. The commands use the realm's
-39-yard reclaim radius. For an alternate resurrection path, use the existing
-`spirit-healer [ENTRY]` command.
+realm has sent no timer, that field is null. A zero-delay notification is
+shown as 0, including the empty form sent by some 18414 realms. The commands
+use the realm's 39-yard reclaim radius. For an alternate resurrection path,
+use the existing `spirit-healer [ENTRY]` command.
 
 ## Live check
 
@@ -23,5 +24,14 @@ character about 1,389 yards from the corpse, and an early reclaim returned
 `too_far`. After a time-limited walk and a fresh login, the same corpse was
 still present 721 yards away. The next `corpse-return` reached 29.48 yards.
 The realm restored 51 of 102 health after `corpse-reclaim` and subsequently
-reported no corpse. The realm sent no reclaim timer for this death. The
-positive timer and its reclaim gate are covered by regression tests.
+reported no corpse.
+
+On an isolated build 18414 realm, a scenario operator triggered deaths for
+ordinary test characters. An NPC kill with the PvE delay off sent two empty
+notifications, at death and spirit release. The client reported 0 ms and
+reclaimed the corpse immediately after walking into range, at 29.47 yards.
+
+A separate scenario death sent the five-byte payload `00 30 75 00 00`.
+At 24.38 yards the client returned `waiting` during the 30-second delay and
+observed the character alive when reclaiming after it elapsed. The connection
+reset after the resurrection, before logout was confirmed.

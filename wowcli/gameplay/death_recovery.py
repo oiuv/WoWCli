@@ -62,7 +62,10 @@ class DeathRecovery:
                 self.corpse = None
                 self.reclaim_until = None
         elif opcode == CORPSE_RECLAIM_DELAY:
-            remaining_ms = 0 if reader.read_bit() else reader.read_u32()
+            # A zero delay can arrive without its pending marker bit being flushed.
+            remaining_ms = reader.read_u32() if reader.remaining() and not reader.read_bit() else 0
+            if reader.remaining():
+                raise ValueError("unexpected corpse reclaim delay trailer")
             self.reclaim_until = time.monotonic() + remaining_ms / 1000
             emit_data(world, "corpse_reclaim_delay", {"remaining_ms": remaining_ms})
 
