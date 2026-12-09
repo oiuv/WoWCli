@@ -270,6 +270,7 @@ verb in `wowcli/cli.py`.
 | Saved instances | `instance-lockouts [MAP_ID]`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/contacts.md#guild) |
+| Guild administration | `guild-ranks`, `guild-rank-add`, `guild-rank-edit`, `guild-rank-move`, `guild-rank-delete`, `guild-disband`. [Guild administration guide](docs/guild-administration.md) |
 | Guild bank | `guild-bank`, item and money transfers, tab purchases and notes, item and money logs. [Guild bank guide](docs/guild-bank.md) |
 | Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/contacts.md#chat-channels) |
 | Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/contacts.md#find-online-players) |
