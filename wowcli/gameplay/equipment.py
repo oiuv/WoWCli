@@ -1,5 +1,7 @@
 """Equip and remove specific items using the 18414 inventory protocol."""
 
+from dataclasses import dataclass
+
 from wowcli.gameplay import inventory
 from wowcli.session import emit_data
 
@@ -15,6 +17,41 @@ def slot_number(value):
     if name.isdecimal() and int(name) < len(inventory.SLOT_NAMES):
         return int(name)
     raise ValueError(f"unknown equipment slot: {value}")
+
+
+@dataclass(frozen=True)
+class OwnedItem:
+    guid: int
+    obj: object
+    bag: int
+    slot: int
+    count: int
+
+
+def owned_item(player, inventory_field, target):
+    worn = inventory.equipment_slots(player, inventory_field)
+    if target.casefold() in inventory.SLOT_NAMES:
+        guid = worn.get(slot_number(target.casefold()))
+    else:
+        try:
+            guid = int(target, 16 if target.lower().startswith("0x") else 10)
+        except ValueError:
+            raise ValueError(f"expected an item GUID or equipment slot: {target}") from None
+
+    for slot, worn_guid in worn.items():
+        if worn_guid == guid:
+            location = inventory.BACKPACK, slot, 1
+            break
+    else:
+        location = next(((bag, slot, count) for bag, slot, entry_guid, _, count in player.inventory()
+                         if entry_guid == guid), None)
+
+    if location is None:
+        raise ValueError(f"no owned item for {target}; use inventory-state to list item GUIDs")
+    item = player.objs.get(guid)
+    if item is None or not item.entry:
+        raise ValueError(f"item data for {target} is unavailable")
+    return OwnedItem(guid, item, *location)
 
 
 def report(world, slot, guid, entry, count=1):

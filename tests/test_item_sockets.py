@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader, UF_ITEM_ENCHANTMENT
 from wowcli.gameplay import item_sockets as sockets
+from wowcli.gameplay import item_templates
 
 
 TARGET = 0x4000004500230001
@@ -26,9 +27,9 @@ class ItemSocketTests(unittest.TestCase):
         record = (struct.pack("<I", 86180) + bytes(99 * 4) + struct.pack("<H", len(name)) + name + b"\0"
                   + bytes(6) + b"\x03\x00abc\0" + bytes(14 * 4)
                   + struct.pack("<8I", 2, 4, 0, 0, 0, 0, 4848, 0) + bytes(7 * 4))
-        header = struct.pack("<4I", 86180, 0, sockets.ITEM_SPARSE_HASH, len(record))
-        self.assertEqual(sockets.decode_template(ByteReader(header + record)),
-                         (86180, sockets.SocketTemplate("测试护甲", (2, 4, 0), 4848, 0)))
+        header = struct.pack("<4I", 86180, 0, item_templates.ITEM_SPARSE_HASH, len(record))
+        self.assertEqual(item_templates.decode_template(ByteReader(header + record)),
+                         (86180, item_templates.ItemTemplate("测试护甲", (2, 4, 0), 4848, 0)))
 
     def test_confirmation_requires_matching_socket_reply_and_stack_consumption(self):
         carried = [(255, 23, RED, 76692, 2), (255, 24, YELLOW, 76700, 1)]
@@ -41,11 +42,12 @@ class ItemSocketTests(unittest.TestCase):
                 socket_enchantment=Mock(side_effect=FileNotFoundError),
             ),
         )
-        feature = sockets.ItemSockets()
-        feature.templates = {
-            86180: sockets.SocketTemplate("Robe", (2, 4, 0), 4848, 0),
-            76692: sockets.SocketTemplate("Red Gem", (0, 0, 0), 0, 2207),
-            76700: sockets.SocketTemplate("Yellow Gem", (0, 0, 0), 0, 2214),
+        templates = item_templates.ItemTemplates()
+        feature = sockets.ItemSockets(templates)
+        templates.records = {
+            86180: item_templates.ItemTemplate("Robe", (2, 4, 0), 4848, 0),
+            76692: item_templates.ItemTemplate("Red Gem", (0, 0, 0), 0, 2207),
+            76700: item_templates.ItemTemplate("Yellow Gem", (0, 0, 0), 0, 2214),
         }
 
         def wait(confirm, timeout):
@@ -67,5 +69,5 @@ class ItemSocketTests(unittest.TestCase):
     def test_extra_enchantment_exposes_one_prismatic_socket(self):
         value = UF_ITEM_ENCHANTMENT + sockets.EXTRA_SOCKET_ENCHANTMENT * 3
         item = SimpleNamespace(u32=lambda field: 3717 if field == value else 0)
-        template = sockets.SocketTemplate("Belt", (2, 0, 0), 4848, 0)
+        template = item_templates.ItemTemplate("Belt", (2, 0, 0), 4848, 0)
         self.assertEqual(sockets.available_colors(item, UF_ITEM_ENCHANTMENT, template), [2, 14, 0])

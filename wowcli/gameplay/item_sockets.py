@@ -3,8 +3,7 @@
 from dataclasses import dataclass
 import struct
 
-from wowcli.gameplay import dialogue_text, equipment, inventory
-from wowcli.gameplay.loot_packets import ITEM_SPARSE_HASH
+from wowcli.gameplay import equipment, inventory
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -21,41 +20,10 @@ EXTRA_SOCKET_ENCHANTMENT = 6
 
 
 @dataclass(frozen=True)
-class SocketTemplate:
-    name: str
-    colors: tuple[int, int, int]
-    bonus: int
-    gem_properties: int
-
-
-@dataclass(frozen=True)
 class SocketResult:
     guid: int
     bonus: int
     enchantments: tuple[int, int, int]
-
-
-def decode_template(reader):
-    entry, _timestamp, table_hash, length = (reader.read_u32() for _ in range(4))
-    if table_hash != ITEM_SPARSE_HASH:
-        return None
-    if length != reader.remaining() or reader.read_u32() != entry:
-        raise ValueError("invalid Item-sparse hotfix record")
-    reader.skip(99 * 4)  # Fixed-width fields through Bonding, excluding the entry.
-    strings = []
-    for _ in range(5):
-        size = reader.read_u16()
-        value = reader.read_string(size)
-        if size and reader.read_u8() != 0:
-            raise ValueError("invalid Item-sparse hotfix string")
-        strings.append(value)
-    reader.skip(14 * 4)  # PageText through TotemCategory.
-    colors = tuple(reader.read_u32() for _ in range(SOCKET_COUNT))
-    reader.skip(SOCKET_COUNT * 4)  # Socket content fields.
-    bonus, gem_properties = reader.read_u32(), reader.read_u32()
-    if reader.remaining() != 7 * 4:
-        raise ValueError("unexpected Item-sparse hotfix layout")
-    return entry, SocketTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties)
 
 
 def encode_request(writer_type, target, gems):
@@ -93,24 +61,6 @@ def enchantment(item, field, slot):
     return item.u32(field + slot * 3)
 
 
-def target_item(player, inventory_field, target):
-    worn = inventory.equipment_slots(player, inventory_field)
-    carried = {guid: count for _, _, guid, _, count in player.inventory()}
-    if target.casefold() in inventory.SLOT_NAMES:
-        guid = worn.get(equipment.slot_number(target))
-    else:
-        try:
-            guid = int(target, 16 if target.lower().startswith("0x") else 10)
-        except ValueError:
-            raise ValueError(f"expected an item GUID or equipment slot: {target}") from None
-    if guid not in worn.values() and guid not in carried:
-        raise ValueError(f"no owned item for {target}; use inventory-state to list item GUIDs")
-    item = player.objs.get(guid)
-    if item is None or not item.entry:
-        raise ValueError(f"item data for {target} is unavailable")
-    return guid, item, carried.get(guid, 1)
-
-
 def available_colors(item, field, template):
     colors = list(template.colors)
     if 0 in colors and enchantment(item, field, EXTRA_SOCKET_ENCHANTMENT):
@@ -126,37 +76,19 @@ def read_optional(method, value):
 
 
 class ItemSockets:
-    def __init__(self):
-        self.templates = {}
+    def __init__(self, templates):
+        self.templates = templates
         self.pending_guid = None
         self.result = None
-
-    def receive_template(self, reader):
-        decoded = decode_template(reader)
-        if decoded:
-            entry, template = decoded
-            self.templates[entry] = template
 
     def receive_result(self, reader):
         result = decode_result(reader)
         if result.guid == self.pending_guid:
             self.result = result
 
-    def fetch_templates(self, world, writer_type, items):
-        missing = {entry: guid for guid, entry in items if entry not in self.templates}
-        for entry, guid in missing.items():
-            body = dialogue_text.encode_hotfix(writer_type, guid, entry, ITEM_SPARSE_HASH)
-            world.send_packet(dialogue_text.REQUEST_HOTFIX, body)
-        if missing:
-            world.play._wait(lambda: missing.keys() <= self.templates.keys(), 5.0)
-            unresolved = missing.keys() - self.templates.keys()
-            if unresolved:
-                entries = ", ".join(str(entry) for entry in sorted(unresolved))
-                raise ValueError(f"server socket data not available for item entries: {entries}")
-
     def describe(self, world, field, target, result=None):
         guid, item, count = target
-        template = self.templates[item.entry]
+        template = self.templates.records[item.entry]
         colors = available_colors(item, field, template)
         contents = result.enchantments if result else tuple(
             enchantment(item, field, FIRST_GEM_ENCHANTMENT + index) for index in range(SOCKET_COUNT)
@@ -184,7 +116,7 @@ class ItemSockets:
         gem_guids = tuple(selected.get(number, 0) for number in range(1, SOCKET_COUNT + 1))
         counts = {}
         expected = {}
-        colors = available_colors(item, field, self.templates[item.entry])
+        colors = available_colors(item, field, self.templates.records[item.entry])
         for number, guid in selected.items():
             if not colors[number - 1]:
                 raise ValueError(f"the item has no socket {number}")
@@ -193,7 +125,7 @@ class ItemSockets:
             if guid not in carried or guid == target_guid:
                 raise ValueError(f"gem GUID {guid} is not a separate carried item")
             entry, counts[guid] = carried[guid]
-            template = self.templates.get(entry)
+            template = self.templates.records.get(entry)
             if not template or not template.gem_properties:
                 raise ValueError(f"item GUID {guid} cannot be socketed as a gem")
             props = read_optional(world.client_catalog.gem_properties, template.gem_properties)
@@ -230,12 +162,13 @@ class ItemSockets:
                  "usage: socket-gems ITEM_GUID|EQUIPMENT_SLOT 1=GEM_GUID [2=GEM_GUID] [3=GEM_GUID] [replace=1]")
         if not args or world.play.me() is None:
             raise ValueError(usage if not args else "the player must be in the world")
-        target = target_item(world.play, inventory_field, args[0])
+        owned = equipment.owned_item(world.play, inventory_field, args[0])
+        target = owned.guid, owned.obj, owned.count
         target_guid, item, _ = target
         if command == "item-sockets":
             if len(args) != 1:
                 raise ValueError(usage)
-            self.fetch_templates(world, writer_type, [(target_guid, item.entry)])
+            self.templates.fetch(world, writer_type, [(target_guid, item.entry)])
             emit_data(world, "item_sockets", self.describe(world, field, target))
             return
         if world.play.is_dead():
@@ -256,6 +189,6 @@ class ItemSockets:
         carried = {guid: entry for _, _, guid, entry, _ in world.play.inventory()}
         if target_guid in selected.values() or not set(selected.values()) <= carried.keys():
             raise ValueError("every gem GUID must identify a separate carried item")
-        self.fetch_templates(world, writer_type, [(target_guid, item.entry),
+        self.templates.fetch(world, writer_type, [(target_guid, item.entry),
                              *((guid, carried[guid]) for guid in selected.values())])
         emit_data(world, "item_socket_result", self.socket(world, writer_type, field, target, selected, replace == "1"))

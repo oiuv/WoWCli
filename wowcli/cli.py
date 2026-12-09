@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1185,7 +1185,9 @@ class WorldClient:
         self.transport_local = None
         self.gossip = None                # Active native menu, shared with quest actions.
         self.conversation = gossip.Conversation()
-        self.item_sockets = item_sockets.ItemSockets()
+        self.item_templates = item_templates.ItemTemplates()
+        self.item_sockets = item_sockets.ItemSockets(self.item_templates)
+        self.reforging = reforging.Reforging()
         self.char_class = None
         self.battle_pet_journal_body = None
         self.guild_invite = None
@@ -1909,6 +1911,11 @@ class WorldClient:
                 log("SMSG_SPELL_GO-FULL %s" % body.hex())   # diagnostics: the whole packet, to decode the spell id offline
             self.events.append(("spell_go", cand_s))
             self.emit("spell_go", size=len(body), spell=cand_s)
+        elif op == reforging.RESULT:
+            try:
+                self.reforging.receive(ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("SMSG_REFORGE_RESULT decode failed: %s" % exc)
         elif op == item_sockets.SOCKET_GEMS_RESULT:
             try:
                 self.item_sockets.receive_result(ByteReader(body))
@@ -2095,7 +2102,7 @@ class WorldClient:
                 self.conversation.text.receive(op, ByteReader(body))
                 if op == dialogue_text.DB_REPLY:
                     self.loot_state.receive_item_flags(ByteReader(body))
-                    self.item_sockets.receive_template(ByteReader(body))
+                    self.item_templates.receive(ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
                 log("client data reply decode failed for 0x%04X: %s" % (op, exc))
 
@@ -4303,6 +4310,11 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in bags.COMMANDS:
         bags.execute(w, verb, rest)
         return
+    if verb in reforging.COMMANDS:
+        fields = (UF_PLAYER_INV_SLOTS, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE, UF_ITEM_ENCHANTMENT,
+                  UF_ITEM_PROPERTY_SEED, UF_ITEM_RANDOM_PROPERTIES)
+        w.reforging.execute(w, BitWriter, packed_guid, fields, verb, rest)
+        return
     if verb in item_sockets.COMMANDS:
         w.item_sockets.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_ENCHANTMENT, verb, rest)
         return
@@ -6457,8 +6469,11 @@ UF_ITEM_CONTAINED = UF_OBJECT_END + 0x002
 UF_ITEM_STACK = UF_OBJECT_END + 0x008
 UF_ITEM_DYNAMIC_FLAGS = UF_OBJECT_END + 0x00F
 UF_ITEM_ENCHANTMENT = UF_OBJECT_END + 0x010
+UF_ITEM_PROPERTY_SEED = UF_OBJECT_END + 0x037
+UF_ITEM_RANDOM_PROPERTIES = UF_OBJECT_END + 0x038
 UF_ITEM_DURABILITY = UF_OBJECT_END + 0x039
 UF_ITEM_MAX_DURABILITY = UF_OBJECT_END + 0x03A
+UF_ITEM_MODIFIERS_MASK = UF_OBJECT_END + 0x03C
 UF_ITEM_END = UF_OBJECT_END + 0x03D
 UF_CONTAINER_SLOTS = UF_ITEM_END + 0x000            # 36 slot guids
 UF_CONTAINER_NUM_SLOTS = UF_ITEM_END + 0x048
@@ -6644,8 +6659,7 @@ GEAR_SLOTS = {1: (0,), 2: (1,), 3: (2,), 5: (4,), 20: (4,), 6: (5,), 7: (6,), 8:
               25: (15,), 22: (16,), 14: (16,), 23: (16,)}
 
 def po_read_values(r):
-    """BuildValuesUpdate read back: u8 mask block count, the mask (bit i = field i), one u32 per set bit in index
-    order; then BuildDynamicValuesUpdate (skipped). Returns {field index: u32}."""
+    """Read static fields and packed dynamic tabs from a values update."""
     nb = r.u8()
     mask = r.raw(4 * nb)
     vals = {}
@@ -6654,16 +6668,14 @@ def po_read_values(r):
             for bit in range(8):
                 if b & (1 << bit):
                     vals[bi * 8 + bit] = struct.unpack("<I", r.raw(4))[0]
-    if r.u8():
+    dynamic = {}
+    for block in range(r.u8()):
         tabmask = r.u32()
-        for i in range(32):
-            if tabmask & (1 << i):
-                n = r.u8() & 0x7F
-                cnt = 0
-                for _ in range(n):
-                    cnt += mv_pop(r.u32())
-                r.raw(4 * cnt)
-    return vals
+        for index in range(32):
+            if tabmask & (1 << index):
+                fields = sum(mv_pop(r.u32()) for _ in range(r.u8() & 0x7F))
+                dynamic[block * 32 + index] = tuple(r.u32() for _ in range(fields))
+    return vals, dynamic
 
 
 def _d3(a, b):
@@ -6681,6 +6693,7 @@ class TrackedObject:
         self.guid = guid
         self.typeid = typeid
         self.fields = {}
+        self.dynamic_fields = {}
         self.pos = None
         self.o = 0.0
         self.spline = None
@@ -6696,6 +6709,15 @@ class TrackedObject:
 
     def u64(self, idx):
         return self.fields.get(idx, 0) | (self.fields.get(idx + 1, 0) << 32)
+
+    def item_modifier(self, index):
+        mask = self.u32(UF_ITEM_MODIFIERS_MASK)
+        if not mask & (1 << index):
+            return 0
+        values = self.dynamic_fields.get(0, ())
+        if len(values) != mask.bit_count():
+            return None
+        return values[(mask & ((1 << index) - 1)).bit_count()]
 
     @property
     def entry(self):
@@ -7469,21 +7491,24 @@ class PlayState:
                 g = mv_read_packed_guid(r)
                 tid = r.u8()
                 mv = mv_read_create_movement(r)
-                vals = po_read_values(r)
-                self._on_create(g, tid, mv, vals)
+                vals, dynamic = po_read_values(r)
+                self._on_create(g, tid, mv, vals, dynamic)
             elif typ == 0:
                 g = mv_read_packed_guid(r)
-                vals = po_read_values(r)
+                vals, dynamic = po_read_values(r)
                 o = self.objs.get(g)
                 if o is None:
                     o = self.objs[g] = TrackedObject(g, None)
+                o.dynamic_fields.update(dynamic)
                 self._merge(o, vals)
             else:
                 raise MvParseError("update block type %d" % typ)
         self.parsed_updates += 1
 
-    def _on_create(self, g, tid, mv, vals):
+    def _on_create(self, g, tid, mv, vals, dynamic=None):
         o = TrackedObject(g, tid)
+        if dynamic:
+            o.dynamic_fields.update(dynamic)
         prev = self.objs.get(g)
         if prev is not None and g == self.w.char_guid:
             o.speeds = prev.speeds

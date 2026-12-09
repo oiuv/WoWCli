@@ -49,6 +49,10 @@ LINKED_TABLES = {
     "spell-interrupts": "SpellInterrupts.dbc",
     "spell-reagents": "SpellReagents.db2",
     "gem-properties": "GemProperties.dbc",
+    "reforge": "ItemReforge.dbc",
+    "item-upgrade": "ItemUpgrade.db2",
+    "item-random-properties": "ItemRandomProperties.dbc",
+    "item-random-suffix": "ItemRandomSuffix.dbc",
     "item-enchantment": "SpellItemEnchantment.dbc",
 }
 MOUNT_SKILL = 777
@@ -135,6 +139,43 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    @cached_property
+    def reforge_rules(self):
+        table, _ = self._table("reforge")
+        if table.fields != 5:
+            raise ValueError("expected the five-column ItemReforge.dbc from build 18414")
+        return {entry: (table.number(row, 1), table.float(row, 2), table.number(row, 3), table.float(row, 4))
+                for entry, row in table.records.items()}
+
+    def item_upgrade_bonus(self, upgrade_id):
+        table, _ = self._table("item-upgrade")
+        if table.fields != 6:
+            raise ValueError("expected the six-column ItemUpgrade.db2 from build 18414")
+        row = table.records.get(upgrade_id)
+        return table.number(row, 2) if row is not None else None
+
+    def reforge_random_stats(self, random_id, seed, enchantments):
+        suffix = random_id < 0
+        properties, _ = self._table("item-random-suffix" if suffix else "item-random-properties")
+        enchants, _ = self._table("item-enchantment")
+        row = properties.records.get(abs(random_id))
+        if row is None:
+            return {}
+        start, count = (3, 5) if suffix else (2, 3)
+        property_enchants = [properties.number(row, start + i) for i in range(count)]
+        stats = {}
+        for enchantment in enchantments:
+            if not enchantment or enchantment not in property_enchants or enchantment not in enchants.records:
+                continue
+            prop_index = property_enchants.index(enchantment)
+            effect = enchants.records[enchantment]
+            amount = (properties.number(row, 8 + prop_index) * seed // 10000 if suffix
+                      else enchants.signed_number(effect, 5 + prop_index))
+            for i in range(3):
+                if enchants.number(effect, 2 + i) == 5:  # ITEM_ENCHANTMENT_TYPE_STAT
+                    stats.setdefault(enchants.number(effect, 8 + i), amount)
+        return stats
 
     def gem_properties(self, properties_id):
         table, _ = self._table("gem-properties")

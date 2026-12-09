@@ -390,6 +390,9 @@ its last position, so a later verb for the same entry walks back there.
 | `wait-quest QUEST complete\|rewarded\|accepted [timeout=S]`, `wait-level N`, `wait-map MAP`, `vehicle-wait [on\|off]` | Wait for the state from the packets, or STUCK. |
 | `item-sockets ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the colors, installed gems and socket bonus of a worn or carried item. [Equipment sockets](docs/item-sockets.md) |
 | `socket-gems ITEM_GUID\|EQUIPMENT_SLOT N=GEM_GUID ... [replace=1]` | Install gems from the bags and observe the realm's result. [Equipment sockets](docs/item-sockets.md) |
+| `reforge-options ITEM_GUID\|EQUIPMENT_SLOT` | List stats, the current reforge, and available conversions. [Equipment reforging](docs/reforging.md) |
+| `reforge-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT FROM TO` | Apply a reforge and verify the realm's result and wallet debit. [Equipment reforging](docs/reforging.md) |
+| `reforge-remove NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT` | Restore the item's original stats. [Equipment reforging](docs/reforging.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
 | `buy VENDOR ITEM [slot=N] [count=N]` | Buy the specified number of items and read the observed cost and quantity from `vendor_buy`. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
