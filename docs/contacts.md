@@ -114,3 +114,19 @@ Two ordinary characters exchanged a Chinese whisper and a reply on the realm.
 Both clients showed matching incoming and outgoing messages and the realm
 confirmed both sends. A message to a nonexistent character returned
 `not_found`.
+
+## Text emotes
+
+Run `emotes wave` to find an emote by name or ID. Names come from the
+extracted build 18414 `EmotesText.dbc`. You can send a known numeric ID
+without extracted data.
+
+Use `emote wave` for an untargeted gesture. Use `nearby` to find the
+GUID of a player or creature, then use `emote salute TARGET_GUID` to
+target that unit.
+
+`emote_observed` reports the emote ID, sender and target GUIDs, and the
+name when available. `emote_result` is `confirmed` when the realm echoes
+your emote with the requested target. If the echo has a different target,
+the result is `target_unconfirmed`. Check the quest journal separately
+when an NPC uses a gesture as a quest trigger.

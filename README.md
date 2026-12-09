@@ -251,6 +251,7 @@ verb in `wowcli/cli.py`.
 | Targeting and group | `select`, `target GUID`, `group-state`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/contacts.md#find-online-players) |
+| Text emotes | `emotes [NAME_OR_ID]`, `emote NAME_OR_ID [TARGET_GUID\|self]`. [Text emotes](docs/contacts.md#text-emotes) |
 | Player whispers | `whisper NAME TEXT`, `reply TEXT`, `whispers [NAME_OR_GUID]`. [Private messages](docs/contacts.md#player-whispers) |
 | Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/contacts.md#inspect-a-nearby-player) |
 | Contacts | `contacts`, `friend-add NAME`, `friend-remove NAME_OR_GUID`, `ignore-add NAME`, `ignore-remove NAME_OR_GUID`, `contact-note NAME_OR_GUID "NOTE"`. [Contacts guide](docs/contacts.md) |

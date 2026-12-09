@@ -23,6 +23,7 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "taxi-path": "TaxiPath.dbc",
     "broadcast-text": "BroadcastText.db2",
@@ -119,6 +120,12 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    def emote_names(self):
+        table, _ = self._table("emote")
+        if table.fields != 19:
+            raise ValueError("expected the 19-column EmotesText.dbc from build 18414")
+        return {entry: table.text(row, 1).casefold() for entry, row in table.records.items()}
 
     def reputation_factions(self, race, class_id):
         table, _ = self._table("faction")

@@ -53,7 +53,7 @@ from wowcli import session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1198,6 +1198,7 @@ class WorldClient:
         self.achievements = achievements.Achievements()
         self.social = social.Contacts()
         self.whispers = whispers.Whispers()
+        self.emotes = emotes.Emotes()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
@@ -1648,6 +1649,11 @@ class WorldClient:
                 self.reputation.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("reputation decode failed for 0x%04X: %s" % (op, exc))
+        elif op == emotes.BROADCAST:
+            try:
+                self.emotes.receive(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("text emote decode failed: %s" % exc)
         elif op == MV_SMSG_NAME_QUERY_RESPONSE:
             try:
                 guid, name = mv_read_name_response(body)
@@ -4259,6 +4265,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in whispers.COMMANDS:
         w.whispers.execute(w, verb, line)
+        return
+    if verb in emotes.COMMANDS:
+        w.emotes.execute(w, packed_guid, verb, rest)
         return
     if verb in achievements.COMMANDS:
         w.achievements.execute(w, verb, rest)
