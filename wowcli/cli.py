@@ -49,7 +49,7 @@ import threading
 import zlib
 import faulthandler
 
-from wowcli import session
+from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1127,6 +1127,16 @@ class WorldClient:
         self.account = account.upper()
         self.login_time = time.time()
         self.last_activity = time.time()
+        self.decompressor = zlib.decompressobj(-15)
+        self.event_log = None
+        self.plugins = None
+        self.client_catalog = ClientCatalog()
+        self.bf_accept = False
+        self.characters = []
+        self.char_create_result = None
+        self.reset_character_state()
+
+    def reset_character_state(self):
         self.map_id = None
         self.pos = None
         self.orientation = 0.0
@@ -1145,9 +1155,7 @@ class WorldClient:
         self.bp_confirm = None    # #969: last SMSG_BATTLE_PAY_CONFIRM_PURCHASE (server token + price)
         self.bp_updates = []      # #969: every SMSG_BATTLE_PAY_PURCHASE_UPDATE entry seen
         self.world_states = {}    # field id -> latest value (battleground objectives)
-        self.bf_accept = False    # #900/#898 --bf-accept: answer battlefield-manager entry/queue invites with accept
         self.ws_log = []          # (seconds since login, name, value) on every change
-        self.decompressor = zlib.decompressobj(-15)
         # S1a: group state kept up to date from SMSG_GROUP_LIST/PARTY_MEMBER_STATS
         self.party = party.Party()
         self.group_members = {}   # name (lower) -> raw guid
@@ -1181,14 +1189,16 @@ class WorldClient:
         self.gossip = None                # Active native menu, shared with quest actions.
         self.conversation = gossip.Conversation()
         self.char_class = None
-        self.char_create_result = None    # last SMSG_CHAR_CREATE result byte (ResponseCodes)
         self.battle_pet_journal_body = None
-        self.event_log = None
-        self.plugins = None
+        self.guild_invite = None
+        self.chat_lines = []
+        self.melee_log = []
+        self.last_attack_guid = None
+        self.attackstop_t = 0.0
+        self._cast_fail_last = None
         self.wild_battle = pet_battle.WildBattle()
         self.casts = casting.CastConfirmation()
         self.player_actions = spellbook.ActionBar()
-        self.client_catalog = ClientCatalog()
         self.spell_charges = spell_charges.SpellCharges(self.client_catalog)
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
@@ -1358,17 +1368,20 @@ class WorldClient:
         # player_login does.
         self.send_packet(CMSG_ENUM_CHARACTERS)
         deadline = time.time() + timeout
-        chars = []
-        _old_to = self.s.gettimeout(); self.s.settimeout(max(_old_to or 0, timeout))
+        _old_to = self.s.gettimeout()
         try:
             while time.time() < deadline:
+                self.s.settimeout(max(0.001, deadline - time.time()))
                 op, body = self.read_packet()
                 if op == SMSG_ENUM_CHARACTERS_RESULT:
-                    chars = self.parse_chars(body)
-                    return chars
+                    self.characters = self.parse_chars(body)
+                    return self.characters
+                self.auto(op, body)
+        except socket.timeout:
+            pass
         finally:
             self.s.settimeout(_old_to)
-        return chars
+        raise TimeoutError("the realm did not send the character list")
 
     def parse_chars(self, body):
         """SMSG_ENUM_CHARACTERS_RESULT parse (5.4.8, bit-packed).
@@ -1376,8 +1389,8 @@ class WorldClient:
         Replays Player::BuildEnumData/WorldSession::HandleCharEnum exactly
         (src/server/game/Entities/Player/Player.cpp:1602-1809 and
         Handlers/CharacterHandler.cpp:278-338): a header of 21+16 bits, then
-        per character a run of 19 bits (guid/guild-guid mask + a 6-bit name
-        length), a trailing success bit, FlushBits, and only then the
+        packed character and guild GUID masks, flags, a 6-bit name length,
+        and a trailing success bit. FlushBits is followed by the
         byte-aligned per-character data (23*9 bytes of equipment visuals we
         don't need, so they are skipped rather than decoded).
         """
@@ -1410,7 +1423,8 @@ class WorldClient:
                 guild_mask[2] = r.read_bit()
                 guild_mask[5] = r.read_bit()
                 entries.append((guid_mask, guild_mask, name_len))
-            r.read_bit()                           # success
+            if not r.read_bit():
+                raise ValueError("the realm rejected character enumeration")
             r.skip(0)                              # force the FlushBits realignment
 
             for guid_mask, guild_mask, name_len in entries:
@@ -1431,7 +1445,7 @@ class WorldClient:
                 klass = r.read_u8()
                 guild[5] = r.read_byte_seq(guild_mask[5])
                 r.skip(23 * 9)                     # visible equipment (unused)
-                r.read_u32()                       # customization flags
+                customization_flags = r.read_u32()
                 guid[3] = r.read_byte_seq(guid_mask[3])
                 guid[5] = r.read_byte_seq(guid_mask[5])
                 r.read_u32()                       # pet family
@@ -1453,7 +1467,7 @@ class WorldClient:
                 r.read_u32()                       # pet display id
                 r.read_u32()                       # UNK03
                 guid[6] = r.read_byte_seq(guid_mask[6])
-                r.read_u32()                       # character flags
+                flags = r.read_u32()
                 zone = r.read_u32()
                 guild[7] = r.read_byte_seq(guild_mask[7])
                 z = r.read_f32()
@@ -1461,11 +1475,18 @@ class WorldClient:
                 full_guid = int.from_bytes(bytes(guid), "little")
                 result.append({"guid": full_guid, "name": name, "level": level,
                                 "race": race, "class": klass, "map": map_id,
-                                "zone": zone, "pos": (x, y, z), "slot": slot})
+                                "zone": zone, "pos": (x, y, z), "slot": slot,
+                                "flags": flags, "customization_flags": customization_flags})
         except (IndexError, struct.error) as exc:
-            log("char list parse stopped after %d/%d characters: %s" %
-                (len(result), body[0] if body else -1, exc))
+            raise ValueError("truncated character list") from exc
         return result
+
+    def bind_character(self, row):
+        self.char_name = row["name"]
+        self.char_race = row["race"]
+        self.char_class = row["class"]
+        self.play.char_class = self.char_class
+        self.language = RACE_LANGUAGE.get(self.char_race, LANG_COMMON)
 
     def player_login(self, guid, timeout=60.0):
         # This core stores player guids as counter | (HighGuid::Player(0x070) << 52)
@@ -1615,6 +1636,12 @@ class WorldClient:
 
     # --- housekeeping -----------------------------------------------------
     def auto(self, op, body):
+        if op == SMSG_LOGOUT_COMPLETE:
+            previous = {"guid": str(self.char_guid), "name": self.char_name} if self.char_guid else None
+            self.reset_character_state()
+            if previous is not None:
+                session.emit_data(self, "character_left", previous)
+            return
         self.play.on_packet(op, body)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
@@ -2010,6 +2037,8 @@ class WorldClient:
         CMSG_TIME_SYNC_RESP ... possible cheater' on the 4th, 5th and 6th = 3 lines per client exit. A GM
         account logs out instantly (MiscHandler.cpp:551 HandleLogoutRequestOpcode -> SMSG_LOGOUT_COMPLETE at
         once); others sit for the 20 s timer, pumped."""
+        if self.char_guid is None:
+            return True
         try:
             self.send_packet(CMSG_LOGOUT_REQUEST)
             deadline = time.time() + timeout
@@ -2020,7 +2049,7 @@ class WorldClient:
                 op, body = self.read_packet()
                 self.auto(op, body)
                 if op == SMSG_LOGOUT_RESPONSE and len(body) >= 4 and struct.unpack("<I", body[:4])[0] != 0:
-                    log("logout refused (result %d: combat/falling/duel) - the server keeps the character for its disconnect linger"
+                    log("logout refused (result %d: combat/falling/duel)"
                         % struct.unpack("<I", body[:4])[0])
                     return False
                 if op == SMSG_LOGOUT_COMPLETE:
@@ -4206,6 +4235,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in plugins.COMMANDS:
         plugins.execute(w, w.plugins, verb, rest, lambda action: run_verb(w, args_cli, action, strict=True))
         return
+    if verb in characters.COMMANDS:
+        characters.execute(w, verb, rest)
+        return
     if verb == "wait":
         if len(rest) != 1:
             raise ValueError("usage: wait SECONDS")
@@ -5125,6 +5157,7 @@ def _session_budget(args_cli, steps):
     # 60 s, wait-file 120 s, walk = path length / speed), so count that and not a flat 10 s - otherwise a legitimate
     # chain step list would be killed by the budget it is supposed to merely backstop.
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
+                    "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
@@ -9916,6 +9949,7 @@ def relog_client(w, args_cli, wait=2.0):
     K = auth_login(args_cli.host, args_cli.auth_port, args_cli.account, args_cli.password)
     nw = WorldClient(args_cli.host, args_cli.world_port, K, args_cli.account)
     nw.event_log = w.event_log
+    nw.plugins = w.plugins
     nw.handshake(K, realm_id=args_cli.realm)
     nw.char_enum()
     if not nw.player_login(guid):
@@ -10084,7 +10118,7 @@ def main():
     local = _load_local_defaults()
     ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
                                  epilog="Client data tools: python -m wowcli data --help")
-    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create"])
+    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
     ap.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)))
@@ -10200,6 +10234,13 @@ def _run_client(args, event_log=None):
     if args.cmd == "login":
         w.pump(10)   # auth response burst; time syncs answered
         return 0
+    if args.cmd == "characters":
+        try:
+            w.char_enum()
+            characters.execute(w, "characters", [])
+        finally:
+            w.s.close()
+        return 0
     if args.cmd == "create":
         # Char-select screen state (right after world handshake, before char_enum/player_login) -
         # the only place CMSG_CHAR_CREATE is valid.
@@ -10242,6 +10283,9 @@ def _run_client(args, event_log=None):
             return 1
         char_guid = chosen["guid"]
 
+    chosen_meta = characters.select(chars, str(char_guid))
+    if chosen_meta:
+        w.bind_character(chosen_meta)
     if not w.player_login(char_guid):
         log("ERROR: player login did not reach SMSG_LOGIN_VERIFY_WORLD")
         return 1
@@ -10252,14 +10296,6 @@ def _run_client(args, event_log=None):
     print("LOGIN-MS %d" % int((time.time() - t0) * 1000), flush=True)
     w.emit("login", account=args.account, guid=char_guid, map=w.map_id)
     w.emit("pos", x="%.1f" % w.pos[0], y="%.1f" % w.pos[1], z="%.1f" % w.pos[2])
-    chosen_meta = next((c for c in chars
-                        if (c["guid"] & 0xFFFFFFFFFFFF) == (int(char_guid) & 0xFFFFFFFFFFFF)), None)
-    if chosen_meta:
-        w.char_name = chosen_meta["name"]
-        w.char_race = chosen_meta.get("race")
-        w.char_class = chosen_meta.get("class")
-        w.play.char_class = w.char_class
-        w.language = RACE_LANGUAGE.get(w.char_race, LANG_COMMON)
     w.pump(3)
 
     if w.map_id in BG_MAPS:

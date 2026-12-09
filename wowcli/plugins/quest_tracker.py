@@ -11,6 +11,9 @@ class QuestTracker:
         self.credits = {}
 
     def observe(self, event, fields):
+        if event == "character_left":
+            self.credits.clear()
+            return
         row = fields["data"]
         quest = row["quest"]
         if event == "quest_credit":
@@ -34,6 +37,6 @@ def create_plugin():
     return Plugin(
         name="quest-tracker",
         commands={"summary": PluginCommand("plugin quest-tracker summary [QUEST_ID]", tracker.summary)},
-        events=frozenset({"quest_credit", "quest_abandon_result"}),
+        events=frozenset({"quest_credit", "quest_abandon_result", "character_left"}),
         observe=tracker.observe,
     )

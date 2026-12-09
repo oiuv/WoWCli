@@ -58,6 +58,11 @@ class PluginTests(unittest.TestCase):
         run_verb(world, None, "plugin quest-tracker summary 60", strict=True)
         self.assertEqual(world.recorded[-1][1]["result"]["quests"][0]["recent_credit"], [])
 
+        emit_data(world, "quest_credit", credit)
+        emit_data(world, "character_left", {"name": "First", "guid": "17"})
+        run_verb(world, None, "plugin quest-tracker summary 60", strict=True)
+        self.assertEqual(world.recorded[-1][1]["result"]["quests"][0]["recent_credit"], [])
+
     def test_failing_observer_is_isolated_from_other_observers(self):
         observed = []
 

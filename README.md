@@ -232,6 +232,16 @@ in targeted commands. Use `face-target GUID` before a cast that requires facing.
 by default. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 
+Run `python -m wowcli --cmd characters` to list the account's characters
+without entering the world. Inside the interactive client, run
+`characters` to view the latest roster sent by the realm and see which
+character is active. Run `character-switch NAME_OR_GUID` to log out and enter
+another character on the same account while keeping the interactive session
+open. The command waits for the realm's logout confirmation and refreshes
+the roster before selecting the next character. Check `character_switch_result`
+for the outcome. `character_left` marks the end of the previous character's
+state in the event stream.
+
 Record structured gameplay events during a test run with
 `python -m wowcli --cmd play --interactive --event-log playtest.jsonl`.
 The file contains one JSON event per line, with elapsed milliseconds and typed

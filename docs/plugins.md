@@ -16,6 +16,13 @@ Use the ordinary play command to start with zero plugins. Repeat `--plugin`
 to enable more than one extension. Plugin commands use the same names and
 arguments in interactive mode, `--step`, and `--script`.
 
+## Character changes
+
+Subscribe to `character_left` to clear any character-specific plugin data
+when the realm confirms logout. The event includes the previous character's
+name and GUID. A later `character_switch_result` reports the next active
+character after a successful in-session switch.
+
 ## Run a kill quest
 
 Start a play session with `--plugin quest-runner`. For *Invaders in Our Home*
