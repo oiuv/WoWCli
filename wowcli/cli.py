@@ -53,9 +53,9 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay.lfg_queue_packets import PROPOSAL_REPLY, encode_proposal_reply
+from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1202,6 +1202,7 @@ class WorldClient:
         self.currency_wallet = currencies.CurrencyWallet()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.instance_encounters = instance_activity.InstanceEncounters()
+        self.scenario = scenario.Scenario()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
@@ -1677,6 +1678,11 @@ class WorldClient:
                 self.lfg_eligibility.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG eligibility decode failed for 0x%04X: %s" % (op, exc))
+        elif op in scenario.REPLIES:
+            try:
+                self.scenario.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("scenario decode failed for 0x%04X: %s" % (op, exc))
         elif op == instance_activity.UPDATE:
             try:
                 self.instance_encounters.receive(self, ByteReader(body))
@@ -1794,6 +1800,8 @@ class WorldClient:
         elif op in lfg_queue.REPLIES:
             try:
                 self.lfg_queue.receive(self, op, ByteReader(body))
+                if op == PLAYER_REWARD:
+                    self.scenario.observe_completion(self, self.lfg_queue.match.last_completion)
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG queue decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_DUEL_REQUESTED:
@@ -1891,6 +1899,7 @@ class WorldClient:
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
             self.instance_encounters.reset()
+            self.scenario.reset()
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -4213,6 +4222,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in lfg_queue.COMMANDS:
         w.lfg_queue.execute(w, verb, rest)
+        return
+    if verb == "scenario-state":
+        w.scenario.execute(w, rest)
         return
     if verb == "instance-encounters":
         w.instance_encounters.execute(w, rest)

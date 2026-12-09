@@ -30,6 +30,8 @@ LINKED_TABLES = {
     "item-base": "Item.db2",
     "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
+    "scenario": "Scenario.dbc",
+    "scenario-step": "ScenarioStep.dbc",
     "taxi-path": "TaxiPath.dbc",
     "broadcast-text": "BroadcastText.db2",
     "lock": "Lock.dbc",
@@ -198,6 +200,24 @@ class ClientCatalog:
                 requirements.append({"criterion_id": criterion_id, "tree_id": node_id,
                                      "name": tree.text(row, 7), "required_count": tree.number(row, 2)})
         return requirements
+
+    def scenario_details(self, scenario_id):
+        scenarios, _ = self._table("scenario")
+        steps, _ = self._table("scenario-step")
+        if (scenarios.fields, steps.fields) != (3, 7):
+            raise ValueError("expected the Scenario and ScenarioStep tables from build 18414")
+        scenario = scenarios.records.get(scenario_id)
+        if scenario is None:
+            return {}
+        stages = {}
+        for row in steps.records.values():
+            if steps.number(row, 2) != scenario_id or steps.number(row, 6) & 1:
+                continue
+            stages[steps.number(row, 3)] = {
+                "name": steps.text(row, 5), "description": steps.text(row, 4),
+                "objectives": self.achievement_requirements(steps.number(row, 1)),
+            }
+        return {"name": scenarios.text(scenario, 1), "stages": stages}
 
     def quest_completion_bit(self, quest_id):
         table, _ = self._table("quest-v2")

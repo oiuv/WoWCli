@@ -58,7 +58,7 @@ COMMAND_HELP = {
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]"],
     "Dungeon finder": ["lfg-list [ID_OR_NAME]", "lfg-locks [ID_OR_NAME]", "lfg-party-locks [ID_OR_NAME]",
-                       "lfg-status [QUEUE_ID]", "instance-encounters", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
+                       "lfg-status [QUEUE_ID]", "instance-encounters", "scenario-state", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "Guild": ["guild-info", "guild-roster [online]", "guild-chat TEXT", "guild-accept"],
     "Channels": ["channels", "join-channel NAME [ID]", "leave-channel NAME", "channel-members NAME",
