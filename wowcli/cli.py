@@ -55,6 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
+from wowcli.gameplay import travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4322,6 +4323,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-status":
         w.pvp_match.execute(w, rest)
         return
+    if verb in travel.COMMANDS:
+        travel.execute(w, verb, rest)
+        return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
@@ -7856,14 +7860,14 @@ class PlayState:
             self.w.move_face(o)
 
     # ------------------------------------------------------------------ movement
-    def nav_path(self, start, end, *, step=None):
+    def nav_path(self, start, end, *, step=None, allow_partial=True):
         nav = nav_module()
         if nav is None:
             return None, "nonav"
         status = "ok"
         try:
             pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end), step=step)
-            if not pts:
+            if not pts and allow_partial:
                 # a partial path (transport, portal, off-mesh goal) still gets this character most of the way
                 pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end), step=step, allow_partial=True)
                 status = "partial"
@@ -7880,7 +7884,7 @@ class PlayState:
         return out, status
 
     def walk_to(self, goal_fn, stop_range, verb, args, timeout=300.0, stuck_s=30.0, abort_fn=None, quest=None,
-                repath=4.0, fail="stuck"):
+                repath=4.0, fail="stuck", require_path=False):
         """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the run speed,
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
         more than `repath` yd or the server moves this character. Returns ok | gone | abort; on no progress it
@@ -7986,7 +7990,15 @@ class PlayState:
                         moving = False
                     corr = self.pos_corrected
                     # fly=1 (goto-path): a flying mount/vehicle goes straight through the air, no navmesh
-                    pts, status = ((None, "fly") if self.extra_move_flags & 0x1000000 else self.nav_path(w.pos, goal))
+                    if self.extra_move_flags & 0x1000000:
+                        pts, status = None, "fly"
+                    elif require_path:
+                        pts, status = self.nav_path(w.pos, goal, allow_partial=False)
+                    else:
+                        pts, status = self.nav_path(w.pos, goal)
+                    if require_path and pts is None:
+                        result = "no_path"
+                        return result
                     if pts is None:
                         if status != "nonav" or not self._nav_fallback_logged:
                             log("NAV-FALLBACK %s (%s) -> straight line to (%.1f, %.1f, %.1f)"
@@ -7997,7 +8009,7 @@ class PlayState:
                         while len(pts) > 1 and _d2(pts[0], w.pos) < 0.5:
                             pts = pts[1:]
                         path = pts
-                        if _d3(path[-1], goal) > max(stop_range, 2.0):
+                        if not require_path and _d3(path[-1], goal) > max(stop_range, 2.0):
                             path.append(goal)
                     idx, goal_used = 0, goal
                     # a new path gets its own baseline: the switch itself earns no progress credit

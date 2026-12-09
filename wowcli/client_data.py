@@ -9,7 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
-from wowcli import scenario_data
+from wowcli import portal_data, scenario_data
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -370,6 +370,10 @@ class ClientCatalog:
                         break
             factions[index] = {"faction_id": faction, "name": table.text(row, 23), "base_standing": base}
         return factions
+
+    @cached_property
+    def travel_portals(self):
+        return portal_data.load_portals(self.directory, self.area_triggers())
 
     def area_triggers(self):
         table, _ = self._table("area-trigger")
@@ -881,14 +885,17 @@ def run_data(args):
     lookup.add_argument("id", type=int)
     lookup.add_argument("--data", type=Path, help="data directory containing dbc/")
     lookup.add_argument("--locale", help="prefer an available locale subdirectory")
-    scenario_export = commands.add_parser("scenario-pois", help="export markers from an offline 18414 world SQL dump or ZIP")
-    scenario_export.add_argument("world_sql", type=Path)
-    scenario_export.add_argument("--output", type=Path, help="write the marker JSON to this file")
+    exporters = {"scenario-pois": (scenario_data.read_dump, "scenario marker"),
+                 "travel-portals": (portal_data.read_dump, "portal destination")}
+    for name, (_, label) in exporters.items():
+        command = commands.add_parser(name, help=f"export {label} data from an offline 18414 world SQL dump or ZIP")
+        command.add_argument("world_sql", type=Path)
+        command.add_argument("--output", type=Path, help="write the exported JSON to this file")
     options = parser.parse_args(args)
     try:
-        if options.operation == "scenario-pois":
-            markers = scenario_data.read_dump(options.world_sql)
-            payload = json.dumps(markers, ensure_ascii=True) + "\n"
+        if options.operation in exporters:
+            exported = exporters[options.operation][0](options.world_sql)
+            payload = json.dumps(exported, ensure_ascii=True) + "\n"
             if options.output is not None:
                 options.output.write_text(payload, encoding="utf-8")
             else:
