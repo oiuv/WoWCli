@@ -29,6 +29,7 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "challenge-map": "MapChallengeMode.db2",
     "item-base": "Item.db2",
     "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
@@ -160,6 +161,16 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    @cached_property
+    def challenge_medal_times(self):
+        table, _ = self._table("challenge-map")
+        if table.fields != 10:
+            raise ValueError("unexpected MapChallengeMode table layout")
+        return {table.number(row, 1): {
+            medal: table.number(row, column) * 1000
+            for column, medal in enumerate(("bronze", "silver", "gold"), start=5)
+        } for row in table.records.values()}
 
     @cached_property
     def reforge_rules(self):

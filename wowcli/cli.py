@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -1215,6 +1215,7 @@ class WorldClient:
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
         self.currency_wallet = currencies.CurrencyWallet()
+        self.challenge_mode = challenge_mode.ChallengeMode()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.instance_encounters = instance_activity.InstanceEncounters()
         self.scenario = scenario.Scenario()
@@ -1697,6 +1698,11 @@ class WorldClient:
                 self.lfg_eligibility.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG eligibility decode failed for 0x%04X: %s" % (op, exc))
+        elif op in challenge_mode.REPLIES:
+            try:
+                self.challenge_mode.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("challenge mode decode failed for 0x%04X: %s" % (op, exc))
         elif op in scenario.REPLIES:
             try:
                 self.scenario.receive(self, op, ByteReader(body))
@@ -1985,6 +1991,7 @@ class WorldClient:
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
             self.instance_encounters.reset()
+            self.challenge_mode.reset()
             self.scenario.reset()
             self.pvp_match.reset()
             self.map_id = struct.unpack("<I", body[4:8])[0]
@@ -2966,7 +2973,7 @@ class WorldClient:
         log("sent CMSG_GROUP_DISBAND")
 
     def set_dungeon_difficulty(self, mode, timeout=15.0):
-        """#373: CMSG_SET_DUNGEON_DIFFICULTY (MiscHandler.cpp:1950-2007): a single uint32, 1 = normal, 2 = heroic.
+        """#373: CMSG_SET_DUNGEON_DIFFICULTY (MiscHandler.cpp:1950-2007): a single uint32, 1 = normal, 2 = heroic, 8 = challenge.
         Only the group leader may change it (:1978), nobody in the group may be inside a non-raid dungeon (:1989), and a
         request equal to the player's current value returns silently (:1963) - so an equal value is not sent. Waits for the
         server's SMSG_SET_DUNGEON_DIFFICULTY echo (Group::SetDungeonDifficulty, Group.cpp:2603, sends it to every member
@@ -4288,6 +4295,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
+    if verb in challenge_mode.COMMANDS:
+        w.challenge_mode.execute(w, verb, rest)
+        return
     if verb == "instance-encounters":
         w.instance_encounters.execute(w, rest)
         return
@@ -4668,12 +4678,12 @@ def run_verb(w, args_cli, line, *, strict=False):
         master = resolve(rest[1]) if len(rest) > 1 else 0
         w.group_loot_method(method, master or 0)
     elif verb in ("difficulty", "dungeon-difficulty"):
-        # difficulty <normal|heroic|1|2> [timeout=S] (#373): the group leader's dungeon-difficulty selector, sent like a real
+        # difficulty <normal|heroic|challenge|1|2|8> [timeout=S] (#373): the group leader's dungeon-difficulty selector, sent like a real
         # client (CMSG_SET_DUNGEON_DIFFICULTY). Run it AFTER the group is formed (wait-for group members=N) and BEFORE the
         # first teleport into the dungeon; the server copies it to every bot in the group (Group::SetDungeonDifficulty).
         # Result line: "DUNGEON-DIFFICULTY OK mode=<n>" or "DUNGEON-DIFFICULTY FAIL mode=<n> ...".
         want = rest[0].lower() if rest else "heroic"
-        mode = {"normal": 1, "n": 1, "heroic": 2, "h": 2}.get(want)
+        mode = {"normal": 1, "n": 1, "heroic": 2, "h": 2, "challenge": challenge_mode.DIFFICULTY}.get(want)
         if mode is None:
             mode = int(want)
         tmo = 15.0
