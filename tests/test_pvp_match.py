@@ -77,6 +77,44 @@ class PvpMatchTests(unittest.TestCase):
         self.match.observe_world_state(self.world, 2339, 1)
         self.assertEqual(self.match.snapshot(self.world)["objectives"]["horde_flag_position"], 0)
 
+    def test_twin_peaks_shared_world_states_track_both_flags_scores_and_timer(self):
+        self.world.map_id = 726
+        states = ((0, 1545), (0, 1546), (0, 1581), (0, 1582), (3, 1601), (0, 4247))
+        header = struct.pack("<III", 726, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        initial = header + b"".join(struct.pack("<iI", *pair) for pair in states)
+        self.match.receive_initial(self.world, ByteReader(initial))
+        self.assertEqual(self.emitted[-1][1]["objectives"], {
+            "alliance_flag_position": 0, "horde_flag_position": 0, "alliance_captures": 0,
+            "horde_captures": 0, "capture_limit": 3, "match_timer_visible": 0,
+        })
+        for field, value in ((4247, 1), (4248, 25), (2338, 2), (1545, 1), (2339, 2),
+                             (1546, 1), (2338, 1), (1582, 1)):
+            self.match.observe_world_state(self.world, field, value)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {
+            "alliance_flag_position": 0, "horde_flag_position": 1, "alliance_captures": 0,
+            "horde_captures": 1, "capture_limit": 3, "match_timer_visible": 1,
+            "match_minutes_remaining": 25,
+        })
+
+    def test_team_flag_respawn_sound_clears_a_single_dropped_flag(self):
+        for map_id in (489, 726):
+            with self.subTest(map_id=map_id):
+                self.match.reset()
+                self.world.map_id = map_id
+                self.match.observe_world_state(self.world, 1545, -1)
+                self.match.observe_world_state(self.world, 1546, 0)
+                self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8232)))
+                snapshot = self.match.snapshot(self.world)
+                self.assertEqual(snapshot["objectives"]["alliance_flag_position"], 0)
+                self.assertEqual(snapshot["world_states"][1545], -1)
+                self.assertEqual(self.emitted[-1][1]["sound_id"], 8232)
+                self.match.observe_world_state(self.world, 1545, -1)
+                self.match.observe_world_state(self.world, 1546, -1)
+                self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8232)))
+                objectives = self.match.snapshot(self.world)["objectives"]
+                self.assertEqual(objectives["alliance_flag_position"], -1)
+                self.assertEqual(objectives["horde_flag_position"], -1)
+
     def test_arena_alive_counters_survive_an_initial_packet_without_them(self):
         self.world.map_id = 559
         self.match.observe_world_state(self.world, 0xE11, 2)

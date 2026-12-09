@@ -12,11 +12,15 @@ pvp-status
 pvp-status refresh
 ```
 
-Warsong Gulch reports faction capture totals, the capture limit, and the
-latest flag observations. A value of `1` means carried, `-1` records a drop,
-and `0` clears the carrier. Arena objectives report the number of players
-alive on each side. The `world_states` field preserves the realm's numeric
-IDs and values.
+Warsong Gulch (`bg-join 2`) and Twin Peaks (`bg-join 108`) report each team's
+captures, the capture limit, and their flag observations. A value of `1`
+means carried, `-1` records a drop, and `0` clears the carrier or drop.
+When exactly one flag is observed on the ground, the realm's reset
+broadcast also clears that drop. The timer fields are
+`match_timer_visible` and `match_minutes_remaining`, as sent by the realm.
+
+Arena objectives report the number of players alive on each side.
+The `world_states` field preserves the realm's numeric IDs and values.
 
 The scoreboard includes per-player damage, healing, and killing blows.
 Battleground rows include deaths, honorable kills, bonus honor, and the
@@ -70,7 +74,7 @@ team. Player flag capture totals are available through `pvp-status refresh`.
 | `SMSG_UPDATE_WORLD_STATE` | `0x121B` | Individual objective and counter updates |
 | `CMSG_PVP_LOG_DATA` | `0x14C2` | Request the current battleground scoreboard |
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
-| `SMSG_PLAY_SOUND` | `0x102A` | Eye of the Storm flag delivery broadcast |
+| `SMSG_PLAY_SOUND` | `0x102A` | Battleground flag delivery and return broadcasts |
 
 ## Live checks
 
@@ -102,3 +106,10 @@ took it to Mage Tower, earning the flag capture and its resource bonus.
 The flag returned again and the realm settled the match after the
 opposing player left. The isolated fixture used one player per side and
 GM positioning to shorten travel.
+
+A live Twin Peaks match tested pickup, drop, player return, and timed
+return. The players received the countdown and three flag captures
+through to the 3–0 settlement. The scoreboard also confirmed the
+defender's player return. A separate Warsong Gulch match confirmed the
+countdown and timed return of a single dropped flag. The isolated realm
+used one player per faction, with GM positioning to shorten travel.

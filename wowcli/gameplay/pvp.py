@@ -10,14 +10,15 @@ ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
 BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
 ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
 RING_OF_VALOR_FIELDS = {0xE10: "alliance_alive", 0xE11: "horde_alive"}
-WARSONG_MAP = 489
-WARSONG_FLAG_FIELDS = {1545: "alliance_flag_position", 1546: "horde_flag_position"}
+TEAM_FLAG_MAPS = {489, 726}  # Warsong Gulch and Twin Peaks
+TEAM_FLAG_FIELDS = {1545: "alliance_flag_position", 1546: "horde_flag_position"}
 # In live updates, these slots identify the carrier's team, opposite the flag's owner.
-WARSONG_CARRIER_FIELDS = {2338: 1545, 2339: 1546}
-OBJECTIVE_FIELDS = {
-    WARSONG_MAP: {1581: "alliance_captures", 1582: "horde_captures", 1601: "capture_limit"},
-    pvp_eye.MAP_ID: pvp_eye.WORLD_FIELDS,
+TEAM_FLAG_CARRIER_FIELDS = {2338: 1545, 2339: 1546}
+TEAM_FLAG_SCORE_FIELDS = {
+    1581: "alliance_captures", 1582: "horde_captures", 1601: "capture_limit",
+    4247: "match_timer_visible", 4248: "match_minutes_remaining",
 }
+TEAM_FLAG_RESPAWN_SOUND = 8232
 CAPTURE_POINT_FIELDS = {**pvp_bases.POINT_FIELDS, pvp_eye.MAP_ID: pvp_eye.POINT_FIELDS}
 
 
@@ -34,7 +35,11 @@ def _fields(map_id):
         return RING_OF_VALOR_FIELDS
     if map_id in pvp_bases.POINT_FIELDS:
         return pvp_bases.TEAM_FIELDS
-    return ARENA_FIELDS if map_id in ARENA_MAPS else OBJECTIVE_FIELDS.get(map_id, {})
+    if map_id in TEAM_FLAG_MAPS:
+        return TEAM_FLAG_SCORE_FIELDS
+    if map_id == pvp_eye.MAP_ID:
+        return pvp_eye.WORLD_FIELDS
+    return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
 def decode_initial_states(reader, current_map):
@@ -68,8 +73,8 @@ class PvpMatch:
     def _objectives(self, map_id):
         objectives = {name: self.world_states[field] for field, name in _fields(map_id).items()
                       if field in self.world_states}
-        if map_id == WARSONG_MAP:
-            objectives.update({WARSONG_FLAG_FIELDS[field]: value for field, value in self.flag_positions.items()})
+        if map_id in TEAM_FLAG_MAPS:
+            objectives.update({TEAM_FLAG_FIELDS[field]: value for field, value in self.flag_positions.items()})
         if map_id in CAPTURE_POINT_FIELDS:
             objectives.update(self.capture_points)
         if map_id == pvp_eye.MAP_ID and self.netherstorm_flag is not None:
@@ -81,8 +86,8 @@ class PvpMatch:
         if states is not None:
             # Arena counters can arrive just before the initial world state list.
             self.world_states.update(states)
-            if world.map_id == WARSONG_MAP:
-                self.flag_positions.update({field: states[field] for field in WARSONG_FLAG_FIELDS if field in states})
+            if world.map_id in TEAM_FLAG_MAPS:
+                self.flag_positions.update({field: states[field] for field in TEAM_FLAG_FIELDS if field in states})
             if world.map_id == pvp_eye.MAP_ID:
                 # The initial packet gives the center flag icon. Its carrier slots are defaults.
                 self.netherstorm_flag = pvp_eye.flag_status(
@@ -102,17 +107,17 @@ class PvpMatch:
         previous = self.world_states.get(field)
         self.world_states[field] = value
         name = _fields(world.map_id).get(field)
-        if world.map_id == WARSONG_MAP:
-            flag_field = WARSONG_CARRIER_FIELDS.get(field, field)
-            if flag_field in WARSONG_FLAG_FIELDS:
+        if world.map_id in TEAM_FLAG_MAPS:
+            flag_field = TEAM_FLAG_CARRIER_FIELDS.get(field, field)
+            if flag_field in TEAM_FLAG_FIELDS:
                 # The owner slot can retain a pickup value after the carrier slot clears.
-                if field in WARSONG_CARRIER_FIELDS:
+                if field in TEAM_FLAG_CARRIER_FIELDS:
                     value = {1: 0, 2: 1}.get(value)
                     if value is None:
                         return
                 previous = self.flag_positions.get(flag_field)
                 self.flag_positions[flag_field] = value
-                name = WARSONG_FLAG_FIELDS[flag_field]
+                name = TEAM_FLAG_FIELDS[flag_field]
         if world.map_id == pvp_eye.MAP_ID:
             flag = pvp_eye.flag_status(self.netherstorm_flag, field, value)
             self._observe_netherstorm_flag(world, flag, field_id=field)
@@ -138,11 +143,30 @@ class PvpMatch:
             "value": flag, **details,
         })
 
+    def _observe_team_flag_respawn(self, world):
+        # Timed returns share one sound for both flags.
+        if len(self.flag_positions) != len(TEAM_FLAG_FIELDS):
+            return
+        dropped = [field for field, value in self.flag_positions.items() if value == -1]
+        if len(dropped) == 1:
+            field = dropped[0]
+            self.flag_positions[field] = 0
+            emit_data(world, "pvp_objective", {
+                "map_id": world.map_id, "field_id": None, "sound_id": TEAM_FLAG_RESPAWN_SOUND,
+                "objective": TEAM_FLAG_FIELDS[field], "value": 0,
+            })
+
     def receive_sound(self, world, reader):
-        # Capture sounds are global battleground broadcasts with an empty source GUID.
-        if world.map_id != pvp_eye.MAP_ID or reader.remaining() != 5 or reader.read_u8() != 0:
+        # These battleground sounds have an empty source GUID.
+        if world.map_id not in TEAM_FLAG_MAPS and world.map_id != pvp_eye.MAP_ID:
+            return
+        if reader.remaining() != 5 or reader.read_u8() != 0:
             return
         sound_id = reader.read_u32()
+        if world.map_id in TEAM_FLAG_MAPS:
+            if sound_id == TEAM_FLAG_RESPAWN_SOUND:
+                self._observe_team_flag_respawn(world)
+            return
         team = pvp_eye.FLAG_CAPTURE_SOUNDS.get(sound_id)
         if team is not None:
             self._observe_netherstorm_flag(world, "respawning", field_id=None,
