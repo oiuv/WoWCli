@@ -3,16 +3,20 @@
 import struct
 from time import monotonic
 
+from wowcli.gameplay import challenge_journal as journal
 from wowcli.session import emit_data
 
 
-COMMANDS = {"challenge-status", "challenge-records"}
+COMMANDS = {"challenge-status", "challenge-records", "challenge-leaders", "challenge-rewards", "challenge-reset"}
 DIFFICULTY = 8
 TIMER_TYPE = 1
 COUNTDOWN, START, STOP = 0x0E3F, 0x0E1A, 0x101E
 REQUEST_RECORDS, RECORDS, RECORD_UPDATE = 0x1C5A, 0x11C2, 0x083E
 COMPLETE, NEW_BEST = 0x14E0, 0x10C3
-REPLIES = {COUNTDOWN, START, STOP, RECORDS, RECORD_UPDATE, COMPLETE, NEW_BEST}
+REPLIES = {COUNTDOWN, START, STOP, RECORDS, RECORD_UPDATE, COMPLETE, NEW_BEST} | journal.REPLIES
+RESET, GAME_ERROR = 0x1D61, 0x181F
+RESET_ERRORS = {88: "not_leader", 490: "in_combat"}
+UNIT_FLAG_IN_COMBAT = 0x00080000
 MEDALS = {0: "none", 1: "bronze", 2: "silver", 3: "gold"}
 
 # The realm reports one aggregate enemy criterion per challenge, using the
@@ -136,10 +140,15 @@ def _objectives(scenario, map_id):
 class ChallengeMode:
     def __init__(self):
         self.records_reply = None
+        self.journal_reply = None
+        self.world_revision = 0
+        self.reset_pending = False
+        self.reset_error = None
         self.last_completion = None
         self.reset()
 
     def reset(self):
+        self.world_revision += 1
         self.timer = None
         self.timer_observed_at = None
         self.completion = None
@@ -172,7 +181,15 @@ class ChallengeMode:
                 "completion": self.completion, "last_completion": self.last_completion}
 
     def receive(self, world, opcode, reader):
-        if opcode in {COUNTDOWN, START, STOP}:
+        if opcode == GAME_ERROR:
+            error = reader.read_u32()
+            if self.reset_pending and error in RESET_ERRORS:
+                self.reset_error = error
+        elif opcode == journal.LEADERS:
+            self.journal_reply = (opcode, journal.decode_leaders(reader))
+        elif opcode == journal.REWARDS:
+            self.journal_reply = (opcode, journal.decode_rewards(reader))
+        elif opcode in {COUNTDOWN, START, STOP}:
             timer = decode_timer(opcode, reader)
             # Scripted scenarios can also stop this timer when they finish.
             if timer is None or (opcode == STOP and self.timer is None):
@@ -200,11 +217,105 @@ class ChallengeMode:
                 self.last_completion = result
                 emit_data(world, "challenge_completion", result)
 
+    def _leaders(self, world, map_id):
+        self.journal_reply = None
+        world.send_packet(journal.REQUEST_LEADERS, struct.pack("<III", map_id, 0, 0))
+        def matching():
+            return (self.journal_reply is not None and self.journal_reply[0] == journal.LEADERS
+                    and self.journal_reply[1]["map_id"] == map_id)
+
+        result = {"status": "unconfirmed", "map_id": map_id, "map_name": _map_name(world, map_id),
+                  "realm_records": None, "guild_records": None}
+        if not world.play._wait(matching, 5.0):
+            return result
+
+        payload = self.journal_reply[1]
+        records = payload["realm_records"] + payload["guild_records"]
+        guids = {int(member["guid"]) for row in records for member in row["members"]}
+        world.social.resolve_names(world, sorted(guids - {world.char_guid, 0}))
+        for row in records:
+            row["medal"] = MEDALS.get(row["medal_id"])
+            for member in row["members"]:
+                guid = int(member["guid"])
+                member["name"] = world.char_name if guid == world.char_guid else world.social.names.get(guid)
+                try:
+                    member["specialization"] = world.client_catalog.specialization_name(member["specialization_id"])
+                except (OSError, ValueError, struct.error):
+                    member["specialization"] = None
+        return dict(result, **payload) | {"status": "confirmed"}
+
+    def _rewards(self, world, map_id):
+        self.journal_reply = None
+        world.send_packet(journal.REQUEST_REWARDS, b"")
+        confirmed = world.play._wait(
+            lambda: self.journal_reply is not None and self.journal_reply[0] == journal.REWARDS, 5.0
+        )
+        rows = None
+        if confirmed:
+            rows = [
+                {"map_id": row["map_id"], "map_name": _map_name(world, row["map_id"]),
+                 "medals": [dict(medal, medal=MEDALS.get(medal["medal_id"])) for medal in row["medals"]]}
+                for row in sorted(self.journal_reply[1], key=lambda row: row["map_id"])
+                if map_id is None or row["map_id"] == map_id
+            ]
+        return {"status": "confirmed" if confirmed else "unconfirmed", "map_id": map_id, "rewards": rows}
+
+    def _reset_challenge(self, world):
+        map_id = world.map_id
+        result = {"map_id": map_id, "status": "not_in_challenge"}
+        if map_id not in CHALLENGE_OBJECTIVES or world.dungeon_difficulty != DIFFICULTY:
+            return result
+        if world.scenario.map_id != map_id and self.timer is None and self.completion is None:
+            return result
+        group = world.party.group
+        if group and group["leader_guid"] != str(world.char_guid):
+            return dict(result, status="not_leader")
+        player = world.play.me()
+        if player is None or world.play.is_dead():
+            return dict(result, status="character_unavailable")
+        if player.unit_flags & UNIT_FLAG_IN_COMBAT:
+            return dict(result, status="in_combat")
+
+        revision = self.world_revision
+        self.reset_error = None
+        self.reset_pending = True
+
+        def arrived():
+            return (self.world_revision != revision and world.map_id == map_id
+                    and world.scenario.map_id == map_id and self.timer is None)
+
+        try:
+            world.send_packet(RESET, b"")
+            world.play._wait(lambda: arrived() or self.reset_error is not None, 12.0)
+            if arrived():
+                return dict(result, status="reset")
+            if self.reset_error is not None:
+                return dict(result, status=RESET_ERRORS[self.reset_error], error_code=self.reset_error)
+            return dict(result, status="unconfirmed")
+        finally:
+            self.reset_pending = False
+
     def execute(self, world, verb, args):
         if verb == "challenge-status":
             if args:
                 raise ValueError("usage: challenge-status")
             emit_data(world, "challenge_status", self.snapshot(world))
+            return
+        if verb == "challenge-reset":
+            if args != ["confirm=1"]:
+                raise ValueError("usage: challenge-reset confirm=1")
+            emit_data(world, "challenge_reset", self._reset_challenge(world))
+            return
+        if verb in {"challenge-leaders", "challenge-rewards"}:
+            positional = "MAP_ID" if verb == "challenge-leaders" else "[MAP_ID]"
+            if (len(args) > 1 or (not args and verb == "challenge-leaders")
+                    or (args and (not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF))):
+                raise ValueError(f"usage: {verb} {positional}")
+            map_id = int(args[0]) if args else None
+            if verb == "challenge-leaders":
+                emit_data(world, "challenge_leaders", self._leaders(world, map_id))
+            else:
+                emit_data(world, "challenge_rewards", self._rewards(world, map_id))
             return
         if len(args) > 1 or (args and (not args[0].isdecimal() or int(args[0]) <= 0)):
             raise ValueError("usage: challenge-records [MAP_ID]")

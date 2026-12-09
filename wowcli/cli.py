@@ -1698,7 +1698,8 @@ class WorldClient:
                 self.lfg_eligibility.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG eligibility decode failed for 0x%04X: %s" % (op, exc))
-        elif op in challenge_mode.REPLIES:
+        elif (op in challenge_mode.REPLIES
+              or (op == challenge_mode.GAME_ERROR and self.challenge_mode.reset_pending)):
             try:
                 self.challenge_mode.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
