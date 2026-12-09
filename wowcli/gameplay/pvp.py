@@ -1,7 +1,7 @@
 """Current battleground and arena observations and confirmed results."""
 
 from wowcli.gameplay import (
-    pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard,
+    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard,
     pvp_strand, pvp_temple,
 )
 from wowcli.session import emit_data
@@ -31,6 +31,7 @@ OBJECTIVE_ICON_FIELDS.update({
     pvp_deepwind.MAP_ID: pvp_deepwind.POINT_FIELDS,
     pvp_conquest.MAP_ID: pvp_conquest.ICON_FIELDS,
     pvp_strand.MAP_ID: pvp_strand.ICON_FIELDS,
+    pvp_alterac.MAP_ID: pvp_alterac.ICON_FIELDS,
 })
 
 
@@ -61,6 +62,8 @@ def _fields(map_id):
         return pvp_conquest.WORLD_FIELDS
     if map_id == pvp_strand.MAP_ID:
         return pvp_strand.WORLD_FIELDS
+    if map_id == pvp_alterac.MAP_ID:
+        return pvp_alterac.WORLD_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
@@ -179,7 +182,7 @@ class PvpMatch:
                 value = value == 2
                 self._set_deepwind_cart_carried(world, cart, value)
                 name = cart + "_carried"
-        # The realm clears the old icon first, then enables the replacement.
+        # Only enabled icons change the named state.
         icon = OBJECTIVE_ICON_FIELDS.get(world.map_id, {}).get((field, value))
         if icon is not None:
             name, value = icon

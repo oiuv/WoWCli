@@ -390,3 +390,27 @@ class PvpMatchTests(unittest.TestCase):
             "green_gate": "intact", "ancient_gate": "intact",
             "left_graveyard": "alliance", "round_timer_visible": 0,
         })
+
+    def test_alterac_preserves_destroyed_towers_and_live_mine_ownership(self):
+        self.world.map_id = 30
+        # Irondeep's initial owner comes in a separate world-state update.
+        self.match.observe_world_state(self.world, 1360, 1)
+        states = ((600, 3127), (525, 3128), (1, 1966), (1, 1378), (1, 1368))
+        header = struct.pack("<III", 30, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        self.match.receive_initial(self.world, ByteReader(header + b"".join(
+            struct.pack("<iI", *pair) for pair in states
+        )))
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {
+            "alliance_reinforcements": 600, "horde_reinforcements": 525,
+            "snowfall_graveyard": "neutral", "dun_baldar_south_bunker": "horde_contested",
+            "iceblood_tower": "destroyed", "irondeep_mine": "neutral",
+        })
+
+        # Alterac sends the new icon before clearing the previous one.
+        for field, value in ((1343, 1), (1966, 0), (1358, 1), (1360, 0), (1370, 1), (1378, 0), (3127, 526)):
+            self.match.observe_world_state(self.world, field, value)
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(objectives["snowfall_graveyard"], "alliance_contested")
+        self.assertEqual(objectives["irondeep_mine"], "alliance_controlled")
+        self.assertEqual(objectives["dun_baldar_south_bunker"], "destroyed")
+        self.assertEqual(objectives["alliance_reinforcements"], 526)

@@ -138,6 +138,17 @@ After using a seaforium pickup, `combat-state` shows the carrying aura
 Use `pvp-status refresh` for each player's `gates_destroyed` and
 `demolishers_destroyed`. The final result appears in `last_result`.
 
+## Alterac Valley
+
+Queue with `bg-join 1`. `pvp-status` reports both teams' reinforcement
+counts, the ownership and assault status of all seven graveyards and eight
+bunkers or towers, and the owners of Irondeep and Coldtooth mines. A tower
+that finishes burning is shown as `destroyed`. Snowfall Graveyard and the
+mines can be `neutral`. Changes emit `pvp_objective`.
+
+Use `pvp-status refresh` for the individual objective counters supplied
+in the battleground scoreboard.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -229,3 +240,12 @@ gates reset. The second round counted down from the time set by the first
 capture. The final scoreboard awarded the match to the first attacker when
 the second attacker ran out of time. The fixture used GM positioning to
 shorten travel and reduced the health of the four tested gates.
+
+Four ordinary players entered Alterac Valley on an isolated 5.4.8 realm.
+Alliance captured Snowfall Graveyard and defended Stoneheart Bunker after a
+Horde assault. Alliance and Horde defeated the original bosses of Irondeep
+and Coldtooth mines respectively, and both teams gained reinforcements.
+When Iceblood Tower burned, the client reported it as destroyed and observed
+Horde's 75-point reinforcement loss. The test used GM positioning to shorten
+player travel and reduced the health of the two mine bosses in the isolated
+realm. It used the realm's original capture timers.
