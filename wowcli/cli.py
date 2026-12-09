@@ -54,7 +54,8 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PROPOSAL_REPLY, encode_proposal_reply
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.packet import read_raw_packed_guid
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1196,6 +1197,7 @@ class WorldClient:
         self.reputation = reputation.Reputation()
         self.currency_wallet = currencies.CurrencyWallet()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
+        self.instance_encounters = instance_activity.InstanceEncounters()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
@@ -1671,6 +1673,11 @@ class WorldClient:
                 self.lfg_eligibility.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG eligibility decode failed for 0x%04X: %s" % (op, exc))
+        elif op == instance_activity.UPDATE:
+            try:
+                self.instance_encounters.receive(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("instance encounter decode failed: %s" % exc)
         elif op == instance_lockouts.REPLY:
             try:
                 self.instance_lockouts.receive(ByteReader(body))
@@ -1877,6 +1884,7 @@ class WorldClient:
             log("transfer pending (teleport), map=%s" %
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
+            self.instance_encounters.reset()
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -4196,6 +4204,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in lfg_queue.COMMANDS:
         w.lfg_queue.execute(w, verb, rest)
         return
+    if verb == "instance-encounters":
+        w.instance_encounters.execute(w, rest)
+        return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)
         return
@@ -5124,12 +5135,7 @@ MV_SMSG_UPDATE_OBJECT = 0x1792           # only its leading out-of-range block /
 
 
 def mv_read_packed_guid(r):
-    """ObjectGuid::WriteAsPacked: a mask byte, then the non-zero bytes low to high"""
-    mask, guid = r.u8(), 0
-    for i in range(8):
-        if mask & (1 << i):
-            guid |= r.u8() << (8 * i)
-    return guid
+    return read_raw_packed_guid(r.u8)
 MV_SMSG_MOVE_UPDATE_TELEPORT = 0x15A9
 MV_CMSG_NAME_QUERY = 0x0328
 MV_SMSG_NAME_QUERY_RESPONSE = 0x169B

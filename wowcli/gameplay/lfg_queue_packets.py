@@ -253,3 +253,26 @@ def decode_teleport_denial(reader):
     code = reader.read_bits(4)
     _finish(reader)
     return {"code": code, "reason": TELEPORT_REASONS.get(code, "unknown")}
+
+
+PLAYER_REWARD = 0x121A
+
+
+def decode_completion(reader):
+    copper, selected = reader.read_i32(), reader.read_u32()
+    experience, actual = reader.read_u32(), reader.read_u32()
+    count = reader.read_bits(20)
+    if count * 16 > reader.remaining():
+        raise ValueError("invalid Dungeon Finder reward count")
+    currency_flags = [bool(reader.read_bit()) for _ in range(count)]
+    items, currencies = [], []
+    for is_currency in currency_flags:
+        reward_id, flags, display_id, quantity = (reader.read_u32() for _ in range(4))
+        if is_currency:
+            currencies.append({"id": reward_id, "amount": quantity, "flags": flags})
+        else:
+            items.append({"id": reward_id, "count": quantity, "display_id": display_id})
+    _finish(reader)
+    return {"status": "completed", "queue_dungeon_id": selected & 0xFFFFFF,
+            "dungeon_id": actual & 0xFFFFFF, "copper": copper, "experience": experience,
+            "items": items, "currencies": currencies}

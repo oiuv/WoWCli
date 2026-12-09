@@ -83,3 +83,23 @@ original party was preserved. On an isolated realm, five ordinary characters
 accepted a Wailing Caverns proposal and loaded map 43. The same session
 confirmed teleporting out and back in, plus the rejection received when
 requesting a transfer while solo.
+
+## Boss frames and completion
+
+Run `instance-encounters` to see the realm's active boss frames on the current
+map. `instance_encounter` events report engagement, disengagement, priority,
+and encounter objectives. Disengagement also occurs when a fight resets.
+
+The Dungeon Finder sends an `lfg_completion` event when it settles a run.
+The event includes the queued entry, the actual dungeon, copper, experience,
+items, and currency amounts. A specific-dungeon run can complete with an empty
+bonus reward. Use `lfg-status` to see the latest completion recorded in the
+current session, or `wait-for evt=lfg_completed` in a play script.
+
+On an isolated realm, the random queue was restricted to Ragefire Chasm
+and the final boss was placed near the entrance. A combat run verified the
+live engagement frame. A short kill run verified the disengagement frame
+and the completion packet for five ordinary characters. Each wallet
+increased by 3500 copper. The packet also listed 3050 experience and one
+item. Regression tests cover clearing tracked frames and keeping the
+latest settlement available in the session.

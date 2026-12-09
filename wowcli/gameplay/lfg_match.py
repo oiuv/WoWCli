@@ -7,7 +7,7 @@ from wowcli.session import emit_data
 
 
 COMMANDS = {"lfg-accept", "lfg-teleport"}
-REPLIES = {packets.PROPOSAL, packets.TELEPORT_DENIED}
+REPLIES = {packets.PROPOSAL, packets.TELEPORT_DENIED, packets.PLAYER_REWARD}
 TELEPORT = 0x1AA6
 
 
@@ -47,12 +47,22 @@ class LfgMatch:
     def __init__(self):
         self.pending = {}
         self.last_proposal = None
+        self.last_completion = None
         self.teleport_denial = None
 
     def receive(self, world, opcode, reader):
         if opcode == packets.TELEPORT_DENIED:
             self.teleport_denial = packets.decode_teleport_denial(reader)
             emit_data(world, "lfg_teleport_denied", self.teleport_denial)
+            return
+
+        if opcode == packets.PLAYER_REWARD:
+            completion = packets.decode_completion(reader)
+            completion["name"] = _dungeon_info(world, completion["dungeon_id"]).get("name")
+            completion["queue_name"] = _dungeon_info(world, completion["queue_dungeon_id"]).get("name")
+            self.last_completion = completion
+            world.events.append(("lfg_completed", completion["dungeon_id"]))
+            emit_data(world, "lfg_completion", completion)
             return
 
         proposal = packets.decode_proposal(reader)
@@ -79,6 +89,7 @@ class LfgMatch:
         last = self.last_proposal
         return {"proposals": [row for row in self.pending.values() if matches(row)],
                 "last_proposal": last if last and matches(last) else None,
+                "last_completion": self.last_completion if queue_id is None else None,
                 "dungeon": _instance(world) if queue_id is None else None}
 
     def _find(self, proposal_id):

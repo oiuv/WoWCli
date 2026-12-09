@@ -15,3 +15,12 @@ class PacketGuid:
 
     def value(self):
         return int.from_bytes(self.parts, "little")
+
+
+def read_raw_packed_guid(read_byte):
+    """Read an ObjectGuid mask followed by its nonzero bytes, low to high."""
+    mask, guid = read_byte(), 0
+    for index in range(8):
+        if mask & (1 << index):
+            guid |= read_byte() << (8 * index)
+    return guid
