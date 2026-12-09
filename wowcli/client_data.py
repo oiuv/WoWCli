@@ -1,6 +1,7 @@
 """Read selected static tables from the extracted 5.4.8 client data."""
 
 import argparse
+from functools import cached_property
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "item-base": "Item.db2",
     "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "taxi-path": "TaxiPath.dbc",
@@ -39,9 +41,15 @@ LINKED_TABLES = {
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
     "spell-effects": "SpellEffect.dbc",
+    "spell-interrupts": "SpellInterrupts.dbc",
     "spell-reagents": "SpellReagents.db2",
 }
 MOUNT_SKILL = 777
+FOOD_DRINK_CLASS = (0, 5)
+STANDING_INTERRUPTS_AURA = 0x00040000
+RECOVERY_AURA_TYPES = {20: "health", 84: "health", 21: "mana", 85: "mana"}
+SPELL_EFFECT_TRIGGER = {64, 142}
+PERIODIC_TRIGGER_AURAS = {23, 227}
 ITEM_CREATION_EFFECTS = {24, 157}
 RECIPE_EFFECTS = ITEM_CREATION_EFFECTS | {53, 54, 59, 92, 156}
 
@@ -414,6 +422,68 @@ class ClientCatalog:
             return None
         entry = misc.records.get(spell.number(row, 24))
         return bool(misc.number(entry, 3) & 0x40) if entry is not None else None
+
+    @cached_property
+    def _recovery_spell_effects(self):
+        effects, _ = self._table("spell-effects")
+        spells, _ = self._table("spell")
+        interrupts, _ = self._table("spell-interrupts")
+        if (effects.fields, spells.fields, interrupts.fields) != (30, 25, 8):
+            raise ValueError("expected recovery spell tables from build 18414")
+
+        recovery, triggered = {}, {}
+        for row in effects.records.values():
+            if effects.number(row, 1):
+                continue
+            spell_id = effects.number(row, 27)
+            effect, aura = effects.number(row, 2), effects.number(row, 4)
+            if effect in SPELL_EFFECT_TRIGGER or (effect == 6 and aura in PERIODIC_TRIGGER_AURAS):
+                child = effects.number(row, 23)
+                if child:
+                    triggered.setdefault(spell_id, set()).add(child)
+            resource = RECOVERY_AURA_TYPES.get(aura)
+            if effect != 6 or resource is None or (resource == "mana" and effects.number(row, 13) != 0):
+                continue
+            spell_row = spells.records.get(spell_id)
+            if spell_row is None:
+                continue
+            condition = interrupts.records.get(spells.number(spell_row, 17))
+            if condition is not None and interrupts.number(condition, 3) & STANDING_INTERRUPTS_AURA:
+                recovery.setdefault(spell_id, set()).add(resource)
+        return recovery, triggered
+
+    def refreshments(self, entries):
+        base, _ = self._table("item-base")
+        items, _ = self._table("item")
+        if (base.fields, items.fields) != (8, 134):
+            raise ValueError("expected item tables from build 18414")
+        result = {}
+        for entry in entries:
+            classes, item = base.records.get(entry), items.records.get(entry)
+            if classes is None or item is None:
+                continue
+            if (base.number(classes, 1), base.number(classes, 2)) != FOOD_DRINK_CLASS:
+                continue
+            pending = [items.signed_number(item, 69 + index) for index in range(5)
+                       if items.number(item, 74 + index) == 0 and items.signed_number(item, 69 + index) > 0]
+            if not pending:
+                continue
+            recovery, triggered = self._recovery_spell_effects
+            visited, recovery_spells = set(), {}
+            while pending:
+                spell = pending.pop()
+                if spell in visited:
+                    continue
+                visited.add(spell)
+                pending.extend(triggered.get(spell, ()))
+                for resource in recovery.get(spell, ()):
+                    recovery_spells.setdefault(resource, []).append(spell)
+            if recovery_spells:
+                result[entry] = {
+                    "name": items.text(item, 100), "required_level": max(0, items.signed_number(item, 14)),
+                    "recovery_spells": {resource: sorted(values) for resource, values in sorted(recovery_spells.items())},
+                }
+        return result
 
     def lookup(self, kind, record_id):
         table, source = self._table(kind)

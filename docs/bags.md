@@ -30,6 +30,24 @@ or miss details. `rejected` carries a cast reason code or an inventory reason.
 result. `timed_out` means the command received no matched result within the
 wait period. Inspect the bag and character state before retrying.
 
+## Recovery food and drink
+
+Use `refreshments [food|drink]` to find carried food and drink. The list
+shows quantities, bag slots, minimum level, and the spells that restore
+health or mana. Identification uses the item and spell tables extracted
+from build 18414. Food that restores both appears under either filter.
+
+Run `eat ITEM_ID_OR_NAME` or `drink ITEM_ID_OR_NAME` to use one item.
+When a single carried item type meets the level requirement, you can omit
+its name or ID. If several qualify, the command asks you to select one
+and shows the choices.
+
+`refreshment_result` includes the item-use status and any new matching
+recovery auras observed from the realm. `recovery_started` means the
+requested health or mana aura was observed after use. Use `combat-state`
+to follow the aura duration. You can still use a known bag slot directly
+with `use-item-confirm`.
+
 ## Check available bag slots
 
 `inventory-state` includes `bag_space` with total capacity and slot counts.
