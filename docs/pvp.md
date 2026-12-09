@@ -79,6 +79,18 @@ carrier count matches the held-orb snapshot. During a partial update it
 can be `null`. Watch `pvp_orb_carriers` for changes, or use
 `pvp-status refresh` for each player's `orb_handles` and `orb_score`.
 
+## Silvershard Mines
+
+Queue with `bg-join 708`. `pvp-status` reports both team scores and the local
+cart control bar. Read `cart_control_progress` while `cart_control_visible`
+is 1. The scale runs from 0 for Horde through 50 for neutral to 100 for Alliance.
+
+`mine_carts` lists the carts visible to the character by cart number, unit
+entry, GUID, position and owner. Ownership comes from the cart's control aura
+and can be `null` until the client sees it. The list follows the character's
+visibility range. A team delivery broadcast emits `pvp_mine_cart_delivery`.
+Use `pvp-status refresh` for individual `mine_cart_captures`.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -136,3 +148,10 @@ When the purple carrier left, the orb returned and the three remaining
 carrier records stayed matched. The realm settled the match after the
 other Horde player left. The isolated fixture used two players per side
 and GM positioning to shorten travel.
+
+Four ordinary players entered Silvershard Mines on an isolated 5.4.8 realm.
+The client observed the three neutral carts, tracked Alliance control of cart 2
+and Horde control of cart 3, and saw team resources increase on both sides.
+Cart 2 reached the Waterfall depot. The client received the Alliance delivery
+event, observed the score increase and read the escort's cart capture from the
+scoreboard. The fixture used GM positioning to shorten player travel.

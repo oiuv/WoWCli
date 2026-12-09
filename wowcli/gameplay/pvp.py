@@ -1,6 +1,6 @@
 """Current battleground and arena observations and confirmed results."""
 
-from wowcli.gameplay import pvp_bases, pvp_eye, pvp_scoreboard, pvp_temple
+from wowcli.gameplay import pvp_bases, pvp_eye, pvp_mines, pvp_scoreboard, pvp_temple
 from wowcli.session import emit_data
 
 
@@ -42,6 +42,8 @@ def _fields(map_id):
         return pvp_eye.WORLD_FIELDS
     if map_id == pvp_temple.MAP_ID:
         return pvp_temple.WORLD_FIELDS
+    if map_id == pvp_mines.MAP_ID:
+        return pvp_mines.WORLD_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
@@ -180,7 +182,7 @@ class PvpMatch:
 
     def receive_sound(self, world, reader):
         # These battleground sounds have an empty source GUID.
-        if world.map_id not in TEAM_FLAG_MAPS and world.map_id != pvp_eye.MAP_ID:
+        if world.map_id not in TEAM_FLAG_MAPS and world.map_id not in (pvp_eye.MAP_ID, pvp_mines.MAP_ID):
             return
         if reader.remaining() != 5 or reader.read_u8() != 0:
             return
@@ -188,6 +190,11 @@ class PvpMatch:
         if world.map_id in TEAM_FLAG_MAPS:
             if sound_id == TEAM_FLAG_RESPAWN_SOUND:
                 self._observe_team_flag_respawn(world)
+            return
+        if world.map_id == pvp_mines.MAP_ID:
+            team = pvp_mines.DELIVERY_SOUNDS.get(sound_id)
+            if team is not None:
+                emit_data(world, "pvp_mine_cart_delivery", {"map_id": world.map_id, "team": team})
             return
         team = pvp_eye.FLAG_CAPTURE_SOUNDS.get(sound_id)
         if team is not None:
@@ -233,6 +240,8 @@ class PvpMatch:
         }
         if world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
+        elif world.map_id == pvp_mines.MAP_ID:
+            result["mine_carts"] = pvp_mines.visible_carts(world.play)
         return result
 
     def execute(self, world, args):

@@ -257,3 +257,34 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(snapshot["status"], "outside")
         self.assertIsNone(snapshot["scoreboard"])
         self.assertEqual(snapshot["last_result"]["winner"], "horde")
+
+    def test_silvershard_cart_snapshot_uses_visible_units_and_control_auras(self):
+        self.world.map_id = 727
+        cart = SimpleNamespace(guid=1004, kind="unit", entry=60379, position=lambda: (8, 12, 2))
+        second = SimpleNamespace(guid=1007, kind="unit", entry=60378, position=lambda: (17, 4, 2))
+        other = SimpleNamespace(guid=1009, kind="unit", entry=60381, position=lambda: (4, 8, 2))
+        auras = {1004: [{"spell_id": 116086}], 1007: []}
+        combat = SimpleNamespace(snapshot=lambda guid: {"auras": auras.get(guid, [])})
+        self.world.play = SimpleNamespace(objs={1004: cart, 1009: other, 1007: second}, combat=combat)
+        for field, value in ((6437, 31), (6438, 17), (6875, 1), (6876, 79)):
+            self.match.observe_world_state(self.world, field, value)
+        snapshot = self.match.snapshot(self.world)
+        self.assertEqual(snapshot["objectives"], {
+            "alliance_resources": 31, "horde_resources": 17, "cart_control_visible": 1,
+            "cart_control_progress": 79,
+        })
+        self.assertEqual(snapshot["mine_carts"], [
+            {"cart": 1, "entry": 60378, "guid": "1007", "position": [17, 4, 2], "owner": None},
+            {"cart": 2, "entry": 60379, "guid": "1004", "position": [8, 12, 2], "owner": "alliance"},
+        ])
+        auras[1004] = [{"spell_id": 116085}]
+        del self.world.play.objs[1007]
+        remaining, = self.match.snapshot(self.world)["mine_carts"]
+        self.assertEqual(remaining["owner"], "horde")
+
+    def test_silvershard_delivery_sound_reports_the_team(self):
+        self.world.map_id = 727
+        self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8213)))
+        self.assertEqual(self.emitted[-1], ("pvp_mine_cart_delivery", {"map_id": 727, "team": "horde"}))
+        self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8174)))
+        self.assertEqual(len(self.emitted), 1)
