@@ -28,6 +28,7 @@ class ItemTemplate:
     random_suffix: int = 0
     flags: int = 0
     stack_size: int = 0
+    use_spells: tuple[int, ...] = ()
 
     @property
     def has_stats(self):
@@ -74,7 +75,11 @@ def decode_template(reader):
     stat_types = tuple(reader.read_u32() for _ in range(10))
     stat_values = tuple(reader.read_i32() for _ in range(10))
     stats = tuple((kind, value) for kind, value in zip(stat_types, stat_values) if kind or value)
-    reader.skip(55 * 4)  # Stat allocation through Bonding.
+    reader.skip(24 * 4)  # Stat allocation through RangedModRange.
+    spell_ids = tuple(reader.read_i32() for _ in range(5))
+    spell_triggers = tuple(reader.read_u32() for _ in range(5))
+    use_spells = tuple(spell for spell, trigger in zip(spell_ids, spell_triggers) if spell > 0 and trigger in (0, 5))
+    reader.skip(21 * 4)  # Spell charges through Bonding.
     strings = []
     for _ in range(5):
         size = reader.read_u16()
@@ -92,7 +97,7 @@ def decode_template(reader):
         raise ValueError("unexpected Item-sparse hotfix layout")
     return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats,
                                quality, flags2, price_variance, price_random, buy_count, sell_price, inventory_type,
-                               item_level, random_property, random_suffix, flags, stack_size)
+                               item_level, random_property, random_suffix, flags, stack_size, use_spells)
 
 
 class ItemTemplates:

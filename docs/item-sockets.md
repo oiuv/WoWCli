@@ -12,7 +12,7 @@ Use an equipment slot name such as `chest` or the GUID of a worn or carried item
 
 An occupied socket requires `replace=1`, which destroys its existing gem. A color mismatch can deactivate the socket bonus. The realm enforces special socket types and gem restrictions.
 
-`item_sockets` reports the socket colors, enchantment IDs and active bonus. Extracted 18414 client data supplies gem names and effect templates. Tokens such as `$k1` stand for values calculated from the character's level. `item_socket_result` reports `socketed` after the response from the realm matches the item and the gem count drops. It reports `rejected` with a reason when the realm sends a matching inventory error, or `unconfirmed` when confirmation times out. Check the item and inventory before retrying an unconfirmed request.
+`item_sockets` reports the socket colors, enchantment IDs and active bonus. Extracted 18414 client data supplies gem names and renders their effects at the current character level. `item_socket_result` reports `socketed` after the response from the realm matches the item and the gem count drops. It reports `rejected` with a reason when the realm sends a matching inventory error, or `unconfirmed` when confirmation times out. Check the item and inventory before retrying an unconfirmed request.
 
 ## Live verification
 

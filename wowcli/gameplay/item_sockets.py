@@ -68,9 +68,9 @@ def available_colors(item, field, template):
     return colors
 
 
-def read_optional(method, value):
+def read_optional(method, *args):
     try:
-        return method(value)
+        return method(*args)
     except (OSError, ValueError, struct.error):
         return None
 
@@ -86,7 +86,7 @@ class ItemSockets:
         if result.guid == self.pending_guid:
             self.result = result
 
-    def describe(self, world, field, target, result=None):
+    def describe(self, world, field, target, result=None, level=None):
         guid, item, count = target
         template = self.templates.records[item.entry]
         colors = available_colors(item, field, template)
@@ -98,18 +98,18 @@ class ItemSockets:
         sockets = []
         for number, (color, enchant_id) in enumerate(zip(colors, contents), 1):
             if color:
-                details = read_optional(world.client_catalog.socket_enchantment, enchant_id) if enchant_id else None
+                details = read_optional(world.client_catalog.socket_enchantment, enchant_id, level) if enchant_id else None
                 gem_entry, effect = details or (0, None)
                 gem = inventory.describe_item(world, 0, gem_entry, 1) if gem_entry else None
                 sockets.append({"socket": number, "color": COLORS.get(color, "unknown"), "color_mask": color,
                                 "enchantment_id": enchant_id or None, "gem_entry": gem_entry or None,
                                 "gem_name": gem["name"] if gem else None, "effect": effect})
-        bonus_details = read_optional(world.client_catalog.socket_enchantment, template.bonus) if template.bonus else None
+        bonus_details = read_optional(world.client_catalog.socket_enchantment, template.bonus, level) if template.bonus else None
         return {"item": item_data, "sockets": sockets,
                 "socket_bonus": {"enchantment_id": template.bonus, "active": bonus == template.bonus,
                                  "effect": bonus_details[1] if bonus_details else None} if template.bonus else None}
 
-    def socket(self, world, writer_type, field, target, selected, replace):
+    def socket(self, world, writer_type, field, target, selected, replace, level=None):
         player = world.play
         target_guid, item, _ = target
         carried = {guid: (entry, count) for _, _, guid, entry, count in player.inventory()}
@@ -151,17 +151,18 @@ class ItemSockets:
             body = encode_request(writer_type, target_guid, gem_guids)
             outcome = inventory.send_move(world, SOCKET_GEMS, body, target_guid, confirmed, 5.0, "socketed")
             result = self.result if outcome["status"] == "socketed" else None
-            return dict(self.describe(world, field, target, result), **outcome,
+            return dict(self.describe(world, field, target, result, level), **outcome,
                         requested={str(number): str(guid) for number, guid in selected.items()})
         finally:
             self.pending_guid = None
             self.result = None
 
-    def execute(self, world, writer_type, inventory_field, field, command, args):
+    def execute(self, world, writer_type, inventory_field, field, command, args, *, level_field=None):
         usage = ("usage: item-sockets ITEM_GUID|EQUIPMENT_SLOT" if command == "item-sockets" else
                  "usage: socket-gems ITEM_GUID|EQUIPMENT_SLOT 1=GEM_GUID [2=GEM_GUID] [3=GEM_GUID] [replace=1]")
         if not args or world.play.me() is None:
             raise ValueError(usage if not args else "the player must be in the world")
+        level = world.play.me().u32(level_field) if level_field is not None else None
         owned = equipment.owned_item(world.play, inventory_field, args[0])
         target = owned.guid, owned.obj, owned.count
         target_guid, item, _ = target
@@ -169,7 +170,7 @@ class ItemSockets:
             if len(args) != 1:
                 raise ValueError(usage)
             self.templates.fetch(world, writer_type, [(target_guid, item.entry)])
-            emit_data(world, "item_sockets", self.describe(world, field, target))
+            emit_data(world, "item_sockets", self.describe(world, field, target, level=level))
             return
         if world.play.is_dead():
             raise ValueError("the player must be alive to socket equipment")
@@ -191,4 +192,4 @@ class ItemSockets:
             raise ValueError("every gem GUID must identify a separate carried item")
         self.templates.fetch(world, writer_type, [(target_guid, item.entry),
                              *((guid, carried[guid]) for guid in selected.values())])
-        emit_data(world, "item_socket_result", self.socket(world, writer_type, field, target, selected, replace == "1"))
+        emit_data(world, "item_socket_result", self.socket(world, writer_type, field, target, selected, replace == "1", level))

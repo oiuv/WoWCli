@@ -5,6 +5,7 @@ from functools import cached_property
 import json
 import os
 from pathlib import Path
+import re
 import struct
 from typing import NamedTuple
 
@@ -62,6 +63,7 @@ LINKED_TABLES = {
     "item-random-properties": "ItemRandomProperties.dbc",
     "item-random-suffix": "ItemRandomSuffix.dbc",
     "item-enchantment": "SpellItemEnchantment.dbc",
+    "enchantment-scaling": "gtSpellScaling.dbc",
 }
 MOUNT_SKILL = 777
 FOOD_DRINK_CLASS = (0, 5)
@@ -231,12 +233,81 @@ class ClientCatalog:
         row = table.records.get(properties_id)
         return (table.number(row, 1), table.number(row, 4)) if row is not None else None
 
-    def socket_enchantment(self, enchantment_id):
+    @cached_property
+    def spell_enchantments(self):
+        table, _ = self._table("spell-effects")
+        if table.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        result = {}
+        for row in table.records.values():
+            effect = table.number(row, 2)
+            if table.number(row, 1) == 0 and effect in (53, 54, 156):
+                enchantment = table.signed_number(row, 13)
+                if enchantment > 0:
+                    spell = table.number(row, 27)
+                    product = table.number(row, 11) if effect == 53 else 0
+                    result.setdefault(spell, set()).add((effect, enchantment, product))
+        return {spell: tuple(sorted(effects)) for spell, effects in result.items()}
+
+    def enchantment_details(self, enchantment_id, level=None):
         table, _ = self._table("item-enchantment")
         if table.fields != 26:
             raise ValueError("expected the 26-column SpellItemEnchantment.dbc from build 18414")
         row = table.records.get(enchantment_id)
-        return (table.number(row, 14), table.text(row, 11)) if row is not None else None
+        if row is None:
+            return None
+
+        flags, cap = table.number(row, 13), table.number(row, 19)
+        category = table.signed_number(row, 21)
+        scaling = None
+        effective_level = None
+        if level is not None and category:
+            effective_level = max(level, 1 if flags & 0x20 else 60)
+            if cap:
+                effective_level = min(cap, effective_level)
+            group = 10 - category if category < 0 else category - 1  # MAX_CLASSES - 2 for negative IDs
+            key = group * 100 + effective_level - 1
+            factors, _ = self._table("enchantment-scaling")
+            if factors.fields != 2:
+                raise ValueError("expected the two-column gtSpellScaling.dbc from build 18414")
+            factor_row = factors.records.get(key)
+            if factor_row is not None:
+                scaling = factors.float(factor_row, 1)
+
+        effects = []
+        amounts = {}
+        for i in range(3):
+            kind = table.number(row, 2 + i)
+            if not kind:
+                continue
+            amount = table.number(row, 5 + i)
+            reference = table.number(row, 8 + i)
+            effect = {"index": i + 1, "type": kind, "amount": amount}
+            if kind == 5:
+                effect["stat_id"] = reference
+            elif kind == 4:
+                effect["school_id"] = reference
+            elif kind in (1, 3, 7):
+                effect["spell_id"] = reference
+            if scaling is not None and (kind in (4, 5) or (kind == 3 and amount)):
+                # The realm multiplies two floats and truncates that single-precision result.
+                amount = int(struct.unpack("<f", struct.pack("<f", scaling * table.float(row, 23 + i)))[0])
+                effect["amount"] = amount
+                effect["scaling_level"] = effective_level
+            effects.append(effect)
+            if kind in (2, 3, 4, 5) and (amount or "scaling_level" in effect):
+                amounts[i + 1] = amount
+
+        template = table.text(row, 11)
+        description = re.sub(r"\$k([1-3])", lambda match: str(amounts.get(int(match[1]), match[0])), template)
+        return {"id": enchantment_id, "description": description, "template": template,
+                "gem_entry": table.number(row, 14), "condition_id": table.number(row, 15),
+                "skill_id": table.number(row, 16), "skill_rank": table.number(row, 17),
+                "required_level": table.number(row, 18), "effects": effects}
+
+    def socket_enchantment(self, enchantment_id, level=None):
+        record = self.enchantment_details(enchantment_id, level)
+        return (record["gem_entry"], record["description"]) if record is not None else None
 
     def emote_names(self):
         table, _ = self._table("emote")
