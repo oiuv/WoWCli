@@ -1,0 +1,57 @@
+# PvP match status
+
+Run `pvp-status` inside a battleground or arena to see the current map, objectives,
+and latest scoreboard. With `refresh`, the client requests a current
+battleground scoreboard and reports whether the realm answered. Arenas send
+their scoreboard at settlement.
+
+```text
+bg-join 2
+bg-accept
+pvp-status
+pvp-status refresh
+```
+
+Warsong Gulch reports faction capture totals, the capture limit, and the
+latest flag observations. A value of `1` means carried, `-1` records a drop,
+and `0` clears the carrier. Arena objectives report the number of players
+alive on each side. The `world_states` field preserves the realm's numeric
+IDs and values.
+
+The scoreboard includes per-player damage, healing, and killing blows.
+Battleground rows include deaths, honorable kills, bonus honor, and the
+map-specific objective totals supplied by the server. Rated arena results
+include team ratings and any per-player rating change sent by the realm.
+
+- `pvp_objectives` reports the initial objective state for the active map.
+- `pvp_objective` reports a change to a named objective.
+- `pvp_scoreboard` reports a scoreboard received from the realm.
+- `pvp_completion` reports the server's final scoreboard and winner.
+
+Use `wait-for evt=pvp_completed` in a play script. After leaving a match,
+`pvp-status` keeps the most recent settlement under `last_result` for the
+current character session.
+
+## Protocol
+
+| Packet | Build 18414 opcode | Purpose |
+|---|---:|---|
+| `SMSG_INIT_WORLD_STATES` | `0x1560` | Initial fields for the current map |
+| `SMSG_UPDATE_WORLD_STATE` | `0x121B` | Individual objective and counter updates |
+| `CMSG_PVP_LOG_DATA` | `0x14C2` | Request the current battleground scoreboard |
+| `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
+
+## Live checks
+
+The isolated 5.4.8 realm admitted one player per side for Warsong Gulch.
+A test GM shortened travel between the flag rooms. An ordinary player
+picked up and captured the flag three times. Each pickup was observed and
+each capture cleared the carrier. Both players received the 3–0 settlement,
+and the result stayed available after leaving.
+
+A rated Ring of Valor match returned an early draw. WoWCli decoded the
+draw and the rated scoreboard. The fixture selected the arena map.
+
+A rated Dalaran Sewers match started with two players alive on each
+side. As one side left one player at a time, WoWCli showed the 2–1
+alive count and then the server's winner and team rating fields.

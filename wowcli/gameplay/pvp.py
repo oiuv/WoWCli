@@ -1,0 +1,141 @@
+"""Current battleground and arena observations and confirmed results."""
+
+from wowcli.gameplay import pvp_scoreboard
+from wowcli.session import emit_data
+
+
+INIT_STATES, UPDATE_STATE = 0x1560, 0x121B
+ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
+BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
+ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
+RING_OF_VALOR_FIELDS = {0xE10: "alliance_alive", 0xE11: "horde_alive"}
+WARSONG_MAP = 489
+WARSONG_FLAG_FIELDS = {1545: "alliance_flag_position", 1546: "horde_flag_position"}
+# In live updates, these slots identify the carrier's team, opposite the flag's owner.
+WARSONG_CARRIER_FIELDS = {2338: 1545, 2339: 1546}
+OBJECTIVE_FIELDS = {
+    WARSONG_MAP: {1581: "alliance_captures", 1582: "horde_captures", 1601: "capture_limit"},
+}
+
+
+def _mode(map_id):
+    if map_id in ARENA_MAPS:
+        return "arena"
+    if map_id in BATTLEGROUND_MAPS:
+        return "battleground"
+    return None
+
+
+def _fields(map_id):
+    if map_id == 618:
+        return RING_OF_VALOR_FIELDS
+    return ARENA_FIELDS if map_id in ARENA_MAPS else OBJECTIVE_FIELDS.get(map_id, {})
+
+
+def decode_initial_states(reader, current_map):
+    map_id = reader.read_u32()
+    if map_id != current_map or _mode(map_id) is None:
+        return None
+    reader.read_u32()  # zone
+    reader.read_u32()  # area
+    count = reader.read_bits(21)
+    if reader.remaining() != count * 8:
+        raise ValueError("incorrect PvP world state length")
+    states = {}
+    for _ in range(count):
+        value = reader.read_i32()
+        states[reader.read_u32()] = value
+    return states
+
+
+class PvpMatch:
+    def __init__(self):
+        self.last_result = None
+        self.reset()
+
+    def reset(self):
+        self.world_states = {}
+        self.flag_positions = {}
+        self.scoreboard = None
+
+    def _objectives(self, map_id):
+        objectives = {name: self.world_states[field] for field, name in _fields(map_id).items()
+                      if field in self.world_states}
+        if map_id == WARSONG_MAP:
+            objectives.update({WARSONG_FLAG_FIELDS[field]: value for field, value in self.flag_positions.items()})
+        return objectives
+
+    def receive_initial(self, world, reader):
+        states = decode_initial_states(reader, world.map_id)
+        if states is not None:
+            # Arena counters can arrive just before the initial world state list.
+            self.world_states.update(states)
+            if world.map_id == WARSONG_MAP:
+                self.flag_positions.update({field: states[field] for field in WARSONG_FLAG_FIELDS if field in states})
+            emit_data(world, "pvp_objectives", {
+                "map_id": world.map_id, "objectives": self._objectives(world.map_id),
+            })
+
+    def observe_world_state(self, world, field, value):
+        if _mode(world.map_id) is None:
+            return
+        previous = self.world_states.get(field)
+        self.world_states[field] = value
+        name = _fields(world.map_id).get(field)
+        if world.map_id == WARSONG_MAP:
+            flag_field = WARSONG_CARRIER_FIELDS.get(field, field)
+            if flag_field in WARSONG_FLAG_FIELDS:
+                # The owner slot can retain a pickup value after the carrier slot clears.
+                if field in WARSONG_CARRIER_FIELDS:
+                    value = {1: 0, 2: 1}.get(value)
+                    if value is None:
+                        return
+                previous = self.flag_positions.get(flag_field)
+                self.flag_positions[flag_field] = value
+                name = WARSONG_FLAG_FIELDS[flag_field]
+        if name and previous != value:
+            emit_data(world, "pvp_objective", {
+                "map_id": world.map_id, "field_id": field, "objective": name, "value": value,
+            })
+
+    def receive_scoreboard(self, world, reader):
+        score = pvp_scoreboard.decode(reader, world.map_id)
+        mode = _mode(world.map_id)
+        if mode is None:
+            return
+        first_finish = score["finished"] and not (self.scoreboard and self.scoreboard["finished"])
+        self.scoreboard = dict(score, map_id=world.map_id, mode=mode)
+        emit_data(world, "pvp_scoreboard", self.scoreboard)
+        if score["finished"]:
+            self.last_result = dict(self.scoreboard, objectives=self._objectives(world.map_id))
+        if first_finish:
+            world.events.append(("pvp_completed", score["winner"]))
+            emit_data(world, "pvp_completion", self.last_result)
+
+    def snapshot(self, world):
+        mode = _mode(world.map_id)
+        status = "outside"
+        if mode is not None:
+            status = "completed" if self.scoreboard and self.scoreboard["finished"] else "inside"
+        return {
+            "status": status, "map_id": world.map_id, "mode": mode,
+            "objectives": self._objectives(world.map_id), "world_states": self.world_states,
+            "scoreboard": self.scoreboard, "last_result": self.last_result,
+        }
+
+    def execute(self, world, args):
+        if args not in ([], ["refresh"]):
+            raise ValueError("usage: pvp-status [refresh]")
+        snapshot = self.snapshot(world)
+        if args:
+            outcome = snapshot["status"]
+            if snapshot["mode"] == "battleground":
+                previous = self.scoreboard
+                world.send_packet(pvp_scoreboard.REQUEST, b"")
+                received = world.play._wait(lambda: self.scoreboard is not previous, 5)
+                snapshot = self.snapshot(world)
+                outcome = "updated" if received else "unconfirmed"
+            elif snapshot["mode"] == "arena" and snapshot["status"] != "completed":
+                outcome = "awaiting_settlement"
+            snapshot["refresh"] = outcome
+        emit_data(world, "pvp_status", snapshot)

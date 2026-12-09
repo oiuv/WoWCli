@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1203,6 +1203,7 @@ class WorldClient:
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.instance_encounters = instance_activity.InstanceEncounters()
         self.scenario = scenario.Scenario()
+        self.pvp_match = pvp.PvpMatch()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
@@ -1777,11 +1778,23 @@ class WorldClient:
                 log("SMSG_SET_DUNGEON_DIFFICULTY mode=%d" % self.dungeon_difficulty)
                 self.events.append(("dungeon_difficulty", self.dungeon_difficulty))
                 self.emit("dungeon_difficulty", mode=self.dungeon_difficulty)
+        elif op == pvp.INIT_STATES:
+            try:
+                self.pvp_match.receive_initial(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("PvP initial world states decode failed: %s" % exc)
+        elif op == pvp_scoreboard.REPLY:
+            try:
+                self.pvp_match.receive_scoreboard(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("PvP scoreboard decode failed: %s" % exc)
         elif op == SMSG_UPDATE_WORLD_STATE:
             # Player::SendUpdateWorldState: one bit (0), then uint32 value, uint32 field.
             # The leading bit is flushed to a whole byte, so the payload is 1 + 4 + 4.
             if len(body) >= 9:
                 value, field = struct.unpack("<II", body[1:9])
+                signed_value = value if value < 0x80000000 else value - 0x100000000
+                self.pvp_match.observe_world_state(self, field, signed_value)
                 if field in WORLD_STATES:
                     name = WORLD_STATES[field]
                     if self.world_states.get(field) != value:
@@ -1900,6 +1913,7 @@ class WorldClient:
         elif op == SMSG_NEW_WORLD:
             self.instance_encounters.reset()
             self.scenario.reset()
+            self.pvp_match.reset()
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -4222,6 +4236,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in lfg_queue.COMMANDS:
         w.lfg_queue.execute(w, verb, rest)
+        return
+    if verb == "pvp-status":
+        w.pvp_match.execute(w, rest)
         return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)

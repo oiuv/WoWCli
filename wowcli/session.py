@@ -60,6 +60,8 @@ COMMAND_HELP = {
     "Dungeon finder": ["lfg-list [ID_OR_NAME]", "lfg-locks [ID_OR_NAME]", "lfg-party-locks [ID_OR_NAME]",
                        "lfg-status [QUEUE_ID]", "instance-encounters", "scenario-state", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
+    "PvP": ["pvp-status [refresh]", "bg-join BATTLEGROUND_ID [group]", "bg-accept", "bg-leave",
+            "bg-queue-leave [SLOT]", "arena-join SLOT"],
     "Guild": ["guild-info", "guild-roster [online]", "guild-chat TEXT", "guild-accept"],
     "Channels": ["channels", "join-channel NAME [ID]", "leave-channel NAME", "channel-members NAME",
                  "channel-say NAME TEXT", "channel-history [NAME]"],
