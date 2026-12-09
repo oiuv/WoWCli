@@ -1788,6 +1788,11 @@ class WorldClient:
                 self.pvp_match.receive_scoreboard(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("PvP scoreboard decode failed: %s" % exc)
+        elif op == pvp.ORB_POSITIONS:
+            try:
+                self.pvp_match.receive_orb_positions(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("PvP orb positions decode failed: %s" % exc)
         elif op == pvp.PLAY_SOUND:
             self.pvp_match.receive_sound(self, ByteReader(body))
         elif op == SMSG_UPDATE_WORLD_STATE:

@@ -66,6 +66,19 @@ the initial update gives no carrier, the value is `away_from_center` until
 the next flag observation. The flag delivery event includes the scoring
 team. Player flag capture totals are available through `pvp-status refresh`.
 
+## Temple of Kotmogu
+
+Queue with `bg-join 699`. `pvp-status` reports each team's resources, the
+match timer, and whether the blue, purple, green and orange orbs are
+`available` or `held`.
+
+The `orb_carriers` list shows each carrier's player GUID, battleground
+team and map position `[x, y]`. The realm broadcasts their positions
+about every five seconds. The `orb` field identifies the color when the
+carrier count matches the held-orb snapshot. During a partial update it
+can be `null`. Watch `pvp_orb_carriers` for changes, or use
+`pvp-status refresh` for each player's `orb_handles` and `orb_score`.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -75,6 +88,7 @@ team. Player flag capture totals are available through `pvp-status refresh`.
 | `CMSG_PVP_LOG_DATA` | `0x14C2` | Request the current battleground scoreboard |
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
 | `SMSG_PLAY_SOUND` | `0x102A` | Battleground flag delivery and return broadcasts |
+| `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Temple of Kotmogu carrier teams and map positions |
 
 ## Live checks
 
@@ -113,3 +127,12 @@ through to the 3–0 settlement. The scoreboard also confirmed the
 defender's player return. A separate Warsong Gulch match confirmed the
 countdown and timed return of a single dropped flag. The isolated realm
 used one player per faction, with GM positioning to shorten travel.
+
+Four ordinary players joined a live Temple of Kotmogu match and picked up
+the four orbs out of color order. Both teams saw each orb matched to its
+carrier, team and map position. Resource points accrued on both sides,
+and the scoreboard showed one pickup and positive orb points per player.
+When the purple carrier left, the orb returned and the three remaining
+carrier records stayed matched. The realm settled the match after the
+other Horde player left. The isolated fixture used two players per side
+and GM positioning to shorten travel.

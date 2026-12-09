@@ -12,6 +12,10 @@ ARENA_RESULT = bytes.fromhex("0101a00007d5800001007800000004051004000003000000ee
 WS_INITIAL = bytes.fromhex("e9010000cd0c0000cd0c0000000018000000002d060000010000002e060000ffffffff0a060000")
 
 
+TOK_TWO_CARRIERS = (bytes.fromhex("00002a0a00") + struct.pack("<BBfBfB", 0x35, 1, 74.5, 0x13, 165.25, 3)
+                    + struct.pack("<BBfBfB", 0x79, 2, -30.25, 0x57, 145.0, 2))
+
+
 class PvpPacketsTests(unittest.TestCase):
     def test_battleground_rows_include_honor_and_map_specific_objectives(self):
         result = pvp_scoreboard.decode(ByteReader(BG_SCOREBOARD), 489)
@@ -208,6 +212,35 @@ class PvpMatchTests(unittest.TestCase):
         self.match.observe_world_state(self.world, 2769, 2)
         self.match.receive_initial(self.world, ByteReader(snapshot))
         self.assertEqual(self.emitted[-1][1]["objectives"]["netherstorm_flag"], "alliance_carried")
+
+    def test_temple_positions_follow_held_orb_order_and_clear_released_holder(self):
+        self.world.map_id = 998
+        for field, value in ((6714, 0), (6715, 1), (6716, 0), (6717, 1), (6303, 5), (6304, 3)):
+            self.match.observe_world_state(self.world, field, value)
+
+        self.match.receive_orb_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+        initial = self.match.snapshot(self.world)
+        self.assertEqual(initial["objectives"], {
+            "blue_orb": "held", "purple_orb": "available", "green_orb": "held", "orange_orb": "available",
+            "alliance_resources": 5, "horde_resources": 3,
+        })
+        self.assertEqual(initial["orb_carriers"], [
+            {"guid": "4660", "team": "alliance", "position": [165.25, 74.5], "orb": "blue_orb"},
+            {"guid": "22136", "team": "horde", "position": [145.0, -30.25], "orb": "green_orb"},
+        ])
+        self.match.observe_world_state(self.world, 6714, 1)
+        self.assertEqual(self.match.snapshot(self.world)["orb_carriers"], initial["orb_carriers"][1:])
+
+    def test_temple_leaves_marker_color_unknown_when_orb_count_differs(self):
+        self.world.map_id = 998
+        for field, value in ((6714, 0), (6715, 1), (6716, 1), (6717, 1)):
+            self.match.observe_world_state(self.world, field, value)
+        self.match.receive_orb_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+        carriers = self.match.snapshot(self.world)["orb_carriers"]
+        self.assertEqual([row["orb"] for row in carriers], [None, None])
+        self.assertEqual([row["team"] for row in carriers], ["alliance", "horde"])
+        self.match.receive_orb_positions(self.world, ByteReader(b"\x00\x00\x00"))
+        self.assertEqual(self.match.snapshot(self.world)["orb_carriers"], [])
 
     def test_completed_arena_survives_leaving_and_is_emitted_once(self):
         self.world.map_id = 559

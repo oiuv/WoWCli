@@ -1,11 +1,12 @@
 """Current battleground and arena observations and confirmed results."""
 
-from wowcli.gameplay import pvp_bases, pvp_eye, pvp_scoreboard
+from wowcli.gameplay import pvp_bases, pvp_eye, pvp_scoreboard, pvp_temple
 from wowcli.session import emit_data
 
 
 INIT_STATES, UPDATE_STATE = 0x1560, 0x121B
 PLAY_SOUND = 0x102A
+ORB_POSITIONS = pvp_temple.CARRIER_POSITIONS
 ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
 BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
 ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
@@ -39,6 +40,8 @@ def _fields(map_id):
         return TEAM_FLAG_SCORE_FIELDS
     if map_id == pvp_eye.MAP_ID:
         return pvp_eye.WORLD_FIELDS
+    if map_id == pvp_temple.MAP_ID:
+        return pvp_temple.WORLD_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
@@ -67,6 +70,7 @@ class PvpMatch:
         self.world_states = {}
         self.flag_positions = {}
         self.netherstorm_flag = None
+        self.orb_carriers = []
         self.capture_points = {}
         self.scoreboard = None
 
@@ -79,11 +83,21 @@ class PvpMatch:
             objectives.update(self.capture_points)
         if map_id == pvp_eye.MAP_ID and self.netherstorm_flag is not None:
             objectives[pvp_eye.FLAG_OBJECTIVE] = self.netherstorm_flag
+        if map_id == pvp_temple.MAP_ID:
+            objectives.update({
+                orb: pvp_temple.ORB_STATUS[self.world_states[field]]
+                for field, orb in pvp_temple.ORB_FIELDS.items()
+                if self.world_states.get(field) in pvp_temple.ORB_STATUS
+            })
         return objectives
 
     def receive_initial(self, world, reader):
         states = decode_initial_states(reader, world.map_id)
         if states is not None:
+            if world.map_id == pvp_temple.MAP_ID:
+                for field, orb in pvp_temple.ORB_FIELDS.items():
+                    if field in states and self.world_states.get(field) != states[field]:
+                        self._forget_orb_carrier(world, orb)
             # Arena counters can arrive just before the initial world state list.
             self.world_states.update(states)
             if world.map_id in TEAM_FLAG_MAPS:
@@ -107,6 +121,14 @@ class PvpMatch:
         previous = self.world_states.get(field)
         self.world_states[field] = value
         name = _fields(world.map_id).get(field)
+        if world.map_id == pvp_temple.MAP_ID:
+            orb = pvp_temple.ORB_FIELDS.get(field)
+            if orb is not None:
+                if previous != value:
+                    self._forget_orb_carrier(world, orb)
+                name = orb
+                previous = pvp_temple.ORB_STATUS.get(previous)
+                value = pvp_temple.ORB_STATUS.get(value)
         if world.map_id in TEAM_FLAG_MAPS:
             flag_field = TEAM_FLAG_CARRIER_FIELDS.get(field, field)
             if flag_field in TEAM_FLAG_FIELDS:
@@ -172,6 +194,19 @@ class PvpMatch:
             self._observe_netherstorm_flag(world, "respawning", field_id=None,
                                            sound_id=sound_id, team=team)
 
+    def _set_orb_carriers(self, world, carriers):
+        if carriers != self.orb_carriers:
+            self.orb_carriers = carriers
+            emit_data(world, "pvp_orb_carriers", {"map_id": world.map_id, "carriers": carriers})
+
+    def _forget_orb_carrier(self, world, orb):
+        self._set_orb_carriers(world, [row for row in self.orb_carriers if row["orb"] not in (orb, None)])
+
+    def receive_orb_positions(self, world, reader):
+        if world.map_id == pvp_temple.MAP_ID:
+            carriers = pvp_temple.decode_carriers(reader)
+            self._set_orb_carriers(world, pvp_temple.associate_orbs(carriers, self.world_states))
+
     def receive_scoreboard(self, world, reader):
         score = pvp_scoreboard.decode(reader, world.map_id)
         mode = _mode(world.map_id)
@@ -191,11 +226,14 @@ class PvpMatch:
         status = "outside"
         if mode is not None:
             status = "completed" if self.scoreboard and self.scoreboard["finished"] else "inside"
-        return {
+        result = {
             "status": status, "map_id": world.map_id, "mode": mode,
             "objectives": self._objectives(world.map_id), "world_states": self.world_states,
             "scoreboard": self.scoreboard, "last_result": self.last_result,
         }
+        if world.map_id == pvp_temple.MAP_ID:
+            result["orb_carriers"] = self.orb_carriers
+        return result
 
     def execute(self, world, args):
         if args not in ([], ["refresh"]):
