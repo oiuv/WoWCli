@@ -22,9 +22,17 @@ Use `pet-cages` to find the item GUID of a carried cage.
 | `pet-abilities PET_ID` | List choices by slot with their names, required levels, and currently selected choices. |
 | `pet-ability PET_ID ABILITY_ID` | Select one unlocked choice for its slot. |
 | `pet-companion`, `pet-summon PET_ID`, `pet-dismiss` | Read, summon, or dismiss the follow-along pet. Summoning an already active pet keeps it active. |
+| `pet-learn-items` | List carried teaching items by GUID, item name, intended species, stack count, and bag position. |
+| `pet-learn ITEM_GUID` | Consume a teaching item and add its pet to the journal. |
 | `pet-cage PET_ID confirm=1` | Move a cageable pet out of the journal into an item in your bags. |
 | `pet-uncage ITEM_GUID` | Use a carried cage and confirm the new collection entry. |
 | `pet-release PET_ID confirm=1` | Permanently release an eligible pet. |
+
+Use `pet-learn` with the item GUID reported by `pet-learn-items`. The realm's learning
+request removes the entire selected stack. For a result of `split_required`, use
+`item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT 1` to put one item in an empty bag slot,
+then use the new item's GUID from `pet-learn-items`. A `species_limit` result reports
+the number already owned and the species limit.
 
 Dismiss the pet and switch it out of the battle lineup before caging or releasing it.
 A cage stores the species, level, breed, and quality. Uncaging creates a new pet ID and
@@ -63,8 +71,14 @@ Collection mutations use the native 18414 opcodes.
 | Modify nickname | `0x1887` |
 | Set a favorite or select an ability tier | `0x17AC` |
 | Toggle a summoned companion | `0x1896` |
+| Learn from a teaching item | `0x1540` |
 | Cage a pet | `0x1561` |
 | Release a pet | `0x18B6` |
+
+The learning request carries the packed GUID of a carried item. WoWCli identifies those items
+with `ItemToBattlePet.db2`, `Item-sparse.db2`, and `BattlePetSpecies.db2`. Its
+`pet_learn_result` confirms both the disappearance of the selected item and the appearance
+of a new pet of the expected species.
 
 The client sends a toggle only when the observed companion state needs to change.
 Uncaging uses the normal item-use request on item 82800. Item modifiers 3, 4, and 5 carry
@@ -95,6 +109,14 @@ companion switching and dismissal, and confirmed release of a disposable wild pe
 The cage round trip preserved species, level, breed, and quality. Reconnecting confirmed the
 selected ability and favorite flags, the edited nickname, and the exact pets left in the journal.
 The realm's journal and loaded item modifiers confirmed the transfer between the collection and bags.
+
+Two ordinary accounts on the isolated build 18414 realm tested teaching items. The first bought
+four Bombay cat carriers from Donni Anthania (6367), learned three pets, and summoned one.
+The fourth carrier stayed in the bags after reaching the species limit. The second account
+learned from a single Clockwork Gnome and from a Sky Lantern, which uses the summon spell
+mapping in the extracted tables. Both journals still matched after reconnecting.
+The test realm rejected a split of the two-item Clockwork Gnome stack with inventory
+error 32, and WoWCli kept both items and displayed the server's restriction.
 
 The server's player challenge and match confirmation opcodes have no active handlers in this
 build. Wild battles continue to use their implemented request and settlement flow.

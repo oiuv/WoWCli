@@ -66,6 +66,7 @@ LINKED_TABLES = {
     "enchantment-scaling": "gtSpellScaling.dbc",
     "pet-species-ability": "BattlePetSpeciesXAbility.db2",
     "pet-ability": "BattlePetAbility.db2",
+    "item-to-pet": "ItemToBattlePet.db2",
 }
 MOUNT_SKILL = 777
 FOOD_DRINK_CLASS = (0, 5)
@@ -683,6 +684,33 @@ class ClientCatalog:
                     "name": items.text(item, 100), "required_level": max(0, items.signed_number(item, 14)),
                     "recovery_spells": {resource: sorted(values) for resource, values in sorted(recovery_spells.items())},
                 }
+        return result
+
+    @cached_property
+    def battle_pet_teaching_items(self):
+        items, _ = self._table("item")
+        species, _ = self._table("pet")
+        links, _ = self._table("item-to-pet")
+        if (items.fields, species.fields, links.fields) != (134, 9, 2):
+            raise ValueError("expected the build 18414 battle pet teaching item tables")
+
+        species_by_spell = {species.number(row, 3): entry for entry, row in sorted(species.records.items())
+                            if species.number(row, 3)}
+        result = {}
+        for entry, row in items.records.items():
+            # Generic item learning wraps the taught spell in the second spell slot.
+            if items.number(row, 69) not in {483, 55884} or items.number(row, 75) != 6:
+                continue
+            spell = items.signed_number(row, 70)
+            if spell <= 0:
+                continue
+            link = links.records.get(entry)
+            pet_id = links.number(link, 1) if link is not None else species_by_spell.get(spell)
+            pet = species.records.get(pet_id)
+            if pet is not None:
+                result[entry] = {"name": items.text(row, 100), "species": pet_id, "learn_spell": spell,
+                                 "required_level": max(0, items.signed_number(row, 14)),
+                                 "species_flags": species.number(pet, 6)}
         return result
 
     @cached_property

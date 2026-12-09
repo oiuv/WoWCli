@@ -60,6 +60,7 @@ from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import journal as battle_pet
+from wowcli.gameplay.pets import learning as pet_learning
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -4554,6 +4555,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in pet_collection.COMMANDS:
         fields = (UF_UNIT_CRITTER, UF_UNIT_BATTLE_PET_COMPANION_GUID)
         pet_collection.execute(w, ByteReader, packed_guid, BitWriter, fields, verb, line)
+        return
+
+    if verb in pet_learning.COMMANDS:
+        pet_learning.execute(w, ByteReader, packed_guid, UF_ITEM_STACK, UF_UNIT_LEVEL, verb, rest)
         return
 
     if verb in battle_pet.COMMANDS:

@@ -42,6 +42,7 @@ REJECTION_REASONS = {
     26: "invalid_split_count",
     29: "insufficient_money",
     30: "not_a_bag",
+    32: "not_owner",
     36: "item_locked",
     38: "player_dead",
     39: "item_unavailable",
