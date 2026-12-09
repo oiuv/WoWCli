@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1223,6 +1223,7 @@ class WorldClient:
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
+        self.black_market = black_market.BlackMarket()
         self.trade_session = trade.TradeSession()
         self.inventory_failure = None
         self.play = PlayState(self)       # client-side world model + real-player verbs (no GM help)
@@ -1913,6 +1914,11 @@ class WorldClient:
                 log("SMSG_SPELL_GO-FULL %s" % body.hex())   # diagnostics: the whole packet, to decode the spell id offline
             self.events.append(("spell_go", cand_s))
             self.emit("spell_go", size=len(body), spell=cand_s)
+        elif op in black_market.REPLIES:
+            try:
+                self.black_market.receive(self, op, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("black market decode failed for 0x%04X: %s" % (op, exc))
         elif op == void_storage.CONTENTS:
             try:
                 self.void_storage.receive(ByteReader(body))
@@ -4444,6 +4450,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in services.COMMANDS:
         w.npc_services.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
+        return
+    if verb in black_market.COMMANDS:
+        w.black_market.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
         return
     if verb == auction.COMMAND:
         positional, options = _kv_split(rest)

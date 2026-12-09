@@ -403,6 +403,8 @@ its last position, so a later verb for the same entry walks back there.
 | `void-storage-move NPC_ENTRY SLOT\|void:GUID DESTINATION_SLOT` | Move or swap stored items. [Void storage](docs/void-storage.md) |
 | `upgrade-options ITEM_GUID\|EQUIPMENT_SLOT` | Inspect item level, the next upgrade and its cost. [Equipment upgrades](docs/item-upgrades.md) |
 | `upgrade-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]` | Apply the item's next upgrade and verify the result. [Equipment upgrades](docs/item-upgrades.md) |
+| `black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]` | Read live black market listings and your highest bids. [Black market auctions](docs/black-market.md) |
+| `black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER` | Place an explicit bid and verify the reply and wallet debit. [Black market auctions](docs/black-market.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
 | `buy VENDOR ITEM [slot=N] [count=N]` | Buy the specified number of items and read the observed cost and quantity from `vendor_buy`. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |

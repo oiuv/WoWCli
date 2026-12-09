@@ -7,6 +7,7 @@ from wowcli.session import emit_data
 
 
 MAILBOX_TYPE = 19
+BLACK_MARKET_MAIL = 6
 LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
 TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
 MONEY_TAKEN, ITEM_TAKEN = 1, 2
@@ -32,6 +33,17 @@ def _decode_attachment(reader, unlocked):
             "unlocked": unlocked, "durability": durability, "max_durability": max_durability,
             "random_property_id": property_id, "suffix_factor": suffix,
             "spell_charges": spell_charges, "enchantments": enchantments}
+
+
+def decode_black_market_subject(subject):
+    fields = subject.split(":")
+    if len(fields) != 5 or not all(value.isdecimal() for value in fields):
+        return None
+    entry, unused, response, auction_id, count = map(int, fields)
+    if unused or response not in (0, 1):
+        return None
+    return {"auction_id": auction_id, "entry": entry, "count": count,
+            "status": "won" if response else "outbid"}
 
 
 def decode_list(reader):
@@ -70,6 +82,10 @@ def decode_list(reader):
             "template_id": template, "stationery": stationery, "flags": flags,
             "cod_copper": cod, "money_copper": money, "days_left": days_left, "attachments": attachments,
         })
+        if message_type == BLACK_MARKET_MAIL:
+            notice = decode_black_market_subject(subject)
+            if notice:
+                messages[-1]["black_market"] = notice
     if reader.remaining():
         raise ValueError("invalid mailbox data trailer")
     return {"total": total, "returned": count, "messages": messages}
