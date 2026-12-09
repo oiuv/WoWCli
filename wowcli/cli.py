@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1196,6 +1196,7 @@ class WorldClient:
         self.spell_charges = spell_charges.SpellCharges(self.client_catalog)
         self.quest_discovery = quests.QuestDiscovery(self.client_catalog)
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
+        self.escort = None
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
         self.currency_wallet = currencies.CurrencyWallet()
@@ -2118,6 +2119,8 @@ class WorldClient:
             self.auto(op, body)
             if op in QUEST_TRACKING_UPDATES:
                 self.quest_progress.observe_tracking(self)
+            if self.escort and op in ESCORT_TRACKING_UPDATES:
+                self.escort.observe(self)
             if op in stop_on:
                 events.append(op)
                 if len(events) >= len(stop_on):
@@ -4313,6 +4316,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-track":
         w.quest_progress.track(w, rest)
         return
+    if verb in escort.COMMANDS:
+        positional, options = _kv_split(rest)
+        escort.execute(w, verb, positional, options)
+        return
     if verb == "vehicle-state":
         if rest:
             raise ValueError("vehicle-state does not take arguments")
@@ -6449,6 +6456,9 @@ QUEST_TRACKING_UPDATES = {
     SMSG_QUESTUPDATE_FAILED, SMSG_QUESTUPDATE_FAILEDTIMER, quest_rewards.RECEIPT,
     SMSG_INITIAL_SPELLS, SMSG_LEARNED_SPELL, SMSG_REMOVED_SPELL,
 } | quest_progress.REPLIES | currencies.REPLIES | reputation.REPLIES
+ESCORT_TRACKING_UPDATES = QUEST_TRACKING_UPDATES | {
+    SMSG_DESTROY_OBJECT, SMSG_MONSTER_MOVE, SMSG_PLAYER_MOVE, SMSG_NEW_WORLD,
+}
 PLAYER_FLAGS_GHOST = 0x10
 INVENTORY_SLOT_BAG_0 = inventory.BACKPACK
 UNIT_FLAG_NON_ATTACKABLE = 0x2
@@ -7133,9 +7143,10 @@ class PlayState:
             g.masks(r, (7, 0, 6, 5))
             r.flush()
             g.seqs(r, (0, 4, 7, 2, 6, 3, 1, 5))
-            self._forget(g.value())
-            if on_death:
-                pass
+            guid = g.value()
+            self._forget(guid)
+            if on_death and w.escort and w.escort.guid == guid:
+                w.escort.alive = False
         elif op == SMSG_MONSTER_MOVE:
             mm = mv_read_monster_move(body)
             g = mm["guid"]
@@ -8011,7 +8022,7 @@ class PlayState:
             return ("fail", spell, res)
         return None
 
-    def fight(self, verb, args, guid, stuck_s, quest=None):
+    def fight(self, verb, args, guid, stuck_s, quest=None, *, abort_fn=None):
         """Fight one unit until it dies: approach (melee or spell range by class), face it, auto-attack, pet attack,
         class rotation. Returns dead | gone | died | tapped | evade."""
         w = self.w
@@ -8031,6 +8042,8 @@ class PlayState:
         # still be walking up to it)
         fight_anchor = t0_obj.position() if t0_obj is not None and t0_obj.position() else None
         while True:
+            if abort_fn is not None and abort_fn():
+                return "abort"
             if self.is_dead():
                 return "died"
             tgt = self.objs.get(guid)
@@ -8115,7 +8128,8 @@ class PlayState:
                 res = self.walk_to(lambda: (self.objs[guid].position() if guid in self.objs else None),
                                    min(engage, thr), verb, args, timeout=stuck_s * 3, stuck_s=stuck_s, quest=quest,
                                    abort_fn=lambda: self.is_dead() or guid not in self.objs
-                                   or not self.objs[guid].alive(), fail="return")
+                                   or not self.objs[guid].alive() or (abort_fn is not None and abort_fn()),
+                                   fail="return")
                 if res == "stuck":
                     return "evade"
                 swing_sent = False
@@ -8772,14 +8786,15 @@ class PlayState:
             return not self.objects_of(int(p[1]), ("unit", "go"))
         raise ValueError("unknown condition %r" % spec)
 
-    def fight_nearby(self, verb, args, stuck_s, quest=None, entries=(), radius=30.0, center=None, protect=None, avoid=()):
+    def fight_nearby(self, verb, args, stuck_s, quest=None, entries=(), radius=30.0, center=None, protect=None,
+                     avoid=(), *, abort_fn=None):
         """One engagement: an attacker of this character (or of `protect`), else a live unit of `entries` within
         `radius` of `center`. Returns True when something was fought. avoid=[(entry, R)]: no target standing within R yd
         of a live unit of that entry (follow avoid=)."""
         tgt = None
         # careful: never take on a far stronger unit (Gorerot 38331, 81900 hp, one-shot a level 13 warrior in the
         # 24904 battle) - keep doing the step (follow Liam, hold the spot) and let the NPC army deal with it
-        att = [a for a in self.attackers() if not self.too_strong(a)]
+        att = [a for a in self.attackers() if a.guid != protect and not self.too_strong(a)]
         if protect:
             att += [o for o in self.objs.values() if o.typeid == 3 and o.alive() and o.u64(UF_UNIT_TARGET) == protect
                     and o.unit_flags & UNIT_FLAG_IN_COMBAT and o.position() and _d3(o.position(), self.w.pos) < radius
@@ -8797,8 +8812,8 @@ class PlayState:
         if tgt is None:
             return False
         log("%s: fighting %s" % (verb, tgt.short()))
-        res = self.fight(verb, args, tgt.guid, stuck_s, quest)
-        if res == "died":
+        res = self.fight(verb, args, tgt.guid, stuck_s, quest, abort_fn=abort_fn)
+        if res == "died" and abort_fn is None:
             self.corpse_run(verb, args, quest)
         if res == "dead":
             o = self.objs.get(tgt.guid)
@@ -8807,7 +8822,7 @@ class PlayState:
             self.w.attack_stop()
         except OSError:
             pass
-        if getattr(self, "careful", False):
+        if getattr(self, "careful", False) and abort_fn is None:
             self._careful_rest(verb)       # careful pull: back to full health before the next fight
         return True
 
