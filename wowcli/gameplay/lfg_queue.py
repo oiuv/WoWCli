@@ -1,0 +1,126 @@
+"""Character-scoped Dungeon Finder queue observations and commands."""
+
+from wowcli.gameplay import lfg_queue_packets as packets
+from wowcli.session import emit_data
+
+
+REPLIES = {packets.UPDATE, packets.WAIT, packets.JOIN_RESULT, packets.ROLE_CHECK}
+COMMANDS = {"lfg-status", "lfg-join", "lfg-roles"}
+UPDATE_STATES = {
+    4: "role_check_aborted", 7: "role_check_failed", 8: "removed",
+    9: "proposal_failed", 10: "proposal_declined", 11: "matched", 14: "matching",
+    16: "member_offline", 17: "group_disbanded", 24: "joining", 25: "finished",
+    43: "role_unavailable", 45: "join_failed", 52: "joining",
+}
+ACTIVE_STATES = {"joining", "queued", "matching"}
+END_STATES = set(UPDATE_STATES.values()) - ACTIVE_STATES
+
+
+def _roles(text):
+    aliases = {"heal": "healer", "damage": "dps"}
+    mask = 0
+    for value in text.casefold().split(","):
+        name = aliases.get(value, value)
+        if name not in packets.ROLE_BITS:
+            raise ValueError(f"unknown Dungeon Finder role {value!r}")
+        mask |= packets.ROLE_BITS[name]
+    if not mask & 0x0E:
+        raise ValueError("choose at least one role from tank, healer, or dps")
+    return mask
+
+
+class LfgQueue:
+    def __init__(self):
+        self.queues = {}
+        self.last_update = None
+        self.join_result = None
+        self.role_check = None
+
+    @property
+    def current_id(self):
+        return next(reversed(self.queues), None)
+
+    def receive(self, world, opcode, reader):
+        if opcode == packets.UPDATE:
+            self._update(world, packets.decode_update(reader))
+        elif opcode == packets.WAIT:
+            wait = packets.decode_wait(reader)
+            queue_id = wait["queue_id"]
+            previous = self.queues.get(queue_id, {})
+            self.queues[queue_id] = dict(previous, queue_id=queue_id, status="queued", wait=wait)
+            emit_data(world, "lfg_queue_wait", wait)
+        elif opcode == packets.JOIN_RESULT:
+            self.join_result = packets.decode_join_result(reader)
+            emit_data(world, "lfg_join_result", self.join_result)
+        elif opcode == packets.ROLE_CHECK:
+            role_check = packets.decode_role_check(reader)
+            group = world.party.group or {}
+            names = {member["guid"]: member["name"] for member in group.get("members", ())}
+            role_check["members"] = [dict(member, name=names.get(member["guid"])) for member in role_check["members"]]
+            self.role_check = role_check
+            world.emit("lfg", action="rolecheck")
+            emit_data(world, "lfg_role_check", self.role_check)
+
+    def _update(self, world, update):
+        queue_id, code = update["queue_id"], update["update_code"]
+        previous = self.queues.get(queue_id, {})
+        status = "queued" if update["queued"] else UPDATE_STATES.get(code, "observed")
+        self.last_update = dict(update, status=status)
+        if status in ACTIVE_STATES:
+            wait = previous.get("wait") if status == "queued" and previous.get("status") == "queued" else None
+            self.queues[queue_id] = dict(self.last_update, wait=wait)
+        elif status in END_STATES:
+            self.queues.pop(queue_id, None)
+        if update["queued"]:
+            world.events.append(("lfg_queued", queue_id))
+        world.emit("lfg", action="status", type=code, join=int(update["join"]), queued=int(update["queued"]),
+                   dungeons=len(update["dungeon_ids"]), roles=update["role_mask"], queue_id=queue_id)
+        emit_data(world, "lfg_queue_update", self.last_update)
+
+    def _snapshot(self, queue_id):
+        queues = list(self.queues.values())
+        update, result, check = self.last_update, self.join_result, self.role_check
+        if queue_id is not None:
+            queues = [queue for queue in queues if queue["queue_id"] == queue_id]
+            update = update if update and update["queue_id"] == queue_id else None
+            result = result if result and result["queue_id"] == queue_id else None
+            check = None  # The realm's role check packet has no queue ID.
+        return {"status": "observed" if queues or update or result or check else "unobserved",
+                "queues": queues, "last_update": update, "join_result": result, "role_check": check}
+
+    def _join(self, world, args):
+        selectors = [arg for arg in args if not arg.startswith("roles=")]
+        roles = [arg[6:] for arg in args if arg.startswith("roles=")]
+        if len(selectors) != 1 or not selectors[0].isdecimal() or len(roles) != 1:
+            raise ValueError("usage: lfg-join DUNGEON_ID roles=ROLE[,ROLE]")
+        dungeon_id = int(selectors[0])
+        if not 0 < dungeon_id <= 0xFFFFFFFF or not dungeon_id & 0xFFFFFF:
+            raise ValueError("invalid Dungeon Finder ID")
+        dungeon_id &= 0xFFFFFF
+        mask = _roles(roles[0])
+        old_result, old_check = self.join_result, self.role_check
+        world.lfg_join(dungeon_id, roles=mask)
+
+        def choosing_roles():
+            return (self.role_check is not old_check and dungeon_id in self.role_check["dungeon_ids"] and
+                    self.role_check["status"] == "choosing")
+
+        world.play._wait(lambda: self.join_result is not old_result or choosing_roles(), 5)
+        result = self.join_result if self.join_result is not old_result else None
+        check = self.role_check if choosing_roles() else None
+        status = result["status"] if result else "role_check" if check else "unconfirmed"
+        emit_data(world, "lfg_join", {"status": status, "dungeon_id": dungeon_id, "roles": packets.role_names(mask),
+                                     "result": result, "role_check": check})
+
+    def execute(self, world, verb, args):
+        if verb == "lfg-join":
+            self._join(world, args)
+        elif verb == "lfg-roles":
+            if len(args) != 1:
+                raise ValueError("usage: lfg-roles ROLE[,ROLE]|none")
+            world.lfg_set_roles(0 if args[0].casefold() == "none" else _roles(args[0]))
+        else:
+            if len(args) > 1 or (args and not args[0].isdecimal()):
+                raise ValueError("usage: lfg-status [QUEUE_ID]")
+            queue_id = int(args[0]) if args else None
+            emit_data(world, "lfg_status", self._snapshot(queue_id))

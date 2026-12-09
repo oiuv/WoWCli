@@ -26,3 +26,34 @@ penalties. An `unconfirmed` result has no reply. The party query returns
 
 Use a Dungeon Finder ID with the existing queue commands, for example
 `lfg-join 258 roles=dps`. The listing commands do not join a queue.
+
+## Joining and tracking a queue
+
+- `lfg-join 258 roles=dps` requests a queue and waits briefly for a reply.
+  Its `lfg_join` event reports `accepted`, `role_check`, `rejected`, or
+  `unconfirmed`. The realm's result code and any member-specific lock reasons
+  appear in the `lfg_join_result` event and in the command result.
+- `lfg-roles tank,healer` selects roles during a party role check.
+  Use `lfg-roles none` to decline role selection. The `lfg_role_check` event
+  includes each party member's selected roles and whether they have responded.
+- `lfg-status [QUEUE_ID]` shows the active queues observed for this character
+  during this session, plus the latest queue update, join result, and role check.
+  The realm periodically reports elapsed seconds, estimated waits, and needed
+  roles in `lfg_queue_wait`. An estimate is `null` when the realm has no sample.
+- `lfg-leave [QUEUE_ID]` requests removal from the queue. The realm's
+  `lfg_queue_update` with status `removed` confirms that it left the queue.
+
+Keep the same session open while waiting for estimates. A newly joined queue
+may have no wait snapshot yet.
+
+## Live check
+
+An ordinary character recruited a warrior through PlayerBots and tried to
+queue for Wailing Caverns. The realm reported the party member's level lock.
+An existing five-member party then started the Random Classic Dungeon role
+check. All four bots submitted roles and the realm finished the check.
+The test queue was cancelled and the original party roster was preserved.
+
+On an isolated realm, a solo character entered the queue and received elapsed
+time and missing role counts. A two-player party selected tank and healer,
+entered the queue, and received removal confirmation for both players.

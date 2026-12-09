@@ -1,0 +1,129 @@
+import json
+import struct
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli.cli import BitWriter, ByteReader, run_verb
+from wowcli.gameplay import lfg_queue, lfg_queue_packets as packets
+
+
+def queue_update(code=13, queue_id=22, *, queued=True):
+    bits = BitWriter()
+    bits.bits(1, 8)  # One-byte comment.
+    bits.bit(1)
+    bits.bit(queued)
+    bits.bits(1, 22)
+    bits.bits(0b001, 3)  # Owner GUID 0x1234.
+    bits.bit(queued)
+    bits.bits(0b001, 3)
+    bits.bit(1)
+    bits.bit(queued)
+    bits.bits(0, 26)
+    return (bits.flush() + struct.pack("<4B2I", 0, 0, 0, code, 8, queue_id)
+            + b"x" + struct.pack("<I", 0x06000102) + b"\x35\x13" + struct.pack("<IBI", 1700000000, 1, 3))
+
+
+def wait_status(queue_id=22):
+    return (b"\x14" + struct.pack("<I", 3) + b"\x35"
+            + struct.pack("<Ii", 27, -1) + struct.pack("<iBiBiB", -1, 1, 15, 1, 40, 2)
+            + struct.pack("<II", 1700000000, queue_id) + b"\x13" + struct.pack("<iI", -1, 0x06000102))
+
+
+def denied_join():
+    bits = BitWriter()
+    bits.bits(0b0001, 4)
+    bits.bits(1, 22)
+    bits.bit(0)
+    bits.bits(1, 20)
+    bits.bits(0b0100010, 7)
+    bits.bits(0b0100, 4)
+    return (bits.flush() + b"\x20" + struct.pack("<4I", 1, 2, 0, 0)
+            + b"\x13\x35\x00" + struct.pack("<3I", 123, 0, 3) + b"\x13\x35")
+
+
+def role_check(state=2, member_roles=0):
+    bits = BitWriter()
+    bits.bits(2, 21)
+    for ready in (True, bool(member_roles)):
+        bits.bit(ready)
+        bits.bits(0x40, 8)  # Only byte zero is present in each member GUID.
+    bits.bits(0, 2)
+    bits.bits(1, 22)
+    bits.bits(0, 6)
+    bits.bit(state == 2)
+    return (bytes((0, state)) + bits.flush()
+            + struct.pack("<BIBBIBI", 20, 2, 0x33, 23, member_roles, 0x42, 0x06000102))
+
+
+class LfgQueueTests(unittest.TestCase):
+    def setUp(self):
+        self.queue = lfg_queue.LfgQueue()
+        self.world = SimpleNamespace(
+            lfg_queue=self.queue, emit=Mock(), events=[], lfg_join=Mock(),
+            party=SimpleNamespace(group={"members": [{"guid": "50", "name": "Starwillow"},
+                                                     {"guid": "67", "name": "Moonbranch"}]}),
+        )
+
+    def _receive(self, opcode, body):
+        self.queue.receive(self.world, opcode, ByteReader(body))
+
+    def _command(self, command, event):
+        run_verb(self.world, None, command, strict=True)
+        call = self.world.emit.call_args
+        self.assertEqual(call.args[0], event)
+        return json.loads(call.kwargs["data"])
+
+    def test_queue_updates_and_wait_are_scoped_by_queue_id(self):
+        self._receive(packets.UPDATE, queue_update())
+        self._receive(packets.UPDATE, queue_update(queue_id=23))
+        self._receive(packets.WAIT, wait_status())
+        snapshot = self._command("lfg-status 22", "lfg_status")
+        queue, = snapshot["queues"]
+        self.assertEqual((queue["status"], queue["owner_guid"], queue["dungeon_ids"], queue["roles"]),
+                         ("queued", str(0x1234), [258], ["dps"]))
+        self.assertIsNone(queue["wait"]["estimate_seconds"])
+        self.assertEqual(queue["wait"]["queued_seconds"], 27)
+        self.assertEqual(queue["wait"]["roles_needed"], {"tank": 1, "healer": 1, "dps": 2})
+        self.assertEqual(queue["wait"]["estimates_by_role"], {"tank": None, "healer": 15, "dps": 40})
+        self._receive(packets.UPDATE, queue_update(8, queued=False))
+        snapshot = self._command("lfg-status", "lfg_status")
+        self.assertEqual([entry["queue_id"] for entry in snapshot["queues"]], [23])
+        self.assertIsNone(snapshot["queues"][0]["wait"])
+        self.assertEqual(snapshot["last_update"]["status"], "removed")
+        self.assertEqual(self.world.events, [("lfg_queued", 22), ("lfg_queued", 23)])
+
+    def test_join_uses_fresh_result_and_explains_denial(self):
+        self.world.play = SimpleNamespace(_wait=lambda condition, timeout: condition())
+        request = self._command("lfg-join 1 roles=damage", "lfg_join")
+        self.world.lfg_join.assert_called_once_with(1, roles=8)
+        self.assertEqual(request["status"], "unconfirmed")
+
+        def wait(condition, timeout):
+            self.assertFalse(condition())
+            self._receive(packets.JOIN_RESULT, denied_join())
+            return condition()
+
+        self.world.play._wait = wait
+        request = self._command("lfg-join 1 roles=dps", "lfg_join")
+        self.assertEqual(request["status"], "rejected")
+        self.assertEqual(request["result"]["reason"], "requirements_not_met")
+        member, = request["result"]["members"]
+        self.assertEqual(member["guid"], str(0x1234))
+        self.assertEqual(member["locks"], [{"dungeon_id": 1, "code": 2, "reason": "level_too_low"}])
+
+    def test_roles_and_finished_join_result(self):
+        self._receive(packets.ROLE_CHECK, role_check())
+        check = self._command("lfg-status", "lfg_status")["role_check"]
+        self.assertEqual((check["status"], check["dungeon_ids"], check["leader_guid"]), ("choosing", [258], "50"))
+        self.assertEqual([(m["name"], m["ready"], m["roles"]) for m in check["members"]],
+                         [("Starwillow", True, ["tank"]), ("Moonbranch", False, [])])
+        self._receive(packets.ROLE_CHECK, role_check(1, 4))
+        check = self._command("lfg-status", "lfg_status")["role_check"]
+        self.assertEqual(check["status"], "finished")
+        self.assertEqual(check["members"][1]["roles"], ["healer"])
+
+        reply = bytes(4) + struct.pack("<2B3I", 28, 1, 123, 22, 3)
+        result = packets.decode_join_result(ByteReader(reply))
+        self.assertEqual((result["status"], result["code"], result["reason"]),
+                         ("accepted", 28, "role_check_finished"))

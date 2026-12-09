@@ -53,7 +53,7 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_lockouts, inventory, item_use, lfg_eligibility, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_lockouts, inventory, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -219,11 +219,8 @@ CMSG_LFG_JOIN = 0x046B
 CMSG_LFG_SET_ROLES = 0x08A2
 CMSG_LFG_PROPOSAL_RESULT = 0x1D9D
 CMSG_LFG_TELEPORT = 0x1AA6
-# #210/#215 S10 P6: LFG queue-state opcodes (Server/Protocol/Opcodes.h on this repo).
 CMSG_LFG_LEAVE = 0x01E0
-SMSG_LFG_ROLE_CHECK_UPDATE = 0x12BB
 SMSG_LFG_PROPOSAL_UPDATE = 0x1E3B
-SMSG_LFG_UPDATE_STATUS = 0x0C2E
 CMSG_BATTLEFIELD_LEAVE = 0x0257
 
 CMSG_SET_SELECTION = 0x0740
@@ -1145,10 +1142,7 @@ class WorldClient:
         self.char_race = None
         self.language = LANG_COMMON
         self.bg_slot = None
-        # #210/#215 S10 P6: captured from SMSG_LFG_PROPOSAL_UPDATE / SMSG_LFG_UPDATE_STATUS so
-        # `lfg-accept auto` / `lfg-leave` don't need the id passed on the command line.
         self.lfg_proposal_id = None
-        self.lfg_client_queue_id = None
         self.duel_request = None
         self.events = []          # notable observation events for the runner
         self.bp_confirm = None    # #969: last SMSG_BATTLE_PAY_CONFIRM_PURCHASE (server token + price)
@@ -1206,6 +1200,7 @@ class WorldClient:
         self.currency_wallet = currencies.CurrencyWallet()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
+        self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
         self.social = social.Contacts()
         self.whispers = whispers.Whispers()
@@ -1790,10 +1785,11 @@ class WorldClient:
             self.emit("bg", status="none", slot=self.bg_slot, map=self.map_id)
         elif op == SMSG_LFG_PROPOSAL_UPDATE:
             self._parse_lfg_proposal_update(body)
-        elif op == SMSG_LFG_ROLE_CHECK_UPDATE:
-            self._parse_lfg_role_check_update(body)
-        elif op == SMSG_LFG_UPDATE_STATUS:
-            self._parse_lfg_update_status(body)
+        elif op in lfg_queue.REPLIES:
+            try:
+                self.lfg_queue.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("LFG queue decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_DUEL_REQUESTED:
             # SMSG_DUEL_REQUESTED: bit-packed initiator guid then arbiter guid.
             self.duel_request = self._parse_duel_requested(body)
@@ -3805,8 +3801,8 @@ class WorldClient:
         """CMSG_LFG_LEAVE (LFGHandler.cpp:103-145): u32 8, u32 joinTime (unused, send 0), u32 3,
         u32 clientQueueId, then 8 mask bits + up to 8 conditional byteseq bytes for a guid the
         server only uses for a leader cheat-check (HandleLfgLeaveOpcode: "only leader can leave").
-        `queue_id` defaults to the ClientQueueId last captured from SMSG_LFG_UPDATE_STATUS."""
-        qid = queue_id if queue_id is not None else (self.lfg_client_queue_id or 0)
+        `queue_id` defaults to the last active ClientQueueId observed by the client."""
+        qid = queue_id if queue_id is not None else (self.lfg_queue.current_id or 0)
         body = struct.pack("<III", 8, 0, 3) + struct.pack("<I", int(qid))
         g = (self.char_guid or 0).to_bytes(8, "little")
         bw = BitWriter()
@@ -3835,49 +3831,6 @@ class WorldClient:
         until now. Named separately so the verb table matches the doc's "bg-leave (from inside)
         and bg-queue-leave" distinction 1:1."""
         self.leave_bg(slot=slot)
-
-    def _parse_lfg_update_status(self, body):
-        """SMSG_LFG_UPDATE_STATUS (LFGHandler.cpp:609-698, SendLfgUpdateStatus): 67 bits (comment
-        length/flags/dungeon count, then the guid1-style presence flags for the player's own or
-        original-group guid, interleaved with `join`/`queued`/a reserved 24-bit party-member
-        field), then 3 conditional byteseq bytes, 3 raw skip bytes, 2 more conditional byteseq
-        bytes, then plain u8 updateType / u32 Roles / u32 ClientQueueId. Only ClientQueueId is
-        captured (for lfg_leave()); the bit order below mirrors the write order call-for-call."""
-        try:
-            r = ByteReader(body)
-            r.read_bits(8)                  # comment length (comment is always empty server-side)
-            r.read_bit()                    # always true
-            join = r.read_bit()
-            dungeon_count = r.read_bits(22)
-            g = [0] * 8
-            g[2] = r.read_bit()
-            g[3] = r.read_bit()
-            g[1] = r.read_bit()
-            r.read_bit()                    # join, written a second time
-            g[7] = r.read_bit()
-            g[6] = r.read_bit()
-            g[0] = r.read_bit()
-            r.read_bit()                    # "not always true" per the server's own comment
-            queued = r.read_bit()
-            r.read_bits(24)                 # party members, always 0 on this core
-            g[5] = r.read_bit()
-            g[4] = r.read_bit()
-            r.read_byte_seq(g[3])
-            r.read_u8()
-            r.read_u8()
-            r.read_u8()
-            r.read_byte_seq(g[4])
-            r.read_byte_seq(g[6])
-            update_type = r.read_u8()
-            roles = r.read_u32()
-            queue_id = r.read_u32()
-            self.lfg_client_queue_id = queue_id
-            if queued:
-                self.events.append(("lfg_queued", queue_id))
-            self.emit("lfg", action="status", type=update_type, join=int(join), queued=int(queued),
-                       dungeons=dungeon_count, roles=roles, queue_id=queue_id)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_LFG_UPDATE_STATUS parse failed: %s" % exc)
 
     def _parse_lfg_proposal_update(self, body):
         """SMSG_LFG_PROPOSAL_UPDATE (LFGHandler.cpp:1111-1201, SendLfgUpdateProposal): bit-packs
@@ -3930,13 +3883,6 @@ class WorldClient:
             self.emit("lfg", action="proposal", id=proposal_id, state=state, players=player_count)
         except (IndexError, struct.error) as exc:
             log("SMSG_LFG_PROPOSAL_UPDATE parse failed: %s" % exc)
-
-    def _parse_lfg_role_check_update(self, body):
-        """SMSG_LFG_ROLE_CHECK_UPDATE (LFGHandler.cpp:732-837): not decoded (same as AC - see this
-        core's own bot-side port, strategy/actions/LfgActions.cpp, which never parses this packet's
-        body either, only re-answers on every arrival). Emitted so a driver can gate on
-        `EVT lfg rolecheck` without needing the field layout."""
-        self.emit("lfg", action="rolecheck")
 
     def queue_bg_group(self, bg_type, join_as_group=False):
         body = struct.pack("<II", 0, 0)
@@ -4338,6 +4284,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in lfg_eligibility.COMMANDS:
         w.lfg_eligibility.execute(w, verb, rest)
         return
+    if verb in lfg_queue.COMMANDS:
+        w.lfg_queue.execute(w, verb, rest)
+        return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)
         return
@@ -4550,7 +4499,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         # #210/#215 S10 P6: map= and evt= added (previously members= only) - evt= matches any
         # w.events entry (kind, data) appended to w.events after this wait-for call started (so a
         # script can call wait-for evt=X more than once across different phases without the first
-        # occurrence satisfying a later wait). See _parse_lfg_proposal_update/_parse_lfg_update_status
+        # occurrence satisfying a later wait). See the proposal and queue status handlers
         # for the "lfg_proposal"/"lfg_queued" kinds this can gate on.
         want = {}
         timeout = 30.0
@@ -4771,16 +4720,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         target = resolve(rest[1])
         if target:
             w.loot_master_give(int(rest[0]), target)
-    elif verb == "lfg-join":
-        roles = 0
-        dungeon = None
-        for tok in rest:
-            if tok.startswith("roles="):
-                for name in tok.split("=", 1)[1].split(","):
-                    roles |= {"leader": 1, "tank": 2, "healer": 4, "heal": 4, "dps": 8, "damage": 8}.get(name, 0)
-            else:
-                dungeon = tok
-        w.lfg_join(dungeon, roles=roles)
     elif verb == "lfg-accept":
         # #210/#215 S10 P6: "lfg-accept auto" uses the id SMSG_LFG_PROPOSAL_UPDATE's parser
         # (_parse_lfg_proposal_update) already captured, instead of needing it on the command
@@ -4793,11 +4732,6 @@ def run_verb(w, args_cli, line, *, strict=False):
                                        accept=(len(rest) < 2 or rest[1].lower() not in ("no", "decline", "0")))
         else:
             w.lfg_proposal_result(int(rest[0]), accept=(len(rest) < 2 or rest[1].lower() not in ("no", "decline", "0")))
-    elif verb == "lfg-roles":
-        roles = 0
-        for name in rest[0].split(","):
-            roles |= {"leader": 1, "tank": 2, "healer": 4, "heal": 4, "dps": 8, "damage": 8}.get(name, 0)
-        w.lfg_set_roles(roles)
     elif verb == "lfg-teleport":
         w.lfg_teleport(rest[0] if rest else "in")
     elif verb == "lfg-leave":
