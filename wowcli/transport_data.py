@@ -1,0 +1,180 @@
+"""Boat and zeppelin spawn definitions and dock schedules for 5.4.8."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+import json
+import math
+
+from wowcli.world_dump import iter_insert_rows, read_world_dump
+
+
+FILENAME = "travel-transports.json"
+
+
+@dataclass(frozen=True)
+class PathNode:
+    index: int
+    map_id: int
+    position: tuple[float, float, float]
+    flags: int
+    delay: int
+
+
+@dataclass(frozen=True)
+class Dock:
+    node: PathNode
+    arrival_ms: int
+    departure_ms: int
+    orientation: float
+
+
+@dataclass(frozen=True)
+class Route:
+    spawn_id: int
+    entry: int
+    name: str
+    ship_name: str
+    display_id: int
+    period_ms: int
+    docks: tuple[Dock, ...]
+
+
+def _export(lines):
+    templates, spawns = {}, []
+    for table, row in iter_insert_rows(lines, {b"gameobject_template", b"transports"}):
+        if table == b"gameobject_template":
+            if len(row) < 50:
+                raise ValueError("expected positional 18414 gameobject_template rows")
+            if row[1] == "15":
+                templates[int(row[0])] = (row[3], int(row[2]), *map(int, row[14:17]), int(row[22]))
+        else:
+            if len(row) < 3:
+                raise ValueError("expected positional 18414 transports rows")
+            spawns.append((int(row[0]), int(row[1]), row[2]))
+
+    routes = []
+    for spawn, entry, name in spawns:
+        if entry not in templates:
+            continue
+        ship_name, display_id, path, speed, acceleration, stoppable = templates[entry]
+        if path and speed > 0 and acceleration > 0 and not stoppable:
+            routes.append({"spawn_id": spawn, "entry": entry, "name": name or ship_name,
+                           "ship_name": ship_name, "display_id": display_id, "path_id": path,
+                           "speed": speed, "acceleration": acceleration})
+    return {"routes": routes}
+
+
+def read_dump(path):
+    return read_world_dump(path, _export)
+
+
+def _spline_point(points, t):
+    return tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t
+                       + (3 * b - a - 3 * c + d) * t * t * t) for a, b, c, d in zip(*points))
+
+
+def _segment_length(points):
+    start = points[1]
+    total = 0.0
+    for t in (1/3, 2/3, 1.0):
+        point = _spline_point(points, t)
+        total += math.dist(start, point)
+        start = point
+    return total
+
+
+def _frames(nodes):
+    # The extra endpoints of each continent's spline control the first and last tangent.
+    frames, chunk = [], []
+    for i, node in enumerate(nodes):
+        chunk.append(node)
+        if i + 1 < len(nodes) and not node.flags & 1 and node.map_id == nodes[i + 1].map_id:
+            continue
+        points = [item.position for item in chunk]
+        for j in range(1, len(chunk) - 1):
+            last = j == len(chunk) - 2
+            before, after = (points[j-2], points[j]) if last and j > 1 else (points[j-1], points[j+1])
+            orientation = (math.atan2(after[1] - before[1], after[0] - before[0]) + math.pi) % math.tau
+            distance = _segment_length(points[j-2:j+2]) if j > 1 else 0.0
+            frames.append((chunk[j], last, orientation, distance))
+        chunk = []
+    return frames
+
+
+def _time_to_stop(from_stop, until_stop, speed, acceleration):
+    acceleration_time = speed / acceleration
+    acceleration_dist = speed * acceleration_time / 2
+    distance = from_stop + until_stop
+    if distance < 2 * acceleration_dist:
+        if from_stop < until_stop:
+            return 2 * math.sqrt(distance / acceleration) - math.sqrt(2 * from_stop / acceleration)
+        return math.sqrt(2 * until_stop / acceleration)
+    if from_stop < acceleration_dist:
+        return distance / speed + acceleration_time - math.sqrt(2 * from_stop / acceleration)
+    if until_stop < acceleration_dist:
+        return math.sqrt(2 * until_stop / acceleration)
+    return until_stop / speed + acceleration_time / 2
+
+
+def _schedule(nodes, speed, acceleration):
+    frames = _frames(nodes)
+    count = len(frames)
+    stops = [i for i, (node, _, _, _) in enumerate(frames) if node.flags == 2]
+    if not stops:
+        return 0, ()
+    stop_indices = set(stops)
+    acceleration_dist = speed * speed / (2 * acceleration)
+    after_stop, before_stop = [0.0] * count, [0.0] * count
+    distance = 0.0
+    for step in range(count):
+        i = (stops[-1] + step) % count
+        _, ends_spline, _, incoming = frames[i]
+        distance = 0.0 if i in stop_indices else distance + incoming
+        after_stop[i] = distance
+        if ends_spline:
+            distance = acceleration_dist
+    distance = 0.0
+    for step in range(count - 1, -1, -1):
+        i = (stops[0] + step) % count
+        distance += frames[(i + 1) % count][3]
+        if frames[i][1]:
+            distance = acceleration_dist
+        before_stop[i] = distance
+        if i in stop_indices:
+            distance = 0.0
+
+    times = [_time_to_stop(a, b, speed, acceleration) for a, b in zip(after_stop, before_stop)]
+    elapsed = 0.0
+    docks = []
+    for i, (node, _, orientation, _) in enumerate(frames):
+        if i and not frames[i-1][1]:
+            elapsed += times[i-1] - (0.0 if i in stop_indices else times[i])
+        if i in stop_indices:
+            arrival = int(elapsed * 1000)
+            elapsed += node.delay
+            if node.delay:
+                docks.append(Dock(node, arrival, int(elapsed * 1000), orientation))
+    return int(elapsed * 1000), tuple(docks)
+
+
+def load_routes(path, table):
+    if table.fields != 11:
+        raise ValueError("expected the 11-column TaxiPathNode.dbc from build 18414")
+    rows = json.loads(path.read_text(encoding="utf-8"))["routes"]
+    path_ids = {row["path_id"] for row in rows}
+    paths = defaultdict(list)
+    for record in table.records.values():
+        path_id = table.number(record, 1)
+        if path_id in path_ids:
+            index, map_id = (table.number(record, column) for column in (2, 3))
+            position = tuple(table.float(record, column) for column in (4, 5, 6))
+            flags, delay = (table.number(record, column) for column in (7, 8))
+            paths[path_id].append(PathNode(index, map_id, position, flags, delay))
+    routes = []
+    for row in rows:
+        nodes = sorted(paths[row["path_id"]], key=lambda node: node.index)
+        period, docks = _schedule(nodes, row["speed"], row["acceleration"])
+        if period and len(docks) > 1:
+            routes.append(Route(row["spawn_id"], row["entry"], row["name"], row["ship_name"],
+                                row["display_id"], period, docks))
+    return tuple(routes)

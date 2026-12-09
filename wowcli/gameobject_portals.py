@@ -1,28 +1,10 @@
 """Fixed world portal candidates from a 5.4.8 realm's SQL tables."""
 
 from collections import defaultdict
-import csv
 import math
-import re
 
 
-INSERT = re.compile(rb"^\s*INSERT\s+INTO\s+\x60?(gameobject|gameobject_template|spell_target_position)\x60?\s+VALUES\b", re.I)
-ROW = re.compile(rb"\(((?:'(?:\\.|''|[^'\\])*'|[^()'])*)\)")
-
-
-def _rows(lines):
-    table = None
-    for line in lines:
-        match = INSERT.match(line)
-        if match:
-            table = match[1].lower()
-        if table is None:
-            continue
-        for row in ROW.finditer(line):
-            fields = row[1].decode("utf-8", errors="replace")
-            yield table, next(csv.reader([fields], quotechar="'", escapechar="\\"))
-        if line.rstrip().endswith(b";"):
-            table = None
+from wowcli.world_dump import iter_insert_rows
 
 
 def _spellcaster(template):
@@ -37,7 +19,7 @@ def _spellcaster(template):
 def export_objects(lines):
     templates, targets = {}, defaultdict(list)
     spawns = []
-    for table, fields in _rows(lines):
+    for table, fields in iter_insert_rows(lines, {b"gameobject", b"gameobject_template", b"spell_target_position"}):
         if table == b"gameobject_template":
             if len(fields) < 50:
                 raise ValueError("expected positional 18414 gameobject_template rows")

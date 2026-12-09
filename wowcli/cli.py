@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import travel
+from wowcli.gameplay import transports, travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4326,6 +4326,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in travel.COMMANDS:
         travel.execute(w, verb, rest)
         return
+    if verb == "transports":
+        transports.execute(w, rest)
+        return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
@@ -6128,7 +6131,7 @@ def mv_read_create_movement(r):
         if not kit_mv:
             r.raw(2)
     if has_transport:
-        r.u32()
+        out["transport_progress"] = r.u32()
     if has_rot:
         r.raw(8)
     if has_living and out["spline"] and out.get("mtype") == 3:      # WriteFacingTargetPart
@@ -6822,6 +6825,7 @@ class TrackedObject:
         self.typeid = typeid
         self.fields = {}
         self.dynamic_fields = {}
+        self.transport_progress = None
         self.pos = None
         self.o = 0.0
         self.spline = None
@@ -7641,6 +7645,8 @@ class PlayState:
         if prev is not None and g == self.w.char_guid:
             o.speeds = prev.speeds
         self.objs[g] = o
+        if tid == 5 and transports.is_world_transport(g) and "transport_progress" in mv:
+            o.transport_progress = (mv["transport_progress"], time.monotonic())
         if mv.get("pos") is not None:
             o.pos = mv["pos"]
             o.o = mv.get("orient", 0.0)

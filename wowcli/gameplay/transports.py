@@ -1,0 +1,76 @@
+"""Observed boat and zeppelin schedules in a normal game session."""
+
+import math
+import struct
+import time
+
+from wowcli.session import emit_data
+from wowcli.transport_data import FILENAME
+
+
+MO_TRANSPORT_HIGH_GUID = 0x1FC
+
+
+def is_world_transport(guid):
+    return guid >> 52 == MO_TRANSPORT_HIGH_GUID
+
+
+def _observation(world, route, now):
+    obj = next((item for item in world.play.objs.values()
+                if item.kind == "go" and is_world_transport(item.guid)
+                and item.guid & 0xFFFFFFFF == route.spawn_id
+                and item.entry == route.entry and item.transport_progress is not None), None)
+    if obj is None:
+        return {"status": "unobserved"}
+    progress, seen_at = obj.transport_progress
+    sample_dock = next((dock for dock in route.docks if dock.node.map_id == world.map_id and obj.pos
+                        and math.dist(obj.pos, dock.node.position) <= 1.0
+                        and dock.arrival_ms <= progress % route.period_ms < dock.departure_ms), None)
+    elapsed = max(0, now - seen_at)
+    phase = (progress + int(elapsed * 1000)) % route.period_ms
+    result = {"status": "observed", "guid": str(obj.guid), "sample_map_id": world.map_id,
+              "sample_position": obj.pos, "sample_progress_ms": progress, "sample_age_seconds": round(elapsed, 2),
+              "sample_dock_node": sample_dock.node.index if sample_dock else None, "estimated_progress_ms": phase}
+    return result
+
+
+def snapshot(world, routes, entry=None):
+    now = time.monotonic()
+    result = []
+    for route in routes:
+        if entry is not None and route.entry != entry:
+            continue
+        if entry is None and world.map_id not in {dock.node.map_id for dock in route.docks}:
+            continue
+        observed = _observation(world, route, now)
+        phase = observed.get("estimated_progress_ms")
+        docks = []
+        for dock in route.docks:
+            node = dock.node
+            at_dock = phase is not None and dock.arrival_ms <= phase < dock.departure_ms
+            item = {"node": node.index, "map_id": node.map_id, "anchor": node.position,
+                    "dwell_seconds": node.delay, "arrival_ms": dock.arrival_ms,
+                    "departure_ms": dock.departure_ms}
+            if phase is not None:
+                item.update(estimated_eta_seconds=0.0 if at_dock else ((dock.arrival_ms - phase) % route.period_ms) / 1000,
+                            estimated_departure_seconds=(dock.departure_ms - phase) / 1000 if at_dock else None)
+            docks.append(item)
+        result.append({"entry": route.entry, "spawn_id": route.spawn_id, "name": route.name,
+                       "ship_name": route.ship_name, "period_ms": route.period_ms,
+                       "observation": observed, "docks": docks})
+    return result
+
+
+def execute(world, args):
+    if len(args) > 1 or args and (not args[0].isdecimal() or not int(args[0])):
+        raise ValueError("usage: transports [ENTRY]")
+    entry = int(args[0]) if args else None
+    try:
+        routes = world.client_catalog.transport_routes
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        routes = ()
+    if not routes:
+        emit_data(world, "transport_state", {"status": "transport_data_unavailable", "file": FILENAME})
+        return
+    emit_data(world, "transport_state", {"status": "ok", "map_id": world.map_id,
+                                        "routes": snapshot(world, routes, entry)})
