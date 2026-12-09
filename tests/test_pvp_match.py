@@ -218,7 +218,7 @@ class PvpMatchTests(unittest.TestCase):
         for field, value in ((6714, 0), (6715, 1), (6716, 0), (6717, 1), (6303, 5), (6304, 3)):
             self.match.observe_world_state(self.world, field, value)
 
-        self.match.receive_orb_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+        self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
         initial = self.match.snapshot(self.world)
         self.assertEqual(initial["objectives"], {
             "blue_orb": "held", "purple_orb": "available", "green_orb": "held", "orange_orb": "available",
@@ -235,11 +235,11 @@ class PvpMatchTests(unittest.TestCase):
         self.world.map_id = 998
         for field, value in ((6714, 0), (6715, 1), (6716, 1), (6717, 1)):
             self.match.observe_world_state(self.world, field, value)
-        self.match.receive_orb_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+        self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
         carriers = self.match.snapshot(self.world)["orb_carriers"]
         self.assertEqual([row["orb"] for row in carriers], [None, None])
         self.assertEqual([row["team"] for row in carriers], ["alliance", "horde"])
-        self.match.receive_orb_positions(self.world, ByteReader(b"\x00\x00\x00"))
+        self.match.receive_carrier_positions(self.world, ByteReader(b"\x00\x00\x00"))
         self.assertEqual(self.match.snapshot(self.world)["orb_carriers"], [])
 
     def test_completed_arena_survives_leaving_and_is_emitted_once(self):
@@ -288,3 +288,45 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.emitted[-1], ("pvp_mine_cart_delivery", {"map_id": 727, "team": "horde"}))
         self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8174)))
         self.assertEqual(len(self.emitted), 1)
+
+    def test_deepwind_shared_icon_value_identifies_faction(self):
+        self.world.map_id = 1105
+        self.world.play = SimpleNamespace(objs={})
+        states = ((2, 7856), (1, 7939), (1, 7861), (1, 8230), (31, 7880))
+        header = struct.pack("<III", 1105, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        initial = header + b"".join(struct.pack("<iI", *pair) for pair in states)
+        self.match.receive_initial(self.world, ByteReader(initial))
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {
+            "goblin_mine": "alliance_controlled", "central_mine": "neutral",
+            "pandaren_mine": "horde_contested", "alliance_bases": 1, "alliance_resources": 31,
+        })
+        self.match.observe_world_state(self.world, 7856, 0)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["goblin_mine"], "alliance_controlled")
+        self.match.observe_world_state(self.world, 7856, 1)
+        self.assertEqual(self.emitted[-1][1]["value"], "horde_controlled")
+
+    def test_deepwind_cart_fields_use_owner_on_entry_and_thief_during_updates(self):
+        self.world.map_id = 1105
+        ground = SimpleNamespace(entry=220174, kind="go", guid=77, position=lambda: (2, 3, 4))
+        self.world.play = SimpleNamespace(objs={77: ground})
+        initial = struct.pack("<III", 1105, 0, 0) + b"\x00\x00\x10" + struct.pack("<iIiI", 2, 7904, 1, 7887)
+        self.match.receive_initial(self.world, ByteReader(initial))
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(objectives, {"alliance_cart_carried": True, "horde_cart_carried": False})
+        self.match.observe_world_state(self.world, 7904, 2)
+        self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+        carts = self.match.snapshot(self.world)["cart_carriers"]
+        self.assertEqual([(row["team"], row["cart"]) for row in carts],
+                         [("alliance", "horde_cart"), ("horde", "alliance_cart")])
+        self.match.observe_world_state(self.world, 7904, 1)
+        self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["cart_carriers"], carts[1:])
+        self.assertFalse(status["objectives"]["horde_cart_carried"])
+        self.assertEqual(status["cart_objects"], [
+            {"cart": "horde_cart", "status": "dropped", "guid": "77", "position": [2, 3, 4]},
+        ])
+        self.match.receive_carrier_positions(self.world, ByteReader(b"\x00\x00"))
+        self.assertEqual(self.match.snapshot(self.world)["cart_carriers"], [])
+        with self.assertRaisesRegex(ValueError, "invalid short"):
+            self.match.receive_carrier_positions(self.world, ByteReader(b"\x00\x01"))

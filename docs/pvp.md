@@ -91,6 +91,25 @@ and can be `null` until the client sees it. The list follows the character's
 visibility range. A team delivery broadcast emits `pvp_mine_cart_delivery`.
 Use `pvp-status refresh` for individual `mine_cart_captures`.
 
+## Deepwind Gorge
+
+Queue with `bg-join 754`. `pvp-status` shows the Goblin, Central and Pandaren
+mines as neutral, contested by a team, or controlled by a team. It also reports
+each team's gold and number of controlled mines.
+
+The two `*_cart_carried` fields identify carts by owner. When another team is
+carrying a cart, the realm broadcasts its player's GUID, team and map position
+`[x, y]` in `cart_carriers` about every five seconds. Changes emit
+`pvp_cart_carriers`. A false carried field can cover a cart at base or on the
+ground. `cart_objects` distinguishes those two states for carts visible to the
+character and supplies their gameobject GUID and position for interaction.
+
+Walk into your team's depot to deliver a captured cart. The client sends the
+area trigger as part of ordinary movement.
+
+Use `pvp-status refresh` for individual cart captures and returns, and mine
+assaults and defenses.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -100,7 +119,7 @@ Use `pvp-status refresh` for individual `mine_cart_captures`.
 | `CMSG_PVP_LOG_DATA` | `0x14C2` | Request the current battleground scoreboard |
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
 | `SMSG_PLAY_SOUND` | `0x102A` | Battleground flag delivery and return broadcasts |
-| `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Temple of Kotmogu carrier teams and map positions |
+| `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Temple of Kotmogu and Deepwind Gorge carrier teams and map positions |
 
 ## Live checks
 
@@ -155,3 +174,12 @@ and Horde control of cart 3, and saw team resources increase on both sides.
 Cart 2 reached the Waterfall depot. The client received the Alliance delivery
 event, observed the score increase and read the escort's cart capture from the
 scoreboard. The fixture used GM positioning to shorten player travel.
+
+Four ordinary players entered Deepwind Gorge on an isolated 5.4.8 realm.
+All three mines passed through contested and controlled states, and both
+teams received gold. The client tracked an Alliance player stealing the Horde
+cart, the carrier position, and the Horde's reduced gold. The Alliance carrier dropped the cart by cancelling its aura.
+A Horde player returned the dropped cart and recovered its gold. Another
+Alliance player captured the cart by walking into the Alliance depot trigger.
+The live scoreboard confirmed a Horde return and an Alliance capture.
+The fixture used GM positioning to shorten player travel.

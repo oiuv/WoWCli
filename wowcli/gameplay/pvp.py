@@ -1,12 +1,12 @@
 """Current battleground and arena observations and confirmed results."""
 
-from wowcli.gameplay import pvp_bases, pvp_eye, pvp_mines, pvp_scoreboard, pvp_temple
+from wowcli.gameplay import pvp_bases, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard, pvp_temple
 from wowcli.session import emit_data
 
 
 INIT_STATES, UPDATE_STATE = 0x1560, 0x121B
 PLAY_SOUND = 0x102A
-ORB_POSITIONS = pvp_temple.CARRIER_POSITIONS
+CARRIER_POSITIONS = pvp_markers.CARRIER_POSITIONS
 ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
 BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
 ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
@@ -20,7 +20,11 @@ TEAM_FLAG_SCORE_FIELDS = {
     4247: "match_timer_visible", 4248: "match_minutes_remaining",
 }
 TEAM_FLAG_RESPAWN_SOUND = 8232
-CAPTURE_POINT_FIELDS = {**pvp_bases.POINT_FIELDS, pvp_eye.MAP_ID: pvp_eye.POINT_FIELDS}
+CAPTURE_POINT_FIELDS = {
+    map_id: {(field, 1): point for field, point in fields.items()}
+    for map_id, fields in {**pvp_bases.POINT_FIELDS, pvp_eye.MAP_ID: pvp_eye.POINT_FIELDS}.items()
+}
+CAPTURE_POINT_FIELDS[pvp_deepwind.MAP_ID] = pvp_deepwind.POINT_FIELDS
 
 
 def _mode(map_id):
@@ -44,6 +48,8 @@ def _fields(map_id):
         return pvp_temple.WORLD_FIELDS
     if map_id == pvp_mines.MAP_ID:
         return pvp_mines.WORLD_FIELDS
+    if map_id == pvp_deepwind.MAP_ID:
+        return pvp_deepwind.WORLD_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
@@ -73,6 +79,8 @@ class PvpMatch:
         self.flag_positions = {}
         self.netherstorm_flag = None
         self.orb_carriers = []
+        self.deepwind_carried = {}
+        self.deepwind_carriers = []
         self.capture_points = {}
         self.scoreboard = None
 
@@ -91,6 +99,8 @@ class PvpMatch:
                 for field, orb in pvp_temple.ORB_FIELDS.items()
                 if self.world_states.get(field) in pvp_temple.ORB_STATUS
             })
+        if map_id == pvp_deepwind.MAP_ID:
+            objectives.update({cart + "_carried": carried for cart, carried in self.deepwind_carried.items()})
         return objectives
 
     def receive_initial(self, world, reader):
@@ -109,9 +119,13 @@ class PvpMatch:
                 self.netherstorm_flag = pvp_eye.flag_status(
                     self.netherstorm_flag, pvp_eye.CENTRAL_FLAG, states.get(pvp_eye.CENTRAL_FLAG)
                 )
+            if world.map_id == pvp_deepwind.MAP_ID:
+                for field, cart in pvp_deepwind.INITIAL_CART_FIELDS.items():
+                    if states.get(field) in (1, 2):
+                        self._set_deepwind_cart_carried(world, cart, states[field] == 2)
             self.capture_points.update(
-                (name, state) for field, (name, state) in CAPTURE_POINT_FIELDS.get(world.map_id, {}).items()
-                if states.get(field) == 1
+                (name, state) for (field, enabled), (name, state) in CAPTURE_POINT_FIELDS.get(world.map_id, {}).items()
+                if states.get(field) == enabled
             )
             emit_data(world, "pvp_objectives", {
                 "map_id": world.map_id, "objectives": self._objectives(world.map_id),
@@ -145,11 +159,16 @@ class PvpMatch:
         if world.map_id == pvp_eye.MAP_ID:
             flag = pvp_eye.flag_status(self.netherstorm_flag, field, value)
             self._observe_netherstorm_flag(world, flag, field_id=field)
-        point = CAPTURE_POINT_FIELDS.get(world.map_id, {}).get(field)
+        if world.map_id == pvp_deepwind.MAP_ID:
+            cart = pvp_deepwind.LIVE_CART_FIELDS.get(field)
+            if cart is not None and value in (1, 2):
+                previous = self.deepwind_carried.get(cart)
+                value = value == 2
+                self._set_deepwind_cart_carried(world, cart, value)
+                name = cart + "_carried"
+        # The realm clears the old icon first, then enables the replacement.
+        point = CAPTURE_POINT_FIELDS.get(world.map_id, {}).get((field, value))
         if point is not None:
-            # The realm clears the old icon first, then enables the replacement.
-            if value != 1:
-                return
             name, value = point
             previous = self.capture_points.get(name)
             self.capture_points[name] = value
@@ -209,10 +228,23 @@ class PvpMatch:
     def _forget_orb_carrier(self, world, orb):
         self._set_orb_carriers(world, [row for row in self.orb_carriers if row["orb"] not in (orb, None)])
 
-    def receive_orb_positions(self, world, reader):
+    def _set_deepwind_carriers(self, world, carriers):
+        if carriers != self.deepwind_carriers:
+            self.deepwind_carriers = carriers
+            emit_data(world, "pvp_cart_carriers", {"map_id": world.map_id, "carriers": carriers})
+
+    def _set_deepwind_cart_carried(self, world, cart, carried):
+        self.deepwind_carried[cart] = carried
+        if not carried:
+            self._set_deepwind_carriers(world, [row for row in self.deepwind_carriers if row["cart"] != cart])
+
+    def receive_carrier_positions(self, world, reader):
         if world.map_id == pvp_temple.MAP_ID:
-            carriers = pvp_temple.decode_carriers(reader)
+            carriers = pvp_markers.decode_carriers(reader, max_carriers=len(pvp_temple.ORB_FIELDS))
             self._set_orb_carriers(world, pvp_temple.associate_orbs(carriers, self.world_states))
+        elif world.map_id == pvp_deepwind.MAP_ID:
+            carriers = pvp_markers.decode_carriers(reader, max_carriers=len(pvp_deepwind.CART_BY_THIEF))
+            self._set_deepwind_carriers(world, pvp_deepwind.label_carriers(carriers, self.deepwind_carried))
 
     def receive_scoreboard(self, world, reader):
         score = pvp_scoreboard.decode(reader, world.map_id)
@@ -242,6 +274,9 @@ class PvpMatch:
             result["orb_carriers"] = self.orb_carriers
         elif world.map_id == pvp_mines.MAP_ID:
             result["mine_carts"] = pvp_mines.visible_carts(world.play)
+        elif world.map_id == pvp_deepwind.MAP_ID:
+            result["cart_carriers"] = self.deepwind_carriers
+            result["cart_objects"] = pvp_deepwind.visible_carts(world.play)
         return result
 
     def execute(self, world, args):

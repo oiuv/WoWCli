@@ -736,6 +736,9 @@ KNOWN_AREATRIGGERS = {
     2230: {"map": 1, "pos": (1818.4, -4427.26, -10.45), "radius": 4.0, "name": "Ragefire Chasm entrance"},
     # Wandering Isle (map 860): AreaTrigger.dbc rows (Pos / Radius), trigger scripts in zone_wandering_island_north.cpp
     7835: {"map": 860, "pos": (964.26, 3603.69, 196.52), "radius": 15.15, "name": "Temple of Five Dawns entrance (29423)"},
+    # Deepwind Gorge depots, AreaTrigger.dbc build 18414.
+    9012: {"map": 1105, "pos": (-241.97569, 208.64931, 133.74634), "radius": 5.0},
+    9013: {"map": 1105, "pos": (-91.55729, 791.44098, 133.74710), "radius": 5.0},
 }
 
 
@@ -1788,11 +1791,11 @@ class WorldClient:
                 self.pvp_match.receive_scoreboard(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("PvP scoreboard decode failed: %s" % exc)
-        elif op == pvp.ORB_POSITIONS:
+        elif op == pvp.CARRIER_POSITIONS:
             try:
-                self.pvp_match.receive_orb_positions(self, ByteReader(body))
+                self.pvp_match.receive_carrier_positions(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
-                log("PvP orb positions decode failed: %s" % exc)
+                log("PvP carrier positions decode failed: %s" % exc)
         elif op == pvp.PLAY_SOUND:
             self.pvp_match.receive_sound(self, ByteReader(body))
         elif op == SMSG_UPDATE_WORLD_STATE:
@@ -3286,6 +3289,7 @@ class WorldClient:
         board_transport() (issue #191)."""
         if self.pos is None or not waypoints:
             return
+        map_id = self.map_id
         cx, cy, cz = self.pos
         tx, ty, tz = waypoints[0]
         o = math.atan2(ty - cy, tx - cx) % (2 * math.pi)
@@ -3315,14 +3319,17 @@ class WorldClient:
                                             timestamp_ms=self._move_ts(), transport=self._transport_tuple())
                 self.send_packet(MSG_MOVE_HEARTBEAT, body)
                 self.emit("pos", x="%.1f" % cx, y="%.1f" % cy, z="%.1f" % cz)
-                self.pump(dt)
+                self._observe_walk_area_triggers()
+                teleports = self.pump(dt, stop_on=(SMSG_MOVE_TELEPORT, SMSG_NEW_WORLD))
+                if teleports or self.map_id != map_id:
+                    return
             self.pos = (cx, cy, cz)
         body = build_movement_body(MSE_STOP, self._mguid(), cx, cy, cz, self.orientation,
                                     timestamp_ms=self._move_ts(), transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_STOP, body)
         self.emit("pos", x="%.1f" % cx, y="%.1f" % cy, z="%.1f" % cz)
         log("walk complete at (%.1f, %.1f, %.1f)" % (cx, cy, cz))
-        self._check_area_triggers()
+        self._observe_walk_area_triggers()
 
     def _observe_walk_area_triggers(self):
         if self.pos is None or self.map_id is None or self.move_guid not in (None, self.char_guid):

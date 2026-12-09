@@ -2,8 +2,10 @@ import math
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
+from wowcli.cli import WorldClient
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 
@@ -54,3 +56,23 @@ class AreaTriggerTests(unittest.TestCase):
         self.assertEqual(tracker.observe(0, (10, 0, 0)), [(197, False)])
         self.assertEqual(tracker.observe(0, (8, 0, 0)), [(197, True)])
         self.assertEqual(tracker.observe(1, (8, 0, 0)), [(198, True)])
+
+    def test_explicit_walk_uses_shared_trigger_tracking_during_and_after_movement(self):
+        depot = AreaTrigger(9012, 1105, (0.0, 0.0, 0.0), 0, 5.0, (0, 0, 0), 0)
+        events = []
+        world = SimpleNamespace(
+            pos=(-7.0, 0.0, 0.0), map_id=1105, char_guid=1, move_guid=None, on_transport=False,
+            play=SimpleNamespace(
+                posture=SimpleNamespace(stand_for_movement=lambda world: None),
+                on_taxi=lambda: False, is_dead=lambda: False,
+            ),
+            _walk_trigger_tracker=AreaTriggerTracker([depot]), _mguid=lambda: 1,
+            _move_ts=lambda: 1, _transport_tuple=lambda: None,
+            send_packet=lambda *args: None, emit=lambda *args, **kwargs: None,
+            pump=lambda *args, **kwargs: [], areatrigger=lambda trigger, entered: events.append((trigger, entered)),
+        )
+        world._observe_walk_area_triggers = lambda: WorldClient._observe_walk_area_triggers(world)
+        WorldClient.move_walk(world, [(8.0, 0.0, 0.0)], speed=4.0)
+        self.assertEqual(events, [(9012, True), (9012, False)])
+        WorldClient.move_walk(world, [(4.5, 0.0, 0.0)], speed=4.0)
+        self.assertEqual(events[-1], (9012, True))
