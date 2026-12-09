@@ -260,6 +260,7 @@ verb in `wowcli/cli.py`.
 | Waiting and control | `wait-for group members=N \| map=ID \| evt=KIND [timeout=S]`, `wait-for-server-pos NAME x,y,z [tol=] [timeout=]`, `wait-file PATH [timeout=S]`, `soap COMMAND...` |
 | Targeting and group | `select`, `target GUID`, `group-state`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
+| Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/contacts.md#chat-channels) |
 | Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/contacts.md#find-online-players) |
 | Text emotes | `emotes [NAME_OR_ID]`, `emote NAME_OR_ID [TARGET_GUID\|self]`. [Text emotes](docs/contacts.md#text-emotes) |
 | Player whispers | `whisper NAME TEXT`, `reply TEXT`, `whispers [NAME_OR_GUID]`. [Private messages](docs/contacts.md#player-whispers) |
@@ -385,8 +386,8 @@ its last position, so a later verb for the same entry walks back there.
 | `pet-passive`, `pet-defensive`, `pet-assist` | The pet bar reaction buttons (`CMSG_PET_ACTION`, ACT_REACTION). |
 | `cast SPELL pet`, `cast SPELL item=mainhand`/`offhand`/`ITEM` | `cast` on the character's own pet, or with an item target (for example a runeforge rune on the equipped weapon). |
 | `guild-chat TEXT...` | Guild chat (`CMSG_MESSAGECHAT_GUILD`). |
-| `join-channel NAME [ID]` | `CMSG_JOIN_CHANNEL`. ID is the `ChatChannels.dbc` id of a constant channel (such as LookingForGroup); omit it (0) to join a custom channel by name. The reply is logged as `[CHANNEL] notify type=N channel=NAME`. |
-| `channel-say NAME TEXT...` | Say in a joined channel (`CMSG_MESSAGECHAT_CHANNEL`). |
+| `join-channel NAME [ID]` | Join a channel and wait for the realm's response. Use a `ChatChannels.dbc` ID for a built-in channel or omit it for a custom channel. |
+| `channel-say NAME TEXT...` | Send a channel message and report whether the realm echoed it. |
 | `guild-accept` | Accept the pending guild invite (`CMSG_GUILD_ACCEPT`). An incoming `SMSG_GUILD_INVITE` is logged as `[GUILD] SMSG_GUILD_INVITE from=NAME guild=NAME`. |
 
 More options: `kill ... until=COND` (ends when the objective is already done), `kill ... nopet=1` (the pet is not sent in),

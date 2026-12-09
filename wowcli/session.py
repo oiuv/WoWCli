@@ -51,6 +51,8 @@ COMMAND_HELP = {
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave"],
+    "Channels": ["channels", "join-channel NAME [ID]", "leave-channel NAME", "channel-members NAME",
+                 "channel-say NAME TEXT", "channel-history [NAME]"],
     "Social": ['who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]',
                "inspect PLAYER_NAME_OR_GUID", "contacts", "friend-add NAME", "friend-remove NAME_OR_GUID", "ignore-add NAME",
                "ignore-remove NAME_OR_GUID", 'contact-note NAME_OR_GUID "NOTE"',

@@ -53,7 +53,7 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -168,7 +168,6 @@ CMSG_MESSAGECHAT_CHANNEL = 0x00BB
 CMSG_MESSAGECHAT_GUILD = 0x0CAE
 CMSG_JOIN_CHANNEL = 0x148E
 CMSG_GUILD_ACCEPT = 0x18A2
-SMSG_CHANNEL_NOTIFY = 0x0F06
 SMSG_GUILD_INVITE = 0x0F71
 SMSG_MESSAGECHAT = 0x1A9A
 
@@ -1208,6 +1207,7 @@ class WorldClient:
         self.achievements = achievements.Achievements()
         self.social = social.Contacts()
         self.whispers = whispers.Whispers()
+        self.channels = channels.ChatChannels()
         self.emotes = emotes.Emotes()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
@@ -1903,6 +1903,7 @@ class WorldClient:
                            frm=msg.get("sender_name") or msg.get("sender_guid"),
                            msg=json.dumps(msg["message"]))
                 self.whispers.receive_message(self, msg)
+                self.channels.receive_message(self, msg)
         elif op in whispers.NOTICES:
             try:
                 self.whispers.receive_notice(self, op, ByteReader(body))
@@ -1914,11 +1915,16 @@ class WorldClient:
                 self.guild_invite = gi
                 log("[GUILD] SMSG_GUILD_INVITE from=%s guild=%s" % (gi[0], gi[1]))
                 self.emit("guild_invite", frm=gi[0], guild=json.dumps(gi[1]))
-        elif op == SMSG_CHANNEL_NOTIFY:
-            if body:
-                log("[CHANNEL] notify type=%d channel=%s" % (body[0], body[1:].split(b"\0")[0].decode("utf-8", "replace")))
-                self.emit("channel_notify", ntype=body[0],
-                           channel=body[1:].split(b"\0")[0].decode("utf-8", "replace"))
+        elif op in (channels.NOTICE, channels.MEMBERS):
+            try:
+                if op == channels.NOTICE:
+                    notice = self.channels.receive_notice(self, ByteReader(body))
+                    log("[CHANNEL] notify type=%d channel=%s" % (notice["code"], notice["channel"]))
+                    self.emit("channel_notify", ntype=notice["code"], channel=notice["channel"])
+                else:
+                    self.channels.receive_members(ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("channel decode failed for 0x%04X: %s" % (op, exc))
         elif op in party.REPLIES:
             try:
                 self.party.receive(self, op, ByteReader(body))
@@ -2769,7 +2775,7 @@ class WorldClient:
     _CHAT_TYPE_NAMES = {
         0: "SYSTEM", 1: "SAY", 2: "PARTY", 3: "RAID", 4: "GUILD", 5: "OFFICER",
         6: "YELL", 7: "WHISPER", 8: "WHISPER_FOREIGN", 9: "WHISPER_INFORM",
-        10: "EMOTE", 11: "TEXT_EMOTE", 39: "RAID_LEADER", 40: "RAID_WARNING",
+        10: "EMOTE", 11: "TEXT_EMOTE", 17: "CHANNEL", 39: "RAID_LEADER", 40: "RAID_WARNING",
         49: "PARTY_LEADER",
     }
 
@@ -4646,12 +4652,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.send_chat(chat_type, " ".join(rest))
     elif verb == "guild-chat":
         w.send_chat("guild", " ".join(rest))
-    elif verb == "join-channel":
-        # join-channel NAME [ID]   (ID = ChatChannels.dbc id for a constant channel; 0/omitted = custom channel)
-        w.join_channel(rest[0], int(rest[1]) if len(rest) > 1 else 0)
-    elif verb == "channel-say":
-        # channel-say NAME text...
-        w.send_channel_chat(rest[0], " ".join(rest[1:]))
+    elif verb in channels.COMMANDS:
+        w.channels.execute(w, verb, line.strip())
     elif verb == "guild-accept":
         # accept the pending guild invite (SMSG_GUILD_INVITE is logged as "[GUILD] SMSG_GUILD_INVITE from=.. guild=..")
         w.guild_accept()

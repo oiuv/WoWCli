@@ -115,6 +115,22 @@ Both clients showed matching incoming and outgoing messages and the realm
 confirmed both sends. A message to a nonexistent character returned
 `not_found`.
 
+## Chat channels
+
+- `join-channel NAME [ID]` joins a custom channel by name or a built-in
+  channel by its `ChatChannels.dbc` ID. The realm may return a different
+  display name for a built-in channel. Use the returned name in later commands.
+- `channels` lists the character's currently observed memberships.
+  `channel-members NAME` asks the realm which members are visible to you.
+- `channel-say NAME TEXT` sends a message. `channel_message` records both
+  incoming messages and the realm's echo of your own message.
+  `channel-history [NAME]` reads recent messages observed during this session.
+- `leave-channel NAME` waits for the realm to confirm that you left.
+
+Use double quotes around channel names containing spaces. `channel_result`
+reports the operation and the realm's result when available. `unconfirmed`
+means the client sent a request and received no matching result.
+
 ## Text emotes
 
 Run `emotes wave` to find an emote by name or ID. Names come from the
