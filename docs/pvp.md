@@ -32,6 +32,22 @@ Use `wait-for evt=pvp_completed` in a play script. After leaving a match,
 `pvp-status` keeps the most recent settlement under `last_result` for the
 current character session.
 
+## Capture-point battlegrounds
+
+Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
+`bg-join 120`. The `objectives` field in `pvp-status` reports each named
+point as `neutral`, `alliance_contested`, `horde_contested`,
+`alliance_controlled`, or `horde_controlled`. Both maps also provide team
+resource totals, the number of controlled bases, and the resource limit.
+
+When in range of a banner, use `nearby 10 kind=go` to find its GUID and
+`cast 21651 GUID` to start the realm's `Opening` cast.
+
+Individual point states come from the realm's active map icons. In Gilneas,
+an already occupied point can be absent from the initial list. The next
+announced state for that point appears in both `pvp-status` and
+`pvp_objective`.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -55,3 +71,10 @@ draw and the rated scoreboard. The fixture selected the arena map.
 A rated Dalaran Sewers match started with two players alive on each
 side. As one side left one player at a time, WoWCli showed the 2–1
 alive count and then the server's winner and team rating fields.
+
+On the isolated realm, one player per faction entered Arathi Basin and
+Battle for Gilneas. A test GM shortened travel to the flags. Ordinary
+players used `Opening` to contest Blacksmith and Waterworks. The client
+reported both captures, resource ticks, opposing assaults, and successful
+defenses. After the opposing players left, the realm settled both matches
+using a 15-second test timer.

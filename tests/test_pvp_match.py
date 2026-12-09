@@ -1,4 +1,5 @@
 import json
+import struct
 from types import SimpleNamespace
 import unittest
 
@@ -89,6 +90,47 @@ class PvpMatchTests(unittest.TestCase):
         self.match.observe_world_state(self.world, 0xE10, 2)
         self.match.observe_world_state(self.world, 0xE11, 1)
         self.assertEqual(self.match.snapshot(self.world)["objectives"], {"alliance_alive": 2, "horde_alive": 1})
+
+    def test_capture_points_use_names_from_the_active_map(self):
+        for map_id, first_point, second_point in (
+            (529, "stables", "blacksmith"),
+            (761, "lighthouse", "waterworks"),
+        ):
+            with self.subTest(map_id=map_id):
+                self.match.reset()
+                self.world.map_id = map_id
+                for field, value in ((1842, 1), (1846, 1), (1776, 0), (1779, 0), (1780, 1600)):
+                    self.match.observe_world_state(self.world, field, value)
+                objectives = self.match.snapshot(self.world)["objectives"]
+                self.assertEqual(objectives, {
+                    first_point: "neutral", second_point: "neutral", "alliance_resources": 0,
+                    "alliance_bases": 0, "resource_limit": 1600,
+                })
+                before = len(self.emitted)
+                self.match.observe_world_state(self.world, 1842, 0)
+                self.assertEqual(len(self.emitted), before)
+                self.assertEqual(self.match.snapshot(self.world)["objectives"][first_point], "neutral")
+                self.match.observe_world_state(self.world, 1769, 1)
+                self.match.observe_world_state(self.world, 1769, 0)
+                self.match.observe_world_state(self.world, 1768, 1)
+                self.match.observe_world_state(self.world, 1778, 1)
+                self.match.observe_world_state(self.world, 1777, 10)
+                self.assertEqual([data["value"] for event, data in self.emitted[before:]],
+                                 ["alliance_contested", "horde_controlled", 1, 10])
+                self.assertEqual(self.match.snapshot(self.world)["objectives"][first_point], "horde_controlled")
+
+    def test_initial_gilneas_snapshot_can_omit_an_occupied_point_icon(self):
+        self.world.map_id = 761
+        # Waterworks is occupied. This realm's initial list includes the count and only contested icons.
+        states = ((1, 1842), (0, 1846), (1, 1845), (0, 1784), (0, 1785), (1, 1779))
+        header = struct.pack("<III", 761, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        snapshot = header + b"".join(struct.pack("<iI", *pair) for pair in states)
+        self.match.receive_initial(self.world, ByteReader(snapshot))
+        self.assertEqual(self.emitted[-1][1]["objectives"], {
+            "alliance_bases": 1, "lighthouse": "neutral", "mine": "neutral",
+        })
+        self.match.observe_world_state(self.world, 1782, 1)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["waterworks"], "alliance_controlled")
 
     def test_completed_arena_survives_leaving_and_is_emitted_once(self):
         self.world.map_id = 559

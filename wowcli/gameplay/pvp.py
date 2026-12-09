@@ -1,6 +1,6 @@
 """Current battleground and arena observations and confirmed results."""
 
-from wowcli.gameplay import pvp_scoreboard
+from wowcli.gameplay import pvp_bases, pvp_scoreboard
 from wowcli.session import emit_data
 
 
@@ -29,6 +29,8 @@ def _mode(map_id):
 def _fields(map_id):
     if map_id == 618:
         return RING_OF_VALOR_FIELDS
+    if map_id in pvp_bases.POINT_FIELDS:
+        return pvp_bases.TEAM_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else OBJECTIVE_FIELDS.get(map_id, {})
 
 
@@ -56,6 +58,7 @@ class PvpMatch:
     def reset(self):
         self.world_states = {}
         self.flag_positions = {}
+        self.capture_points = {}
         self.scoreboard = None
 
     def _objectives(self, map_id):
@@ -63,6 +66,8 @@ class PvpMatch:
                       if field in self.world_states}
         if map_id == WARSONG_MAP:
             objectives.update({WARSONG_FLAG_FIELDS[field]: value for field, value in self.flag_positions.items()})
+        if map_id in pvp_bases.POINT_FIELDS:
+            objectives.update(self.capture_points)
         return objectives
 
     def receive_initial(self, world, reader):
@@ -72,6 +77,10 @@ class PvpMatch:
             self.world_states.update(states)
             if world.map_id == WARSONG_MAP:
                 self.flag_positions.update({field: states[field] for field in WARSONG_FLAG_FIELDS if field in states})
+            self.capture_points.update(
+                (name, state) for field, (name, state) in pvp_bases.POINT_FIELDS.get(world.map_id, {}).items()
+                if states.get(field) == 1
+            )
             emit_data(world, "pvp_objectives", {
                 "map_id": world.map_id, "objectives": self._objectives(world.map_id),
             })
@@ -93,6 +102,14 @@ class PvpMatch:
                 previous = self.flag_positions.get(flag_field)
                 self.flag_positions[flag_field] = value
                 name = WARSONG_FLAG_FIELDS[flag_field]
+        point = pvp_bases.POINT_FIELDS.get(world.map_id, {}).get(field)
+        if point is not None:
+            # The realm clears the old icon first, then enables the replacement.
+            if value != 1:
+                return
+            name, value = point
+            previous = self.capture_points.get(name)
+            self.capture_points[name] = value
         if name and previous != value:
             emit_data(world, "pvp_objective", {
                 "map_id": world.map_id, "field_id": field, "objective": name, "value": value,
