@@ -1722,6 +1722,11 @@ class WorldClient:
                 self.instance_lockouts.receive(ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("instance lockout decode failed: %s" % exc)
+        elif op == instance_lockouts.WARNING:
+            try:
+                self.instance_lockouts.receive_warning(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("instance lock warning decode failed: %s" % exc)
         elif op in reputation.REPLIES:
             try:
                 self.reputation.receive(self, op, ByteReader(body))
@@ -1995,6 +2000,7 @@ class WorldClient:
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
             self.instance_encounters.reset()
+            self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
             self.scenario.reset()
             self.pvp_match.reset()
@@ -4322,6 +4328,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)
+        return
+    if verb in {"instance-lock-warning", "instance-lock-response"}:
+        w.instance_lockouts.execute_warning(w, verb, rest)
         return
     if verb == "currencies":
         session.emit_data(w, "currencies", w.currency_wallet.query(w, rest))

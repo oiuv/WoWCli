@@ -30,6 +30,7 @@ TABLES = {
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "challenge-map": "MapChallengeMode.db2",
+    "dungeon-encounter": "DungeonEncounter.dbc",
     "item-base": "Item.db2",
     "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
@@ -161,6 +162,24 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    @cached_property
+    def dungeon_encounters(self):
+        table, _ = self._table("dungeon-encounter")
+        if table.fields != 9:
+            raise ValueError("expected the nine-column DungeonEncounter.dbc from build 18414")
+        encounters = {}
+        for entry, row in table.records.items():
+            key = (table.number(row, 1), table.signed_number(row, 2))
+            index = table.number(row, 4)
+            if index < 32:
+                encounters.setdefault(key, {})[index] = (entry, table.text(row, 5))
+        return encounters
+
+    def dungeon_encounter_names(self, map_id, difficulty_id):
+        shared = self.dungeon_encounters.get((map_id, 0), {})
+        exact = self.dungeon_encounters.get((map_id, difficulty_id), {})
+        return shared | exact
 
     @cached_property
     def challenge_medal_times(self):
@@ -772,7 +791,7 @@ class ClientCatalog:
         elif kind == "map":
             if table.fields != 19:
                 raise ValueError("expected the 19-column Map.dbc from build 18414")
-            result.update(name=table.text(row, 5))
+            result.update(name=table.text(row, 5), instance_type=table.number(row, 2))
         elif kind == "lfg-dungeon":
             if table.fields != 29:
                 raise ValueError("expected the 29-column LfgDungeons.dbc from build 18414")

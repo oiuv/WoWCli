@@ -54,3 +54,43 @@ class InstanceLockoutTests(unittest.TestCase):
         self.assertIsNone(row["map_name"])
         self.assertEqual(query("instance-lockouts"), {"status": "unconfirmed", "map_id": None, "lockouts": None})
         self.assertEqual(query("instance-lockouts", bytes(3)), {"status": "confirmed", "map_id": None, "lockouts": []})
+
+    def test_accept_requires_warning_and_confirms_a_new_saved_instance(self):
+        tracker = instance_lockouts.InstanceLockouts()
+        catalog = SimpleNamespace(
+            lookup=Mock(side_effect=lambda kind, entry: {"name": "Vaults", "instance_type": 2}),
+            dungeon_encounter_names=Mock(return_value={1: (1395, "The Stone Guard")}),
+        )
+        world = SimpleNamespace(
+            map_id=1008, instance_lockouts=tracker, client_catalog=catalog,
+            party=SimpleNamespace(group={"raid_difficulty": 5}), send_packet=Mock(), emit=Mock(),
+        )
+        run_verb(world, None, "instance-lock-response accept confirm=1", strict=True)
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "no_pending_warning")
+        world.send_packet.assert_not_called()
+
+        tracker.receive_warning(world, ByteReader(struct.pack("<IIBB", 60000, 0x12, 0, 0)))
+        args = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(args["status"], "pending")
+        self.assertEqual(args["difficulty_id"], 5)
+        self.assertEqual(args["completed_encounters"], [
+            {"index": 1, "encounter_id": 1395, "name": "The Stone Guard"},
+            {"index": 4, "encounter_id": None, "name": None},
+        ])
+
+        replies = iter((bytes(3), LOCKOUT_REPLY))
+
+        def wait(predicate, seconds):
+            tracker.receive(ByteReader(next(replies)))
+            return predicate()
+
+        world.play = SimpleNamespace(_wait=wait)
+        run_verb(world, None, "instance-lock-response accept confirm=1", strict=True)
+        self.assertEqual([call.args for call in world.send_packet.call_args_list], [
+            (instance_lockouts.REQUEST, b""), (instance_lockouts.RESPOND, bytes([0x80])),
+            (instance_lockouts.REQUEST, b""),
+        ])
+        data = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(data["status"], "accepted")
+        self.assertEqual(data["lockout"]["completed_encounters"][0]["name"], "The Stone Guard")
+        self.assertIsNone(tracker.warning)

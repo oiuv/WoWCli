@@ -38,8 +38,23 @@ the time of the reply.
 The realm lists permanent character binds and excludes Raid Finder.
 A `confirmed` response with an empty list means no returned lockouts
 match the query. An `unconfirmed` response means the request timed out.
-The realm can send a zero `encounter_mask` when the instance is unloaded,
-so use the mask as a packet observation.
+
+A nonzero encounter mask is decoded into `completed_encounters`. Each entry
+includes the encounter bit index and, when available, the encounter ID and
+name from `DungeonEncounter.dbc`. A zero mask leaves progress unknown because
+the realm can return zero while the instance is unloaded.
+
+When the realm sends a warning for joining a saved instance, WoWCli emits
+`instance_lock_warning` with the map, remaining time and any reported defeated
+encounters. Run `instance-lock-warning` to check the remaining time again.
+The realm can bind the character automatically when the timer expires if
+the character is still in the instance.
+
+Run `instance-lock-response accept confirm=1` to accept the pending lock or
+`instance-lock-response decline confirm=1` to decline it. An `accepted` result
+includes the new permanent lockout read back from the realm. A `declined`
+result confirms arrival on a different map. Check your lockouts and location
+after an `unconfirmed` result.
 
 ## Live check
 
@@ -52,3 +67,10 @@ The leader handed over leadership. The new leader ran two ready checks with a 35
 and one not ready, then both ready. Both clients returned to an empty roster
 when the test party ended.
 Both characters remained ungrouped after logging back in.
+
+On an isolated 5.4.8 realm, ordinary characters joined prepared runs in Heroic
+Shadowfang Keep and Mogu'shan Vaults. The client showed the warning countdown
+and named the defeated bosses in both maps. Declining the dungeon warning
+returned the character to the outside map and kept the character unbound.
+Accepting added a permanent bind for each map, and both binds persisted after
+the character logged back in.
