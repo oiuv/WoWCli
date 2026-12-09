@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, flight_routes, mail, merchant, reforging, repair, transmog, void_storage
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, flight_routes, item_upgrades, mail, merchant, reforging, repair, transmog, void_storage
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -165,14 +165,15 @@ class NpcServices:
             if obj.kind != "unit" or not obj.position():
                 continue
             flags = obj.u32(field)
+            item_upgrade = bool(obj.u32(field + 1) & item_upgrades.NPC_FLAG2)
             distance = math.dist(world.pos, obj.position())
-            if distance > radius or not flags & service_flags:
+            if distance > radius or not (flags & service_flags or item_upgrade):
                 continue
             found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
                           "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
                           "repair": bool(flags & repair.REPAIR_FLAG), "reforge": bool(flags & reforging.NPC_FLAG),
-                          "transmog": bool(flags & transmog.NPC_FLAG),
+                          "transmog": bool(flags & transmog.NPC_FLAG), "item_upgrade": item_upgrade,
                           "vault": bool(flags & void_storage.NPC_FLAG),
                           "vendor": bool(flags & merchant.VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
                           "auctioneer": bool(flags & auction.AUCTIONEER_FLAG), "innkeeper": bool(flags & INNKEEPER_FLAG)})

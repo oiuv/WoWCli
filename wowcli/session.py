@@ -84,6 +84,8 @@ COMMAND_HELP = {
                   "reforge-remove NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT",
                   "transmog-state SLOT", "transmog-options SLOT", "transmog-item NPC_ENTRY SLOT SOURCE_GUID|void:GUID",
                   "transmog-remove NPC_ENTRY SLOT", "void-storage-list NPC_ENTRY",
+                  "upgrade-options ITEM_GUID|EQUIPMENT_SLOT",
+                  "upgrade-item NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]",
                   "repair-list", "repair-item NPC_ENTRY EQUIPMENT_SLOT", "repair-item NPC_ENTRY BAG SLOT",
                   "repair-all NPC_ENTRY"],
     "Bank": ["bank-list BANKER_ENTRY", "bank-deposit BANKER_ENTRY BAG SLOT", "bank-withdraw BANKER_ENTRY BAG SLOT"],

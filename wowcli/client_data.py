@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import struct
+from typing import NamedTuple
 
 from wowcli.gameplay.area_triggers import AreaTrigger
 
@@ -51,6 +52,7 @@ LINKED_TABLES = {
     "gem-properties": "GemProperties.dbc",
     "reforge": "ItemReforge.dbc",
     "item-upgrade": "ItemUpgrade.db2",
+    "item-upgrade-ruleset": "RulesetItemUpgrade.db2",
     "price-quality": "ImportPriceQuality.dbc",
     "price-base": "ItemPriceBase.dbc",
     "price-armor": "ImportPriceArmor.dbc",
@@ -125,6 +127,14 @@ class ClientTable:
         return self.data[start:end].decode("utf-8", errors="replace")
 
 
+class ItemUpgradeRule(NamedTuple):
+    path: int
+    bonus: int
+    previous: int
+    currency_id: int
+    raw_cost: int
+
+
 class ClientCatalog:
     def __init__(self, directory=None, locale=None):
         self.directory = Path(directory) if directory is not None else default_data_dir()
@@ -161,12 +171,36 @@ class ClientCatalog:
             raise ValueError(f"missing 18414 price data: {kind} entry {row_id}")
         return table.float(row, column)
 
-    def item_upgrade_bonus(self, upgrade_id):
+    @cached_property
+    def item_upgrade_rules(self):
         table, _ = self._table("item-upgrade")
         if table.fields != 6:
             raise ValueError("expected the six-column ItemUpgrade.db2 from build 18414")
-        row = table.records.get(upgrade_id)
-        return table.number(row, 2) if row is not None else None
+        return {id_: ItemUpgradeRule(*(table.number(row, column) for column in range(1, 6)))
+                for id_, row in table.records.items()}
+
+    @cached_property
+    def item_upgrade_roots(self):
+        table, _ = self._table("item-upgrade-ruleset")
+        if table.fields != 4:
+            raise ValueError("expected the four-column RulesetItemUpgrade.db2 from build 18414")
+        rules = self.item_upgrade_rules
+        roots = {}
+        for _, row in sorted(table.records.items()):
+            if table.number(row, 1) != 1:
+                continue
+            id_ = table.number(row, 2)
+            seen = set()
+            while id_ in rules and rules[id_].previous and id_ not in seen:
+                seen.add(id_)
+                id_ = rules[id_].previous
+            if id_ in rules and id_ not in seen:
+                roots[table.number(row, 3)] = id_
+        return roots
+
+    def item_upgrade_bonus(self, upgrade_id):
+        rule = self.item_upgrade_rules.get(upgrade_id)
+        return rule.bonus if rule else None
 
     def reforge_random_stats(self, random_id, seed, enchantments):
         suffix = random_id < 0
