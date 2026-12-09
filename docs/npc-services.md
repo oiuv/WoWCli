@@ -71,9 +71,16 @@ WoWCli approaches the innkeeper and sends one bind request. The `bind_home`
 event reports `bound` after the realm confirms the innkeeper and supplies
 the new location. If it reports `unconfirmed`, check `home-location`.
 
-To return, find your Hearthstone with `inventory-state` and run
-`use-item BAG SLOT`. Wait for the cast to finish and use `state` to see
-where the realm placed the character.
+To return, run `hearthstone [timeout=SECONDS]`. WoWCli finds the regular
+Hearthstone (item 6948) in your carried bags. The command reports
+`already_home` when you are within five yards of the bind point.
+
+Read `hearthstone_result` for the outcome, including the cast result and
+the position confirmed by the realm. `arrived` means WoWCli observed a
+new teleport to the bind point after a matching Hearthstone cast. For a
+cross-map return, it also waits for the character to load on the
+destination map. `arrival_unconfirmed` means the cast finished and
+WoWCli is still missing the expected arrival.
 
 The 18414 protocol uses `CMSG_BINDER_ACTIVATE` for the request,
 `SMSG_BIND_POINT_UPDATE` for the location, and `SMSG_PLAYERBOUND`

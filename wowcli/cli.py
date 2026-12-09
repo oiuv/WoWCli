@@ -53,7 +53,7 @@ from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, inventory, item_use, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, quest_items, quest_progress, quest_rewards, quest_sharing, quests, refreshments, repair, reputation, roll_movement, services, social, specializations, spell_charges, spellbook, talents, trade, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -4370,6 +4370,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         refreshments.execute(w, UF_UNIT_LEVEL, verb, positional, options)
         return
+    if verb == "hearthstone":
+        positional, options = _kv_split(rest)
+        hearthstone.execute(w, positional, options)
+        return
     if verb == "use-item-confirm":
         positional, options = _kv_split(rest)
         item_use.execute(w, UF_PLAYER_INV_SLOTS, positional, options)
@@ -5168,6 +5172,7 @@ def _session_budget(args_cli, steps):
     # chain step list would be killed by the budget it is supposed to merely backstop.
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
+                    "hearthstone": hearthstone.DEFAULT_TIMEOUT,
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
@@ -6851,6 +6856,8 @@ class PlayState:
         self.vehicle_t = 0.0
         self.rooted = False
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
+        self.pending_worldport = None
+        self.teleport_arrival = None
         self.own_spline = None          # (t_end, end_pos) of a server spline moving this character
         self.taxi_spline = None         # (t_end, map, spline_id, end_pos) awaiting client confirmation
         self.errors = {}
@@ -7276,6 +7283,7 @@ class PlayState:
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
             self.pos_corrected += 1
+            self.pending_worldport = mapid
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
             self.objs = keep
             log("[MOVE] worldport map=%d pos=(%.1f, %.1f, %.1f)" % (mapid, x, y, z))
@@ -7489,6 +7497,8 @@ class PlayState:
         self.w.pos = (x, y, z)
         self.w.orientation = o
         self.pos_corrected += 1
+        if g.value() == self.w.char_guid:
+            self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
         log("[MOVE] server teleport -> (%.1f, %.1f, %.1f)%s" % (x, y, z, " on transport" if trans else ""))
 
     def _update_object(self, body):
@@ -7540,6 +7550,9 @@ class PlayState:
             if mv.get("pos") is not None and mv.get("self"):
                 self.w.pos = mv["pos"]
                 self.w.orientation = mv.get("orient", self.w.orientation)
+                if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
+                    self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
+                    self.pending_worldport = None
             log("[SELF] create level=%d hp=%d/%d run=%.2f quests=%d items=%d" % (
                 o.u32(UF_UNIT_LEVEL), o.health, o.max_health, self.run_speed(), len(self.quest_log()),
                 len(self.inventory())))
