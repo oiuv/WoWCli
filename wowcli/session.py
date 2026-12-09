@@ -1,4 +1,4 @@
-"""Persistent command input for one authenticated WoWCli play session."""
+"""Persistent command input and recovery for an authenticated play session."""
 
 import json
 import queue
@@ -8,7 +8,7 @@ import time
 
 COMMAND_HELP = {
     "Session": ["help", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
-                "plugins", "exit"],
+                "resume", "plugins", "exit"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
                "quest-item QUEST_ID", "quest-use QUEST_ID [GUID|self|at=X,Y,Z] [timeout=SECONDS]",
@@ -120,7 +120,7 @@ def _command(line, number):
     return request_id, command.strip()
 
 
-def _read_commands(stream, pending):
+def _read_commands(stream, pending, generation):
     for number, raw in enumerate(stream, 1):
         line = raw.strip()
         if not line:
@@ -128,21 +128,47 @@ def _read_commands(stream, pending):
         try:
             request_id, command = _command(line, number)
         except ValueError as exc:
-            pending.put((number, None, str(exc)))
+            pending.put((number, None, str(exc), generation()))
             continue
-        pending.put((request_id, command, None))
+        pending.put((request_id, command, None, generation()))
         if command.lower() == "exit":
             return
     pending.put(None)
 
 
-def run_interactive(world, dispatch, stream):
-    """Read commands while the session thread services incoming game packets."""
+def _recover(world, reconnect, guid, attempts):
+    if guid is None:
+        return None, "no active character to recover"
+    world.s.close()
+    for attempt in range(1, attempts + 1):
+        delay = 1 << min(attempt - 1, 3)
+        emit_data(world, "session_reconnecting", {"attempt": attempt, "limit": attempts, "delay_seconds": delay})
+        time.sleep(delay)
+        try:
+            return reconnect(world, guid), None
+        except OSError as exc:
+            error = str(exc)
+        except (RuntimeError, ValueError) as exc:
+            return None, str(exc)
+    return None, error
+
+
+def run_interactive(world, dispatch, stream, *, reconnect=None, attempts=0):
+    """Keep stdin open while world connections are replaced."""
     pending = queue.Queue(maxsize=16)
-    threading.Thread(target=_read_commands, args=(stream, pending), daemon=True).start()
+    generation = 0
+    paused = False
+
+    def current_generation():
+        return generation
+
+    threading.Thread(target=_read_commands, args=(stream, pending, current_generation), daemon=True).start()
     emit_data(world, "session_ready", {"interactive": True})
-    try:
-        while True:
+    active_guid = world.char_guid
+    last_dispatched = None
+    while True:
+        in_flight = None
+        try:
             try:
                 request = pending.get_nowait()
             except queue.Empty:
@@ -150,20 +176,58 @@ def run_interactive(world, dispatch, stream):
                 continue
             if request is None:
                 return 0
-            request_id, command, error = request
+            request_id, command, error, received = request
+            result = {"id": request_id}
             if error is not None:
-                emit_data(world, "command_result", {"id": request_id, "status": "error", "error": error})
+                emit_data(world, "command_result", dict(result, status="error", error=error))
                 continue
             if command.lower() == "exit":
-                emit_data(world, "command_result", {"id": request_id, "status": "dispatched"})
+                emit_data(world, "command_result", dict(result, status="dispatched"))
                 return 0
-            try:
-                dispatch(command)
-            except (SystemExit, ValueError) as exc:
-                emit_data(world, "command_result", {"id": request_id, "status": "error", "error": str(exc)})
+            if received != generation:
+                emit_data(world, "command_result", dict(result, status="not_dispatched", error="session changed"))
+                continue
+            if command.lower() == "resume":
+                if not paused:
+                    emit_data(world, "command_result", dict(result, status="error", error="session is already active"))
+                    continue
+                generation += 1
+                paused = False
+                emit_data(world, "session_resumed", {"character_guid": str(active_guid)})
+            elif paused:
+                emit_data(world, "command_result", dict(result, status="not_dispatched",
+                                                      error="type resume after reconnecting"))
+                continue
             else:
-                emit_data(world, "command_result", {"id": request_id, "status": "dispatched"})
+                in_flight = result
+                try:
+                    dispatch(world, command)
+                except (SystemExit, ValueError) as exc:
+                    emit_data(world, "command_result", dict(result, status="error", error=str(exc)))
+                    continue
+                active_guid = world.char_guid or active_guid
+                last_dispatched = request_id
+                in_flight = None
+            emit_data(world, "command_result", dict(result, status="dispatched"))
             world.pump(0.1)
-    except OSError as exc:
-        emit_data(world, "session_end", {"status": "connection_lost", "error": str(exc)})
-        return 1
+        except OSError as exc:
+            if in_flight is not None:
+                emit_data(world, "command_result", dict(in_flight, status="unconfirmed", error=str(exc)))
+            error = str(exc)
+            if reconnect is not None and attempts and isinstance(exc, ConnectionError):
+                emit_data(world, "session_disconnected", {"character_guid": str(active_guid) if active_guid else None,
+                                                         "last_dispatched_id": last_dispatched,
+                                                         "unconfirmed_id": in_flight["id"] if in_flight else None,
+                                                         "error": error})
+                replacement, error = _recover(world, reconnect, active_guid, attempts)
+                if replacement is not None:
+                    world = replacement
+                    paused = True
+                    generation += 1
+                    last_dispatched = None
+                    emit_data(world, "session_reconnected", {"character_guid": str(active_guid),
+                                                            "character": world.char_name, "map": world.map_id,
+                                                            "paused": True, "next_command": "resume"})
+                    continue
+            emit_data(world, "session_end", {"status": "connection_lost", "error": error})
+            return 1

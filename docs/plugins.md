@@ -21,7 +21,10 @@ arguments in interactive mode, `--step`, and `--script`.
 Subscribe to `character_left` to clear any character-specific plugin data
 when the realm confirms logout. The event includes the previous character's
 name and GUID. A later `character_switch_result` reports the next active
-character after a successful in-session switch.
+character after a successful in-session switch. When interactive recovery is
+enabled, subscribe to `session_disconnected` to invalidate observations from
+the dropped connection. Plugin actions interrupted during a built-in command
+receive the same uncertainty result as direct gameplay commands.
 
 ## Run a kill quest
 

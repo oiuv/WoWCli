@@ -244,6 +244,11 @@ the roster before selecting the next character. Check `character_switch_result`
 for the outcome. `character_left` marks the end of the previous character's
 state in the event stream.
 
+To recover an interactive connection, start with `--reconnect 3` to allow up to
+three login attempts per outage. After `session_reconnected`, enter `resume`
+and query the realm for the state of any uncertain operation. See
+[interactive recovery](docs/session-recovery.md) for automation and event details.
+
 Record structured gameplay events during a test run with
 `python -m wowcli --cmd play --interactive --event-log playtest.jsonl`.
 The file contains one JSON event per line, with elapsed milliseconds and typed

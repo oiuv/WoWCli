@@ -87,8 +87,12 @@ class PluginHost:
             raise ValueError(f"unknown command {verb!r} for plugin {name!r}")
         owner = get_ident()
         active = True
+        connection_error = None
 
         def run_builtin(line):
+            nonlocal connection_error
+            if connection_error is not None:
+                raise connection_error
             if not active or self._capture is not None or get_ident() != owner:
                 raise ValueError("built-in actions must run inside a plugin command")
             if not isinstance(line, str) or not line.strip() or "\n" in line or "\r" in line:
@@ -99,6 +103,9 @@ class PluginHost:
             self._capture = events
             try:
                 dispatch(line)
+            except ConnectionError as exc:
+                connection_error = exc
+                raise
             finally:
                 self._capture = None
             return events
@@ -106,10 +113,14 @@ class PluginHost:
         try:
             result = command.handler(PluginContext(run_builtin), rest)
             active = False
+            if connection_error is not None:
+                raise connection_error
             if not isinstance(result, dict):
                 raise TypeError("plugin commands must return a dictionary")
             session.emit_data(world, "plugin_result", {"plugin": name, "command": verb, "result": result})
         except (Exception, SystemExit) as exc:
+            if connection_error is not None:
+                raise connection_error
             raise ValueError(f"plugin {name} {verb}: {exc}") from exc
         finally:
             active = False

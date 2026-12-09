@@ -934,7 +934,11 @@ def _world_auth_fail_name(code):
 
 
 def auth_login(host, port, account, password, timeout=15.0):
-    s = socket.create_connection((host, port), timeout=timeout)
+    with socket.create_connection((host, port), timeout=timeout) as s:
+        return _auth_exchange(s, account, password)
+
+
+def _auth_exchange(s, account, password):
     ident = account.upper().encode()
     req = (bytes([0x00, 0x00]) + struct.pack("<H", 30 + len(ident)) + b"WoW\x00" +
            bytes([5, 4, 8]) + struct.pack("<H", CLIENT_BUILD) + b"x86\x00" +
@@ -947,7 +951,7 @@ def auth_login(host, port, account, password, timeout=15.0):
         while len(out) < n:
             chunk = s.recv(n - len(out))
             if not chunk:
-                raise RuntimeError("auth connection closed")
+                raise ConnectionError("auth connection closed")
             out += chunk
         return out
 
@@ -1003,8 +1007,7 @@ def auth_login(host, port, account, password, timeout=15.0):
     expect = sha1(A_le + M1 + K)
     if M2 != expect:
         raise RuntimeError("M2 mismatch: server=%s expected=%s resp=%s" % (M2.hex(), expect.hex(), (resp + rest).hex()))
-    log("auth OK account=%s K=%s" % (account, K.hex()[:16] + "..."))
-    s.close()
+    log("auth OK account=%s" % account)
     return K
 
 
@@ -10034,6 +10037,8 @@ def main():
     # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
     ap.add_argument("--interactive", action="store_true", help="read commands from stdin in the active play session")
+    ap.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
+                    help="retry a lost interactive world connection, then pause until resume (default: 0)")
     ap.add_argument("--event-log", help="write gameplay events to a new JSON Lines file")
     ap.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
                     help="enable an optional Python plugin for this play session (repeatable)")
@@ -10068,6 +10073,8 @@ def main():
     args = ap.parse_args()
     if args.interactive and args.cmd != "play":
         ap.error("--interactive requires --cmd play")
+    if args.reconnect < 0 or args.reconnect and not args.interactive:
+        ap.error("--reconnect requires --interactive and a non-negative attempt count")
     if not args.account or args.password is None:
         ap.error("no account: pass --account and --password (or set MOP_ACCOUNT / MOP_PASSWORD)")
     if args.plugin and args.cmd != "play":
@@ -10091,6 +10098,41 @@ def main():
             _graceful_logout()
 
 
+def _open_world(args, key, event_log):
+    world = WorldClient(args.host, args.world_port, key, args.account)
+    world.event_log = event_log
+    world.plugins = args.plugin_host
+    world.bf_accept = args.bf_accept
+    try:
+        world.handshake(key, realm_id=args.realm)
+        if args.log_movement:
+            atexit.register(attach_movement_log(world, args.log_movement, args.log_movement_out).summary)
+    except BaseException:
+        world.s.close()
+        raise
+    return world
+
+
+def _reconnect_character(args, previous, guid):
+    global _PUMP_CLIENT
+    key = auth_login(args.host, args.auth_port, args.account, args.password)
+    world = _open_world(args, key, previous.event_log)
+    try:
+        chosen = characters.select(world.char_enum(), str(guid))
+        if not chosen or not characters.can_enter(chosen):
+            raise ValueError("the disconnected character is unavailable on this realm")
+        world.bind_character(chosen)
+        if not world.player_login(chosen["guid"]):
+            raise TimeoutError("the realm did not confirm character entry")
+        if not world.play._wait(lambda: bool(world.play.me() and world.play.me().kind == "player"), 12):
+            raise TimeoutError("the realm did not send current character state")
+    except BaseException:
+        world.s.close()
+        raise
+    _PUMP_CLIENT = world
+    return world
+
+
 def _run_client(args, event_log=None):
     global TRACE, _PUMP_CLIENT
     TRACE = args.trace
@@ -10101,14 +10143,7 @@ def _run_client(args, event_log=None):
         log("auth-only test complete")
         return 0
 
-    w = WorldClient(args.host, args.world_port, K, args.account)
-    w.event_log = event_log
-    w.plugins = args.plugin_host
-    if args.log_movement:
-        # #747: MOVEPKT capture (see MoveLog); the summary is printed however the run ends
-        atexit.register(attach_movement_log(w, args.log_movement, args.log_movement_out).summary)
-    w.bf_accept = args.bf_accept
-    w.handshake(K, realm_id=args.realm)
+    w = _open_world(args, K, event_log)
 
     if args.cmd == "login":
         w.pump(10)   # auth response burst; time syncs answered
@@ -10202,10 +10237,13 @@ def _run_client(args, event_log=None):
 
     if args.interactive:
         try:
-            return session.run_interactive(w, lambda command: run_verb(w, args, command, strict=True), sys.stdin)
+            return session.run_interactive(
+                w, lambda world, command: run_verb(world, args, command, strict=True), sys.stdin,
+                reconnect=lambda previous, guid: _reconnect_character(args, previous, guid), attempts=args.reconnect,
+            )
         finally:
-            _PUMP_CLIENT = None
-            if w.s.fileno() != -1:
+            w, _PUMP_CLIENT = _PUMP_CLIENT, None
+            if w is not None and w.s.fileno() != -1:
                 try:
                     confirmed = w.logout()
                 except OSError:

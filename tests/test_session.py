@@ -2,10 +2,13 @@ import io
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call, patch
 
 from wowcli.cli import PlayState, TrackedObject, UF_PLAYER_COINAGE, UF_PLAYER_NEXT_XP, UF_PLAYER_XP, run_verb
 
+from wowcli import session
+from wowcli.plugins import Plugin, PluginCommand
+from wowcli.plugins.runtime import PluginHost
 from wowcli.session import EventLog, _command
 
 
@@ -65,3 +68,79 @@ class SessionCommandTests(unittest.TestCase):
         payload = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual(payload["experience"], {"current": 345, "next_level_at": 2200})
         self.assertEqual(payload["money_copper"], (1 << 32) + 17)
+
+
+class InteractiveRecoveryTests(unittest.TestCase):
+    def test_world_loss_marks_command_uncertain_and_discards_old_input(self):
+        old = SimpleNamespace(char_guid=71, s=Mock(), pump=Mock(), emit=Mock())
+        new = SimpleNamespace(char_guid=71, char_name="Tester", map_id=1, pump=Mock())
+        commands = []
+
+        def dispatch(world, command):
+            commands.append((world, command))
+            if world is old:
+                raise ConnectionResetError("link lost")
+
+        def reader(*, target, args, daemon):
+            _, pending, generation = args
+
+            def submit(request_id, command):
+                pending.put((request_id, command, None, generation()))
+
+            def emit(event, *, data):
+                events.append((event, json.loads(data)))
+                if event == "session_reconnected":
+                    submit("too-soon", "item-split")
+                    submit("resume", "resume")
+                if event == "session_resumed":
+                    submit("state", "state")
+                    submit("quit", "exit")
+
+            def start():
+                submit("split", "item-split")
+                submit("buffered", "item-move")
+
+            new.emit = emit
+            old.emit = emit
+            return SimpleNamespace(start=start)
+
+        events = []
+        reopen = Mock(return_value=new)
+        with patch.object(session.threading, "Thread", side_effect=reader), patch.object(session.time, "sleep"):
+            self.assertEqual(session.run_interactive(old, dispatch, None, reconnect=reopen, attempts=2), 0)
+        self.assertEqual(commands, [(old, "item-split"), (new, "state")])
+        reopen.assert_called_once_with(old, 71)
+        old.s.close.assert_called_once()
+        results = {data["id"]: data["status"] for event, data in events if event == "command_result"}
+        self.assertEqual(results, {"split": "unconfirmed", "buffered": "not_dispatched",
+                                   "too-soon": "not_dispatched", "resume": "dispatched",
+                                   "state": "dispatched", "quit": "dispatched"})
+
+    def test_idle_world_loss_retries_only_for_the_configured_budget(self):
+        world = SimpleNamespace(char_guid=71, s=Mock(), emit=Mock(),
+                                pump=Mock(side_effect=ConnectionError("link lost")))
+        reopen = Mock(side_effect=ConnectionRefusedError("realm unavailable"))
+        with patch.object(session.threading, "Thread"), patch.object(session.time, "sleep") as wait:
+            self.assertEqual(session.run_interactive(world, Mock(), None, reconnect=reopen, attempts=3), 1)
+        self.assertEqual(reopen.call_args_list, [call(world, 71)] * 3)
+        self.assertEqual(wait.call_args_list, [call(1), call(2), call(4)])
+        self.assertEqual(world.emit.call_args.args, ("session_end",))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]),
+                         {"status": "connection_lost", "error": "realm unavailable"})
+
+    def test_plugin_cannot_continue_world_actions_after_a_connection_loss(self):
+        def handler(context, args):
+            for _ in range(2):
+                try:
+                    context.run("item-split")
+                except ConnectionError:
+                    pass
+            return {}
+
+        plugin = Plugin("sample", {"split": PluginCommand("split", handler)})
+        dispatch = Mock(side_effect=ConnectionError("link lost"))
+        world = SimpleNamespace(emit=Mock())
+        with self.assertRaisesRegex(ConnectionError, "link lost"):
+            PluginHost([plugin]).execute(world, ["sample", "split"], dispatch)
+        dispatch.assert_called_once_with("item-split")
+        world.emit.assert_not_called()
