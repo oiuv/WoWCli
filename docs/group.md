@@ -56,6 +56,21 @@ includes the new permanent lockout read back from the realm. A `declined`
 result confirms arrival on a different map. Check your lockouts and location
 after an `unconfirmed` result.
 
+## Reset instances
+
+Run `instance-reset confirm=1` to request the realm's reset of all eligible
+instances for your character or active party. The party leader runs the command
+when grouped. Leave an instance before resetting it, and have your party
+members leave it as well. The realm skips permanent raid and heroic lockouts.
+For a challenge-mode restart while inside the instance, use `challenge-reset`.
+
+The `instance_reset_result` lists the realm's responses by map. Each map has
+`status=reset` or a reported failure, such as `players_inside`. A single request
+can reset one map and report that another is occupied. Party members can also
+receive `instance_reset_notice` broadcasts. An `unconfirmed` result means the
+client could not confirm an outcome for the request, including when the realm
+processed it without sending any map results.
+
 ## Live check
 
 Two ordinary Horde characters tested the flow. The realm rejected an invite
@@ -74,3 +89,9 @@ and named the defeated bosses in both maps. Declining the dungeon warning
 returned the character to the outside map and kept the character unbound.
 Accepting added a permanent bind for each map, and both binds persisted after
 the character logged back in.
+
+A separate isolated test covered solo and party resets. A party leader reset
+the empty Deadmines while the occupied Shadowfang Keep reported a failure.
+After the party left, its remaining normal instance was reset. The server
+removed the eligible binds, and the heroic lockout was still present after
+a relog.

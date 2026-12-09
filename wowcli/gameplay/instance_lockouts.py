@@ -1,4 +1,4 @@
-"""Native saved-instance records for a 5.4.8 character."""
+"""Saved-instance progress, lock warnings and manual resets in build 18414."""
 
 import struct
 import time
@@ -9,6 +9,9 @@ from wowcli.session import emit_data
 
 REQUEST, REPLY = 0x0A87, 0x16BF
 WARNING, RESPOND = 0x00A7, 0x12C0
+RESET, RESET_DONE, RESET_FAILED, RESET_OCCUPIED = 0x0C69, 0x160F, 0x0026, 0x10AE
+RESET_REPLIES = {RESET_DONE, RESET_FAILED, RESET_OCCUPIED}
+RESET_REASONS = {0: "players_inside", 1: "players_offline", 2: "players_entering"}
 
 
 def decode_reply(reader):
@@ -75,6 +78,7 @@ def _describe(catalog, row):
 class InstanceLockouts:
     def __init__(self):
         self.rows = None
+        self.reset_results = None
         self.leave_map()
 
     def leave_map(self):
@@ -140,6 +144,42 @@ class InstanceLockouts:
 
         world.play._wait(departed, 12)
         return dict(result, status="declined" if departed() else "unconfirmed", current_map_id=world.map_id)
+
+    def receive_reset(self, world, opcode, reader):
+        failure = opcode != RESET_DONE
+        reason = reader.read_bits(2) if opcode == RESET_FAILED else None
+        map_id = world.map_id if opcode == RESET_OCCUPIED else reader.read_u32()
+        if reader.remaining():
+            raise ValueError("unexpected instance reset trailer")
+        row = {"map_id": map_id, "map_name": _record(world.client_catalog, "map", map_id).get("name"),
+               "status": "failed" if failure else "reset"}
+        if failure:
+            row["reason_code"] = reason
+            row["reason"] = "players_inside" if opcode == RESET_OCCUPIED else RESET_REASONS.get(reason, "unknown")
+        if self.reset_results is not None:
+            self.reset_results[map_id] = row
+        emit_data(world, "instance_reset_notice", row)
+
+    def execute_reset(self, world, args):
+        if args != ["confirm=1"]:
+            raise ValueError("usage: instance-reset confirm=1")
+        group = world.party.group
+        if group and group["leader_guid"] != str(world.char_guid):
+            emit_data(world, "instance_reset_result", {"status": "not_leader", "results": []})
+            return
+
+        self.reset_results = {}
+        try:
+            world.send_packet(RESET, b"")
+            # Both requests use the realm's world-session queue. The read reply
+            # follows the reset notices, including when the reset produced none.
+            replied = self._request(world) is not None
+            rows = list(self.reset_results.values())
+        finally:
+            self.reset_results = None
+        emit_data(world, "instance_reset_result", {
+            "status": "confirmed" if replied and rows else "unconfirmed", "results": rows,
+        })
 
     def execute(self, world, args):
         if len(args) > 1 or (args and not args[0].isdecimal()):

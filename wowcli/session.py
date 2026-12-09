@@ -58,7 +58,7 @@ COMMAND_HELP = {
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
-              "instance-lock-warning", "instance-lock-response accept|decline confirm=1"],
+              "instance-lock-warning", "instance-lock-response accept|decline confirm=1", "instance-reset confirm=1"],
     "Challenge mode": ["difficulty normal|heroic|challenge", "challenge-status", "challenge-records [MAP_ID]",
                        "challenge-leaders MAP_ID", "challenge-rewards [MAP_ID]", "challenge-reset confirm=1"],
     "Dungeon finder": ["lfg-list [ID_OR_NAME]", "lfg-locks [ID_OR_NAME]", "lfg-party-locks [ID_OR_NAME]",

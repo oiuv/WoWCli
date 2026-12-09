@@ -94,3 +94,43 @@ class InstanceLockoutTests(unittest.TestCase):
         self.assertEqual(data["status"], "accepted")
         self.assertEqual(data["lockout"]["completed_encounters"][0]["name"], "The Stone Guard")
         self.assertIsNone(tracker.warning)
+
+    def test_reset_reports_all_replies_before_the_following_lockout_reply(self):
+        tracker = instance_lockouts.InstanceLockouts()
+        catalog = SimpleNamespace(lookup=Mock(side_effect=lambda kind, entry: {"name": str(entry)}))
+        world = SimpleNamespace(instance_lockouts=tracker, client_catalog=catalog,
+                                party=SimpleNamespace(group=None), char_guid=123,
+                                map_id=33, send_packet=Mock(), emit=Mock())
+
+        def wait(predicate, timeout):
+            tracker.receive_reset(world, instance_lockouts.RESET_OCCUPIED, ByteReader(b""))
+            tracker.receive_reset(world, instance_lockouts.RESET_FAILED, ByteReader(struct.pack("<BI", 0, 33)))
+            tracker.receive_reset(world, instance_lockouts.RESET_DONE, ByteReader(struct.pack("<I", 36)))
+            tracker.receive(ByteReader(bytes(3)))
+            return predicate()
+
+        world.play = SimpleNamespace(_wait=wait)
+        run_verb(world, None, "instance-reset confirm=1", strict=True)
+        self.assertEqual([call.args for call in world.send_packet.call_args_list], [
+            (instance_lockouts.RESET, b""), (instance_lockouts.REQUEST, b""),
+        ])
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {
+            "status": "confirmed", "results": [
+                {"map_id": 33, "map_name": "33", "status": "failed",
+                 "reason_code": 0, "reason": "players_inside"},
+                {"map_id": 36, "map_name": "36", "status": "reset"},
+            ],
+        })
+        self.assertIsNone(tracker.reset_results)
+
+    def test_reset_without_confirmation_or_leadership_sends_no_request(self):
+        tracker = instance_lockouts.InstanceLockouts()
+        world = SimpleNamespace(instance_lockouts=tracker,
+                                party=SimpleNamespace(group={"leader_guid": "123"}), char_guid=456,
+                                send_packet=Mock(), emit=Mock())
+        with self.assertRaises(ValueError):
+            run_verb(world, None, "instance-reset", strict=True)
+        run_verb(world, None, "instance-reset confirm=1", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(result, {"status": "not_leader", "results": []})
+        world.send_packet.assert_not_called()

@@ -1727,6 +1727,11 @@ class WorldClient:
                 self.instance_lockouts.receive_warning(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("instance lock warning decode failed: %s" % exc)
+        elif op in instance_lockouts.RESET_REPLIES:
+            try:
+                self.instance_lockouts.receive_reset(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("instance reset decode failed for 0x%04X: %s" % (op, exc))
         elif op in reputation.REPLIES:
             try:
                 self.reputation.receive(self, op, ByteReader(body))
@@ -4328,6 +4333,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)
+        return
+    if verb == "instance-reset":
+        w.instance_lockouts.execute_reset(w, rest)
         return
     if verb in {"instance-lock-warning", "instance-lock-response"}:
         w.instance_lockouts.execute_warning(w, verb, rest)
