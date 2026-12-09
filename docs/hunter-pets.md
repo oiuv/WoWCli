@@ -10,6 +10,10 @@ name and slot come from the observed pet roster.
 | `hunter-tame CREATURE_ENTRY` | Approach a living creature and cast Tame Beast. Dismiss the current pet first. |
 | `hunter-call SLOT` | Call the pet in the specified active slot, numbered 1 to 5. |
 | `hunter-dismiss` | Dismiss the active hunter pet while retaining it in the roster. |
+| `hunter-rename NAME` | Rename the active pet when its rename flag is available. The realm validates the name. |
+| `hunter-mend` | Cast Mend Pet on an injured living pet and confirm the first observed health increase. |
+| `hunter-revive` | Cast Revive Pet on the active pet and confirm its living state. |
+| `hunter-abandon PET_ID confirm=1` | Permanently remove the active pet from your roster. Use the pet ID from `combat-pet`. |
 | `stable-list NPC_ENTRY` | Approach a stable master and read the current stable list. |
 | `stable-move NPC_ENTRY PET_ID active:N\|stable:N` | Move a pet to a slot. Moving onto an occupied slot swaps the two pets. |
 
@@ -28,11 +32,18 @@ Re-read the roster with `hunter-pets` or `stable-list` after an unconfirmed acti
 | Client → server | `CMSG_SET_PET_SLOT` (`0x10A7`) | Permanent pet ID, zero-based destination slot, and packed stable master GUID. |
 | Server → client | `SMSG_PET_STABLE_RESULT` (`0x14BE`) | One-byte movement result. |
 | Server → client | `SMSG_PET_TAME_FAILURE` (`0x040E`) | Tame failure reason. |
+| Client → server | `CMSG_PET_RENAME` (`0x0A32`) | Permanent pet ID and the new name. |
+| Client → server | `CMSG_PET_NAME_QUERY` (`0x1C62`) | The permanent pet ID and summoned object GUID. |
+| Server → client | `SMSG_PET_NAME_QUERY_RESPONSE` (`0x0ABE`) | Name and permanent pet ID. |
+| Client → server | `CMSG_PET_ABANDON` (`0x07D0`) | The GUID of the currently summoned pet. |
 
 The saved slot boundaries on the wire are 0–4 for active slots and 5–54 for stabled pets.
 The CLI confirms a move against a fresh list from the same stable master. A swap also
 requires the other pet to appear in the original slot. The summon and tame commands
 confirm the active pet through the player's summon GUID and the resulting unit fields.
+Renaming uses a fresh name query. Abandoning requires a fresh roster in which the selected
+pet ID is absent. Mend Pet (136) and Revive Pet (982) confirm the action using the actual
+summoned pet's updated health and the realm's cast response.
 
 `hunter_pets` reports the roster, `combat_pet` reports the active pet, and
 `hunter_stable` and `hunter_pet_result` report action results.
@@ -49,3 +60,12 @@ dismissed it. Moving the summoned spider to the same stable slot returned the bo
 active slot 2. The hunter then moved the spider to active slot 5 and called it.
 After reconnecting, the stable showed both pets in the expected slots and the spider
 was still the active pet.
+
+### Care and abandonment
+
+A normal hunter on the isolated 18414 realm renamed a newly tamed boar to Bristlehide.
+The realm rejected a numeric name first and disabled another rename after the valid one.
+Mend Pet raised the boar's observed health after an injury. Revive Pet restored the same
+pet after its health reached zero. A separate tamed spider was abandoned after its ID
+and explicit confirmation were supplied. Reconnecting preserved the boar's name and
+health and confirmed that the spider was absent from the roster.

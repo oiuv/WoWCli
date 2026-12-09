@@ -78,6 +78,7 @@ def _pet_number(pets, number):
 class HunterPets:
     def __init__(self):
         self.pets = None
+        self.names = {}
         self.list_reply = None
         self.stable_result = None
         self.tame_failure = None
@@ -105,7 +106,8 @@ class HunterPets:
         buttons = [{"slot": i, "action": action, "type": kind}
                    for i, (action, kind) in enumerate(bar.buttons, 1) if action] if bar and bar.owner == guid else []
         return {"status": "active", "guid": str(guid), "entry": pet.entry, "pet_id": number or None,
-                "name": registered["name"] if registered else None, "slot": registered["slot"] if registered else None,
+                "name": self.names.get(number, registered["name"] if registered else None),
+                "slot": registered["slot"] if registered else None,
                 "level": pet.u32(level_field), "health": pet.health, "max_health": pet.max_health,
                 "alive": pet.alive(), "buttons": buttons}
 
@@ -114,8 +116,9 @@ class HunterPets:
         return [slot_label(i) for i, spell in enumerate(CALL) if spell in world.play.known_spells]
 
     def roster(self, world, fields):
+        pets = [dict(row, name=self.names.get(row["pet_id"], row["name"])) for row in self.pets or ()]
         return {"status": "ok" if self.pets is not None else "unconfirmed",
-                "pets": sorted(self.pets or (), key=lambda row: row["server_slot"]),
+                "pets": sorted(pets, key=lambda row: row["server_slot"]),
                 "unlocked_active_slots": self._unlocked(world), "active": self.active(world, fields)}
 
     def _open_stable(self, world, pack, guid):
@@ -170,7 +173,7 @@ class HunterPets:
         status = "swapped" if moved and previous else "moved" if moved else "unconfirmed"
         return dict(result, status=status, swapped_pet_id=expected_other, roster=self.roster(world, fields))
 
-    def _cast_pet(self, world, spell, target, observe, timeout):
+    def cast_pet(self, world, spell, target, observe, timeout):
         cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=spell)
         if cooldown is not None:
             return {"status": "cooldown", "spell_id": spell, "cooldown": cooldown}
@@ -213,7 +216,7 @@ class HunterPets:
             return (pet["status"] == "active" and pet["entry"] == entry
                     and pet["guid"] != str(target.guid) and pet["pet_id"])
 
-        result = self._cast_pet(world, TAME, target.guid, tamed, 25)
+        result = self.cast_pet(world, TAME, target.guid, tamed, 25)
         return dict(result, status="tamed" if result["status"] == "confirmed" else result["status"],
                     target_guid=str(target.guid), target_entry=entry, pet=self.active(world, fields))
 
@@ -237,7 +240,7 @@ class HunterPets:
             return {"status": "already_active", "pet": self.active(world, fields)}
         if _own_guid(world, fields[0]):
             raise ValueError("dismiss the current pet before calling another")
-        result = self._cast_pet(world, spell, None, called, 10)
+        result = self.cast_pet(world, spell, None, called, 10)
         return dict(result, status="summoned" if result["status"] == "confirmed" else result["status"],
                     pet=self.active(world, fields))
 
@@ -249,7 +252,7 @@ class HunterPets:
             return {"status": "already_dismissed"}
         if DISMISS not in world.play.known_spells:
             raise ValueError("Dismiss Pet is not learned")
-        result = self._cast_pet(world, DISMISS, None, dismissed, 10)
+        result = self.cast_pet(world, DISMISS, None, dismissed, 10)
         return dict(result, status="dismissed" if result["status"] == "confirmed" else result["status"],
                     pet=self.active(world, fields))
 

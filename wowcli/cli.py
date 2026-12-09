@@ -60,6 +60,7 @@ from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import hunter as hunter_pets
+from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
 from wowcli.gameplay.pets import learning as pet_learning
 
@@ -1206,6 +1207,7 @@ class WorldClient:
         self._cast_fail_last = None
         self.wild_battle = pet_battle.WildBattle()
         self.hunter_pets = hunter_pets.HunterPets()
+        self.hunter_care = hunter_care.HunterPetCare()
         self.casts = casting.CastConfirmation()
         self.player_actions = spellbook.ActionBar()
         self.spell_charges = spell_charges.SpellCharges(self.client_catalog)
@@ -1761,6 +1763,11 @@ class WorldClient:
                 self.hunter_pets.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("hunter pet decode failed for 0x%04X: %s" % (op, exc))
+        elif op in hunter_care.REPLIES:
+            try:
+                self.hunter_care.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("hunter care decode failed for 0x%04X: %s" % (op, exc))
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:
@@ -4555,9 +4562,12 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise SystemExit(str(exc)) from None
         return
 
-    if verb in hunter_pets.COMMANDS:
+    if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS:
         fields = (UF_UNIT_SUMMON, UF_UNIT_PET_NUMBER, UF_UNIT_LEVEL, UF_UNIT_NPC_FLAGS)
-        w.hunter_pets.execute(w, packed_guid, fields, verb, rest)
+        if verb in hunter_care.COMMANDS:
+            w.hunter_care.execute(w, packed_guid, BitWriter, fields, UF_UNIT_BYTES_2, verb, line)
+        else:
+            w.hunter_pets.execute(w, packed_guid, fields, verb, rest)
         return
 
     if verb in pet_care.COMMANDS:
@@ -6586,6 +6596,7 @@ UF_UNIT_MOUNT_DISPLAY = UF_OBJECT_END + 0x03F
 UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
 UF_UNIT_PET_NUMBER = UF_OBJECT_END + 0x045
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
+UF_UNIT_BYTES_2 = UF_OBJECT_END + 0x078
 UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_GUILD_RANK_ID = UF_UNIT_END + 0x003
