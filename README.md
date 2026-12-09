@@ -393,6 +393,10 @@ its last position, so a later verb for the same entry walks back there.
 | `reforge-options ITEM_GUID\|EQUIPMENT_SLOT` | List stats, the current reforge, and available conversions. [Equipment reforging](docs/reforging.md) |
 | `reforge-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT FROM TO` | Apply a reforge and verify the realm's result and wallet debit. [Equipment reforging](docs/reforging.md) |
 | `reforge-remove NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT` | Restore the item's original stats. [Equipment reforging](docs/reforging.md) |
+| `transmog-state SLOT / transmog-options SLOT` | Inspect the current appearance, compatible sources, and fee. [Equipment transmogrification](docs/transmog.md) |
+| `transmog-item NPC_ENTRY SLOT SOURCE_GUID\|void:GUID` | Apply an appearance from inventory or void storage. [Equipment transmogrification](docs/transmog.md) |
+| `transmog-remove NPC_ENTRY SLOT` | Restore the equipped item's original appearance. [Equipment transmogrification](docs/transmog.md) |
+| `void-storage-list NPC_ENTRY` | List items and appearance selectors in unlocked void storage. [Equipment transmogrification](docs/transmog.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
 | `buy VENDOR ITEM [slot=N] [count=N]` | Buy the specified number of items and read the observed cost and quantity from `vendor_buy`. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |

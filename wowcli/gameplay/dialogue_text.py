@@ -52,17 +52,24 @@ def decode_hotfix(reader):
 
 
 def encode_hotfix(writer, guid, record, table_hash=BROADCAST_TEXT_HASH):
-    parts = guid.to_bytes(8, "little")
+    return encode_hotfix_records(writer, [(guid, record)], table_hash)
+
+
+def encode_hotfix_records(writer, records, table_hash):
+    records = [(guid.to_bytes(8, "little"), record) for guid, record in records]
     bits = writer()
-    bits.bits(1, 21)
-    for index in (6, 3, 0, 1, 4, 5, 7, 2):
-        bits.bit(parts[index] != 0)
+    bits.bits(len(records), 21)
+    for parts, _ in records:
+        for index in (6, 3, 0, 1, 4, 5, 7, 2):
+            bits.bit(parts[index])
 
-    def seq(order):
-        return bytes(parts[index] ^ 1 for index in order if parts[index])
-
-    return (struct.pack("<I", table_hash) + bits.flush() + seq((1,))
-            + struct.pack("<I", record) + seq((0, 5, 6, 4, 7, 2, 3)))
+    data = bytearray(struct.pack("<I", table_hash) + bits.flush())
+    for parts, record in records:
+        if parts[1]:
+            data.append(parts[1] ^ 1)
+        data.extend(struct.pack("<I", record))
+        data.extend(parts[index] ^ 1 for index in (0, 5, 6, 4, 7, 2, 3) if parts[index])
+    return bytes(data)
 
 
 class DialogueText:

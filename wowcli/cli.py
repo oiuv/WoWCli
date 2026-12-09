@@ -55,7 +55,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, vehicles, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, cast_control, casting, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import journal as battle_pet
 
@@ -1188,6 +1188,7 @@ class WorldClient:
         self.item_templates = item_templates.ItemTemplates()
         self.item_sockets = item_sockets.ItemSockets(self.item_templates)
         self.reforging = reforging.Reforging()
+        self.void_storage = void_storage.VoidStorage()
         self.char_class = None
         self.battle_pet_journal_body = None
         self.guild_invite = None
@@ -1911,6 +1912,11 @@ class WorldClient:
                 log("SMSG_SPELL_GO-FULL %s" % body.hex())   # diagnostics: the whole packet, to decode the spell id offline
             self.events.append(("spell_go", cand_s))
             self.emit("spell_go", size=len(body), spell=cand_s)
+        elif op == void_storage.CONTENTS:
+            try:
+                self.void_storage.receive(ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("SMSG_VOID_STORAGE_CONTENTS decode failed: %s" % exc)
         elif op == reforging.RESULT:
             try:
                 self.reforging.receive(ByteReader(body))
@@ -4310,6 +4316,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in bags.COMMANDS:
         bags.execute(w, verb, rest)
         return
+    if verb in transmog.COMMANDS:
+        fields = (UF_PLAYER_INV_SLOTS, UF_PLAYER_VISIBLE_ITEMS, UF_UNIT_NPC_FLAGS, UF_PLAYER_FLAGS)
+        transmog.execute(w, BitWriter, packed_guid, fields, verb, rest)
+        return
     if verb in reforging.COMMANDS:
         fields = (UF_PLAYER_INV_SLOTS, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE, UF_ITEM_ENCHANTMENT,
                   UF_ITEM_PROPERTY_SEED, UF_ITEM_RANDOM_PROPERTIES)
@@ -6498,6 +6508,7 @@ UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_GUILD_RANK_ID = UF_UNIT_END + 0x003
 UF_PLAYER_GUILD_LEVEL = UF_UNIT_END + 0x005
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
+UF_PLAYER_VISIBLE_ITEMS = UF_UNIT_END + 0x2F9
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9

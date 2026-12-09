@@ -6,6 +6,9 @@ from wowcli.gameplay import dialogue_text
 from wowcli.gameplay.loot_packets import ITEM_SPARSE_HASH
 
 
+ITEM_BASE_HASH = 1344507586
+
+
 @dataclass(frozen=True)
 class ItemTemplate:
     name: str
@@ -13,6 +16,38 @@ class ItemTemplate:
     bonus: int
     gem_properties: int
     stats: tuple[tuple[int, int], ...] = ()
+    quality: int = 0
+    flags2: int = 0
+    price_variance: float = 0
+    price_random: float = 0
+    buy_count: int = 0
+    sell_price: int = 0
+    inventory_type: int = 0
+    item_level: int = 0
+    random_property: int = 0
+    random_suffix: int = 0
+
+    @property
+    def has_stats(self):
+        return bool(self.random_property or self.random_suffix or any(value for _, value in self.stats))
+
+
+@dataclass(frozen=True)
+class ItemAppearance:
+    item_class: int
+    subclass: int
+    display_id: int
+
+
+def decode_appearance(reader):
+    entry, _timestamp, table_hash, length = (reader.read_u32() for _ in range(4))
+    if table_hash != ITEM_BASE_HASH:
+        return None
+    if length != 32 or length != reader.remaining() or reader.read_u32() != entry:
+        raise ValueError("invalid Item hotfix record")
+    item_class, subclass = reader.read_u32(), reader.read_u32()
+    reader.skip(8)  # Sound override and material.
+    return entry, ItemAppearance(item_class, subclass, reader.read_u32())
 
 
 def decode_template(reader):
@@ -21,7 +56,17 @@ def decode_template(reader):
         return None
     if length != reader.remaining() or reader.read_u32() != entry:
         raise ValueError("invalid Item-sparse hotfix record")
-    reader.skip(24 * 4)  # Quality through ContainerSlots.
+    quality = reader.read_u32()
+    reader.skip(4)  # Flags.
+    flags2 = reader.read_u32()
+    reader.skip(4)  # Flags3.
+    price_variance, price_random = reader.read_f32(), reader.read_f32()
+    buy_count = reader.read_u32()
+    reader.skip(4)  # Buy price.
+    sell_price, inventory_type = reader.read_u32(), reader.read_u32()
+    reader.skip(8)  # Allowable class and race.
+    item_level = reader.read_u32()
+    reader.skip(11 * 4)  # Required level through ContainerSlots.
     stat_types = tuple(reader.read_u32() for _ in range(10))
     stat_values = tuple(reader.read_i32() for _ in range(10))
     stats = tuple((kind, value) for kind, value in zip(stat_types, stat_values) if kind or value)
@@ -33,33 +78,47 @@ def decode_template(reader):
         if size and reader.read_u8() != 0:
             raise ValueError("invalid Item-sparse hotfix string")
         strings.append(value)
-    reader.skip(14 * 4)  # PageText through TotemCategory.
+    reader.skip(7 * 4)  # PageText through Sheath.
+    random_property, random_suffix = reader.read_i32(), reader.read_i32()
+    reader.skip(5 * 4)  # ItemSet through TotemCategory.
     colors = tuple(reader.read_u32() for _ in range(3))
     reader.skip(3 * 4)  # Socket content fields.
     bonus, gem_properties = reader.read_u32(), reader.read_u32()
     if reader.remaining() != 7 * 4:
         raise ValueError("unexpected Item-sparse hotfix layout")
-    return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats)
+    return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats,
+                               quality, flags2, price_variance, price_random, buy_count, sell_price, inventory_type,
+                               item_level, random_property, random_suffix)
 
 
 class ItemTemplates:
     def __init__(self):
         self.records = {}
+        self.appearances = {}
 
     def receive(self, reader):
-        decoded = decode_template(reader)
-        if decoded:
-            entry, template = decoded
+        preview = reader.read_u32(), reader.read_u32(), reader.read_u32()
+        reader.pos -= 12
+        if preview[2] == ITEM_SPARSE_HASH:
+            entry, template = decode_template(reader)
             self.records[entry] = template
+        elif preview[2] == ITEM_BASE_HASH:
+            entry, appearance = decode_appearance(reader)
+            self.appearances[entry] = appearance
 
-    def fetch(self, world, writer_type, items):
-        missing = {entry: guid for guid, entry in items if entry not in self.records}
-        for entry, guid in missing.items():
-            body = dialogue_text.encode_hotfix(writer_type, guid, entry, ITEM_SPARSE_HASH)
-            world.send_packet(dialogue_text.REQUEST_HOTFIX, body)
-        if missing:
-            world.play._wait(lambda: missing.keys() <= self.records.keys(), 5.0)
-            unresolved = missing.keys() - self.records.keys()
-            if unresolved:
-                entries = ", ".join(str(entry) for entry in sorted(unresolved))
+    def fetch(self, world, writer_type, items, *, appearance=False):
+        items = {entry: guid for guid, entry in items}
+        targets = [(ITEM_SPARSE_HASH, self.records)]
+        if appearance:
+            targets.append((ITEM_BASE_HASH, self.appearances))
+        for hash_, records in targets:
+            missing = [(guid, entry) for entry, guid in items.items() if entry not in records]
+            for start in range(0, len(missing), 64):
+                body = dialogue_text.encode_hotfix_records(writer_type, missing[start:start + 64], hash_)
+                world.send_packet(dialogue_text.REQUEST_HOTFIX, body)
+        if any(items.keys() - records.keys() for _, records in targets):
+            world.play._wait(lambda: all(items.keys() <= records.keys() for _, records in targets), 5.0)
+            missing = set().union(*(items.keys() - records.keys() for _, records in targets))
+            if missing:
+                entries = ", ".join(str(entry) for entry in sorted(missing))
                 raise ValueError(f"server item templates unavailable for entries: {entries}")

@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, flight_routes, mail, merchant, reforging, repair
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, flight_routes, mail, merchant, reforging, repair, transmog, void_storage
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -158,7 +158,8 @@ class NpcServices:
 
     def list_nearby(self, world, field, radius):
         service_flags = (TRAINER_FLAG | FLIGHT_MASTER_FLAG | INNKEEPER_FLAG | merchant.VENDOR_FLAG
-                         | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG | repair.REPAIR_FLAG | reforging.NPC_FLAG)
+                         | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG | repair.REPAIR_FLAG | reforging.NPC_FLAG
+                         | transmog.NPC_FLAG | void_storage.NPC_FLAG)
         found = []
         for obj in world.play.objs.values():
             if obj.kind != "unit" or not obj.position():
@@ -171,6 +172,8 @@ class NpcServices:
                           "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
                           "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
                           "repair": bool(flags & repair.REPAIR_FLAG), "reforge": bool(flags & reforging.NPC_FLAG),
+                          "transmog": bool(flags & transmog.NPC_FLAG),
+                          "vault": bool(flags & void_storage.NPC_FLAG),
                           "vendor": bool(flags & merchant.VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
                           "auctioneer": bool(flags & auction.AUCTIONEER_FLAG), "innkeeper": bool(flags & INNKEEPER_FLAG)})
         for item in found:

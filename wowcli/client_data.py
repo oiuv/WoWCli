@@ -51,6 +51,12 @@ LINKED_TABLES = {
     "gem-properties": "GemProperties.dbc",
     "reforge": "ItemReforge.dbc",
     "item-upgrade": "ItemUpgrade.db2",
+    "price-quality": "ImportPriceQuality.dbc",
+    "price-base": "ItemPriceBase.dbc",
+    "price-armor": "ImportPriceArmor.dbc",
+    "price-weapon": "ImportPriceWeapon.dbc",
+    "price-shield": "ImportPriceShield.dbc",
+    "price-class": "ItemClass.dbc",
     "item-random-properties": "ItemRandomProperties.dbc",
     "item-random-suffix": "ItemRandomSuffix.dbc",
     "item-enchantment": "SpellItemEnchantment.dbc",
@@ -147,6 +153,13 @@ class ClientCatalog:
             raise ValueError("expected the five-column ItemReforge.dbc from build 18414")
         return {entry: (table.number(row, 1), table.float(row, 2), table.number(row, 3), table.float(row, 4))
                 for entry, row in table.records.items()}
+
+    def item_price_factor(self, kind, row_id, column):
+        table, _ = self._table(kind)
+        row = table.records.get(row_id)
+        if row is None or column >= table.fields:
+            raise ValueError(f"missing 18414 price data: {kind} entry {row_id}")
+        return table.float(row, column)
 
     def item_upgrade_bonus(self, upgrade_id):
         table, _ = self._table("item-upgrade")

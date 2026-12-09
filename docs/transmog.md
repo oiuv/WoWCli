@@ -1,0 +1,20 @@
+# Equipment transmogrification
+
+`transmog-state SLOT` shows the equipped item, the current appearance override, and the display ID. Use `transmog-options SLOT` to list compatible appearance sources and the fee for changing that item. `npc-services` identifies nearby appearance services with the `transmog` flag.
+
+```text
+transmog-state chest
+transmog-options chest
+transmog-item 54442 chest SOURCE_GUID
+transmog-remove 54442 chest
+```
+
+The example uses Warpweaver Hashom in Stormwind. Use the `selector` from `transmog-options` as `SOURCE_GUID`. The target must be equipped. A source can be carried or worn, and the realm can bind a source item used for its appearance. Restoring the original appearance is free.
+
+For an unlocked void storage, run `void-storage-list 54442` to read the stored items and add their appearances to `transmog-options`. Pass the returned selector, such as `void:703710`, to `transmog-item`. The CLI refreshes the vault at the service before applying a stored appearance.
+
+Each `transmog-item` changes one slot. The fee is calculated from the realm item template and the extracted 18414 price tables. The CLI verifies that the player can pay before sending the request. A `transmog_result` of `applied` confirms the modifier, the visible entry and the wallet debit. `removed` confirms the original appearance. After an `unconfirmed` result, run `transmog-state` before retrying.
+
+## Live verification
+
+At Warpweaver Hashom on an isolated build 18414 realm, an ordinary level-90 priest applied one appearance from inventory and another from preloaded, unlocked void storage. Each application matched the quoted and observed 308824-copper fee. Separate logins confirmed the two appearances and then the original appearance after restoration. The vault source remained available and the equipped item's gems and socket bonus persisted throughout.
