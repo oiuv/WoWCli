@@ -1,6 +1,8 @@
 """Current battleground and arena observations and confirmed results."""
 
-from wowcli.gameplay import pvp_bases, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard, pvp_temple
+from wowcli.gameplay import (
+    pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard, pvp_temple,
+)
 from wowcli.session import emit_data
 
 
@@ -20,11 +22,14 @@ TEAM_FLAG_SCORE_FIELDS = {
     4247: "match_timer_visible", 4248: "match_minutes_remaining",
 }
 TEAM_FLAG_RESPAWN_SOUND = 8232
-CAPTURE_POINT_FIELDS = {
+OBJECTIVE_ICON_FIELDS = {
     map_id: {(field, 1): point for field, point in fields.items()}
     for map_id, fields in {**pvp_bases.POINT_FIELDS, pvp_eye.MAP_ID: pvp_eye.POINT_FIELDS}.items()
 }
-CAPTURE_POINT_FIELDS[pvp_deepwind.MAP_ID] = pvp_deepwind.POINT_FIELDS
+OBJECTIVE_ICON_FIELDS.update({
+    pvp_deepwind.MAP_ID: pvp_deepwind.POINT_FIELDS,
+    pvp_conquest.MAP_ID: pvp_conquest.ICON_FIELDS,
+})
 
 
 def _mode(map_id):
@@ -50,6 +55,8 @@ def _fields(map_id):
         return pvp_mines.WORLD_FIELDS
     if map_id == pvp_deepwind.MAP_ID:
         return pvp_deepwind.WORLD_FIELDS
+    if map_id == pvp_conquest.MAP_ID:
+        return pvp_conquest.WORLD_FIELDS
     return ARENA_FIELDS if map_id in ARENA_MAPS else {}
 
 
@@ -81,7 +88,7 @@ class PvpMatch:
         self.orb_carriers = []
         self.deepwind_carried = {}
         self.deepwind_carriers = []
-        self.capture_points = {}
+        self.objective_icons = {}
         self.scoreboard = None
 
     def _objectives(self, map_id):
@@ -89,8 +96,8 @@ class PvpMatch:
                       if field in self.world_states}
         if map_id in TEAM_FLAG_MAPS:
             objectives.update({TEAM_FLAG_FIELDS[field]: value for field, value in self.flag_positions.items()})
-        if map_id in CAPTURE_POINT_FIELDS:
-            objectives.update(self.capture_points)
+        if map_id in OBJECTIVE_ICON_FIELDS:
+            objectives.update(self.objective_icons)
         if map_id == pvp_eye.MAP_ID and self.netherstorm_flag is not None:
             objectives[pvp_eye.FLAG_OBJECTIVE] = self.netherstorm_flag
         if map_id == pvp_temple.MAP_ID:
@@ -123,8 +130,8 @@ class PvpMatch:
                 for field, cart in pvp_deepwind.INITIAL_CART_FIELDS.items():
                     if states.get(field) in (1, 2):
                         self._set_deepwind_cart_carried(world, cart, states[field] == 2)
-            self.capture_points.update(
-                (name, state) for (field, enabled), (name, state) in CAPTURE_POINT_FIELDS.get(world.map_id, {}).items()
+            self.objective_icons.update(
+                (name, state) for (field, enabled), (name, state) in OBJECTIVE_ICON_FIELDS.get(world.map_id, {}).items()
                 if states.get(field) == enabled
             )
             emit_data(world, "pvp_objectives", {
@@ -167,11 +174,11 @@ class PvpMatch:
                 self._set_deepwind_cart_carried(world, cart, value)
                 name = cart + "_carried"
         # The realm clears the old icon first, then enables the replacement.
-        point = CAPTURE_POINT_FIELDS.get(world.map_id, {}).get((field, value))
-        if point is not None:
-            name, value = point
-            previous = self.capture_points.get(name)
-            self.capture_points[name] = value
+        icon = OBJECTIVE_ICON_FIELDS.get(world.map_id, {}).get((field, value))
+        if icon is not None:
+            name, value = icon
+            previous = self.objective_icons.get(name)
+            self.objective_icons[name] = value
         if name and previous != value:
             emit_data(world, "pvp_objective", {
                 "map_id": world.map_id, "field_id": field, "objective": name, "value": value,

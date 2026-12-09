@@ -110,6 +110,16 @@ area trigger as part of ordinary movement.
 Use `pvp-status refresh` for individual cart captures and returns, and mine
 assaults and defenses.
 
+## Isle of Conquest
+
+Queue with `bg-join 30`. `pvp-status` reports both teams' reinforcement
+counts and the status of the docks, hangar, quarry, refinery, workshop and
+both keeps. It also reports each keep's front, west and east gates as
+`unbreached` or `breached`. Changes to these fields emit `pvp_objective`.
+
+Run `pvp-status refresh` to see individual `bases_assaulted` and
+`bases_defended` on the scoreboard.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -183,3 +193,12 @@ A Horde player returned the dropped cart and recovered its gold. Another
 Alliance player captured the cart by walking into the Alliance depot trigger.
 The live scoreboard confirmed a Horde return and an Alliance capture.
 The fixture used GM positioning to shorten player travel.
+
+Four ordinary players entered Isle of Conquest on an isolated 5.4.8 realm.
+The refinery, quarry, workshop and docks each transitioned from contested to
+controlled after the players captured their flags. Both teams started with
+300 reinforcements and gained reinforcements from the refinery or quarry.
+The scoreboard recorded one assault for each player. An Alliance player used
+two native siege charges to breach the Horde's west gate. Both teams saw the
+west gate update, and the other five gates remained unbreached. The isolated
+fixture used GM positioning and lowered the west gate's health to 18,000.

@@ -330,3 +330,29 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.match.snapshot(self.world)["cart_carriers"], [])
         with self.assertRaisesRegex(ValueError, "invalid short"):
             self.match.receive_carrier_positions(self.world, ByteReader(b"\x00\x01"))
+
+    def test_conquest_reports_reinforcements_capture_points_and_gate_breaches(self):
+        self.world.map_id = 628
+        states = ((300, 4226), (300, 4227), (1, 4294), (1, 4339), (1, 4345), (1, 4319), (1, 4318))
+        header = struct.pack("<III", 628, 0, 0) + (len(states) << 3).to_bytes(3, "big")
+        self.match.receive_initial(self.world, ByteReader(header + b"".join(
+            struct.pack("<iI", *pair) for pair in states
+        )))
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {
+            "alliance_reinforcements": 300, "horde_reinforcements": 300,
+            "workshop": "neutral", "alliance_keep": "alliance_controlled", "horde_keep": "horde_controlled",
+            "horde_west_gate": "unbreached", "horde_east_gate": "unbreached",
+        })
+        for field, value in ((4294, 0), (4228, 1), (4228, 0), (4229, 1), (4226, 301)):
+            self.match.observe_world_state(self.world, field, value)
+        self.match.observe_world_state(self.world, 4319, 0)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["horde_west_gate"], "unbreached")
+        self.match.observe_world_state(self.world, 4320, 1)
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(objectives["workshop"], "alliance_controlled")
+        self.assertEqual(objectives["alliance_reinforcements"], 301)
+        self.assertEqual(objectives["horde_west_gate"], "breached")
+        self.assertEqual(objectives["horde_east_gate"], "unbreached")
+        self.assertEqual(self.emitted[-1], ("pvp_objective", {
+            "map_id": 628, "field_id": 4320, "objective": "horde_west_gate", "value": "breached",
+        }))

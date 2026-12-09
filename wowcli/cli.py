@@ -4895,11 +4895,19 @@ def run_verb(w, args_cli, line, *, strict=False):
             log("tele-near: nearest %s at (%.1f, %.1f, %.1f) -> teleport to (%.1f, %.1f, %.1f)" % (want_entry, nx, ny, nz, tx, ny, nz + 0.5))
             run_soap(args_cli, ".botscenario %s teleport %s %.2f %.2f %.2f" % (w.char_name or "", pos_args[0], tx, ny, nz + 0.5))
             w.pos = (tx, ny, nz + 0.5)
-    elif verb == "use-item":
+    elif verb in ("use-item", "use-item-at"):
         positional, options = _kv_split(rest)
-        if len(positional) != 2 or options.keys() - {"guid"}:
-            raise ValueError("usage: use-item BAG SLOT [guid=ITEM_GUID]")
-        bag, slot = map(int, positional)
+        if verb == "use-item-at":
+            if len(positional) == 3:
+                positional = positional[:2] + positional[2].split(",")
+            valid_count = 5
+            usage = "usage: use-item-at BAG SLOT X Y Z [guid=ITEM_GUID]"
+        else:
+            valid_count = 2
+            usage = "usage: use-item BAG SLOT [guid=ITEM_GUID]"
+        if len(positional) != valid_count or options.keys() - {"guid"}:
+            raise ValueError(usage)
+        bag, slot = map(int, positional[:2])
         if not 0 <= bag <= 255 or not 0 <= slot <= 255:
             raise ValueError("bag and slot must fit in one byte")
         if "guid" in options:
@@ -4911,7 +4919,10 @@ def run_verb(w, args_cli, line, *, strict=False):
                          if (item_bag, item_slot) == (bag, slot)), 0)
         if not 0 < guid <= 0xFFFFFFFFFFFFFFFF:
             raise ValueError("no valid item GUID for this bag and slot")
-        w.use_item(bag, slot, guid)
+        if verb == "use-item-at":
+            w.use_item(bag, slot, guid, dest=tuple(map(float, positional[2:])))
+        else:
+            w.use_item(bag, slot, guid)
     elif verb == "pump":
         # pump <seconds> - just keep the session alive and process packets (gossip menus, chat, shop steps).
         w.pump(float(rest[0]) if rest else 5.0)
@@ -4969,23 +4980,6 @@ def run_verb(w, args_cli, line, *, strict=False):
                                           BATTLE_PAY_RESULT_NAMES.get(u["result"], u["result"])) for u in ups],
                    "buyed": sum(1 for u in ups if u["status"] == 6 and u["result"] == 0)}
         print("BP-BUY " + json.dumps(summary), flush=True)
-    elif verb == "use-item-at":
-        # use-item-at <bag> <slot> <x> <y> <z> [guid=<N>] - ground-targeted CMSG_USE_ITEM
-        # (TARGET_FLAG_DEST_LOCATION 0x40, hasDestLocation=1), e.g. a placed/thrown item or an
-        # item whose on-use spell has a dest target (summon/area spell). Outcome in the client log:
-        # "SMSG_CAST_FAILED spell=<id> result=<n>", "SMSG_SPELL_GO ... spell_candidates=<id>" and
-        # "SMSG_INVENTORY_CHANGE_FAILURE". Also accepts x,y,z as one comma-separated token.
-        # guid=<item guid> is optional on the wire but SpellHandler.cpp:411 compares it with the
-        # item found at bag/slot, so pass it when the server is the stock parser.
-        kv = dict(t.split("=", 1) for t in rest if "=" in t)
-        pos_args = [t for t in rest if "=" not in t]
-        if len(pos_args) == 3 and "," in pos_args[2]:
-            pos_args = pos_args[:2] + pos_args[2].split(",")
-        if len(pos_args) != 5:
-            log("use-item-at: need <bag> <slot> <x> <y> <z> (optional guid=<item guid>)")
-            return
-        w.use_item(int(pos_args[0]), int(pos_args[1]), int(kv.get("guid", 0)),
-                   dest=tuple(float(v) for v in pos_args[2:5]))
     elif verb == "gossip-hello":
         # gossip-hello <npc|rawguid>  (CMSG_GOSSIP_HELLO; logs the SMSG_GOSSIP_MESSAGE options)
         g = w.obj_guid(rest[0] if rest else "npc")

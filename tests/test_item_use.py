@@ -99,3 +99,10 @@ class ItemUseTests(unittest.TestCase):
         result = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((result["status"], result["consumed"]), ("consumed", 1))
         self.assertNotIn("spell_id", result)
+
+    def test_ground_item_uses_the_observed_guid_in_both_coordinate_formats(self):
+        for coordinates in ("10 20 30", "10,20,30"):
+            with self.subTest(coordinates=coordinates):
+                world = self.build_world()
+                run_verb(world, None, f"use-item-at 255 28 {coordinates}", strict=True)
+                world.use_item.assert_called_once_with(255, 28, ITEM_GUID, dest=(10.0, 20.0, 30.0))
