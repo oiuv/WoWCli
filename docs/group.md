@@ -27,6 +27,20 @@ as `no_response`. The final responses stay available until the next check or
 until the character leaves the group. Ready check updates also appear
 as `readycheck` events.
 
+## Instance lockouts
+
+Run `instance-lockouts` to refresh the character's saved instances.
+Use `instance-lockouts 1008` to show only Mogu'shan Vaults. Each
+`instance_lockouts` event includes the map and difficulty IDs, names from
+the extracted client data when available, and the seconds until reset at
+the time of the reply.
+
+The realm lists permanent character binds and excludes Raid Finder.
+A `confirmed` response with an empty list means no returned lockouts
+match the query. An `unconfirmed` response means the request timed out.
+The realm can send a zero `encounter_mask` when the instance is unloaded,
+so use the mask as a packet observation.
+
 ## Live check
 
 Two ordinary Horde characters tested the flow. The realm rejected an invite

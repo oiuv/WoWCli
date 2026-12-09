@@ -18,6 +18,8 @@ TABLES = {
     "taxi-node": "TaxiNodes.dbc",
     "skill": "SkillLine.dbc",
     "area": "AreaTable.dbc",
+    "map": "Map.dbc",
+    "difficulty": "Difficulty.dbc",
     "achievement": "Achievement.dbc",
     "currency": "CurrencyTypes.dbc",
     "item-extended-cost": "ItemExtendedCost.db2",
@@ -502,6 +504,14 @@ class ClientCatalog:
         elif kind == "area":
             result.update(name=table.text(row, 13), map=table.number(row, 1),
                           parent_area_id=table.number(row, 2))
+        elif kind == "map":
+            if table.fields != 19:
+                raise ValueError("expected the 19-column Map.dbc from build 18414")
+            result.update(name=table.text(row, 5))
+        elif kind == "difficulty":
+            if table.fields != 12:
+                raise ValueError("expected the 12-column Difficulty.dbc from build 18414")
+            result.update(name=table.text(row, 11))
         elif kind == "achievement":
             if table.fields != 15:
                 raise ValueError("expected the 15-column Achievement.dbc from build 18414")
