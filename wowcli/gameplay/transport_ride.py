@@ -42,6 +42,18 @@ NORTHSPEAR_DECK = (
 SMALL_SHIP_DECK = ((-3, 12.8, 5.86), (-3, 11, 6.08), (-3, 10, 6.10), (-3, 0, 6.10))
 GROMGOL_DECK = ((-6, -15.9, -17.72), (-6, -12, -17.72), (-6, -7, -17.67))
 ZEPPELIN_CENTER_DECK = ((-6, 0.15, -17.76), (-6, -0.9, -17.67))
+
+
+# These docks use opposite sides. Both approaches meet past the cabin wall.
+TWILIGHT_DECK = (-9, -7.5, -17.348)
+DRAGONMAW_GANGWAY = Gangway(
+    (-6, -17.2, -17.63),
+    ((-6, -15.9, -17.72), (-6, -12, -17.664), (-8.75, -10, -17.414), (-9, -9.75, -17.348), TWILIGHT_DECK),
+)
+KRAZZWORKS_GANGWAY = Gangway(
+    (-6, 1.65, -16.78),
+    ((-6, 0.15, -17.76), (-6, -1, -17.673), (-9, -6, -17.349), TWILIGHT_DECK),
+)
 TUSKARR_DECK = ((0, 18.9, 4.755), (0, 17.5, 5.672), (0, 16, 6.653))
 NIGHT_ELF_SHIP_DECK = ((1, 10.5, 4.925), (1, 10, 5.133), (1, 9.5, 5.34), (1, 9, 4.9), (1, 6, 4.9))
 
@@ -72,6 +84,10 @@ GANGWAYS = {
     (176495, 19): Gangway((-6, 1.5, -17.71), ZEPPELIN_CENTER_DECK),
     (190549, 4): Gangway((-6, -17.2, -16.956), GROMGOL_DECK),
     (190549, 27): Gangway((-6, -17.2, -17.957), GROMGOL_DECK),
+    (206329, 2): DRAGONMAW_GANGWAY,
+    (206329, 13): KRAZZWORKS_GANGWAY,
+    (206328, 2): KRAZZWORKS_GANGWAY,
+    (206328, 8): DRAGONMAW_GANGWAY,
     (190536, 4): Gangway((6, 14.5, 5.453), ICEBREAKER_DECK),
     (190536, 16): Gangway((6, 14.5, 6.195), ICEBREAKER_DECK),
     (186238, 4): Gangway((-1, 1.65, -17.415), ((-1, 0.42, -17.75), (-1, -8, -17.72))),
@@ -115,7 +131,7 @@ SHIP_MODELS = {
     20808: 3015, 176231: 3015, 176310: 3015,
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
-    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534,
+    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534, 206328: 3031, 206329: 3031,
     **LOCAL_TRANSPORT_MODELS,
 }
 
@@ -277,6 +293,26 @@ def _short_stop(route, dock):
     return route.local and dock.dwell_ms < 8000
 
 
+def _boarding_seconds(route, dock, speed):
+    gangway = GANGWAYS[(route.entry, dock.node.index)]
+    path = (gangway.pier, *gangway.deck)
+    walking = sum(math.dist(start, end) for start, end in zip(path, path[1:]))
+    return walking / speed + (0.5 if _short_stop(route, dock) else 5)
+
+
+def observed_ride_seconds(leg, phase_ms, ready_seconds, run_speed):
+    """Estimate time from reaching the pier to reaching the destination."""
+    speed = min(7.0 if _short_stop(leg.route, leg.origin) else WALK_SPEED, run_speed)
+    if speed <= 0:
+        return leg.estimated_seconds
+    period = leg.route.period_ms
+    progress = phase_ms + int(ready_seconds * 1000)
+    departure = ((leg.origin.departure_ms - progress) % period) / 1000
+    if departure <= _boarding_seconds(leg.route, leg.origin, speed):
+        departure += period / 1000
+    return departure + leg.sailing_seconds
+
+
 def _docked(world, route, dock, minimum=0.0):
     if world.map_id != dock.node.map_id or world.play.pending_worldport is not None:
         return None
@@ -326,6 +362,8 @@ def _report(world, route, status, **details):
 def _step_off(world, route, dock, gangway, deadline):
     short = _short_stop(route, dock)
     speed = min(7.0 if short else WALK_SPEED, world.play.run_speed())
+    if speed <= 0:
+        return "movement_locked"
     deck = tuple(_world_point(dock, point) for point in reversed(gangway.deck))
     pier = _world_point(dock, gangway.pier)
     while time.monotonic() < deadline and _is_transport(world, route):
@@ -333,7 +371,7 @@ def _step_off(world, route, dock, gangway, deadline):
             return "character_unavailable"
         position = _world_point(dock, world.transport_local[:3])
         minimum = 15
-        if route.local and speed > 0:
+        if route.local or dock.dwell_ms <= (minimum + DOCK_MARGIN) * 1000:
             points = (position, *deck, pier)
             minimum = sum(math.dist(start, end) for start, end in zip(points, points[1:])) / speed
             minimum += 0.5 if short else 3
@@ -373,8 +411,7 @@ def _board(world, route, origin, target, deadline, arrival_allowance=12):
                     abort_fn=unavailable, require_path=True) != "ok" or math.dist(world.pos, pier) > 0.55:
         return "pier_unreachable"
 
-    minimum = math.dist(pier, deck[0]) + sum(math.dist(a, b) for a, b in zip(deck, deck[1:]))
-    minimum = minimum / speed + (0.5 if short else 5)
+    minimum = _boarding_seconds(route, origin, speed)
     emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "waiting_at_pier", "map_id": world.map_id})
     while not unavailable():
         guid = _docked(world, route, origin, minimum=minimum)

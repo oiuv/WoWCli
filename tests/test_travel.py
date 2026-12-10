@@ -480,13 +480,34 @@ class TransportRouteTests(unittest.TestCase):
         legs = [outbound, inbound]
         start, goal = outbound.entrance, outbound.destination
         nav_path = Mock(return_value=(None, "nopath"))
-        world = SimpleNamespace(map_id=1, pos=start, play=SimpleNamespace(nav_path=nav_path))
+        world = SimpleNamespace(map_id=1, pos=start, play=SimpleNamespace(nav_path=nav_path, objs={}))
 
         self.assertEqual(travel.plan_ground_route(world, legs, 1, goal), [outbound])
         nav_path.assert_any_call(start, goal, allow_partial=False)
 
         nav_path.return_value = ([start, goal], "ok")
         self.assertEqual(travel.plan_ground_route(world, legs, 1, goal), [])
+
+    def test_same_map_plan_prefers_the_airship_that_can_depart_sooner(self):
+        low = (-3994.25, -6316.41, 87.88)
+        high = (-2687.15, -6477.31, 307.77)
+        after = Dock(PathNode(2, 0, low, 2, 15), 14_180, 29_180, 4.84)
+        before = Dock(PathNode(13, 0, high, 2, 15), 117_643, 132_643, 1.068)
+        eastbound = Route(13, 206329, "Dragonmaw and Krazzworks", "Zeppelin", 3031, 205_464, (after, before))
+        other_high = Dock(PathNode(2, 0, high, 2, 15), 5_049, 20_049, 1.068)
+        other_low = Dock(PathNode(8, 0, low, 2, 15), 107_051, 122_051, 4.84)
+        westbound = Route(14, 206328, "Dragonmaw and Krazzworks", "Zeppelin", 3031, 205_464, (other_high, other_low))
+        out, _, _, later = tuple(transport_ride.ride_legs([eastbound, westbound]))
+        play = SimpleNamespace(nav_path=Mock(return_value=(None, "nopath")), run_speed=lambda: 7.0)
+        world = SimpleNamespace(map_id=0, pos=out.entrance, play=play)
+        phases = {206329: 12_000, 206328: 12_000}
+        with patch.object(travel.transports, "_observation",
+                          side_effect=lambda world, route, now: {"estimated_progress_ms": phases[route.entry]}):
+            chosen = travel.plan_ground_route(world, [out, later], 0, out.destination)
+            self.assertEqual(chosen, [out])
+            phases[206329] = 26_000
+            chosen = travel.plan_ground_route(world, [out, later], 0, out.destination)
+            self.assertEqual(chosen, [later])
 
     def test_same_map_travel_uses_faster_transport_then_walks_to_coordinates(self):
         origin = Dock(PathNode(27, 1, (1700.0, -4200.0, 151.0), 2, 60), 347_605, 407_605, 0.76)

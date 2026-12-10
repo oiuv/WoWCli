@@ -7,11 +7,10 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import gossip, transport_ride
+from wowcli.gameplay import gossip, transport_ride, transports
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
-from wowcli.transport_data import ELEVATOR_ENTRIES
 
 
 COMMANDS = {"travel-route", "travel-to"}
@@ -51,7 +50,8 @@ class TravelDeadline:
         return max(0.0, self.expires - time.monotonic())
 
 
-def plan_route(edges, source_map, source, target_map, destination=None, excluded=(), *, walk_distance=math.dist):
+def plan_route(edges, source_map, source, target_map, destination=None, excluded=(), *,
+               walk_distance=math.dist, ride_time=None):
     if source_map == target_map and destination is None:
         return []
     departures = defaultdict(list)
@@ -101,7 +101,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             approach = walking / GROUND_SPEED_ESTIMATE
             interaction = 0.0
             if isinstance(edge, transport_ride.TransportLeg):
-                interaction = edge.estimated_seconds
+                interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
             elif isinstance(edge, GossipPortal) and not changes_map:
                 interaction = CHECKPOINT_INTERACTION_SECONDS
             enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
@@ -109,20 +109,21 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
 
 
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
-    """Compare actual walking routes when a nearby elevator can connect the floors."""
+    """Compare walkable routes when a nearby transport connects different elevations."""
     source = world.pos
     args = edges, world.map_id, source, target_map, destination, excluded
     if (world.map_id != target_map or destination is None or len(destination) != 3
             or abs(source[2] - destination[2]) < 20):
         return plan_route(*args)
 
-    nearby_lift = any(
-        isinstance(edge, transport_ride.TransportLeg) and edge.route.entry in ELEVATOR_ENTRIES
+    nearby_transport = any(
+        isinstance(edge, transport_ride.TransportLeg)
         and edge.source_map == edge.target_map == target_map and edge.key not in excluded
+        and abs(edge.entrance[2] - edge.destination[2]) >= 20
         and math.dist(source, edge.entrance) <= 100 and math.dist(destination, edge.destination) <= 100
         for edge in edges
     )
-    if not nearby_lift:
+    if not nearby_transport:
         return plan_route(*args)
 
     @cache
@@ -138,7 +139,19 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         points = (start, *path, end)
         return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
 
-    return plan_route(*args, walk_distance=walking_distance)
+    now = time.monotonic()
+
+    @cache
+    def observed_phase(route):
+        return transports._observation(world, route, now).get("estimated_progress_ms")
+
+    def ride_time(leg, ready_seconds):
+        phase = observed_phase(leg.route)
+        if phase is None:
+            return leg.estimated_seconds
+        return transport_ride.observed_ride_seconds(leg, phase, ready_seconds, world.play.run_speed())
+
+    return plan_route(*args, walk_distance=walking_distance, ride_time=ride_time)
 
 
 def describe_leg(portal):

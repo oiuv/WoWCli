@@ -133,3 +133,22 @@ class TransportRideTests(unittest.TestCase):
         board.assert_not_called()
         result = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((result["status"], result["quest_status"]), ("quest_not_in_progress", "none"))
+
+    def test_short_ship_stop_allows_time_to_walk_off(self):
+        dock = Dock(PathNode(13, 0, (10.0, 20.0, 300.0), 2, 15), 0, 15_000, 0.0)
+        route = Route(13, 206329, "Dragonmaw Port and Krazzworks", "Zeppelin", 3031, 205_464, (dock,))
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, run_speed=lambda: 7.0, rooted=False)
+        world = SimpleNamespace(play=play, map_id=0, emit=Mock(), leave_transport_natural=Mock(),
+                                transport_local=(*transport_ride.TWILIGHT_DECK, 0.0))
+        world.pump = Mock(side_effect=AssertionError("The walk fits in the current dock window"))
+        gangway = transport_ride.KRAZZWORKS_GANGWAY
+
+        with patch.object(transport_ride, "_phase", return_value=(3_000, "42")), \
+                patch.object(transport_ride, "_is_transport", return_value=True), \
+                patch.object(transport_ride, "_walk_segments", return_value=True) as walk:
+            status = transport_ride._step_off(world, route, dock, gangway, time.monotonic() + 5)
+
+        self.assertEqual(status, "arrived")
+        walk.assert_called_once()
+        self.assertEqual(walk.call_args.args[2][-1], transport_ride._world_point(dock, gangway.pier))
+        world.pump.assert_not_called()

@@ -391,7 +391,31 @@ for the realm's rescue scene. A successful `transport_ride_result`
 reports both `status=arrived` and the quest status beside Erunak.
 The command leaves the quest ready to turn in.
 
+### Twilight Highlands airships
+
+Two airships link Dragonmaw Port and Krazzworks on map 0. Both stop
+at each port. Use `transports 206329` or `transports 206328` to see
+the stop names and current estimates.
+
+| Ship entry | To Dragonmaw Port | To Krazzworks |
+|---|---|---|
+| 206329 | `transport-take 206329 dock=2` | `transport-take 206329 dock=13` |
+| 206328 | `transport-take 206328 dock=8` | `transport-take 206328 dock=2` |
+
+Each stop lasts 15 seconds. The command uses the side of the ship that
+faces the pier and walks around the cabin to a shared place on deck.
+From near either dock, `travel-to 0 X,Y,Z` compares the available airships
+using their observed schedules and the time needed to board. The command
+continues on foot to the destination after disembarking.
+
 ## Live check
+
+On an isolated 5.4.8 realm, four ordinary Horde characters covered both
+directions on each Twilight Highlands airship. Server GPS matched all
+four landing positions. Automatic travel selected the airship expected
+to arrive about 93 seconds earlier and walked beyond the Krazzworks pier.
+A separate run waited for the logout saves on both airships and confirmed
+the landing positions again after relogging.
 
 On an isolated 5.4.8 realm, ordinary Alliance and Horde characters started
 with a completed introductory quest. Each accepted Call of Duty from the

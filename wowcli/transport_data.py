@@ -14,7 +14,6 @@ DEEPRUN_CARS = {218204, 218205}  # The middle car on each track.
 UNDERCITY_GATES = {20649: (20651, 20650), 20652: (20654, 20653), 20655: (20657, 20656)}
 ORGRIMMAR_ELEVATORS = {206608, 206609, 206610}
 THUNDER_BLUFF_ELEVATORS = {4170, 4171, 47296, 47297}
-ELEVATOR_ENTRIES = UNDERCITY_GATES.keys() | ORGRIMMAR_ELEVATORS | THUNDER_BLUFF_ELEVATORS
 LOCAL_TRANSPORT_MAPS = (
     dict.fromkeys(DEEPRUN_CARS, DEEPRUN_MAP)
     | dict.fromkeys(UNDERCITY_GATES, 0)
@@ -29,6 +28,12 @@ LOCAL_TRANSPORT_MODELS = (
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
     (176310, 967): "Stormwind Harbor and Rut'theran Village",
+    (206329, 2480): "Dragonmaw Port and Krazzworks",
+    (206328, 2477): "Dragonmaw Port and Krazzworks",
+}
+ROUTE_STATIONS = {
+    (206329, 2480): {2: "Dragonmaw Port", 13: "Krazzworks"},
+    (206328, 2477): {2: "Krazzworks", 8: "Dragonmaw Port"},
 }
 
 
@@ -158,7 +163,8 @@ def _time_to_stop(from_stop, until_stop, speed, acceleration):
     return until_stop / speed + acceleration_time / 2
 
 
-def _schedule(nodes, speed, acceleration):
+def _schedule(nodes, speed, acceleration, *, station_names=None):
+    station_names = station_names or {}
     frames = _frames(nodes)
     count = len(frames)
     stops = [i for i, (node, _, _, _) in enumerate(frames) if node.flags == 2]
@@ -195,7 +201,7 @@ def _schedule(nodes, speed, acceleration):
             arrival = int(elapsed * 1000)
             elapsed += node.delay
             if node.delay:
-                docks.append(Dock(node, arrival, int(elapsed * 1000), orientation))
+                docks.append(Dock(node, arrival, int(elapsed * 1000), orientation, station_names.get(node.index)))
     return int(elapsed * 1000), tuple(docks)
 
 
@@ -340,9 +346,10 @@ def load_routes(path, table, animation=None):
     routes = []
     for row in rows:
         nodes = sorted(paths[row["path_id"]], key=lambda node: node.index)
-        period, docks = _schedule(nodes, row["speed"], row["acceleration"])
+        key = row["entry"], row["path_id"]
+        period, docks = _schedule(nodes, row["speed"], row["acceleration"], station_names=ROUTE_STATIONS.get(key))
         if period and len(docks) > 1:
-            name = ROUTE_NAMES.get((row["entry"], row["path_id"]), row["name"])
+            name = ROUTE_NAMES.get(key, row["name"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks))
     if animation is not None:
