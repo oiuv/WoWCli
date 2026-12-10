@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import pvp_bases, pvp_conquest, pvp_deepwind
+from wowcli.gameplay import pvp_bases, pvp_conquest, pvp_deepwind, pvp_strand
 from wowcli.session import emit_data
 
 
@@ -12,14 +12,15 @@ DEFAULT_TIMEOUT = 55
 CAPTURE_RANGE = 3.0
 TARGET_APPEARANCE_WAIT = 3
 CAPTURE_CAST_TIMEOUT = 12
+NAMED_BANNER_MAPS = {pvp_conquest.MAP_ID: pvp_conquest, pvp_strand.MAP_ID: pvp_strand}
 
 
 def _capture_target(world, point):
     icons = world.pvp_match.objective_icons
     if world.map_id == pvp_deepwind.MAP_ID:
         targets = pvp_deepwind.visible_mines(world, icons)
-    elif world.map_id == pvp_conquest.MAP_ID:
-        targets = pvp_conquest.visible_banners(world, icons)
+    elif world.map_id in NAMED_BANNER_MAPS:
+        targets = NAMED_BANNER_MAPS[world.map_id].visible_banners(world, icons)
     else:
         targets = pvp_bases.visible_banners(world, icons)
     return next((row for row in targets if row["point"] == point), None)
@@ -40,12 +41,20 @@ def _capture(world, point, timeout):
     starting_map = world.map_id
     mine = starting_map == pvp_deepwind.MAP_ID
 
-    def unavailable():
-        return (world.map_id != starting_map or play.is_dead() or play.vehicle
-                or play.flight.airborne or world.on_transport)
+    strand = starting_map == pvp_strand.MAP_ID
+    banner_map = NAMED_BANNER_MAPS.get(starting_map)
+    attacker = match.objective_icons.get("attacking_team") if strand else None
 
-    if unavailable():
-        return {"status": "character_unavailable"}
+    def availability_error():
+        if (world.map_id != starting_map or play.is_dead() or play.vehicle
+                or play.flight.airborne or world.on_transport):
+            return "character_unavailable"
+        if strand and match.objective_icons.get("attacking_team") != attacker:
+            return "round_changed"
+        return None
+
+    if error := availability_error():
+        return {"status": error}
     if match.scoreboard and match.scoreboard["finished"]:
         return {"status": "match_finished"}
 
@@ -59,35 +68,41 @@ def _capture(world, point, timeout):
         return {"status": "scoreboard_unconfirmed"}
     team = baseline["team"]
     state = match.objective_icons.get(point, "")
-    if state.startswith(team + "_"):
+    if error := availability_error():
+        return {"status": error}
+    if strand and attacker is None:
+        return {"status": "round_unconfirmed", "state": state, "team": team}
+    if strand and team != attacker:
+        return {"status": "not_attacking_team", "state": state, "team": team}
+    held_states = (team,) if strand else (team + "_contested", team + "_controlled")
+    if state in held_states:
         return {"status": "already_held", "state": state, "team": team}
-
-    if starting_map == pvp_conquest.MAP_ID and pvp_conquest.banner_locked(point, match.objective_icons):
+    if banner_map and banner_map.banner_locked(point, match.objective_icons):
         return {"status": "banner_locked", "state": state, "team": team}
 
     def await_target():
         # The realm can publish the icon before the new banner appears.
-        play._wait(lambda: unavailable() or _capture_target(world, point) is not None,
+        play._wait(lambda: availability_error() or _capture_target(world, point) is not None,
                    min(TARGET_APPEARANCE_WAIT, remaining()))
-        return None if unavailable() else _capture_target(world, point)
+        return None if availability_error() else _capture_target(world, point)
 
     missing = "capture_point_unavailable" if mine else "banner_unavailable"
     unreachable = "capture_point_unreachable" if mine else "banner_unreachable"
     target = await_target()
-    if unavailable():
-        return {"status": "character_unavailable"}
+    if error := availability_error():
+        return {"status": error}
     if target is None:
         return {"status": missing}
-    if (target["state"] or "").startswith(team + "_"):
+    if target["state"] in held_states:
         return {"status": "already_held", "state": target["state"], "team": team}
 
     if play.walk_to(lambda: target["position"], CAPTURE_RANGE, "pvp-capture", [point],
-                    timeout=remaining(), abort_fn=unavailable, fail="return", require_path=True) != "ok":
-        return {"status": unreachable}
+                    timeout=remaining(), abort_fn=availability_error, fail="return", require_path=True) != "ok":
+        return {"status": availability_error() or unreachable}
 
     target = await_target()
-    if unavailable():
-        return {"status": "character_unavailable"}
+    if error := availability_error():
+        return {"status": error}
     if target is None:
         return {"status": missing if mine else unreachable}
     if math.dist(world.pos, target["position"]) > CAPTURE_RANGE + 1:
@@ -95,7 +110,7 @@ def _capture(world, point, timeout):
     before = target["state"]
     guid_field = "target_guid" if mine else "banner_guid"
     result = {"team": team, "previous_state": before, guid_field: target["guid"]}
-    if (before or "").startswith(team + "_"):
+    if before in held_states:
         return dict(result, status="already_held", state=before)
     if not remaining():
         return dict(result, status="timed_out")
@@ -107,18 +122,21 @@ def _capture(world, point, timeout):
         cast = world.casts.run(world, OPENING, guid, min(CAPTURE_CAST_TIMEOUT, remaining()))
         if cast["status"] == "rejected":
             return dict(result, status="cast_rejected", reason=cast["reason"])
-    if unavailable():
-        return dict(result, status="character_unavailable")
+    if error := availability_error():
+        return dict(result, status=error)
 
-    contested, controlled = team + "_contested", team + "_controlled"
     confirmation_timeout = CAPTURE_CAST_TIMEOUT if mine else 5
-    play._wait(lambda: unavailable() or match.objective_icons.get(point) in (contested, controlled),
+    play._wait(lambda: availability_error() or match.objective_icons.get(point) in held_states,
                min(confirmation_timeout, remaining()))
-    if unavailable():
-        return dict(result, status="character_unavailable")
+    if error := availability_error():
+        return dict(result, status=error)
     state = match.objective_icons.get(point)
-    if state not in (contested, controlled):
+    if state not in held_states:
         return dict(result, status="objective_unconfirmed", state=state)
+
+    if strand:
+        # This battleground reports graveyard ownership and has no personal capture counter.
+        return dict(result, status="captured" if cast["status"] == "executed" else "cast_unconfirmed", state=state)
 
     score = _player_score(world, remaining)
     counter_prefix = "mines" if mine else "bases"
@@ -139,8 +157,8 @@ def execute(world, args):
     map_id = world.map_id
     if map_id == pvp_deepwind.MAP_ID:
         points = pvp_deepwind.MINE_POSITIONS
-    elif map_id == pvp_conquest.MAP_ID:
-        points = pvp_conquest.BANNER_ENTRIES
+    elif map_id in NAMED_BANNER_MAPS:
+        points = NAMED_BANNER_MAPS[map_id].BANNER_ENTRIES
     else:
         points = pvp_bases.BANNER_POSITIONS.get(map_id)
     if points is None:

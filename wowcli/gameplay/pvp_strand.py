@@ -2,9 +2,22 @@
 
 import time
 
+from wowcli.gameplay import pvp_banners
+
+
 MAP_ID = 607
 WORLD_FIELDS = {3564: "round_timer_visible", 3557: "round_ends_at"}
 OTHER_TEAM = {"alliance": "horde", "horde": "alliance"}
+BANNER_ENTRIES = {
+    "left_graveyard": (191308, 191307),
+    "right_graveyard": (191306, 191305),
+    "central_graveyard": (191310, 191309),
+}
+_BANNERS = {
+    entry: (point, owner)
+    for point, entries in BANNER_ENTRIES.items()
+    for entry, owner in zip(entries, ("alliance", "horde"))
+}
 _GATE_FIELDS = {
     3623: "green_gate", 3620: "blue_gate", 3617: "red_gate",
     3614: "purple_gate", 3638: "yellow_gate", 3849: "ancient_gate",
@@ -26,6 +39,19 @@ ICON_FIELDS.update({
     for field, gate in _GATE_FIELDS.items()
     for value, status in _GATE_STATES.items()
 })
+
+
+def banner_locked(point, objectives):
+    outer_breached = any(objectives.get(gate) == "destroyed" for gate in ("green_gate", "blue_gate"))
+    if not outer_breached:
+        return True
+    return point == "central_graveyard" and not any(
+        objectives.get(gate) == "destroyed" for gate in ("red_gate", "purple_gate")
+    )
+
+
+def visible_banners(world, objectives):
+    return pvp_banners.visible(world, objectives, _BANNERS, banner_locked)
 
 
 def describe_round(objectives):

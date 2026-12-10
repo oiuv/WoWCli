@@ -589,6 +589,41 @@ class PvpMatchTests(unittest.TestCase):
             "map_id": 628, "field_id": 4320, "objective": "horde_west_gate", "value": "breached",
         }))
 
+    def test_strand_capture_observes_gate_unlock_and_confirms_flag_and_cast(self):
+        self.world.map_id = 607
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        flag = SimpleNamespace(guid=11, kind="go", entry=191309, position=lambda: self.world.pos)
+        self.world.play = SimpleNamespace(objs={11: flag}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          walk_to=lambda *_, **__: "ok", _wait=lambda check, _: check())
+        self.match.objective_icons = {"attacking_team": "alliance", "central_graveyard": "horde",
+                                      "green_gate": "destroyed", "purple_gate": "damaged"}
+        self.match.scoreboard = {"finished": False, "players": [{"guid": "1", "team": "alliance"}]}
+
+        def opening(_world, spell, guid, _timeout):
+            self.assertEqual((spell, guid), (21651, 11))
+            self.match.objective_icons["central_graveyard"] = "alliance"
+            return {"status": "executed"}
+
+        self.world.casts = SimpleNamespace(run=opening)
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            self.assertTrue(self.match.snapshot(self.world)["capture_banners"][0]["locked"])
+            pvp_capture.execute(self.world, ["central-graveyard"])
+            self.assertEqual(self.emitted[-1][1]["status"], "banner_locked")
+            self.match.objective_icons["purple_gate"] = "destroyed"
+            self.assertFalse(self.match.snapshot(self.world)["capture_banners"][0]["locked"])
+            pvp_capture.execute(self.world, ["central-graveyard"])
+            self.assertEqual(self.emitted[-1], ("pvp_capture_result", {
+                "status": "captured", "point": "central_graveyard", "team": "alliance", "map_id": 607,
+                "previous_state": "horde", "state": "alliance", "banner_guid": "11",
+            }))
+            self.assertEqual(self.match.snapshot(self.world)["capture_banners"], [])
+            self.match.objective_icons["attacking_team"] = "horde"
+            pvp_capture.execute(self.world, ["central-graveyard"])
+            self.assertEqual(self.emitted[-1][1]["status"], "not_attacking_team")
+
     def test_strand_tracks_gate_damage_graveyard_and_attackers_across_rounds(self):
         self.world.map_id = 607
         states = ((1, 4352), (0, 4353), (1, 3623), (1, 3849), (1, 3633))

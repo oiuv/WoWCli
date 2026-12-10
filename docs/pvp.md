@@ -293,6 +293,15 @@ Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
 teams, the owner of each capturable graveyard and the state of all six gates.
 A gate can be `intact`, `damaged` or `destroyed`.
 
+Nearby graveyard flags appear under `capture_banners` with their positions and
+lock status. Use `pvp-capture left_graveyard`, `pvp-capture right_graveyard`
+or `pvp-capture central_graveyard` on the attacking team. Either the green
+or the blue gate must be destroyed for the side flags. The central flag
+also needs the red or purple gate to fall. Taking the central flag also claims
+any remaining side graveyard for the attackers. `captured` confirms the cast
+and the new owner in the current round. The scoreboard tracks gate and
+demolisher destruction.
+
 When the round clock is active, `round_ends_at` holds the realm's Unix
 timestamp and `round_seconds_remaining` is calculated using the client's
 clock. During preparation the battle clock is hidden. After the halfway switch,
@@ -441,6 +450,14 @@ The scoreboard recorded one assault for each player. An Alliance player used
 two native siege charges to breach the Horde's west gate. Both teams saw the
 west gate update, and the other five gates remained unbreached. The isolated
 fixture used GM positioning and lowered the west gate's health to 18,000.
+
+Two ordinary players tested named graveyard captures in both rounds on an
+isolated 5.4.8 realm. Horde opened the green and purple gates, captured the
+left and central flags, and observed the central capture award the right
+graveyard as well. The Titan Relic swapped the roles and reset the flags and
+gates. Alliance then opened the blue gate and captured the right flag while
+the other graveyards stayed with Horde. The fixture used GM positioning to
+shorten travel and reduced the five tested gates to 4,000 health each.
 
 Four ordinary players entered Strand of the Ancients on an isolated 5.4.8
 realm. The first attacker used seaforium to damage and then destroy the green

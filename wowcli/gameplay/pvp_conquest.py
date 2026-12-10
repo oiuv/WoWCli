@@ -1,6 +1,6 @@
 """Isle of Conquest objectives and reinforcement counters in build 18414."""
 
-import math
+from wowcli.gameplay import pvp_banners
 
 
 MAP_ID = 628
@@ -62,18 +62,4 @@ def banner_locked(point, objectives):
 
 
 def visible_banners(world, objectives):
-    banners = []
-    for obj in world.play.objs.values():
-        banner = _BANNERS.get(obj.entry)
-        if obj.kind != "go" or banner is None:
-            continue
-        point, state = banner
-        position = obj.position()
-        if position is None or objectives.get(point, state) != state:
-            continue
-        banners.append({
-            "point": point, "state": state, "guid": str(obj.guid), "position": list(position),
-            "distance": round(math.dist(world.pos, position), 2),
-            "locked": banner_locked(point, objectives),
-        })
-    return sorted(banners, key=lambda row: (row["distance"], row["point"], row["guid"]))
+    return pvp_banners.visible(world, objectives, _BANNERS, banner_locked)
