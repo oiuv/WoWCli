@@ -76,6 +76,9 @@ The dungeon's position is `inside`, `outside`, `loading`, or `unknown`.
 Use `lfg-teleport out` to return to the previous area and
 `lfg-teleport in` to rejoin the instance. The `lfg_teleport` event
 reports the completed arrival, the realm's rejection, or a timeout.
+A position correction after loading the new map still leaves the crossing
+confirmed. In an isolated five-player Ragefire Chasm run, the client
+confirmed leaving the instance and returning to it through the Finder.
 
 The hosted realm sent a Random Classic Dungeon proposal after four PlayerBots
 accepted. The human player declined, the realm closed the proposal, and the

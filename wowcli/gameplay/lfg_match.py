@@ -158,13 +158,13 @@ class LfgMatch:
                 emit_data(world, "lfg_teleport", dict(result, status="already_there", dungeon=before))
                 return
 
-        previous_arrival, previous_denial = world.play.teleport_arrival, self.teleport_denial
+        previous_arrival, previous_denial = world.play.cross_map_arrival, self.teleport_denial
         world.send_packet(TELEPORT, b"\x80" if direction == "out" else b"\x00")
         world.emit("lfg", action="teleport", direction=direction)
 
         def arrival():
-            landing = world.play.teleport_arrival
-            if not before or landing is None or landing is previous_arrival or landing["kind"] != "cross_map":
+            landing = world.play.cross_map_arrival
+            if not before or landing is None or landing is previous_arrival or landing["map_id"] != world.map_id:
                 return None
             target = before["map_id"]
             if target is None or (landing["map_id"] == target) == (direction == "in"):

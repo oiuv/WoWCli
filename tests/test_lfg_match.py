@@ -26,7 +26,7 @@ class LfgMatchTests(unittest.TestCase):
         self.world = SimpleNamespace(
             lfg_queue=self.queue, emit=Mock(), events=[], map_id=1,
             party=SimpleNamespace(group=None),
-            play=SimpleNamespace(teleport_arrival=None, pending_worldport=None),
+            play=SimpleNamespace(cross_map_arrival=None, teleport_arrival=None, pending_worldport=None),
             client_catalog=SimpleNamespace(lookup=lambda kind, key: {"name": "Wailing Caverns", "map_id": 43}),
             send_packet=Mock(), lfg_proposal_result=Mock(),
         )
@@ -96,12 +96,14 @@ class LfgMatchTests(unittest.TestCase):
         def arrived(condition, timeout):
             self.assertFalse(condition())
             self.world.map_id = 43
-            self.world.play.teleport_arrival = {"map_id": 43, "position": (1, 2, 3), "kind": "cross_map"}
+            self.world.play.cross_map_arrival = {"map_id": 43, "position": (1, 2, 3), "kind": "cross_map"}
+            self.world.play.teleport_arrival = {"map_id": 43, "position": (1, 2, 3.1), "kind": "same_map"}
             return condition()
 
         self.world.play._wait = arrived
         teleported = self._run("lfg-teleport in", "lfg_teleport")
         self.assertEqual(teleported["status"], "arrived")
         self.assertEqual(teleported["arrival"]["map_id"], 43)
+        self.assertEqual(teleported["arrival"]["kind"], "cross_map")
         self.assertEqual(teleported["dungeon"]["position"], "inside")
         self.assertIsNone(teleported["denial"])
