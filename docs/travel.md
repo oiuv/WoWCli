@@ -126,6 +126,8 @@ Use the same transport bundle and ground navigation data as above.
 | Undercity | Orgrimmar | `transport-take 164871 1` |
 | Stormwind Harbor | Valiance Keep | `transport-take 190536 571` |
 | Valiance Keep | Stormwind Harbor | `transport-take 190536 0` |
+| Orgrimmar | Warsong Hold | `transport-take 186238 571` |
+| Warsong Hold | Orgrimmar | `transport-take 186238 1` |
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
@@ -134,8 +136,8 @@ change and continues to the pier at the destination. The default timeout is
 `timeout=SECONDS`. Follow `transport_ride_progress` for boarding
 and map changes and `transport_ride_result` for the final position.
 
-The Maiden's Fancy, The Thundercaller and The Kraken have built-in gangway
-paths at both stops. `travel-route` can include those routes when the transport bundle is
+The Maiden's Fancy, The Thundercaller, The Kraken and The Mighty Wind
+have built-in gangway paths at both stops. `travel-route` can include those routes when the transport bundle is
 available. The `legs` array describes each planned crossing. A transport leg
 includes the entry, both dock nodes and an estimated duration.
 `travel-to` follows a transport leg through disembarkation before continuing
@@ -178,6 +180,12 @@ opposite directions. The fixture placed them inside the starting piers. The
 players walked onto the same ship, received its passenger state after each
 map transfer, and walked off. The return command continued inland to the
 requested position after disembarking in Stormwind.
+
+Two ordinary Horde characters on the isolated 5.4.8 realm rode The Mighty
+Wind in opposite directions between Orgrimmar and Warsong Hold. Each boarded,
+crossed maps with the realm's passenger state, and walked off. The return
+command continued to a point inside the Orgrimmar tower. Both characters
+logged out on the destination map without an active transport.
 
 With both data bundles active, the planner selected the Ratchet ferry for a
 point beyond the Booty Bay pier. One command completed the ride and walked to
