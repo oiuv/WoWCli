@@ -159,6 +159,8 @@ Use the same transport bundle and ground navigation data as above.
 | Vengeance Landing | Undercity | `transport-take 181689 0` |
 | Menethil Harbor | Valgarde | `transport-take 181688 571` |
 | Valgarde | Menethil Harbor | `transport-take 181688 0` |
+| Menethil Harbor | Theramore Isle | `transport-take 176231 1` |
+| Theramore Isle | Menethil Harbor | `transport-take 176231 0` |
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
@@ -201,6 +203,15 @@ On both legs the client walked aboard and ashore and received the
 realm's cross-map passenger update. After returning to Stormwind
 and logging out, the server saved the character ashore. The fixture
 placed the character on the starting pier.
+
+An ordinary Alliance character rode The Lady Mehley from Menethil Harbor
+to Theramore Isle and back on the isolated 5.4.8 realm. Starting on the
+Menethil dock, the character followed the ground path to the gangway.
+`transport-take 176231 1` confirmed boarding, the passenger transfer,
+and disembarkation on the Theramore pier. The return used `travel-to 0`
+and walked to the requested point after disembarking. The final logout
+save put the character on map 0 with no active transport. Both voyages
+used the realm's native sailing schedule.
 
 An ordinary Horde character rode the zeppelin from Grom'Gol to
 Orgrimmar with `transport-take 175080 1` and returned with `travel-to 0`.
