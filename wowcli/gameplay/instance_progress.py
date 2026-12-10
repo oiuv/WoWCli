@@ -1,4 +1,4 @@
-"""Current dungeon and raid progress from native combat and Finder results."""
+"""Current dungeon and raid progress from native kills, scripted credits and Finder results."""
 
 import sqlite3
 import struct
@@ -59,12 +59,22 @@ def _credit_index(catalog):
         return None
 
 
+def _matched_encounters(world, context, credits):
+    for encounter_id, credit_difficulty, final_for in credits:
+        if credit_difficulty not in (0, context["difficulty_id"]):
+            continue
+        encounter = _lookup(world.client_catalog, "dungeon-encounter", encounter_id)
+        if encounter.get("map_id") == context["map_id"]:
+            yield encounter_id, encounter, final_for or None
+
+
 class InstanceProgress:
     def __init__(self):
         self.reset()
 
     def reset(self):
         self.defeats = {}
+        self.spell_watch = (None, False)
         self.settlement = None
         self.loot = {"items": [], "money": []}
         self.visit_token = object()
@@ -106,33 +116,64 @@ class InstanceProgress:
         source = kill["source_guid"]
         if source != str(world.char_guid) and (source is None or int(source) not in world.play.objs):
             return
-        catalog = world.client_catalog
-        map_id = world.map_id
-        credits = (_credit_index(catalog) or {}).get(kill["target_entry"])
+        credit_index = _credit_index(world.client_catalog)
+        credits = credit_index.kills.get(kill["target_entry"]) if credit_index else None
         if not credits:
             return
         context = _context(world)
-        difficulty = context["difficulty_id"]
         if not context["instance_type"]:
             return
-        for encounter_id, credit_difficulty, final_for in credits:
-            if credit_difficulty not in (0, difficulty):
-                continue
-            encounter = _lookup(catalog, "dungeon-encounter", encounter_id)
-            if encounter.get("map_id") != map_id:
-                continue
-            index = encounter["index"]
-            if index in self.defeats:
-                continue
-            record = dict(
-                context, index=index, encounter_id=encounter_id, name=encounter["name"],
-                target_entry=kill["target_entry"], target_guid=kill["target_guid"],
-                killer_guid=kill["source_guid"], final_for_dungeon_id=final_for or None,
-                combat_log_sequence=kill["sequence"], source="party_kill_log",
+        for match in _matched_encounters(world, context, credits):
+            self._record_defeat(
+                world, context, match, source="party_kill_log", target_entry=kill["target_entry"],
+                target_guid=kill["target_guid"], killer_guid=kill["source_guid"], combat_log_sequence=kill["sequence"],
             )
-            self.defeats[index] = record
-            world.events.append(("instance_boss_defeated", encounter_id))
-            emit_data(world, "instance_boss_defeated", dict(record, **self._record_history(world, context)))
+
+    def watches_spells(self, world):
+        if world.play.pending_worldport is not None:
+            return False
+        map_id, watching = self.spell_watch
+        if map_id != world.map_id:
+            catalog = world.client_catalog
+            credits = _credit_index(catalog)
+            watching = bool(credits and any(
+                _lookup(catalog, "dungeon-encounter", encounter_id).get("map_id") == world.map_id
+                for rows in credits.spells.values() for encounter_id, _, _ in rows
+            ))
+            self.spell_watch = (world.map_id, watching)
+        return watching
+
+    def observe_spell_credit(self, world, cast):
+        if not self.watches_spells(world) or not cast["hits"]:
+            return
+        credits = _credit_index(world.client_catalog).spells.get(cast["spell_id"])
+        if not credits:
+            return
+        caster = world.play.objs.get(int(cast["caster_guid"]))
+        if caster is None or caster.kind != "unit" or not caster.entry:
+            return
+        context = _context(world)
+        if not context["instance_type"]:
+            return
+        for match in _matched_encounters(world, context, credits):
+            self._record_defeat(
+                world, context, match, source="encounter_credit_spell", credit_spell_id=cast["spell_id"],
+                credit_caster_guid=cast["caster_guid"], credit_caster_entry=caster.entry,
+            )
+
+    def _record_defeat(self, world, context, match, *, source, target_guid=None, target_entry=None, **details):
+        encounter_id, encounter, final_for = match
+        index = encounter["index"]
+        if index in self.defeats:
+            return
+        record = dict(
+            context, index=index, encounter_id=encounter_id, name=encounter["name"],
+            target_guid=target_guid, target_entry=target_entry, final_for_dungeon_id=final_for,
+            source=source, **details,
+        )
+        self.defeats[index] = record
+        world.events.append(("instance_boss_defeated", encounter_id))
+        emit_data(world, "instance_boss_defeated", dict(record, **self._record_history(world, context)))
 
     def observe_loot(self, world, visit_token, kind, records):
         if not records or visit_token is not self.visit_token or world.play.pending_worldport is not None:
@@ -160,6 +201,12 @@ class InstanceProgress:
             self.flush_history(world)
             return
         self.settlement = settlement
+        credit_index = _credit_index(world.client_catalog)
+        if credit_index and dungeon.get("difficulty_id") == context["difficulty_id"]:
+            scripted = credit_index.scripted_finals.get(completion["dungeon_id"], ())
+            matches = {match[0]: match for match in _matched_encounters(world, context, scripted)}
+            if len(matches) == 1:
+                self._record_defeat(world, context, next(iter(matches.values())), source="dungeon_finder_settlement")
         emit_data(world, "instance_run_settled", dict(
             context, settlement=self.settlement, **self._record_history(world, context),
         ))

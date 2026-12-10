@@ -136,29 +136,44 @@ item. A party member's query returned that member's own visit.
 ## Boss frames and completion
 
 Run `instance-progress` inside a dungeon or raid to see its expected
-encounters, kills observed during this visit, and any Dungeon Finder settlement
-for the current map. When the realm credits a matching creature kill,
-WoWCli emits `instance_boss_defeated`. When it receives the matching reward
-packet, it emits `instance_run_settled`. Use `wait-for evt=instance_boss_defeated`
-to wait for a tracked creature defeat in a script.
+encounters, boss defeats observed during this visit, and any Dungeon Finder
+settlement for the current map. Use `wait-for evt=instance_boss_defeated`
+to wait for a recorded defeat. Each defeat includes its evidence in `source`.
+
+| Source | Evidence |
+| --- | --- |
+| `party_kill_log` | The combat log reports the credited creature kill. |
+| `encounter_credit_spell` | An observed NPC cast the realm's configured encounter credit spell and the spell packet reports a hit. The record includes `credit_spell_id` and the caster. |
+| `dungeon_finder_settlement` | The realm sent the matching settlement and defines exactly one scripted final boss for that dungeon and difficulty. |
+
+The visit records each encounter once. A matching reward packet also emits
+`instance_run_settled`. A scripted defeat can leave the boss alive and its
+record has no corpse GUID unless a matching creature kill was observed first.
 
 Export the encounter credit table from the world SQL dump or database ZIP
-that matches your realm before tracking kills:
+that matches your realm to enable creature and spell credit tracking.
 
 ```powershell
 python -m wowcli data instance-encounters WORLD_SQL_OR_ZIP --output data/instance-encounters.json
 ```
 
-The tracker uses `DungeonEncounter.dbc` for the names and the realm's exported
-credit table to identify the creature. Bosses with no credited kill observed
-in the current visit show `unobserved`. The snapshot clears on world transfer.
-Use `instance-lockouts` to query saved instances across visits.
+The tracker uses `DungeonEncounter.dbc` for encounter names. Bosses without
+matching evidence in the current visit show `unobserved`. The snapshot clears
+on world transfer. Use `instance-lockouts` to query saved progress for
+encounters whose scripts only update the realm's saved instance state.
 
 On an isolated 5.4.8 realm, five ordinary characters queued for Ragefire Chasm.
 The client tracked Adarogg and Lava Guard Gordoth in both the attacker's and a
 party member's sessions. The Dungeon Finder settled the run after Gordoth.
 In Ruins of Ahn'Qiraj, an ordinary character defeated Kurinnaxx and the
 tracker recorded the raid encounter from the combat log.
+
+On an isolated 5.4.8 realm, an ordinary character defeated Taran Zhu in
+Shado-Pan Monastery. Taran Zhu remained alive and the client recorded encounter
+1306 from credit spell 123095.
+After a fresh login, the saved visit still contained the same defeat.
+In a separate five-player Drak'Tharon Keep run, the Finder settlement
+confirmed Tharon'ja for a party member at the entrance who never saw the boss.
 
 Run `instance-encounters` to see the realm's active boss frames on the current
 map. `instance_encounter` events report engagement, disengagement, priority,

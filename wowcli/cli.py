@@ -1920,14 +1920,19 @@ class WorldClient:
             except struct.error as exc:
                 log("SMSG_CAST_FAILED parse failed: %s" % exc)
         elif op == SMSG_SPELL_GO:
-            if self.spell_charges.watching or self.casts.pending is not None or self.play.cast_control.is_casting():
+            watches_cast = self.spell_charges.watching or self.casts.pending is not None or self.play.cast_control.is_casting()
+            watches_credit = self.instance_progress.watches_spells(self)
+            if watches_cast or watches_credit:
                 try:
                     reply = casting.decode_spell_go(ByteReader(body))
-                    self.casts.match_success(self.char_guid, reply)
-                    self.play.cast_control.observe_success(self.char_guid, reply)
-                    category = self.spell_charges.observe_cast(self.char_guid, reply)
-                    if category is not None:
-                        session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
+                    if watches_cast:
+                        self.casts.match_success(self.char_guid, reply)
+                        self.play.cast_control.observe_success(self.char_guid, reply)
+                        category = self.spell_charges.observe_cast(self.char_guid, reply)
+                        if category is not None:
+                            session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
+                    if watches_credit:
+                        self.instance_progress.observe_spell_credit(self, reply)
                 except (IndexError, struct.error, ValueError) as exc:
                     if self.casts.pending is not None:
                         log("spell result decode failed: %s" % exc)

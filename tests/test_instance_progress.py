@@ -18,6 +18,9 @@ class InstanceProgressTests(unittest.TestCase):
             ("map", 409): {"name": "Molten Core", "instance_type": 2},
             ("dungeon-encounter", 1446): {"name": "Lava Guard Gordoth", "map_id": 389, "index": 3},
             ("dungeon-encounter", 663): {"name": "Lucifron", "map_id": 409, "index": 0},
+            ("map", 959): {"name": "Shado-Pan Monastery", "instance_type": 1},
+            ("dungeon-encounter", 1306): {"name": "Taran Zhu", "map_id": 959, "index": 3},
+            ("lfg-dungeon", 466): {"map_id": 959, "difficulty_id": 1},
             ("lfg-dungeon", 4): {"map_id": 389, "difficulty_id": 1},
             ("lfg-dungeon", 48): {"map_id": 409, "difficulty_id": 9},
         }
@@ -27,10 +30,15 @@ class InstanceProgressTests(unittest.TestCase):
             party=SimpleNamespace(group={"lfg": True, "lfg_dungeon_id": 4}),
             client_catalog=SimpleNamespace(
                 lookup=lambda kind, entry: records.get((kind, entry)),
-                map_difficulties={389: {1}, 409: {9}},
-                encounter_credit_index={61528: [(1446, 1, 4)], 12118: [(663, 9, 0)]},
+                map_difficulties={389: {1}, 409: {9}, 959: {1, 2}},
+                encounter_credit_index=encounter_data.EncounterCredits(
+                    {61528: [(1446, 1, 4)], 12118: [(663, 9, 0)]},
+                    {123095: [(1306, 1, 466)]},
+                    {466: [(1306, 1, 466)]},
+                ),
                 dungeon_encounter_names=lambda map_id, _: {
                     389: {3: (1446, "Lava Guard Gordoth")}, 409: {0: (663, "Lucifron")},
+                    959: {3: (1306, "Taran Zhu")},
                 }[map_id],
             ),
             instance_progress=instance_progress.InstanceProgress(),
@@ -52,8 +60,10 @@ class InstanceProgressTests(unittest.TestCase):
             directory = Path(folder)
             self.assertIsNone(encounter_data.load_credit_index(directory))
             (directory / encounter_data.FILENAME).write_text(json.dumps(bundle), encoding="utf-8")
-            by_creature = encounter_data.load_credit_index(directory)
-        self.assertEqual(by_creature, {61528: [(1446, 1, 4)], 12118: [(663, 9, 0)]})
+            credits = encounter_data.load_credit_index(directory)
+        self.assertEqual(credits.kills, {61528: [(1446, 1, 4)], 12118: [(663, 9, 0)]})
+        self.assertEqual(credits.spells, {128288: [(1395, 7, 0)]})
+        self.assertEqual(credits.scripted_finals, {})
 
     def test_credit_requires_same_map_and_visible_killer_and_is_deduplicated(self):
         tracker = self.world.instance_progress
@@ -73,6 +83,41 @@ class InstanceProgressTests(unittest.TestCase):
         self.assertEqual(self.world.events, [("instance_boss_defeated", 663)])
         self.assertEqual([row["name"] for row in result["defeats"]], ["Lucifron"])
         self.assertIsNone(result["settlement"])
+
+    def test_credit_spell_requires_current_map_difficulty_and_npc_cast_hit(self):
+        tracker = self.world.instance_progress
+        cast = {"spell_id": 123095, "caster_guid": "62", "hits": ["21"]}
+        self.world.play.objs[62] = SimpleNamespace(kind="unit", entry=56884)
+        tracker.observe_spell_credit(self.world, cast)
+        self.assertFalse(self._snapshot()["defeats"])
+        self.world.map_id = 959
+        self.world.party.group = None
+        self.world.dungeon_difficulty = 2
+        tracker.observe_spell_credit(self.world, cast)
+        self.world.dungeon_difficulty = 1
+        tracker.observe_spell_credit(self.world, dict(cast, hits=[]))
+        self.world.play.objs[21] = SimpleNamespace(kind="player", entry=1)
+        tracker.observe_spell_credit(self.world, dict(cast, caster_guid="21"))
+        self.assertFalse(self._snapshot()["defeats"])
+
+        tracker.observe_spell_credit(self.world, cast)
+        tracker.observe_settlement(self.world, {"dungeon_id": 466})
+        defeat, = self._snapshot()["defeats"]
+        self.assertEqual(defeat["source"], "encounter_credit_spell")
+        self.assertEqual(defeat["credit_spell_id"], 123095)
+        self.assertEqual(defeat["credit_caster_entry"], 56884)
+        self.assertIsNone(defeat["target_guid"])
+        self.assertEqual(self.world.events, [("instance_boss_defeated", 1306)])
+
+    def test_matching_finder_settlement_credits_only_the_defined_scripted_final(self):
+        tracker = self.world.instance_progress
+        self.world.map_id = 959
+        self.world.party.group = {"lfg": True, "lfg_dungeon_id": 466}
+        tracker.observe_settlement(self.world, {"dungeon_id": 466})
+        defeat, = self._snapshot()["defeats"]
+        self.assertEqual(defeat["encounter_id"], 1306)
+        self.assertEqual(defeat["source"], "dungeon_finder_settlement")
+        self.assertEqual(defeat["final_for_dungeon_id"], 466)
 
     def test_lfg_settlement_is_retained_only_on_matching_instance_visit(self):
         tracker = self.world.instance_progress

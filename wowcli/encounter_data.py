@@ -1,6 +1,7 @@
 """Export build 18414 encounter credit definitions from an offline world dump."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 import json
 
 from wowcli.world_dump import iter_insert_rows, read_world_dump
@@ -8,6 +9,16 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 BUILD = 18414
 FILENAME = "instance-encounters.json"
+KILL_CREATURE, CAST_SPELL = 0, 1
+
+
+@dataclass(frozen=True)
+class EncounterCredits:
+    kills: dict
+    spells: dict
+    scripted_finals: dict
+
+
 DIFFICULTIES = {
     name: value for value, name in enumerate((
         "", "DUNGEON_NORMAL", "DUNGEON_HEROIC", "RAID_10MAN_NORMAL", "RAID_25MAN_NORMAL",
@@ -35,7 +46,7 @@ def _row(data):
     encounter_id, difficulty_id, credit_type, credit_id, final_for = data
     if (
         encounter_id <= 0 or difficulty_id not in DIFFICULTIES.values()
-        or credit_type not in (0, 1) or credit_id <= 0 or final_for < 0
+        or credit_type not in (KILL_CREATURE, CAST_SPELL) or credit_id <= 0 or final_for < 0
     ):
         raise ValueError("Invalid instance encounter credit fields.")
     return tuple(data)
@@ -65,9 +76,14 @@ def load_credit_index(directory):
         return None
     if not isinstance(data, dict) or data.get("build") != BUILD or not isinstance(data.get("credits"), list):
         raise ValueError(f"Expected build {BUILD} encounter credit data in {FILENAME}.")
-    by_creature = defaultdict(list)
+    kills, spells, scripted_finals = defaultdict(list), defaultdict(list), defaultdict(list)
     for row in data["credits"]:
         encounter_id, difficulty, credit_type, credit_id, final_for = _row(row)
-        if credit_type == 0:
-            by_creature[credit_id].append((encounter_id, difficulty, final_for))
-    return dict(by_creature)
+        credit = (encounter_id, difficulty, final_for)
+        if credit_type == KILL_CREATURE:
+            kills[credit_id].append(credit)
+        else:
+            spells[credit_id].append(credit)
+            if final_for:
+                scripted_finals[final_for].append(credit)
+    return EncounterCredits(dict(kills), dict(spells), dict(scripted_finals))
