@@ -276,7 +276,7 @@ verb in `wowcli/cli.py`.
 | Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/challenge-mode.md) |
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
-| Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport) |
+| Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport) |
 | Saved instances | `instance-lockouts [MAP_ID]`, `instance-lock-warning`, `instance-lock-response`, `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/contacts.md#guild) |

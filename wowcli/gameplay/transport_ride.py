@@ -5,7 +5,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import transports
+from wowcli.gameplay import quest_transport, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import LOCAL_TRANSPORT_MODELS, UNDERCITY_GATES, Dock, Route
 
@@ -46,6 +46,9 @@ TUSKARR_DECK = ((0, 18.9, 4.755), (0, 17.5, 5.672), (0, 16, 6.653))
 NIGHT_ELF_SHIP_DECK = ((1, 10.5, 4.925), (1, 10, 5.133), (1, 9.5, 5.34), (1, 9, 4.9), (1, 6, 4.9))
 
 
+VASHJIR_DECK = ((2, 13, 5.536), (2, 10, 5.015), (2, 6, 5.11))
+
+
 SUBWAY_DECK = ((0, -4.15, -10.468), (0, -3.2, -10.468))
 UNDERCITY_LOWER = Gangway((-11.4, 0, -0.5265), ((-6.9, 0, -0.464), (0, 0, -0.464)))
 UNDERCITY_UPPER = Gangway((11.4, 0, -0.2279), ((6.9, 0, -0.464), (0, 0, -0.464)))
@@ -83,6 +86,8 @@ GANGWAYS = {
     (187568, 18): Gangway((0, 19.5, 5.291), TUSKARR_DECK),
     (188511, 4): Gangway((0, 19.5, 4.854), TUSKARR_DECK),
     (188511, 24): Gangway((0, 19.5, 4.701), TUSKARR_DECK),
+    (197195, 4): Gangway((2, 13.25, 5.032), VASHJIR_DECK),
+    (203466, 12): Gangway((2, 13.75, 5.101), VASHJIR_DECK),
     (218204, 0): Gangway((0, -6.872, -10.946), SUBWAY_DECK),
     (218204, 1): Gangway((0, -7.022, -11.133), SUBWAY_DECK),
     (218205, 0): Gangway((0, -7.401, -11.111), SUBWAY_DECK),
@@ -110,7 +115,7 @@ SHIP_MODELS = {
     20808: 3015, 176231: 3015, 176310: 3015,
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
-    187568: 7636, 188511: 7636,
+    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534,
     **LOCAL_TRANSPORT_MODELS,
 }
 
@@ -192,11 +197,30 @@ def _target_docks(docks, selector):
     return tuple(dock for dock in docks if dock.node.map_id == map_id)
 
 
+def _quest_leg(route, selector):
+    voyage = quest_transport.VOYAGES.get(int(selector.removeprefix("quest=")))
+    if voyage is None or voyage.entry != route.entry:
+        return None, None
+    origin = next((dock for dock in usable_docks(route) if dock.node.index == voyage.departure_node), None)
+    sea = next((dock for dock in route.docks if dock.node.index == voyage.sea_node), None)
+    return voyage, TransportLeg(route, origin, sea) if origin is not None and sea is not None else None
+
+
+def _valid_selector(selector):
+    return any(selector.removeprefix(prefix).isdecimal() for prefix in ("dock=", "quest="))
+
+
 def script_budget(catalog, entry, selector):
     """Reserve enough time for the longest possible sailing to the selected dock."""
-    if not entry.isdecimal() or not selector.removeprefix("dock=").isdecimal():
+    if not entry.isdecimal() or not _valid_selector(selector):
         return 0
     entry = int(entry)
+    if selector.startswith("quest="):
+        route = next((route for route in available_routes(catalog) if route.entry == entry), None)
+        if route is None:
+            return 0
+        _, leg = _quest_leg(route, selector)
+        return leg.schedule_budget + quest_transport.RESCUE_ALLOWANCE if leg is not None else 0
     budgets = []
     for route in available_routes(catalog):
         if route.entry == entry:
@@ -327,11 +351,9 @@ def _step_off(world, route, dock, gangway, deadline):
     return "destination_dock_unconfirmed"
 
 
-def ride(world, route, origin, target, deadline):
-    """Run a route with known gangways. Stop on a valid deck if arrival times out."""
+def _board(world, route, origin, target, deadline, arrival_allowance=12):
     play = world.play
     departure = GANGWAYS[(route.entry, origin.node.index)]
-    arrival = GANGWAYS[(route.entry, target.node.index)]
     pier = _world_point(origin, departure.pier)
     short = _short_stop(route, origin)
     speed = min(7.0 if short else WALK_SPEED, play.run_speed())
@@ -359,7 +381,7 @@ def ride(world, route, origin, target, deadline):
         if guid is not None:
             phase, _ = _phase(world, route)
             to_arrival = ((target.arrival_ms - phase) % route.period_ms) / 1000
-            if remaining() < to_arrival + 12:
+            if remaining() < to_arrival + arrival_allowance:
                 return "insufficient_time_for_voyage"
 
             def allowed():
@@ -377,9 +399,19 @@ def ride(world, route, origin, target, deadline):
         return "departure_dock_unconfirmed"
 
     emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "on_deck", "map_id": world.map_id})
+    return "boarded"
+
+
+def ride(world, route, origin, target, deadline):
+    """Run a route with known gangways. Stop on a valid deck if arrival times out."""
+    status = _board(world, route, origin, target, deadline)
+    if status != "boarded":
+        return status
+    play = world.play
+    arrival = GANGWAYS[(route.entry, target.node.index)]
     if origin.node.map_id == target.node.map_id:
         return _step_off(world, route, target, arrival, deadline)
-    while remaining() and not play.is_dead():
+    while time.monotonic() < deadline and not play.is_dead():
         if world.map_id == target.node.map_id and play.pending_worldport is None:
             if not _is_transport(world, route):
                 return "passenger_unconfirmed"
@@ -390,15 +422,41 @@ def ride(world, route, origin, target, deadline):
     return "worldport_unconfirmed"
 
 
+def _take_quest_voyage(world, route, selector, timeout):
+    voyage, leg = _quest_leg(route, selector)
+    if voyage is None:
+        _report(world, route, "unsupported_transport_quest", quest_id=int(selector.removeprefix("quest=")))
+        return
+    play = world.play
+    if leg is None:
+        _report(world, route, "departure_dock_unavailable", quest_id=voyage.quest)
+        return
+    if timeout is None:
+        timeout = max(DEFAULT_TIMEOUT, leg.schedule_budget + quest_transport.RESCUE_ALLOWANCE)
+    deadline = time.monotonic() + timeout
+    can_depart = _is_transport(world, route) if world.on_transport else world.map_id == leg.source_map
+    if play.quest_status(voyage.quest) != "incomplete":
+        status = "quest_not_in_progress"
+    elif not can_depart:
+        status = "departure_dock_unavailable"
+    else:
+        status = "boarded" if world.on_transport else _board(
+            world, route, leg.origin, leg.target, deadline, arrival_allowance=quest_transport.RESCUE_ALLOWANCE)
+        if status == "boarded":
+            status = quest_transport.wait_for_rescue(world, voyage, deadline)
+    _report(world, route, status, quest_id=voyage.quest, quest_status=play.quest_status(voyage.quest),
+            departure_node=voyage.departure_node, sea_node=voyage.sea_node, timeout_seconds=timeout)
+
+
 def execute(world, args):
     positional = list(args)
     timeout = None
     if positional and positional[-1].startswith("timeout="):
         timeout = float(positional.pop().partition("=")[2])
     if (len(positional) != 2 or not positional[0].isdecimal()
-            or not positional[1].removeprefix("dock=").isdecimal()
+            or not _valid_selector(positional[1])
             or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
-        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE [timeout=SECONDS]")
+        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID [timeout=SECONDS]")
     entry, selector = int(positional[0]), positional[1]
     route = next((route for route in available_routes(world.client_catalog) if route.entry == entry), None)
     if route is None:
@@ -407,6 +465,9 @@ def execute(world, args):
     play = world.play
     if world.pos is None or play.pending_worldport is not None or play.is_dead() or play.on_taxi() or play.vehicle:
         _report(world, route, "character_unavailable")
+        return
+    if selector.startswith("quest="):
+        _take_quest_voyage(world, route, selector, timeout)
         return
     docks = usable_docks(route)
     targets = _target_docks(docks, selector)

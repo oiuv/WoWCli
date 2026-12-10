@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import transport_ride
+from wowcli.gameplay import quest_transport, transport_ride
 from wowcli.transport_data import Dock, PathNode, Route
 
 
@@ -93,3 +93,43 @@ class TransportRideTests(unittest.TestCase):
         from wowcli.cli import _session_budget
         args = SimpleNamespace(hold=0, max_session=0)
         self.assertEqual(_session_budget(args, ["transport-take 190549 dock=4"], catalog), 925)
+
+    def test_quest_voyage_confirms_rescue_position_and_quest_completion(self):
+        voyage = quest_transport.VOYAGES[14482]
+        play = SimpleNamespace(is_dead=lambda: False, pending_worldport=None, teleport_arrival=None)
+        world = SimpleNamespace(play=play, on_transport=True, map_id=0, emit=Mock())
+        observations = iter([
+            (quest_transport.VASHJIR_SPLASH, "complete"),
+            (voyage.rescue, "incomplete"),
+            (voyage.rescue, "complete"),
+        ])
+        state = "incomplete"
+        play.quest_status = lambda quest: state
+
+        def pump(seconds):
+            nonlocal state
+            position, state = next(observations)
+            world.on_transport = False
+            play.teleport_arrival = {"map_id": 0, "position": position, "kind": "same_map"}
+
+        world.pump = Mock(side_effect=pump)
+        status = quest_transport.wait_for_rescue(world, voyage, time.monotonic() + 5)
+        self.assertEqual(status, "arrived")
+        self.assertEqual(world.pump.call_count, 3)
+        world.emit.assert_called_once()
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "rescue_started")
+
+    def test_quest_voyage_requires_the_active_quest(self):
+        origin = Dock(PathNode(4, 0, (1, 2, 3), 2, 35), 20_000, 55_000, 0.0)
+        sea = Dock(PathNode(11, 0, (8, 7, 6), 2, 45), 120_000, 165_000, 0.0)
+        route = Route(9, 197195, "Ship to Vashj'ir", "Ship to Vashj'ir", 9534, 320_000, (origin, sea))
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, on_taxi=lambda: False,
+                               vehicle=False, quest_status=lambda quest: "none")
+        world = SimpleNamespace(play=play, map_id=0, pos=origin.node.position, on_transport=False, emit=Mock(),
+                                client_catalog=SimpleNamespace(transport_routes=(route,)))
+        self.assertEqual(list(transport_ride.ride_legs([route])), [])
+        with patch.object(transport_ride, "_board") as board:
+            transport_ride.execute(world, ["197195", "quest=14482"])
+        board.assert_not_called()
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["quest_status"]), ("quest_not_in_progress", "none"))

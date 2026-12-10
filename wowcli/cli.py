@@ -7461,6 +7461,8 @@ class PlayState:
         if g.value() == self.w.char_guid:
             if not trans or tg.value() != self.vehicle_guid:
                 self.passenger_offset = None
+            if not trans:
+                transport_ride.observe_self(self.w, {})
             self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
             self.w._at_inside.clear()
             if self.w._walk_trigger_tracker is not None:

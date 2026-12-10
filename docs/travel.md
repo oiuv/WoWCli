@@ -374,7 +374,32 @@ Use `transports 4170` for the current stop estimates,
 to go down. From a nearby point, `travel-to 1 X,Y,Z` can route through an
 elevator and continue walking after getting off.
 
+### Vashj'ir quest voyages
+
+Complete a Vashj'ir introductory quest first, such as Hero's Call:
+Vashj'ir! (27724) for Alliance or Warchief's Command: Vashj'ir! (27718)
+for Horde. Then accept Call of Duty from Recruiter Burns in Stormwind
+Harbor (14482) or Commander Thorak near Bladefist Bay (25924).
+
+| Faction | Command |
+|---|---|
+| Alliance | `transport-take 197195 quest=14482` |
+| Horde | `transport-take 203466 quest=25924` |
+
+The command walks to the pier, boards during the ship's stop and waits
+for the realm's rescue scene. A successful `transport_ride_result`
+reports both `status=arrived` and the quest status beside Erunak.
+The command leaves the quest ready to turn in.
+
 ## Live check
+
+On an isolated 5.4.8 realm, ordinary Alliance and Horde characters started
+with a completed introductory quest. Each accepted Call of Duty from the
+quest giver, walked to the pier, boarded the faction's ship and completed
+the native rescue scene. The Horde voyage also crossed maps before the
+rescue. Server GPS matched both rescue positions. Both characters turned
+in the quest to Erunak, received their reward and logged out with the quest
+reward recorded and no active transport.
 
 On the isolated 5.4.8 realm, two ordinary Horde characters rode all four
 Thunder Bluff elevators in both directions. One automatically selected an
