@@ -22,6 +22,9 @@ and clean logout have been verified on a live realm. Route generation has been v
 | AI evaluation and gameplay QA | The client runs scripted gameplay today. Add repeatable scenarios to measure agent performance, reproduce gameplay bugs, and collect in-game evidence. |
 | Mobile client development | Collect versioned protocol fields, state transitions, interaction sequences, and asset metadata to support development of a compatible mobile client. |
 
+Paid storefront services such as BattlePay are out of scope for the playable client.
+Ordinary in-game trade includes NPC merchants, player auctions, and the Black Market Auction House.
+
 ## AI-first headless client
 
 The headless client is WoWCli's game client for AI agents. Its design follows the relationship
