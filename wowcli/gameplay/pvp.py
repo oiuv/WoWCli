@@ -4,7 +4,7 @@ import time
 
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard,
-    pvp_strand, pvp_temple, pvp_tol_barad,
+    pvp_strand, pvp_temple, pvp_tol_barad, pvp_wintergrasp,
 )
 from wowcli.session import emit_data
 
@@ -37,12 +37,15 @@ OBJECTIVE_ICON_FIELDS.update({
 })
 
 
+OUTDOOR_BATTLEFIELDS = {battlefield.MAP_ID: battlefield for battlefield in (pvp_tol_barad, pvp_wintergrasp)}
+
+
 def _mode(map_id):
     if map_id in ARENA_MAPS:
         return "arena"
     if map_id in BATTLEGROUND_MAPS:
         return "battleground"
-    if map_id == pvp_tol_barad.MAP_ID:
+    if map_id in OUTDOOR_BATTLEFIELDS:
         return "outdoor_battlefield"
     return None
 
@@ -104,8 +107,9 @@ class PvpMatch:
         self.outdoor_zone = None
 
     def _objectives(self, map_id):
-        if map_id == pvp_tol_barad.MAP_ID:
-            return pvp_tol_barad.describe(self.world_states) if self.outdoor_zone == pvp_tol_barad.ZONE_ID else {}
+        battlefield = OUTDOOR_BATTLEFIELDS.get(map_id)
+        if battlefield:
+            return battlefield.describe(self.world_states) if self.outdoor_zone == battlefield.ZONE_ID else {}
         objectives = {name: self.world_states[field] for field, name in _fields(map_id).items()
                       if field in self.world_states}
         if map_id in TEAM_FLAG_MAPS:
@@ -130,12 +134,13 @@ class PvpMatch:
         initial = decode_initial_states(reader, world.map_id)
         if initial is not None:
             zone_id, states = initial
-            if world.map_id == pvp_tol_barad.MAP_ID:
+            battlefield = OUTDOOR_BATTLEFIELDS.get(world.map_id)
+            if battlefield:
                 if self.outdoor_zone != zone_id:
                     self.world_states.clear()
                     self.outdoor_zone = zone_id
                 # On entry the battlefield's full snapshot precedes the generic zone packet.
-                if zone_id != pvp_tol_barad.ZONE_ID or pvp_tol_barad.BATTLE not in states:
+                if zone_id != battlefield.ZONE_ID or battlefield.BATTLE not in states:
                     return
                 self.world_states = states
                 emit_data(world, "pvp_objectives", {
@@ -168,9 +173,10 @@ class PvpMatch:
             })
 
     def observe_world_state(self, world, field, value):
-        if world.map_id == pvp_tol_barad.MAP_ID:
-            if (self.outdoor_zone != pvp_tol_barad.ZONE_ID or field not in pvp_tol_barad.OBSERVED_FIELDS
-                    or pvp_tol_barad.BATTLE not in self.world_states):
+        battlefield = OUTDOOR_BATTLEFIELDS.get(world.map_id)
+        if battlefield:
+            if (self.outdoor_zone != battlefield.ZONE_ID or field not in battlefield.OBSERVED_FIELDS
+                    or battlefield.BATTLE not in self.world_states):
                 return
             previous = self._objectives(world.map_id)
             self.world_states[field] = value
@@ -312,10 +318,11 @@ class PvpMatch:
 
     def snapshot(self, world):
         mode = _mode(world.map_id)
+        battlefield = OUTDOOR_BATTLEFIELDS.get(world.map_id)
         status = "outside"
         objectives = self._objectives(world.map_id)
-        if mode == "outdoor_battlefield":
-            if self.outdoor_zone != pvp_tol_barad.ZONE_ID:
+        if battlefield:
+            if self.outdoor_zone != battlefield.ZONE_ID:
                 mode = None
             else:
                 status = "inside" if objectives else "awaiting_world_states"
@@ -329,10 +336,10 @@ class PvpMatch:
             "objectives": objectives, "world_states": self.world_states,
             "scoreboard": self.scoreboard, "last_result": self.last_result,
         }
-        if world.map_id == pvp_tol_barad.MAP_ID:
+        if battlefield:
             result["zone_id"] = self.outdoor_zone
             if mode == "outdoor_battlefield":
-                result["battlefield"] = "tol_barad"
+                result["battlefield"] = battlefield.SLUG
         elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
         elif world.map_id == pvp_mines.MAP_ID:

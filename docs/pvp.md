@@ -54,6 +54,25 @@ states arrive from the realm without requesting a scoreboard
 (`pvp-status refresh` reports `passive`). Moving onto Tol Barad Peninsula
 clears the active battlefield view even though the map ID stays the same.
 
+## Wintergrasp
+
+In Wintergrasp on Northrend, `pvp-status` reports
+`mode: outdoor_battlefield` and `battlefield: wintergrasp`. The
+`objectives` include the fortress defender, the attacking team during
+battle, and `seconds_remaining` based on the realm's published deadline.
+The phase is `peace` or `battle` as reported by the realm.
+
+The snapshot names all six workshops, the southern and fortress towers,
+the fortress and vault gates, and each faction's current vehicle count
+and limit. Workshop values indicate ownership. Buildings report their
+faction and whether they are intact, damaged or destroyed. The realm
+broadcasts ownership changes and resulting vehicle limits, and
+`pvp_objective` records each change when it arrives. Near a workshop,
+the realm also supplies the character's capture bar and progress.
+Refresh is passive.
+Leaving Wintergrasp clears its objective fields, including on a move
+to another zone on the same map.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -278,3 +297,16 @@ count and the five-minute deadline extension. After the battle ended,
 the client showed the next start time and cleared all battlefield
 fields on entering Tol Barad Peninsula on the same map. The fixture
 used GM positioning and shortened the capture timer.
+
+Two ordinary characters entered Wintergrasp on an isolated 5.4.8 realm.
+A Horde character took the Sunken Ring workshop. Both clients saw the
+change of ownership, and the faction vehicle limits shifted from Horde
+8 and Alliance 16 to 12 each. The capturing character saw its capture
+bar and the bar cleared after leaving the workshop. A test GM triggered
+the tower and gate damage with building-state spells, then summoned a
+temporary catapult inside Wintergrasp. The ordinary Alliance character
+saw the southern tower and fortress gate become damaged and destroyed,
+and the Alliance vehicle count rise from zero to one. After the battle,
+the client showed the next start time and cleared all battlefield
+fields on arrival in Dalaran. The fixture used GM positioning and
+shortened the workshop capture timer.

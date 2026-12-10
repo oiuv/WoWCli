@@ -1,5 +1,6 @@
 """Tol Barad battlefield observations from build 18414 world states."""
 
+SLUG = "tol_barad"
 MAP_ID = 732
 ZONE_ID = 5095
 BATTLE = 5344

@@ -415,7 +415,8 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(objectives["dun_baldar_south_bunker"], "destroyed")
         self.assertEqual(objectives["alliance_reinforcements"], 526)
 
-class TolBaradTests(unittest.TestCase):
+
+class OutdoorBattlefieldTests(unittest.TestCase):
     def setUp(self):
         self.events = []
         self.world = SimpleNamespace(
@@ -428,7 +429,7 @@ class TolBaradTests(unittest.TestCase):
     def snapshot(self, zone, states):
         count = BitWriter()
         count.bits(len(states), 21)
-        body = (struct.pack("<III", 732, zone, 0) + count.flush()
+        body = (struct.pack("<III", self.world.map_id, zone, 0) + count.flush()
                 + b"".join(struct.pack("<iI", value, field) for field, value in states.items()))
         self.match.receive_initial(self.world, ByteReader(body))
 
@@ -468,3 +469,50 @@ class TolBaradTests(unittest.TestCase):
         self.assertEqual(objectives["capture_bar_progress"], 62)
         self.match.observe_world_state(self.world, 5376, 0)
         self.assertNotIn("capture_bar_progress", self.match.snapshot(self.world)["objectives"])
+
+    def test_wintergrasp_workshop_vehicle_and_building_updates(self):
+        self.world.map_id = 571
+        fields = {3710: 1, 3781: 1400, 3802: 1, 3803: 0, 3701: 7, 3705: 7, 3763: 4,
+                  3490: 0, 3491: 8, 3680: 0, 3681: 16}
+        self.snapshot(4197, fields)
+        for field, value in ((3701, 4), (3491, 12), (3490, 1), (3705, 8), (3763, 6)):
+            self.match.observe_world_state(self.world, field, value)
+        with patch("wowcli.gameplay.pvp.time.time", return_value=1350):
+            self.match.execute(self.world, ["refresh"])
+        status = self.events[-1][1]
+        self.assertEqual((status["battlefield"], status["refresh"]), ("wintergrasp", "passive"))
+        self.assertEqual(status["objectives"], {
+            "phase": "battle", "defending_team": "horde", "attacking_team": "alliance",
+            "next_battle_at": None, "battle_ends_at": 1400, "seconds_remaining": 50,
+            "horde_vehicles": 1, "horde_vehicle_limit": 12,
+            "alliance_vehicles": 0, "alliance_vehicle_limit": 16,
+            "sunken_ring_workshop": "horde", "south_tower": "alliance_damaged", "fortress_gate": "horde_destroyed",
+        })
+        changed = {row["objective"]: row["value"] for kind, row in self.events if kind == "pvp_objective"}
+        self.assertEqual(changed["sunken_ring_workshop"], "horde")
+        self.assertEqual(changed["fortress_gate"], "horde_destroyed")
+
+        for field, value in ((3501, 1), (3502, 60), (3508, 15)):
+            self.match.observe_world_state(self.world, field, value)
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(objectives["capture_bar_progress"], 60)
+        self.assertEqual(objectives["capture_bar_neutral_percent"], 15)
+        self.match.observe_world_state(self.world, 3501, 0)
+        self.assertNotIn("capture_bar_progress", self.match.snapshot(self.world)["objectives"])
+
+    def test_wintergrasp_waits_for_zone_data_and_clears_on_same_map_departure(self):
+        self.world.map_id = 571
+        self.snapshot(4197, {0x914: 0})
+        self.match.observe_world_state(self.world, 3705, 7)
+        self.assertEqual(self.match.snapshot(self.world)["status"], "awaiting_world_states")
+        self.assertEqual(self.match.snapshot(self.world)["world_states"], {})
+        self.snapshot(4197, {3710: 0, 3781: 2300, 3802: 0, 3803: 1})
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual((objectives["phase"], objectives["defending_team"]), ("peace", "alliance"))
+        self.assertIsNone(objectives["attacking_team"])
+        self.assertEqual(objectives["next_battle_at"], 2300)
+        self.snapshot(4395, {3710: 1, 3781: 1400})
+        self.match.observe_world_state(self.world, 3491, 12)
+        status = self.match.snapshot(self.world)
+        self.assertEqual((status["status"], status["zone_id"]), ("outside", 4395))
+        self.assertEqual((status["objectives"], status["world_states"]), ({}, {}))
