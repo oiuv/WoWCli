@@ -27,6 +27,26 @@ through `slot_type`. Direct collection uses item slots marked
 `available: true`. The `currencies` list shows currency drops alongside the
 items and copper.
 
+## Roll on group loot
+
+```text
+loot-rolls
+loot-roll need LOOT_GUID SLOT
+loot-roll greed LOOT_GUID SLOT
+loot-roll pass LOOT_GUID SLOT
+```
+
+The list shows each affected item's loot GUID, slot, allowed choices, and
+remaining time. With exactly one eligible item, you can omit the GUID and slot.
+Choose `disenchant` when the realm offers it. The legacy `roll` command accepts
+the same arguments.
+
+`loot_roll_vote` reports whether the realm acknowledged your choice.
+`loot_roll_result` reports the winner or an all-pass result. For a Need or Greed
+win, `loot_roll_receipt` reports the matching increase in your bags. With
+instance history enabled, that receipt is saved to the visit with its source.
+Disenchant outcomes show the winner and mark the material receipt unconfirmed.
+
 ## Open a carried container
 
 Find the container's bag and slot with `inventory-state`, then run
@@ -51,6 +71,11 @@ arrive in `SMSG_LOOT_RESPONSE`, `SMSG_LOOT_REMOVED` and
 update.
 
 ## Live check
+
+Two ordinary characters on an isolated 5.4.8 realm received three simultaneous
+roll offers from Adarogg. They voted by slot, received one item each, and both
+passed on the third. WoWCli confirmed the winning items in their bags and
+preserved the encounter's receipt for a fresh login.
 
 On an isolated 5.4.8 realm, an ordinary character defeated Adarogg in
 Ragefire Chasm and collected two Linen Cloth and 53 copper. The visit

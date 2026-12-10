@@ -114,13 +114,6 @@ class LootSession:
             self.pending_windows = packets.decode_area_count(reader) + 1
 
 
-def _carried(player):
-    counts = Counter()
-    for _, _, _, entry, count in player.inventory():
-        counts[entry] += count
-    return counts
-
-
 def _history_sources(world, windows):
     if getattr(world, "instance_journal", None) is None:
         return None, set()
@@ -136,7 +129,7 @@ def _history_sources(world, windows):
 def _take(world, writer_type, selections):
     player = world.play
     visit_token, sources = _history_sources(world, [window for window, _ in selections])
-    before = _carried(player)
+    before = inventory.carried_counts(player)
     world.inventory_failure = None
     request = [(window["loot_guid"], item["slot"]) for window, item in selections]
     world.send_packet(packets.STORE, packets.take_packet(writer_type, request))
@@ -146,7 +139,7 @@ def _take(world, writer_type, selections):
         expected = Counter()
         for _, item in removed:
             expected[item["entry"]] += item["count"]
-        current = _carried(player)
+        current = inventory.carried_counts(player)
         return {(window["loot_guid"], item["slot"]) for window, item in removed
                 if current[item["entry"]] - before[item["entry"]] == expected[item["entry"]]}
 

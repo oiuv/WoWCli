@@ -1,7 +1,7 @@
 """Shared inventory observations and move requests for build 18414."""
 
 import struct
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from wowcli.packet import PacketGuid
 
@@ -135,6 +135,13 @@ def equipment_slots(player, inventory_field):
             if guid:
                 slots[slot] = guid
     return slots
+
+
+def carried_counts(player):
+    counts = Counter()
+    for _, _, _, entry, count in player.inventory():
+        counts[entry] += count
+    return counts
 
 
 def carried_space(player, carried, equipped):

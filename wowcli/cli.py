@@ -58,7 +58,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flying_mount, movement_root, transport_ride, transports, travel
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -219,11 +219,7 @@ CMSG_QUESTGIVER_ACCEPT_QUEST = 0x06D1
 CMSG_QUESTGIVER_COMPLETE_QUEST = 0x0659
 CMSG_QUESTGIVER_CHOOSE_REWARD = 0x07CB
 
-CMSG_LOOT_ROLL = 0x15C2
 CMSG_LOOT_MASTER_GIVE = 0x1DE1
-SMSG_LOOT_START_ROLL = 0x0EAA
-SMSG_LOOT_ROLL = 0x1840
-SMSG_LOOT_ROLL_WON = 0x0A3A
 
 CMSG_LFG_JOIN = 0x046B
 CMSG_LFG_SET_ROLES = 0x08A2
@@ -1166,9 +1162,7 @@ class WorldClient:
         self.move_guid = None         # `mover` verb: guid that move_stop/face/goto/walk stamp into MSG_MOVE_* (a driven vehicle); None = the character
         self.loot_state = loot.LootSession()
         self.fishing = fishing.Fishing(UF_GO_CREATED_BY, UF_GO_BYTES_1)
-        self.roll_guid = None
-        self.roll_item_slot = None
-        self.roll_item_id = None
+        self.loot_rolls = loot_rolls.LootRolls()
         self.resurrect_request_guid = None
         self.summon_request_guid = None
         # S2 (issue #191): area-trigger enter/leave edge tracking and
@@ -1665,6 +1659,8 @@ class WorldClient:
                 session.emit_data(self, "character_left", previous)
             return
         self.play.on_packet(op, body)
+        if op in (SMSG_UPDATE_OBJECT, SMSG_COMPRESSED_UPDATE_OBJECT):
+            self.loot_rolls.check_receipts(self)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
         if self.play.flight.pending:
@@ -2012,6 +2008,7 @@ class WorldClient:
             self.instance_encounters.reset()
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
+            self.loot_rolls.leave_map()
             self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
             self.scenario.reset()
@@ -2121,12 +2118,11 @@ class WorldClient:
                 log("loot decode failed for 0x%04X: %s" % (op, exc))
                 if op == loot.packets.RESPONSE:
                     self.emit("loot_response", ok=0)
-        elif op == SMSG_LOOT_START_ROLL:
-            self._parse_loot_start_roll(body)
-        elif op == SMSG_LOOT_ROLL:
-            self._parse_loot_roll(body)
-        elif op == SMSG_LOOT_ROLL_WON:
-            self._parse_loot_roll_won(body)
+        elif op in loot_roll_packets.DECODERS:
+            try:
+                self.loot_rolls.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("loot roll decode failed for 0x%04X: %s" % (op, exc))
         elif op in (trade.STATUS, trade.OFFER):
             try:
                 reader = ByteReader(body)
@@ -3604,32 +3600,12 @@ class WorldClient:
     def loot_all(self, wait=3.0):
         return loot.take_all(self, BitWriter, wait, UF_PLAYER_COINAGE)
 
-    _ROLL_CHOICES = {"pass": 0, "need": 1, "greed": 2}
-
-    def loot_roll(self, choice):
-        """CMSG_LOOT_ROLL (GroupHandler.cpp:638-666): u8 itemSlot, u8
-        rollType, bits [7,1,2,0,6,3,4,5], byteseq [0,2,7,3,1,5,4,6]. Needs a
-        prior SMSG_LOOT_START_ROLL (self.roll_guid/roll_item_slot)."""
-        rt = self._ROLL_CHOICES.get(str(choice).lower())
-        if rt is None or self.roll_guid is None:
-            log("roll: no active roll (need an SMSG_LOOT_START_ROLL first) or bad choice %r" % choice)
-            return
-        g = self.roll_guid
-        gb = g.to_bytes(8, "little")
-        bw = BitWriter()
-        for idx in (7, 1, 2, 0, 6, 3, 4, 5):
-            bw.bit(gb[idx] != 0)
-        body = struct.pack("<BB", self.roll_item_slot or 0, rt) + bw.flush() + guid_byte_seq(g, (0, 2, 7, 3, 1, 5, 4, 6))
-        self.send_packet(CMSG_LOOT_ROLL, body)
-        log("sent CMSG_LOOT_ROLL choice=%s item=%s" % (choice, self.roll_item_id))
-        self.emit("roll_sent", choice=choice, item=self.roll_item_id)
-
     def loot_master_give(self, slot, target_guid):
         """CMSG_LOOT_MASTER_GIVE (LootHandler.cpp:582-637), one item: bits
         target[0,2,4,1,7,6], size=ReadBits(23)=1, lootGuid mask
         [6,1,7,0,3,4,5,2], target[3,5]; bytes slot(u8), lootGuid byteseq
         [3,0,6,7,1,4,2,5], target byteseq [4,5,2,3,6,0,7,1]."""
-        g = self.roll_guid or self.loot_state.source_guid or 0
+        g = self.loot_rolls.last_guid or self.loot_state.source_guid or 0
         t = int(target_guid)
         gb = g.to_bytes(8, "little")
         tb = t.to_bytes(8, "little")
@@ -3648,143 +3624,6 @@ class WorldClient:
         self.send_packet(CMSG_LOOT_MASTER_GIVE, body)
         log("sent CMSG_LOOT_MASTER_GIVE slot=%s target=%d loot=%d" % (slot, t, g))
         self.emit("master_give", slot=slot, target=t)
-
-    # --- S1b: loot roll SMSG parses ------------------------------------------
-    def _parse_loot_start_roll(self, body):
-        """SMSG_LOOT_START_ROLL (Group.cpp:848-895 BuildStartLootRollPacket)."""
-        try:
-            r = ByteReader(body)
-            r.read_bits(3)                      # expect 7
-            item_slot_zero = r.read_bit()
-            r.read_bit()                        # always 0
-            gm = [0] * 8
-            for idx in (3, 1, 7, 6, 2, 4, 5, 0):
-                gm[idx] = r.read_bit()
-            r.read_bit()                        # !unk56, always 1
-            r.read_bits(2)                       # expect 3
-            g = [0] * 8
-            g[7] = r.read_byte_seq(gm[7])
-            r.read_i32()                          # itemRandomPropId
-            g[5] = r.read_byte_seq(gm[5])
-            r.read_u32()                          # mapid
-            r.read_u32()                          # itemRandomSuffix
-            item_slot = 0 if item_slot_zero else r.read_u8()
-            g[4] = r.read_byte_seq(gm[4])
-            g[0] = r.read_byte_seq(gm[0])
-            g[3] = r.read_byte_seq(gm[3])
-            g[2] = r.read_byte_seq(gm[2])
-            r.read_u32()                          # unk counter
-            item_id = r.read_u32()
-            r.read_u8()                            # vote mask
-            r.read_u32()                           # item count
-            r.read_u8()                            # "I dunno" byte
-            countdown = r.read_u32()
-            g[6] = r.read_byte_seq(gm[6])
-            r.read_u32()                            # display id
-            g[1] = r.read_byte_seq(gm[1])
-            loot_guid = int.from_bytes(bytes(g), "little")
-            self.roll_guid = loot_guid
-            self.roll_item_slot = item_slot
-            self.roll_item_id = item_id
-            self.emit("roll_start", item=item_id, slot=item_slot, guid=loot_guid, countdown=countdown)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_LOOT_START_ROLL parse failed: %s" % exc)
-
-    _ROLL_TYPE_NAMES = {0: "pass", 1: "need", 2: "greed", 3: "disenchant"}
-
-    def _parse_loot_roll(self, body):
-        """SMSG_LOOT_ROLL (Group.cpp:919-984 Group::SendLootRoll)."""
-        try:
-            r = ByteReader(body)
-            lm = [0] * 8
-            tm = [0] * 8
-            lm[6] = r.read_bit(); tm[6] = r.read_bit(); lm[5] = r.read_bit(); lm[7] = r.read_bit()
-            r.read_bit()                        # byte0x30==0, always true
-            tm[3] = r.read_bit(); tm[7] = r.read_bit(); lm[4] = r.read_bit()
-            item_slot_zero = r.read_bit()
-            lm[0] = r.read_bit(); lm[2] = r.read_bit(); tm[1] = r.read_bit(); tm[0] = r.read_bit()
-            r.read_bit()                        # 0x3C
-            r.read_bits(2)                        # 0x34, expect 3
-            lm[3] = r.read_bit()
-            r.read_bit()                          # 0x64
-            tm[5] = r.read_bit()
-            r.read_bits(3)                        # 0x38, expect 3
-            tm[4] = r.read_bit(); tm[2] = r.read_bit(); lm[1] = r.read_bit()
-
-            lg = [0] * 8
-            tg = [0] * 8
-            lg[7] = r.read_byte_seq(lm[7]); tg[6] = r.read_byte_seq(tm[6])
-            lg[0] = r.read_byte_seq(lm[0]); lg[5] = r.read_byte_seq(lm[5]); lg[3] = r.read_byte_seq(lm[3])
-            item_slot = 0 if item_slot_zero else r.read_u8()
-            r.read_u32()                          # display id
-            r.read_i32()                           # itemRandomPropId
-            r.read_u32()                           # itemRandomSuffix
-            r.read_u32()                           # unk counter
-            lg[1] = r.read_byte_seq(lm[1]); lg[4] = r.read_byte_seq(lm[4])
-            tg[2] = r.read_byte_seq(tm[2]); lg[2] = r.read_byte_seq(lm[2])
-            item_id = r.read_u32()
-            tg[4] = r.read_byte_seq(tm[4])
-            roll_number = r.read_u32()
-            lg[6] = r.read_byte_seq(lm[6]); tg[1] = r.read_byte_seq(tm[1]); tg[0] = r.read_byte_seq(tm[0])
-            roll_type = r.read_u8()
-            tg[7] = r.read_byte_seq(tm[7])
-            r.read_u32()                           # item count
-            tg[5] = r.read_byte_seq(tm[5]); tg[3] = r.read_byte_seq(tm[3])
-
-            looted_guid = int.from_bytes(bytes(lg), "little")
-            target_guid = int.from_bytes(bytes(tg), "little")
-            self.emit("roll", item=item_id, slot=item_slot, by=target_guid,
-                      choice=self._ROLL_TYPE_NAMES.get(roll_type, roll_type),
-                      number=roll_number, guid=looted_guid)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_LOOT_ROLL parse failed: %s" % exc)
-
-    def _parse_loot_roll_won(self, body):
-        """SMSG_LOOT_ROLL_WON (Group.cpp:986-1045 Group::SendLootRollWon)."""
-        try:
-            r = ByteReader(body)
-            tm = [0] * 8
-            lm = [0] * 8
-            tm[0] = r.read_bit(); lm[3] = r.read_bit()
-            r.read_bits(2)                        # 0x30, expect 0
-            tm[3] = r.read_bit(); tm[2] = r.read_bit(); tm[6] = r.read_bit(); tm[7] = r.read_bit()
-            r.read_bit()                          # byte0x2C==0, always true
-            lm[7] = r.read_bit(); lm[1] = r.read_bit(); tm[4] = r.read_bit(); tm[1] = r.read_bit()
-            lm[4] = r.read_bit(); tm[5] = r.read_bit()
-            r.read_bits(3)                        # 0x34, expect 0
-            lm[0] = r.read_bit(); lm[2] = r.read_bit()
-            item_slot_zero = r.read_bit()
-            r.read_bit()                          # byte0x38!=0, always false
-            lm[6] = r.read_bit(); lm[5] = r.read_bit()
-
-            r.read_u32()                            # unk counter
-            r.read_u32()                            # display id
-            tg = [0] * 8
-            lg = [0] * 8
-            tg[2] = r.read_byte_seq(tm[2]); lg[7] = r.read_byte_seq(lm[7])
-            r.read_i32()                             # itemRandomPropId
-            tg[5] = r.read_byte_seq(tm[5]); lg[3] = r.read_byte_seq(lm[3])
-            tg[7] = r.read_byte_seq(tm[7]); lg[1] = r.read_byte_seq(lm[1])
-            lg[2] = r.read_byte_seq(lm[2]); lg[0] = r.read_byte_seq(lm[0])
-            tg[3] = r.read_byte_seq(tm[3])
-            roll_number = r.read_i32()
-            r.read_u32()                             # itemRandomSuffix
-            lg[6] = r.read_byte_seq(lm[6]); tg[1] = r.read_byte_seq(tm[1]); tg[4] = r.read_byte_seq(tm[4])
-            roll_type = r.read_u8()
-            tg[6] = r.read_byte_seq(tm[6])
-            item_slot = 0 if item_slot_zero else r.read_u8()
-            lg[4] = r.read_byte_seq(lm[4])
-            item_id = r.read_u32()
-            lg[5] = r.read_byte_seq(lm[5]); tg[0] = r.read_byte_seq(tm[0])
-            r.read_u32()                             # item count
-
-            target_guid = int.from_bytes(bytes(tg), "little")
-            looted_guid = int.from_bytes(bytes(lg), "little")
-            self.emit("roll_won", item=item_id, slot=item_slot, winner=target_guid,
-                      choice=self._ROLL_TYPE_NAMES.get(roll_type, roll_type),
-                      number=roll_number, guid=looted_guid)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_LOOT_ROLL_WON parse failed: %s" % exc)
 
     # --- S1b: LFG / BG group queue -------------------------------------------
     def lfg_join(self, dungeon_id, roles=0, comment=""):
@@ -4797,8 +4636,8 @@ def run_verb(w, args_cli, line, *, strict=False):
             w.loot_release()
         else:
             w.release_spirit()
-    elif verb == "roll":
-        w.loot_roll(rest[0])
+    elif verb in loot_rolls.COMMANDS:
+        w.loot_rolls.execute(w, BitWriter, verb, rest)
     elif verb == "master-give":
         target = resolve(rest[1])
         if target:
