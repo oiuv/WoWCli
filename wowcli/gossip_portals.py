@@ -1,4 +1,4 @@
-"""Cross-map destinations offered through ordinary 18414 conversations."""
+"""Travel destinations offered through ordinary 18414 conversations."""
 
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -24,6 +24,21 @@ SCRIPTED_CHOICES = {
 # These C++ choices use a native menu option and a spell destination stored in the dump.
 SCRIPTED_SPELL_CHOICES = {
     ("unit", "npc_zephyr", 530): (9205, 0, 37778),
+}
+
+# SpellMgr assigns the database destination to effect 0 for these Ulduar spells.
+INSTANCE_CHECKPOINTS = {
+    ("go", "go_ulduar_teleporter", 603): {
+        64014: "Teleport to the Expedition Base Camp.",
+        64032: "Teleport to the Formation Grounds.",
+        64028: "Teleport to the Colossal Forge.",
+        64031: "Teleport to the Scrapyard.",
+        64030: "Teleport to the Antechamber of Ulduar.",
+        64029: "Teleport to the Shattered Walkway.",
+        64024: "Teleport to the Conservatory of Life.",
+        64025: "Teleport to the Spark of Imagination.",
+        64027: "Teleport to the Prison of Yogg-Saron.",
+    },
 }
 
 
@@ -164,9 +179,22 @@ def export_gossip_portals(lines):
     result = []
     for kind, spawn, entry, source, spawn_mask, spawn_script, coordinates in spawns:
         scripted = scripted_templates.get((kind, entry))
-        if scripted is not None and spawn_mask & 1:
+        if scripted is not None and spawn_mask:
             name, template_script = scripted
             script_key = kind, spawn_script or template_script, source
+            if script_key in INSTANCE_CHECKPOINTS:
+                entrance = _coordinates(coordinates)
+                for spell, option in INSTANCE_CHECKPOINTS[script_key].items():
+                    destinations = [
+                        {"target_map": target, "destination": position, "spell_effect": None}
+                        for target, position, effect in targets.get(spell, ())
+                        if target == source and effect == 0 and math.dist(entrance, position) > 2.0
+                    ]
+                    if destinations:
+                        result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
+                                           entrance=entrance, choices=[(None, option)], targets=destinations,
+                                           instance_checkpoint=True))
+        if scripted is not None and spawn_mask & 1:
             for race, option, target, position in SCRIPTED_CHOICES.get(script_key, ()):
                 result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
                                    entrance=_coordinates(coordinates), choices=[(None, option)], required_race=race,
@@ -204,14 +232,16 @@ def load_gossip_portals(rows, teleport_effects):
         source, kind = int(row["map_id"]), row["source_kind"]
         spawn, entry = int(row["spawn_id"]), int(row["entry"])
         race = row.get("required_race")
-        if race is None:
-            choices = tuple((int(menu), int(option)) for menu, option in row["choices"])
-            valid_choices = choices and all(menu > 0 and option >= 0 for menu, option in choices)
-        else:
+        if race is not None:
             race = int(race)
+        checkpoint = row.get("instance_checkpoint") is True
+        if race is not None or checkpoint:
             choices = tuple((menu, option) for menu, option in row["choices"])
             valid_choices = (len(choices) == 1 and choices[0][0] is None
                              and isinstance(choices[0][1], str) and bool(choices[0][1].strip()))
+        else:
+            choices = tuple((int(menu), int(option)) for menu, option in row["choices"])
+            valid_choices = choices and all(menu > 0 and option >= 0 for menu, option in choices)
         if source < 0 or kind not in ("unit", "go") or min(spawn, entry) < 1 or not valid_choices:
             raise ValueError("invalid gossip portal fields")
         destinations = {
@@ -221,6 +251,6 @@ def load_gossip_portals(rows, teleport_effects):
         if len(destinations) != 1:
             continue
         map_id, position = destinations.pop()
-        if map_id >= 0 and map_id != source:
+        if map_id >= 0 and (map_id == source) == checkpoint:
             yield GossipPortal(kind, spawn, entry, str(row["name"]), source, _coordinates(row["entrance"]),
                                choices, map_id, position, race)

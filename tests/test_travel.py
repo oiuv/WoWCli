@@ -210,6 +210,77 @@ class GossipPortalTests(unittest.TestCase):
         self.assertEqual(exported(), [])
 
 
+    def test_ulduar_exports_native_checkpoints_for_raid_spawns(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 50
+        template[0], template[1], template[3], template[48] = 194569, 10, "Ulduar Teleporter", "go_ulduar_teleporter"
+        spawn = [0] * 23
+        spawn[:6] = [73286, 194569, 603, 4273, 4665, 24]
+        spawn[9:12] = [-706.122, -92.6024, 429.876]
+        spawn[20] = ""
+        rows = export_gossip_portals([
+            sql("gameobject_template", template), sql("gameobject", spawn),
+            sql("spell_target_position", [64014, 0, 603, -706.122, -92.6, 429.876, 0]),
+            sql("spell_target_position", [64032, 0, 603, 131.248, -35.38, 409.803, 0]),
+        ])
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["instance_checkpoint"])
+        portal, = load_gossip_portals(rows, ())
+        self.assertEqual(portal, GossipPortal(
+            "go", 73286, 194569, "Ulduar Teleporter", 603, tuple(spawn[9:12]),
+            ((None, "Teleport to the Formation Grounds."),), 603, (131.248, -35.38, 409.803),
+        ))
+        self.assertEqual(travel.plan_route([portal], 603, portal.entrance, 603, portal.destination), [portal])
+
+    def test_same_map_gossip_requires_a_fresh_teleport_at_the_expected_checkpoint(self):
+        destination = (131.248, -35.38, 409.803)
+        portal = GossipPortal("go", 73286, 194569, "Ulduar Teleporter", 603, (0, 0, 0),
+                              ((None, "Teleport to the Formation Grounds."),), 603, destination)
+        world = self.world
+        world.map_id = 603
+        world.gameobject_use = Mock(side_effect=lambda _: setattr(world, "gossip", {"guid": 19, "menu": 0, "options": []}))
+        world.play.teleport_arrival = {"map_id": 603, "position": destination, "kind": "same_map"}
+
+        self.assertEqual(travel._cross_gossip(world, portal, lambda: 10), {
+            "status": "gossip_option_unavailable", "observed_menu_id": 0, "offered_options": [],
+        })
+        world.gossip_select.assert_not_called()
+
+        def open_portal(_guid):
+            world.gossip = {"guid": 19, "menu": 0, "options": [
+                {"id": 1, "text": "Teleport to the Formation Grounds.", "coded": False, "money": 0},
+            ]}
+
+        world.gameobject_use.side_effect = open_portal
+        self.assertEqual(travel._cross_gossip(world, portal, lambda: 10)["status"], "portal_unconfirmed")
+        for position, expected in (((100, -35, 409), "unexpected_arrival"), (destination, "arrived")):
+            with self.subTest(expected=expected):
+                def move(*_):
+                    world.play.teleport_arrival = {"map_id": 603, "position": position, "kind": "same_map"}
+                world.gossip_select.side_effect = move
+                self.assertEqual(travel._cross_gossip(world, portal, lambda: 10)["status"], expected)
+
+
+    def test_travel_uses_native_menu_to_avoid_reopening_the_same_locked_pad(self):
+        locked = GossipPortal("go", 73286, 194569, "Ulduar Teleporter", 603, (0, 0, 0),
+                              ((None, "Formation Grounds"),), 603, (120, 0, 0))
+        alternate = GossipPortal("go", 73286, 194569, "Ulduar Teleporter", 603, (0, 0, 0),
+                                 ((None, "Colossal Forge"),), 603, (122, 0, 0))
+        play = SimpleNamespace(is_dead=lambda: False, pending_worldport=None, walk_to=Mock(return_value="ok"))
+        world = SimpleNamespace(map_id=603, pos=(0, 0, 0), play=play)
+        with patch.object(travel, "_cross_gossip", return_value={
+            "status": "gossip_option_unavailable", "observed_menu_id": 0, "offered_options": ["Base Camp"],
+        }) as cross:
+            report = travel.follow_route(world, [locked, alternate], 603, locked.destination,
+                                         travel.TravelDeadline(30))
+        cross.assert_called_once()
+        play.walk_to.assert_called_once()
+        self.assertEqual(report["status"], "arrived")
+        self.assertEqual([leg["status"] for leg in report["legs"]], ["gossip_option_unavailable"])
+
+
 class TransportRouteTests(unittest.TestCase):
     def setUp(self):
         origin = Dock(PathNode(6, 1, (0.0, 0.0, 0.0), 2, 60), 30_000, 90_000, 0.0)

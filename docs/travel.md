@@ -89,6 +89,36 @@ Zephyr's option through `travel-to 1` and received the server-confirmed
 arrival at the Caverns of Time. The fixture set the starting reputation
 and positioned both characters near Zephyr.
 
+### Ulduar checkpoints
+
+Re-export `travel-portals.json` to include Ulduar's teleport pads. While
+inside map 603, preview or follow a route to a checkpoint's coordinates:
+
+```text
+travel-route 603 131.248,-35.38,409.803
+travel-to 603 131.248,-35.38,409.803
+travel-to 603 -706.122,-92.60,429.876
+```
+
+The first destination is the Formation Grounds. The second
+`travel-to` returns to the Expedition Base Camp. The route preview
+shows destinations from the realm's data. During execution, WoWCli
+opens the pad's current menu and uses the free option only if the
+instance offers it. Missing choices report `gossip_option_unavailable`
+on that leg. A successful leg records the server's same-map landing
+near the requested checkpoint.
+When a choice is absent, the current route skips the other choices that
+the same pad did not offer and can continue on foot.
+
+On an isolated 5.4.8 realm, an ordinary character walked through the
+Ulduar entrance. The initial menu and the menu after the first colossus
+offered only the Base Camp. A route to the locked Formation Grounds read
+the menu once and left the character on foot. After the second colossus
+was defeated, the server offered the Formation Grounds. The character
+used the native pads to reach it and return to Base Camp. Both arrivals
+were confirmed by server movement updates. The fixture allowed solo raid
+entry, positioned the character and reduced the two colossi's health.
+
 ## Leaving the Wandering Isle
 
 After completing New Allies (29800), accept A New Fate (31450) and bring your

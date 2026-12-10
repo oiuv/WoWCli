@@ -139,19 +139,28 @@ def reachable_trigger(world, trigger, position):
     return None
 
 
+def _portal_arrival(play, portal):
+    if portal.source_map == portal.target_map:
+        return play.teleport_arrival
+    return play.cross_map_arrival
+
+
 def _wait_arrival(world, portal, previous, remaining):
     play = world.play
 
     def arrived():
-        return play.cross_map_arrival is not None and play.cross_map_arrival is not previous
+        record = _portal_arrival(play, portal)
+        return record is not None and record is not previous
 
     if not arrived() and remaining() > 0:
         play._wait(arrived, min(12.0, remaining()))
     if not arrived():
         return {"status": "portal_unconfirmed"}
-    arrival = play.cross_map_arrival
-    status = "arrived" if arrival["map_id"] == world.map_id == portal.target_map else "unexpected_arrival"
-    return {"status": status, "arrival": arrival}
+    arrival = _portal_arrival(play, portal)
+    expected = arrival["map_id"] == world.map_id == portal.target_map
+    if portal.source_map == portal.target_map:
+        expected = expected and arrival["kind"] == "same_map" and math.dist(arrival["position"], portal.destination) <= 3
+    return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
 
 def _cross(world, portal, remaining):
@@ -253,8 +262,12 @@ def _cross_gossip(world, portal, remaining):
             options = [row for row in menu["options"] if row["id"] == selector]
             option = options[0] if len(options) == 1 else None
         if option is None or option["coded"] or option["money"]:
-            return {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"]}
-        previous, last_arrival = menu, play.cross_map_arrival
+            outcome = {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"]}
+            if portal.source_map == portal.target_map:
+                outcome["offered_options"] = [item["text"] for item in menu["options"]
+                                              if not item["coded"] and not item["money"]]
+            return outcome
+        previous, last_arrival = menu, _portal_arrival(play, portal)
         world.gossip_select(option["id"], source.guid, menu["menu"])
     return _wait_arrival(world, portal, last_arrival, remaining)
 
@@ -315,6 +328,12 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 report["unavailable_portal_spawns"].append(edge.spawn_id)
             elif isinstance(edge, GossipPortal):
                 report["unavailable_gossip_spawns"].append(edge.spawn_id)
+                if "offered_options" in outcome:
+                    offered = set(outcome["offered_options"])
+                    excluded.update(checkpoint.key for checkpoint in edges
+                                    if isinstance(checkpoint, GossipPortal) and checkpoint.spawn_id == edge.spawn_id
+                                    and checkpoint.source_map == checkpoint.target_map == edge.source_map
+                                    and checkpoint.choices[0][1] not in offered)
             else:
                 report["unreachable_triggers"].append(edge.trigger.id)
         elif (status in {"pier_unreachable", "insufficient_time_for_voyage"} and not world.on_transport
@@ -343,8 +362,9 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
 
 def available_edges(catalog, race=None, *, include_same_map=False):
     try:
-        portals = [portal for portal in catalog.travel_portals if not isinstance(portal, GossipPortal)
-                   or portal.required_race is None or portal.required_race == race]
+        portals = [portal for portal in catalog.travel_portals
+                   if (include_same_map or portal.source_map != portal.target_map)
+                   and (not isinstance(portal, GossipPortal) or portal.required_race in (None, race))]
     except (OSError, ValueError, struct.error):
         portals = []
     legs = transport_ride.ride_legs if include_same_map else transport_ride.cross_map_legs
