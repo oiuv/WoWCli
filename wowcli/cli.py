@@ -56,7 +56,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flying_mount, movement_root, transport_ride, transports, travel
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -1170,6 +1170,7 @@ class WorldClient:
         self.group_guid = None
         self.leader_guid = None
         self.loot_method = None
+        self.raid_difficulty = None
         self.dungeon_difficulty = None   # #373: last SMSG_SET_DUNGEON_DIFFICULTY value (sent at login and on every change)
         # S1b (issue #172): harness-supplied guids (from `.botscenario` SOAP
         # replies, see run_verb's `botscenario` verb), loot/roll/trade/death state.
@@ -1224,6 +1225,7 @@ class WorldClient:
         self.challenge_mode = challenge_mode.ChallengeMode()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.instance_encounters = instance_activity.InstanceEncounters()
+        self.instance_progress = instance_progress.InstanceProgress()
         self.scenario = scenario.Scenario()
         self.pvp_match = pvp.PvpMatch()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
@@ -1827,6 +1829,10 @@ class WorldClient:
         elif op in (SMSG_BATTLEFIELD_MGR_ENTERED, SMSG_BATTLEFIELD_MGR_EJECTED, SMSG_BATTLEFIELD_MGR_QUEUE_REQUEST_RESPONSE):
             log("%s (battlefield manager)" % OPCODE_NAMES.get(op, hex(op)))
             self.events.append(("bf_" + OPCODE_NAMES[op].split("MGR_")[1].lower(), body[:16].hex()))
+        elif op == instance_progress.RAID_DIFFICULTY:
+            if len(body) == 4:
+                self.raid_difficulty = struct.unpack("<I", body)[0]
+                self.emit("raid_difficulty", mode=self.raid_difficulty)
         elif op == SMSG_SET_DUNGEON_DIFFICULTY:
             # #373: Player::SendDungeonDifficulty (Player.cpp:22163): one uint32 (sent at login, Player.cpp:25336, and to every
             # group member when the leader changes it).
@@ -1878,7 +1884,9 @@ class WorldClient:
             try:
                 self.lfg_queue.receive(self, op, ByteReader(body))
                 if op == PLAYER_REWARD:
-                    self.scenario.observe_completion(self, self.lfg_queue.match.last_completion)
+                    completion = self.lfg_queue.match.last_completion
+                    self.scenario.observe_completion(self, completion)
+                    self.instance_progress.observe_settlement(self, completion)
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG queue decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_DUEL_REQUESTED:
@@ -2014,6 +2022,7 @@ class WorldClient:
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
             self.instance_encounters.reset()
+            self.instance_progress.reset()
             self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
             self.scenario.reset()
@@ -2186,7 +2195,9 @@ class WorldClient:
             self.emit("observed", op="SMSG_ATTACKERSTATEUPDATE", size=len(body))
         elif op in combat_log.DECODERS:
             try:
-                self.combat_log.receive(self, op, ByteReader(body))
+                record = self.combat_log.receive(self, op, ByteReader(body))
+                if op == combat_log.PARTY_KILL:
+                    self.instance_progress.observe_kill(self, record)
             except (IndexError, ValueError, struct.error) as exc:
                 log("combat log decode failed for 0x%04X: %s" % (op, exc))
         elif op in OBSERVED_470:
@@ -4374,6 +4385,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "instance-encounters":
         w.instance_encounters.execute(w, rest)
+        return
+    if verb == "instance-progress":
+        w.instance_progress.execute(w, rest)
         return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)

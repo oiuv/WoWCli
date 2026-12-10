@@ -303,7 +303,7 @@ verb in `wowcli/cli.py`.
 | Combat log | `combat-log [GUID\|all] [limit=N] [type=damage\|heal\|kill]`. [Combat records](docs/combat-state.md#combat-log) |
 | Spellbook and action bar | `spellbook [NAME_OR_ID]`, `action-bar [SLOT]`, `action-set SLOT SPELL_ID`, `action-clear SLOT`, `action-cast SLOT [GUID] [timeout=SECONDS]`. [Commands and results](docs/combat-state.md#spellbook-and-action-bar) |
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |
-| Dungeon finder | `lfg-list [ID_OR_NAME]`, `lfr-progress [ID_OR_NAME]`, `lfg-locks [ID_OR_NAME]`, `lfg-party-locks [ID_OR_NAME]`, `lfg-status [QUEUE_ID]`, `instance-encounters`, `scenario-state`, `scenario-pois [all]`, `lfg-join`, `lfg-roles`, `lfg-accept`, `lfg-teleport`, `lfg-leave`. [Dungeon Finder guide](docs/dungeon-finder.md), [Scenario guide](docs/scenarios.md) |
+| Dungeon finder | `lfg-list [ID_OR_NAME]`, `lfr-progress [ID_OR_NAME]`, `lfg-locks [ID_OR_NAME]`, `lfg-party-locks [ID_OR_NAME]`, `lfg-status [QUEUE_ID]`, `instance-encounters`, `instance-progress`, `scenario-state`, `scenario-pois [all]`, `lfg-join`, `lfg-roles`, `lfg-accept`, `lfg-teleport`, `lfg-leave`. [Dungeon Finder guide](docs/dungeon-finder.md), [Scenario guide](docs/scenarios.md) |
 | Battlegrounds and arenas | `bg-join`, `bg-accept`, `bg-leave`, `bg-queue-leave`, `arena-join SLOT`, `pvp-status [refresh]`. [PvP guide](docs/pvp.md) |
 | Achievements | `achievements [ID_OR_NAME]`, `achievement-info ACHIEVEMENT_ID`, `achievement-progress [CRITERION_ID]`. [Achievement journal](docs/achievements.md) |
 | Character | `character-stats`, `create NAME RACE CLASS [gender]`. [Character sheet](docs/combat-state.md#character-sheet) |

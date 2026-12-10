@@ -9,7 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
-from wowcli import portal_data, scenario_data, transport_data
+from wowcli import encounter_data, portal_data, scenario_data, transport_data
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -32,6 +32,7 @@ LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "challenge-map": "MapChallengeMode.db2",
     "dungeon-encounter": "DungeonEncounter.dbc",
+    "map-difficulty": "MapDifficulty.dbc",
     "item-base": "Item.db2",
     "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
@@ -182,6 +183,20 @@ class ClientCatalog:
         shared = self.dungeon_encounters.get((map_id, 0), {})
         exact = self.dungeon_encounters.get((map_id, difficulty_id), {})
         return shared | exact
+
+    @cached_property
+    def map_difficulties(self):
+        table, _ = self._table("map-difficulty")
+        if table.fields != 7:
+            raise ValueError("expected the seven-column MapDifficulty.dbc from build 18414")
+        result = {}
+        for row in table.records.values():
+            result.setdefault(table.number(row, 1), set()).add(table.number(row, 2))
+        return result
+
+    @cached_property
+    def encounter_credit_index(self):
+        return encounter_data.load_credit_index(self.directory)
 
     @cached_property
     def challenge_medal_times(self):
@@ -849,6 +864,11 @@ class ClientCatalog:
             if table.fields != 19:
                 raise ValueError("expected the 19-column Map.dbc from build 18414")
             result.update(name=table.text(row, 5), instance_type=table.number(row, 2))
+        elif kind == "dungeon-encounter":
+            if table.fields != 9:
+                raise ValueError("expected the nine-column DungeonEncounter.dbc from build 18414")
+            result.update(map_id=table.number(row, 1), difficulty_id=table.signed_number(row, 2),
+                          index=table.number(row, 4), name=table.text(row, 5))
         elif kind == "lfg-dungeon":
             if table.fields != 29:
                 raise ValueError("expected the 29-column LfgDungeons.dbc from build 18414")
@@ -912,7 +932,8 @@ def run_data(args):
     lookup.add_argument("id", type=int)
     lookup.add_argument("--data", type=Path, help="data directory containing dbc/")
     lookup.add_argument("--locale", help="prefer an available locale subdirectory")
-    exporters = {"scenario-pois": (scenario_data.read_dump, "scenario marker"),
+    exporters = {"instance-encounters": (encounter_data.read_dump, "instance encounter credit"),
+                 "scenario-pois": (scenario_data.read_dump, "scenario marker"),
                  "travel-portals": (portal_data.read_dump, "portal destination"),
                  "travel-transports": (transport_data.read_dump, "boat and zeppelin route")}
     for name, (_, label) in exporters.items():

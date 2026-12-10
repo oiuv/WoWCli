@@ -114,7 +114,8 @@ class CombatLog:
             raise ValueError("unexpected combat log trailer")
         if result is not None:
             source, target, detail = result
-            self.record(world, source, target, detail)
+            return self.record(world, source, target, detail)
+        return None
 
     def damage(self, world, hit, method):
         spell = hit.get("spell")
@@ -155,6 +156,7 @@ class CombatLog:
         self.events.append(row)
         if world.char_guid and world.char_guid in (source, target):
             emit_data(world, "combat_event", row)
+        return row
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
