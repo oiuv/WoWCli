@@ -551,3 +551,45 @@ class OutdoorBattlefieldTests(unittest.TestCase):
         self.assertEqual(status["status"], "awaiting_world_states")
         self.assertEqual(status["objectives"], {})
         self.assertEqual(self.events, [])
+
+    def test_halaa_updates_guard_count_and_roosts_and_clears_on_zone_change(self):
+        self.world.map_id = 530
+        self.snapshot(3518, {2493: 15, 2491: 15, 2495: 0, 2673: 1, 2502: 1, 2760: 1, 2762: 1})
+        for field, value in ((2491, 14), (2760, 0), (2668, 1), (2495, 1), (2494, 34), (2497, 15)):
+            self.match.observe_world_state(self.world, field, value)
+        self.match.execute(self.world, ["refresh"])
+        status = self.events[-1][1]
+        self.assertEqual((status["battlefield"], status["refresh"]), ("halaa", "passive"))
+        self.assertEqual(status["objectives"], {
+            "halaa": "alliance", "defending_team": "alliance", "guards_remaining": 14, "guard_limit": 15,
+            "north_roost": "horde_destroyed", "south_roost": "horde_ready",
+            "west_roost": None, "east_roost": None, "capture_bar_visible": 1,
+            "capture_bar_progress": 34, "capture_bar_neutral_percent": 15,
+        })
+        event_count = len(self.events)
+        for field in (2502, 2493, 2491, 2673):
+            self.match.observe_world_state(self.world, field, 0)
+        self.assertEqual(len(self.events), event_count)
+
+        self.snapshot(3483, {2478: 0, 2476: 1, 2483: 1, 2482: 1, 2472: 1})
+        self.match.observe_world_state(self.world, 2491, 12)
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["battlefield"], "hellfire_peninsula")
+        self.assertEqual(status["objectives"]["broken_hill"], "alliance")
+        self.assertNotIn("guards_remaining", status["objectives"])
+        self.assertNotIn(2491, status["world_states"])
+
+    def test_halaa_neutral_hides_the_default_guard_count(self):
+        self.world.map_id = 530
+        self.snapshot(3518, {2493: 15, 2491: 15, 2502: 0, 2503: 0, 2671: 1})
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(objectives["halaa"], "neutral")
+        self.assertIsNone(objectives["guards_remaining"])
+        self.assertEqual(objectives["guard_limit"], 15)
+
+    def test_halaa_fallback_waits_for_a_nonzero_guard_limit(self):
+        self.world.map_id = 530
+        self.snapshot(3518, {2493: 0, 2491: 0, 2671: 0})
+        self.assertEqual(self.match.snapshot(self.world)["status"], "awaiting_world_states")
+        self.assertEqual(self.match.snapshot(self.world)["objectives"], {})
+        self.assertEqual(self.events, [])

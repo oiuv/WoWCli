@@ -3,7 +3,7 @@
 import time
 
 from wowcli.gameplay import (
-    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_hellfire, pvp_markers,
+    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_halaa, pvp_hellfire, pvp_markers,
     pvp_mines, pvp_scoreboard, pvp_strand, pvp_temple, pvp_tol_barad, pvp_wintergrasp,
 )
 from wowcli.session import emit_data
@@ -39,7 +39,7 @@ OBJECTIVE_ICON_FIELDS.update({
 
 OUTDOOR_BATTLEFIELDS = {
     (battlefield.MAP_ID, battlefield.ZONE_ID): battlefield
-    for battlefield in (pvp_hellfire, pvp_tol_barad, pvp_wintergrasp)
+    for battlefield in (pvp_halaa, pvp_hellfire, pvp_tol_barad, pvp_wintergrasp)
 }
 OUTDOOR_MAPS = {map_id for map_id, _ in OUTDOOR_BATTLEFIELDS}
 

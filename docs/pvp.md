@@ -102,6 +102,21 @@ On a realm that supplies only the default tower icons, the client reports
 `awaiting_world_states`. Crossing into another Outland zone clears the
 Hellfire snapshot even though the map ID stays unchanged.
 
+## Halaa
+
+In Nagrand, `pvp-status` reports `battlefield: halaa`. The snapshot
+shows Halaa's map icon, its defending faction, its remaining guards
+and guard limit. While Halaa is neutral, `guards_remaining` is `null`.
+The snapshot also names the north, south, west and east wyvern roosts. Roost labels distinguish which faction can use a restored
+roost and which faction can repair a destroyed one. During a challenge
+the Halaa icon can be contested while the defending faction stays the
+same. Capture progress appears near the objective when the realm
+shows its bar. Refresh is passive.
+
+A realm that supplies only the default Nagrand world states reports
+`awaiting_world_states`. Entering another Outland zone clears the
+Halaa objectives and selects any objectives that belong to the new zone.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -355,3 +370,12 @@ the off request started the realm's timer and the on request cancelled
 it. After a second off request, the first off status was observed at
 the 305-second poll. The fixture positioned the character and shortened
 the tower capture timer. The PvP disable timer ran at its native length.
+
+On an isolated 5.4.8 realm, an ordinary Alliance character captured
+Halaa from neutral. A Horde character used Opening on the destroyed
+south wyvern roost, and an Alliance character used Opening on the
+bomb wagon to destroy it again. The Horde character then defeated a
+guard. Both sides received the change from 11 to 10 guards. The Alliance
+character entered Hellfire Peninsula and saw its tower states instead
+of Halaa's objectives. The fixture positioned the characters, shortened
+the capture timer and reduced guard health.
