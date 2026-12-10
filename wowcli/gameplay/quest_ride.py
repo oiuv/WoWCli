@@ -4,13 +4,16 @@ from dataclasses import dataclass
 import math
 import time
 
+from wowcli.gameplay import gossip
 from wowcli.gameplay.vehicles import BOARDING_RANGE
 from wowcli.session import emit_data
 
 
 DEFAULT_TIMEOUT = 170.0
 BOARDING_TIMEOUT = 12.0
+GOSSIP_TIMEOUT = 6.0
 LANDING_RADIUS = 12.0
+THUNDER_ISLE_DEPARTURE = "I`m ready to go"
 
 
 @dataclass(frozen=True)
@@ -20,10 +23,16 @@ class QuestRide:
     vehicle_entry: int
     target_map: int
     landing: tuple[float, float, float]
+    required_quest_status: str = "complete"
+    gossip_option: str | None = None
 
 
 RIDES = {
     27123: QuestRide(730, 45005, 45024, 646, (915.32, 503.90, -35.16)),  # Deepholm, Realm of Earth
+    32680: QuestRide(870, 70358, 70367, 1064, (6707.38, 6481.60, 4.71),
+                     required_quest_status="incomplete", gossip_option=THUNDER_ISLE_DEPARTURE),
+    32681: QuestRide(870, 70360, 70369, 1064, (5677.10, 6215.60, 13.01),
+                     required_quest_status="incomplete", gossip_option=THUNDER_ISLE_DEPARTURE),
 }
 
 
@@ -54,6 +63,34 @@ def _progress(world, quest, status):
     })
 
 
+def _start_ride(world, quest, ride, npc, position, deadline):
+    play = world.play
+    if play.quest_status(quest) != ride.required_quest_status:
+        return "quest_not_ready"
+    if time.monotonic() >= deadline:
+        return "timed_out"
+    if ride.gossip_option is None:
+        world.spellclick(npc.guid)
+        return None
+
+    world.gossip = None
+    play.face(position)
+    world.gossip_hello(npc.guid)
+    error = _await(world, min(deadline, time.monotonic() + GOSSIP_TIMEOUT), {ride.source_map},
+                   lambda: world.gossip is not None and world.gossip["guid"] == npc.guid,
+                   "gossip_unconfirmed")
+    if error:
+        return error
+    menu = world.gossip
+    option = gossip.free_text_option(menu, ride.gossip_option)
+    if option is None:
+        return "gossip_option_unavailable"
+    if play.quest_status(quest) != ride.required_quest_status:
+        return "quest_not_ready"
+    world.gossip_select(option["id"], npc.guid, menu["menu"])
+    return None
+
+
 def _take(world, quest, ride, deadline):
     play = world.play
     if world.map_id != ride.source_map:
@@ -62,7 +99,7 @@ def _take(world, quest, ride, deadline):
         return "character_unavailable"
     if play.vehicle or play.flight.airborne or world.on_transport:
         return "movement_unavailable"
-    if play.quest_status(quest) != "complete":
+    if play.quest_status(quest) != ride.required_quest_status:
         return "quest_not_ready"
 
     boarding = min((obj for obj in play.objects_of(ride.boarding_entry, ("unit",))
@@ -81,9 +118,9 @@ def _take(world, quest, ride, deadline):
     position = boarding_position()
     if result != "ok" or position is None or math.dist(world.pos, position) > BOARDING_RANGE + 1:
         return "boarding_npc_unreachable"
-    if time.monotonic() >= deadline:
-        return "timed_out"
-    world.spellclick(boarding.guid)
+    error = _start_ride(world, quest, ride, boarding, position, deadline)
+    if error:
+        return error
 
     error = _await(world, min(deadline, time.monotonic() + BOARDING_TIMEOUT), {ride.source_map},
                    lambda: _on_ride(world, ride.source_map, ride.vehicle_entry), "boarding_unconfirmed")

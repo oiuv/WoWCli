@@ -277,7 +277,7 @@ verb in `wowcli/cli.py`.
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
 | Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport) |
-| Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Deepholm quest flight](docs/travel.md#the-maelstrom-to-deepholm) |
+| Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |
 | Saved instances | `instance-lockouts [MAP_ID]`, `instance-lock-warning`, `instance-lock-response`, `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/contacts.md#guild) |

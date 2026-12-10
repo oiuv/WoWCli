@@ -454,7 +454,27 @@ second vehicle near the Temple of Earth. The flight leaves the quest
 ready to hand in. The default timeout is 170 seconds. The timeout
 limits how long the CLI waits for server confirmation.
 
+## The Isle of Thunder
+
+Accept **The Storm Gathers** at the Shado-Pan Garrison in Townlong Steppes.
+Horde characters run `quest-ride 32680` near Scout Captain Elsia. Alliance
+characters run `quest-ride 32681` near Vereesa Windrunner. The command
+approaches the NPC and selects the departure option once it appears in the
+realm's dialogue menu.
+
+The realm flies each character to the island and uses a second vehicle to
+reach the faction's landing site. `quest_ride_progress` reports both rides,
+and `quest_ride_result` reports the landing and the current quest status.
+
 ## Live check
+
+Two ordinary players accepted The Storm Gathers at their faction's NPC
+on the isolated 5.4.8 realm, with the preceding quest seeded as rewarded.
+The Alliance paladin used Divine Shield to board while a nearby Shan'ze
+Invader was attacking. Both players received a new vehicle after the
+map transfer, reached their faction's landing site, and retained the
+realm's completed quest status. The logout saves confirmed both
+landing positions with no active transport.
 
 An ordinary character on the isolated 5.4.8 realm accepted quest 27123
 from Thrall at the Maelstrom. The fixture started the character on the

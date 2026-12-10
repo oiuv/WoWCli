@@ -1,4 +1,5 @@
 import json
+import time
 from types import SimpleNamespace
 import unittest
 
@@ -37,6 +38,35 @@ class QuestRideTests(unittest.TestCase):
         self.assertEqual([(event, data["status"]) for event, data in events], [
             ("quest_ride_progress", "boarded"), ("quest_ride_result", "transfer_unconfirmed"),
         ])
+
+    def test_thunder_departure_uses_the_free_option_from_the_boarding_npc(self):
+        expected = quest_ride.THUNDER_ISLE_DEPARTURE
+        options = [
+            {"text": expected, "id": 0, "money": 150, "coded": False},
+            {"text": "I need supplies.", "id": 1, "money": 0, "coded": False},
+            {"text": expected, "id": 5, "money": 0, "coded": False},
+        ]
+        for quest in (32680, 32681):
+            ride = quest_ride.RIDES[quest]
+            for guid, status, selection in (
+                (7, None, [(5, 7, 11)]),
+                (8, "gossip_unconfirmed", []),
+            ):
+                with self.subTest(quest=quest, guid=guid):
+                    sent = []
+                    play = SimpleNamespace(
+                        face=lambda _: None, is_dead=lambda: False,
+                        quest_status=lambda _: "incomplete", _wait=lambda condition, _: condition(),
+                    )
+                    world = SimpleNamespace(
+                        map_id=ride.source_map, play=play, gossip=None,
+                        gossip_select=lambda *args: sent.append(args),
+                    )
+                    world.gossip_hello = lambda _: setattr(world, "gossip", {"guid": guid, "menu": 11, "options": options})
+                    result = quest_ride._start_ride(world, quest, ride, SimpleNamespace(guid=7),
+                                                   (1, 2, 3), time.monotonic() + 5)
+                    self.assertEqual(result, status)
+                    self.assertEqual(sent, selection)
 
     def test_batch_reserves_a_ride_timeout(self):
         args = SimpleNamespace(hold=0, max_session=0)
