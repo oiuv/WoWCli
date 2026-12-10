@@ -1,5 +1,6 @@
-"""Build 18414 vehicle observations and action-bar casts."""
+"""Build 18414 vehicle observations, seat changes, and action-bar casts."""
 
+import math
 import struct
 from typing import NamedTuple
 
@@ -8,6 +9,8 @@ from wowcli.session import emit_data
 
 
 PET_CAST_FAILED = 0x149B
+REQUEST_SWITCH_SEAT = 0x1143
+SEAT_COUNT = 8
 SLOT_COUNT = 10
 VEHICLE_ACTION_BAR = 0x0800
 
@@ -82,6 +85,42 @@ def snapshot(world):
         "actions": [{"slot": slot, "spell_id": spell, "name": _spell_name(world, spell)}
                     for slot, (spell, _) in enumerate(bar.buttons if bar else (), 1) if spell],
     }
+
+
+def switch_seat(world, pack_guid, args):
+    usage = "usage: vehicle-seat SEAT [timeout=SECONDS]"
+    if not 1 <= len(args) <= 2 or len(args) == 2 and not args[1].startswith("timeout="):
+        raise ValueError(usage)
+    try:
+        seat = int(args[0])
+        timeout = float(args[1].split("=", 1)[1]) if len(args) == 2 else 4.0
+    except ValueError:
+        raise ValueError(usage) from None
+    if not 0 <= seat < SEAT_COUNT:
+        raise ValueError("vehicle seat must be between 0 and 7")
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("vehicle seat timeout must be a positive finite number")
+
+    play = world.play
+    guid = play.vehicle_guid
+    previous = play.vehicle_seat
+    if not play.vehicle or guid is None or previous is None:
+        status = "not_seated"
+    elif previous == seat:
+        status = "already_in_seat"
+    else:
+        body = bytes((seat,)) + pack_guid(guid, (7, 3, 0, 1, 6, 4, 5, 2), (5, 0, 2, 3, 7, 4, 6, 1))
+        world.send_packet(REQUEST_SWITCH_SEAT, body)
+        confirmed = play._wait(lambda: play.vehicle and play.vehicle_guid == guid and play.vehicle_seat == seat,
+                              timeout)
+        if confirmed:
+            status = "switched"
+        elif not play.vehicle or play.vehicle_guid != guid:
+            status = "vehicle_changed"
+        else:
+            status = "timed_out"
+    emit_data(world, "vehicle_seat_result", {"status": status, "requested_seat": seat,
+              "previous_seat": previous, "vehicle": snapshot(world)})
 
 
 def resolve_spell(play, token):

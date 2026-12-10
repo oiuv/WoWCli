@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader, PlayState, SPLINEFLAG_TRANSPORT_ENTER, SPLINEFLAG_TRANSPORT_EXIT
+from wowcli.cli import BitWriter, ByteReader, PlayState, SPLINEFLAG_TRANSPORT_ENTER, SPLINEFLAG_TRANSPORT_EXIT, packed_guid
 from wowcli.gameplay import casting, vehicles
 
 
@@ -67,6 +67,42 @@ class VehicleTests(unittest.TestCase):
     def test_a_non_seated_transport_spline_is_not_a_vehicle(self):
         self.play._own_spline({"flags": 0, "transport": GUID, "seat": None, "pts": []})
         self.assertEqual(vehicles.snapshot(self.world)["status"], "off")
+
+    def test_switch_seat_confirms_the_requested_seat_on_the_same_vehicle(self):
+        self.world.send_packet = Mock()
+        start = {"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 0, "pts": []}
+        self.play._own_spline(start)
+
+        def receive_updates(confirm, timeout):
+            self.assertEqual(timeout, 2.0)
+            self.assertFalse(confirm())
+            self.play._own_spline(dict(start, transport=GUID + 1, seat=2))
+            self.assertFalse(confirm())
+            self.play._own_spline(dict(start, seat=2))
+            return confirm()
+
+        self.play._wait = receive_updates
+        vehicles.switch_seat(self.world, packed_guid, ["2", "timeout=2"])
+        self.world.send_packet.assert_called_once_with(0x1143, bytes.fromhex("02fd130069f0713181"))
+        event = self.world.emit.call_args
+        self.assertEqual(event.args, ("vehicle_seat_result",))
+        self.assertIn('"status":"switched"', event.kwargs["data"])
+        self.assertIn('"seat":2', event.kwargs["data"])
+
+    def test_switch_seat_does_not_assume_server_acceptance(self):
+        self.world.send_packet = Mock()
+        self.play._wait = lambda confirm, timeout: confirm()
+        vehicles.switch_seat(self.world, packed_guid, ["2"])
+        self.world.send_packet.assert_not_called()
+        self.assertIn('"status":"not_seated"', self.world.emit.call_args.kwargs["data"])
+
+        self.play._own_spline({"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 2, "pts": []})
+        vehicles.switch_seat(self.world, packed_guid, ["2"])
+        self.world.send_packet.assert_not_called()
+        self.assertIn('"status":"already_in_seat"', self.world.emit.call_args.kwargs["data"])
+        vehicles.switch_seat(self.world, packed_guid, ["0"])
+        self.assertIn('"status":"timed_out"', self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(self.play.vehicle_seat, 2)
 
     def test_vehicle_cast_confirmation_checks_caster_and_pet_failure_layout(self):
         casts = casting.CastConfirmation()

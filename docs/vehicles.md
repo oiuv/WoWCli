@@ -11,6 +11,20 @@ The `actions` list contains the numbered buttons sent for the vehicle or
 controlled unit. A matching action bar is indicated by `action_bar_received`.
 Names come from the extracted client spell table when available.
 
+Use `vehicle-seat SEAT [timeout=SECONDS]` when seated to request another
+seat on the same vehicle. The seat index is zero-based and ranges from 0
+to 7. The realm decides whether the requested seat is available and
+whether the character can switch from the current seat.
+
+`vehicle_seat_result` includes the previous seat, requested seat and
+current vehicle state. `switched` requires the realm to report the requested
+seat on the same vehicle. `already_in_seat` and `not_seated` are handled
+locally. `timed_out` means the requested seat was unconfirmed after
+four seconds by default, which can happen when it is occupied. If the
+character left or changed vehicles during the request, the result is
+`vehicle_changed`. Use `vehicle-state` or observe `vehicle_changed`
+events for the movement control and action bar sent by the realm.
+
 Use `vehicle-cast SLOT` to activate a listed action. You can also supply its
 spell ID. For targeted actions, add `target=ENTRY` or `at=X,Y,Z`. Aimed vehicle
 spells can also use `aim=PITCH` and `speed=YARDS_PER_SECOND`.
@@ -36,6 +50,13 @@ received both actions and executed Ram (67441). The passenger in seat 2 had
 no movement control or action bar. The passenger dismounted independently
 while the driver stayed aboard. Both players left the vehicle and logged out
 with realm confirmation.
+
+Two ordinary characters tested seat changes on a stock Demolisher (34775)
+spawned in the isolated realm. The driver requested occupied seat 2 and
+remained in seat 0. After the driver changed to seat 3, the passenger
+took seat 0, gained control and executed Ram. They then returned to their
+original seats, dismounted and logged out. Both characters were saved
+with no active transport.
 
 A separate Wintergrasp Siege Engine (28312) scenario produced the expected
 seat, cast, and exit events. All fixture clients lost their connections

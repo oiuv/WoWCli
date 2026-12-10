@@ -4284,6 +4284,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise ValueError("vehicle-state does not take arguments")
         session.emit_data(w, "vehicle_state", vehicles.snapshot(w))
         return
+    if verb == "vehicle-seat":
+        vehicles.switch_seat(w, packed_guid, rest)
+        return
     if verb in quest_items.COMMANDS:
         positional, options = _kv_split(rest)
         quest_items.execute(w, verb, positional, options)
