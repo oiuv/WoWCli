@@ -440,7 +440,29 @@ The command leaves the character in the water by the surface stop.
 Use the extracted terrain and collision data described in
 [Open-water movement](#open-water-movement).
 
+## The Maelstrom to Deepholm
+
+At the Maelstrom, accept quest `27123` (**Deepholm, Realm of Earth**)
+from Thrall. When it is ready to turn in, run `quest-ride 27123` with
+Aronus in view. The client walks into range and uses the normal NPC
+interaction. The realm takes the character through the Maelstrom
+and switches to a second wyvern in Deepholm.
+
+Watch `quest_ride_progress` for boarding and the second ride.
+`quest_ride_result` reports `arrived` once the character has left the
+second vehicle near the Temple of Earth. The flight leaves the quest
+ready to hand in. The default timeout is 170 seconds. The timeout
+limits how long the CLI waits for server confirmation.
+
 ## Live check
+
+An ordinary character on the isolated 5.4.8 realm accepted quest 27123
+from Thrall at the Maelstrom. The fixture started the character on the
+platform with the prerequisite already rewarded. `quest-ride 27123`
+walked to Aronus and observed different vehicle GUIDs on maps 730 and
+646. The character dismounted at the Temple of Earth with the quest ready
+to hand in. The logout save confirmed the landing position and no active
+transport. A separate character without the quest stayed on the platform.
 
 Two ordinary Alliance characters sailed in opposite directions on the
 isolated 5.4.8 realm. The fixture started one in open water by the surface

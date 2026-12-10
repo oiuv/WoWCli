@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, swimming, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, quest_ride, swimming, transport_ride, transports, travel
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4132,6 +4132,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "transport-take":
         transport_ride.execute(w, rest)
         return
+    if verb == "quest-ride":
+        quest_ride.execute(w, rest)
+        return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
@@ -4997,6 +5000,7 @@ def _session_budget(args_cli, steps, catalog=None):
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
+                    "quest-ride": quest_ride.DEFAULT_TIMEOUT,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
@@ -5010,7 +5014,7 @@ def _session_budget(args_cli, steps, catalog=None):
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
-        if verb in {"travel-to", "fly-travel", "transport-take"}:
+        if verb in {"travel-to", "fly-travel", "transport-take", "quest-ride"}:
             explicit = next((arg.partition("=")[2] for arg in parts[1:] if arg.startswith("timeout=")), None)
             if explicit is not None:
                 try:
@@ -5019,7 +5023,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     seconds = 0
                 if math.isfinite(seconds):
                     t = max(t, seconds)
-            elif catalog is not None:
+            elif catalog is not None and verb != "quest-ride":
                 if verb == "transport-take" and len(parts) == 3:
                     t = max(t, transport_ride.script_budget(catalog, parts[1], parts[2]))
                 elif verb != "transport-take":
