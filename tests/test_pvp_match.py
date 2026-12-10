@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader, _session_budget
-from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_eye, pvp_orb, pvp_scoreboard, pvp_temple
+from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_eye, pvp_mine_actions, pvp_mines, pvp_orb, pvp_scoreboard, pvp_temple
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -401,6 +401,54 @@ class PvpMatchTests(unittest.TestCase):
             "alliance_bases": 1, "horde_bases": 1, "alliance_resources": 5,
             "capture_bar_visible": 1, "capture_bar_progress": 30, "capture_bar_neutral_width": 40,
         })
+
+    def test_silvershard_switch_returns_the_route_from_the_realm_aura(self):
+        self.world.map_id = pvp_mines.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        track = pvp_mines.SWITCHES["east"]
+        self.world.pos = track.approach
+        spell_ids = {pvp_mines.SWITCH_CLOSED}
+        obj = SimpleNamespace(guid=7, kind="unit", entry=pvp_mines.SWITCH_ENTRY,
+                              position=lambda: track.position)
+        combat = SimpleNamespace(snapshot=lambda _: {
+            "auras": [{"spell_id": spell} for spell in spell_ids], "aura_baseline_received": True,
+        })
+        self.world.play = SimpleNamespace(objs={7: obj}, combat=combat, is_dead=lambda: False,
+                                          vehicle=False, flight=SimpleNamespace(airborne=False),
+                                          walk_to=lambda *a, **kw: "ok", _wait=lambda check, _: check())
+
+        def switch(guid):
+            self.assertEqual(guid, 7)
+            spell_ids.clear()
+            spell_ids.add(pvp_mines.SWITCH_OPEN)
+
+        self.world.spellclick = switch
+        self.assertEqual(self.match.snapshot(self.world)["mine_switches"][0]["route"], "diamond")
+        pvp_mine_actions.execute(self.world, "pvp-switch", ["east", "lava"], 1)
+        self.assertEqual(self.emitted[-1][1]["status"], "switched")
+        self.assertEqual(self.emitted[-1][1]["route"], "lava")
+        self.assertEqual(self.emitted[-1][1]["previous_route"], "diamond")
+
+    def test_silvershard_cart_delivery_requires_personal_credit_at_its_depot(self):
+        self.world.map_id = pvp_mines.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.world.pos = pvp_mines.DEPOTS["waterfall"]
+        obj = SimpleNamespace(guid=7, kind="unit", entry=60379, position=lambda: self.world.pos)
+        combat = SimpleNamespace(snapshot=lambda _: {"auras": [{"spell_id": 116086}]})
+        self.world.play = SimpleNamespace(objs={7: obj}, combat=combat, is_dead=lambda: False,
+                                          vehicle=False, flight=SimpleNamespace(airborne=False))
+        personal = {"guid": "1", "team": "alliance", "objectives": {"mine_cart_captures": 0}}
+        credited = dict(personal, objectives={"mine_cart_captures": 1})
+        with patch.object(pvp_scoreboard, "refresh_player", side_effect=(personal, credited)):
+            pvp_mine_actions.execute(self.world, "pvp-cart", ["2"], 1)
+        self.assertEqual(self.emitted[-1], ("pvp_mine_cart_result", {
+            "cart": 2, "cart_guid": "7", "team": "alliance", "owner": "alliance", "status": "delivered",
+            "depot": "waterfall", "mine_cart_captures": 1, "map_id": 727,
+        }))
 
     def test_named_orb_uses_visible_object_and_requires_personal_credit(self):
         self.world.map_id = pvp_temple.MAP_ID

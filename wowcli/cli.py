@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, pvp_capture, pvp_orb, quest_ride, swimming, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, pvp_capture, pvp_mine_actions, pvp_orb, quest_ride, swimming, transport_ride, transports, travel
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -751,11 +751,12 @@ MSE_SPLINE_DONE = (
 
 
 def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NONE,
-                         movement_flags2=0, timestamp_ms=0, transport=None, *, count=None, extra_float=None, pitch=None):
+                         movement_flags2=0, timestamp_ms=0, transport=None, *, count=None, extra_float=None, pitch=None, fall=None):
     """Encode one client MSG_MOVE_* body for `table` (write side of
     ReadMovementInfo, see the module comment above). hasMovementFlags/
     hasMovementFlags2/hasTimestamp/hasOrientation are always sent;
-    Pitch is optional. hasFallData/hasSplineElevation/hasCounter are always false.
+    Pitch and fall data are optional. A fall uses (time, vertical speed, sin, cos, horizontal speed).
+    Spline elevation and counter are absent.
 
     `transport`: optional (tguid, tx, ty, tz, to, ttime, tseat) tuple (issue
     #191). When given, hasTransportData is sent true and every Transport*
@@ -836,9 +837,10 @@ def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NON
         elif el == "HasPitch":
             bw.bit(pitch is None)
         elif el == "HasFallData":
-            bw.bit(0)     # direct: 0 = absent
+            bw.bit(fall is not None)
         elif el == "HasFallDirection":
-            pass          # only consumed `if (hasFallData)`, which is false
+            if fall is not None:
+                bw.bit(1)
         elif el == "HasSplineElevation":
             bw.bit(1)     # inverted: 1 = absent
         elif el == "HasCounter":
@@ -875,10 +877,17 @@ def build_movement_body(table, guid, x, y, z, o, movement_flags=MOVEMENTFLAG_NON
             if pitch is not None:
                 flush()
                 out += struct.pack("<f", pitch)
-        elif el in ("FallTime", "FallVerticalSpeed", "FallCosAngle",
-                    "FallSinAngle", "FallHorizontalSpeed", "SplineElevation",
-                    "Counter"):
-            pass          # every corresponding Has* bit above was sent false
+        elif el in ("FallTime", "FallVerticalSpeed", "FallCosAngle", "FallSinAngle", "FallHorizontalSpeed"):
+            if fall is not None:
+                elapsed, vertical, sine, cosine, horizontal = fall
+                flush()
+                if el == "FallTime":
+                    out += struct.pack("<I", elapsed)
+                else:
+                    out += struct.pack("<f", {"FallVerticalSpeed": vertical, "FallCosAngle": cosine,
+                                              "FallSinAngle": sine, "FallHorizontalSpeed": horizontal}[el])
+        elif el in ("SplineElevation", "Counter"):
+            pass
         else:
             raise ValueError("unhandled movement element %r" % el)
     flush()
@@ -3267,6 +3276,18 @@ class WorldClient:
             movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags | self.play.flight.flags,
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
+    def move_fall(self, position, orientation, elapsed_ms, speed, *, landed=False):
+        self.pos, self.orientation = position, orientation
+        opcode, fields = ((flying_mount.FALL_LAND, flying_mount.packets.FALL_LAND_FIELDS)
+                          if landed else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT))
+        flags = MOVEMENTFLAG_FORWARD | (0 if landed else 0x800)
+        fall = (elapsed_ms, 0.0, math.sin(orientation), math.cos(orientation), speed)
+        self.send_packet(opcode, build_movement_body(
+            fields, self._mguid(), *position, orientation, movement_flags=flags,
+            timestamp_ms=self._move_ts(), fall=fall,
+        ))
+        self._observe_walk_area_triggers()
+
     def move_stop(self):
         x, y, z = self.pos
         flags = self.play.flight.flags | (self.play.extra_move_flags & swimming.SWIMMING)
@@ -4116,6 +4137,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "pvp-capture":
         pvp_capture.execute(w, rest)
+        return
+    if verb in pvp_mine_actions.COMMANDS:
+        pvp_mine_actions.execute(w, verb, rest, UF_GO_BYTES_1)
         return
     if verb == "pvp-orb":
         pvp_orb.execute(w, rest)
@@ -5007,7 +5031,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,
-                    "pvp-orb": pvp_orb.DEFAULT_TIMEOUT,
+                    "pvp-orb": pvp_orb.DEFAULT_TIMEOUT, **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)

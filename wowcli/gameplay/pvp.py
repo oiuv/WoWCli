@@ -429,6 +429,7 @@ class PvpMatch:
             result["orb_objects"] = pvp_temple.visible_orbs(world, self.world_states)
         elif world.map_id == pvp_mines.MAP_ID:
             result["mine_carts"] = pvp_mines.visible_carts(world.play)
+            result["mine_switches"] = pvp_mines.visible_switches(world)
         elif world.map_id == pvp_deepwind.MAP_ID:
             result["cart_carriers"] = self.deepwind_carriers
             result["cart_objects"] = pvp_deepwind.visible_carts(world.play)

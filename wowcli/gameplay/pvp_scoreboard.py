@@ -99,10 +99,10 @@ def decode(reader, map_id):
     }
 
 
-def refresh_player(world, timeout):
+def refresh_player(world, timeout, *, allow_finished=False):
     if not world.pvp_match.refresh_scoreboard(world, timeout):
         return None
     score = world.pvp_match.scoreboard
-    if score["finished"]:
+    if score["finished"] and not allow_finished:
         return None
     return next((row for row in score["players"] if row["guid"] == str(world.char_guid)), None)

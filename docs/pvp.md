@@ -262,6 +262,16 @@ and can be `null` until the client sees it. The list follows the character's
 visibility range. A team delivery broadcast emits `pvp_mine_cart_delivery`.
 Use `pvp-status refresh` for individual `mine_cart_captures`.
 
+Use `pvp-cart 1`, `pvp-cart 2` or `pvp-cart 3` to follow a cart in its
+control radius. The command reports `delivered` when the cart reaches its
+depot under your team's control and the realm confirms your personal
+capture. Cart 2 always goes to Waterfall. The north switch routes cart 3
+to Troll or Diamond. The east switch routes cart 1 to Lava or Diamond.
+For example, use `pvp-switch east lava` or `pvp-switch north diamond`.
+`mine_switches` reports the routes of visible switches. A new setting affects
+the next cart that reaches the fork. These commands can descend from the
+starting ledge after its gate opens.
+
 ## Deepwind Gorge
 
 Queue with `bg-join 754`. `pvp-status` shows the Goblin, Central and Pandaren
@@ -459,6 +469,15 @@ When the purple carrier left, the orb returned and the three remaining
 carrier records stayed matched. The realm settled the match after the
 other Horde player left. The isolated fixture used two players per side
 and GM positioning to shorten travel.
+
+Four ordinary players left their starting platforms on an isolated 5.4.8
+realm after the gates opened. Horde set the east switch to Lava and
+escorted cart 1 there. Alliance delivered cart 2 to Waterfall and set the
+north switch to Diamond before delivering cart 3 there. The personal
+scoreboard confirmed one capture for each escort. Both switches were then
+set back to their original routes. A GM enabled battleground testing mode
+to start the match with four players. All four characters moved from the
+starting platforms through ordinary movement packets.
 
 Four ordinary players entered Silvershard Mines on an isolated 5.4.8 realm.
 The client observed the three neutral carts, tracked Alliance control of cart 2
