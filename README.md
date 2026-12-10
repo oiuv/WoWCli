@@ -22,7 +22,11 @@ and clean logout have been verified on a live realm. Route generation has been v
 | AI evaluation and gameplay QA | The client runs scripted gameplay today. Add repeatable scenarios to measure agent performance, reproduce gameplay bugs, and collect in-game evidence. |
 | Mobile client development | Collect versioned protocol fields, state transitions, interaction sequences, and asset metadata to support development of a compatible mobile client. |
 
-Paid storefront services such as BattlePay are out of scope for the playable client.
+Core gameplay priorities are the actions and observations AI agents need for
+quests, exploration, combat, group play, and dungeons. Paid storefronts such
+as BattlePay and social administration such as guild recruitment and calendar
+management are outside the development scope.
+
 Ordinary in-game trade includes NPC merchants, player auctions, and the Black Market Auction House.
 
 ## AI-first headless client

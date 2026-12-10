@@ -30,6 +30,13 @@ ICEBREAKER_DECK = (
 )
 VENGEANCE_DECK = ((-2, -15.98, -17.68), (-2, -8, -17.67))
 
+# Both ramps meet at the same point on the main deck. The ship docks on
+# opposite sides in Menethil and Valgarde.
+NORTHSPEAR_DECK = (
+    (6, 13.5, 5.24), (6, 12.65, 5.28), (6, 10, 6.87),
+    (6, 7, 8.64), (6, 5, 9.64), (6, 0, 9.68),
+)
+
 
 # Candidate paths measured on the 18414 world and the matching collision model.
 GANGWAYS = {
@@ -45,10 +52,12 @@ GANGWAYS = {
     (186238, 20): Gangway((-1, -16.6, -17.196), ((-1, -15.98, -17.74), (-1, -8, -17.72))),
     (181689, 3): Gangway((-2, -17.45, -17.816), VENGEANCE_DECK),
     (181689, 10): Gangway((-2, -17.45, -17.172), VENGEANCE_DECK),
+    (181688, 5): Gangway((6, -14.6, 5.11), tuple((x, -y, z) for x, y, z in NORTHSPEAR_DECK)),
+    (181688, 36): Gangway((6, 14.6, 5.93), NORTHSPEAR_DECK),
 }
 
 
-SHIP_MODELS = {20808: 3015, 164871: 3031, 190536: 7446, 186238: 7546, 181689: 7546}
+SHIP_MODELS = {20808: 3015, 164871: 3031, 190536: 7446, 186238: 7546, 181689: 7546, 181688: 7446}
 
 
 def usable_docks(route):

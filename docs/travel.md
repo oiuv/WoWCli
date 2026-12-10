@@ -130,13 +130,17 @@ Use the same transport bundle and ground navigation data as above.
 | Warsong Hold | Orgrimmar | `transport-take 186238 1` |
 | Undercity | Vengeance Landing | `transport-take 181689 571` |
 | Vengeance Landing | Undercity | `transport-take 181689 0` |
+| Menethil Harbor | Valgarde | `transport-take 181688 571 timeout=720` |
+| Valgarde | Menethil Harbor | `transport-take 181688 0 timeout=720` |
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
 change and continues to the pier at the destination. The default timeout is
 600 seconds and includes walking, waiting and sailing. Set it with
-`timeout=SECONDS`. Follow `transport_ride_progress` for boarding
-and map changes and `transport_ride_result` for the final position.
+`timeout=SECONDS`. Use a longer timeout for Northspear when waiting for its
+next departure. Its full cycle is about seven and a half minutes. Follow
+`transport_ride_progress` for boarding and map changes and
+`transport_ride_result` for the final position.
 
 The transports listed above have built-in gangway paths at both stops. `travel-route` can include those routes when the transport bundle is
 available. The `legs` array describes each planned crossing. A transport leg
@@ -194,6 +198,12 @@ start. The character boarded and disembarked at both ends, then used
 `travel-to` to continue inside the Undercity tower on return. The final
 save confirmed the character was on the destination map without an active
 transport.
+
+An ordinary Alliance character on the isolated 5.4.8 realm rode Northspear
+from Menethil Harbor to Valgarde and back. The character used opposite sides
+of the ship at the two ports, crossed both maps as a confirmed passenger,
+and walked inland after disembarking on return. The logout save confirmed
+the destination map and that the character was no longer on the ship.
 
 With both data bundles active, the planner selected the Ratchet ferry for a
 point beyond the Booty Bay pier. One command completed the ride and walked to

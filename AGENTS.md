@@ -17,7 +17,8 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 ## Development direction
 
 - Keep [FEATURES.md](FEATURES.md) current. Add new in-scope work when discovered, mark active work in the pending section, move verified work to the completed section, and list explicitly retired features.
-- Use the same gameplay operations for people and AI scripts. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
+- Use the same gameplay operations for people and AI scripts. Prioritize the actions and observations needed for AI to play and test quests, exploration, combat, grouping, and instances. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
+- Exclude social administration features such as guild recruitment, guild governance, and calendar management from new development.
 - Prefer machine-readable output for analysis and gameplay events. Identify the client build and data source where relevant. Preserve the distinction between the action requested, the client observation, and the server result.
 - Define repeatable scenarios with a starting state, objective, and observable outcome. Use the [wild pet battle playtest](docs/wild-pet-battle.md#live-check--2026-12-08) as the first end-to-end example, including a blue-quality capture verified after relogging.
 
