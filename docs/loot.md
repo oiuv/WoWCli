@@ -47,6 +47,27 @@ win, `loot_roll_receipt` reports the matching increase in your bags. With
 instance history enabled, that receipt is saved to the visit with its source.
 Disenchant outcomes show the winner and mark the material receipt unconfirmed.
 
+## Roll for a personal raid bonus
+
+Prepare the realm's bonus-roll templates with its offline world SQL dump or
+database ZIP. Save the result alongside the extracted `dbc/` directory.
+
+```powershell
+python -m wowcli data bonus-rolls WORLD_SQL_OR_ZIP --output data/bonus-rolls.json
+```
+
+After a boss fight, use `bonus-rolls` to see your current offers, the boss
+source, the currency cost and balance, and the time remaining when the realm
+reports it. Spend one unit of the listed currency with
+`bonus-roll OFFER_ID confirm=1`. An unused offer can expire on its own.
+
+`bonus_roll_result` reports the outcome. A confirmed item or copper reward
+requires the realm's bonus reward toast, the currency deduction, and the
+corresponding increase in bags or copper. The confirmed receipt is written
+to the visit when instance history is enabled. An `unconfirmed` result means
+some evidence is missing. Check `currencies`, `inventory-state` and `state`
+to review the character's current balances and inventory.
+
 ## Open a carried container
 
 Find the container's bag and slot with `inventory-state`, then run
@@ -71,6 +92,13 @@ arrive in `SMSG_LOOT_RESPONSE`, `SMSG_LOOT_REMOVED` and
 update.
 
 ## Live check
+
+Ordinary characters on an isolated 5.4.8 realm defeated Jin'rokh in Throne of
+Thunder. The fixture supplied a known loot table and controlled the reward
+outcomes. Each roll cost one Mogu Rune of Fate. One character received Drape
+of Booming Nights and the other received 333,333 copper. Both receipts were
+saved to their own visits. After a fresh login, the item, remaining rune and
+saved receipt were still present.
 
 Two ordinary characters on an isolated 5.4.8 realm received three simultaneous
 roll offers from Adarogg. They voted by slot, received one item each, and both

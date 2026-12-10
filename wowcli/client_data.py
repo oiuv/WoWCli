@@ -9,7 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
-from wowcli import encounter_data, portal_data, scenario_data, transport_data
+from wowcli import bonus_roll_data, encounter_data, portal_data, scenario_data, transport_data
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -197,6 +197,30 @@ class ClientCatalog:
     @cached_property
     def encounter_credit_index(self):
         return encounter_data.load_credit_index(self.directory)
+
+    @cached_property
+    def bonus_roll_templates(self):
+        return bonus_roll_data.load_templates(self.directory)
+
+    @cached_property
+    def _bonus_roll_triggers(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected the thirty-column SpellEffect.dbc from build 18414")
+        triggers, rolls = {}, set()
+        for row in effects.records.values():
+            spell, effect = effects.number(row, 27), effects.number(row, 2)
+            if effect == 6 and effects.number(row, 4) == 394:  # SPELL_AURA_BONUS_ROLL_TRIGGER
+                triggers[spell] = effects.number(row, 23)
+            elif effect == 189:  # SPELL_EFFECT_BONUS_ROLL
+                rolls.add(spell)
+        return {aura: roll for aura, roll in triggers.items() if roll in rolls}
+
+    def bonus_roll_trigger(self, aura_id):
+        try:
+            return self._bonus_roll_triggers.get(aura_id)
+        except (OSError, ValueError, struct.error):
+            return None
 
     @cached_property
     def challenge_medal_times(self):
@@ -932,7 +956,8 @@ def run_data(args):
     lookup.add_argument("id", type=int)
     lookup.add_argument("--data", type=Path, help="data directory containing dbc/")
     lookup.add_argument("--locale", help="prefer an available locale subdirectory")
-    exporters = {"instance-encounters": (encounter_data.read_dump, "instance encounter credit"),
+    exporters = {"bonus-rolls": (bonus_roll_data.read_dump, "bonus-roll template"),
+                 "instance-encounters": (encounter_data.read_dump, "instance encounter credit"),
                  "scenario-pois": (scenario_data.read_dump, "scenario marker"),
                  "travel-portals": (portal_data.read_dump, "portal destination"),
                  "travel-transports": (transport_data.read_dump, "boat and zeppelin route")}

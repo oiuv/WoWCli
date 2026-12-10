@@ -58,7 +58,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flying_mount, movement_root, transport_ride, transports, travel
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -1163,6 +1163,7 @@ class WorldClient:
         self.loot_state = loot.LootSession()
         self.fishing = fishing.Fishing(UF_GO_CREATED_BY, UF_GO_BYTES_1)
         self.loot_rolls = loot_rolls.LootRolls()
+        self.bonus_rolls = bonus_rolls.BonusRolls()
         self.resurrect_request_guid = None
         self.summon_request_guid = None
         # S2 (issue #191): area-trigger enter/leave edge tracking and
@@ -1661,12 +1662,14 @@ class WorldClient:
         self.play.on_packet(op, body)
         if op in (SMSG_UPDATE_OBJECT, SMSG_COMPRESSED_UPDATE_OBJECT):
             self.loot_rolls.check_receipts(self)
+            self.bonus_rolls.check_receipt(self)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
         if self.play.flight.pending:
             self.play.flight.acknowledge(self)
         if op == combat_state.AURA_UPDATE:
             self.play.roll.observe_aura()
+            self.bonus_rolls.observe_auras(self)
         if op in gossip.WINDOWS:
             self.conversation.receive_window(op)
         elif op == gossip.COMPLETE:
@@ -1689,8 +1692,14 @@ class WorldClient:
         elif op in currencies.REPLIES:
             try:
                 self.currency_wallet.receive(self, op, ByteReader(body))
+                self.bonus_rolls.check_receipt(self)
             except (ValueError, IndexError, struct.error) as exc:
                 log("currency decode failed for 0x%04X: %s" % (op, exc))
+        elif op == bonus_rolls.TOAST:
+            try:
+                self.bonus_rolls.receive(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("bonus-roll reward decode failed: %s" % exc)
         elif op in lfg_eligibility.REPLIES:
             try:
                 self.lfg_eligibility.receive(op, ByteReader(body))
@@ -2014,6 +2023,7 @@ class WorldClient:
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
             self.loot_rolls.leave_map()
+            self.bonus_rolls.leave_map()
             self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
             self.scenario.reset()
@@ -4142,6 +4152,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in {"instance-lock-warning", "instance-lock-response"}:
         w.instance_lockouts.execute_warning(w, verb, rest)
+        return
+    if verb in bonus_rolls.COMMANDS:
+        w.bonus_rolls.execute(w, verb, rest)
         return
     if verb == "currencies":
         session.emit_data(w, "currencies", w.currency_wallet.query(w, rest))

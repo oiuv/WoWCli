@@ -181,9 +181,12 @@ class InstanceProgress:
         context = _context(world)
         if not context["instance_type"]:
             return
-        if kind == "items":
-            bosses = {row["target_guid"]: row["encounter_id"] for row in self.defeats.values()}
-            records = [dict(row, encounter_id=bosses.get(row["source_guid"])) for row in records]
+        bosses = {row["target_guid"]: row["encounter_id"] for row in self.defeats.values() if row["target_guid"]}
+        records = [
+            dict(row, encounter_id=bosses.get(row.get("source_guid")))
+            if kind == "items" or row.get("source") == "bonus_roll" else row
+            for row in records
+        ]
         self.loot[kind].extend(records)
         emit_data(world, "instance_loot_received", dict(
             context, kind=kind, records=records, **self._record_history(world, context),
