@@ -1,9 +1,12 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from wowcli.gameplay import transports
-from wowcli.transport_data import Dock, PathNode, Route, _schedule
+from wowcli.gameplay import transport_ride, transports
+from wowcli.transport_data import Dock, PathNode, Route, _schedule, load_routes
 
 
 def node(index, map_id, x, flags=0, delay=0):
@@ -23,6 +26,28 @@ class TransportScheduleTests(unittest.TestCase):
         self.assertGreater(docks[1].arrival_ms, 60_000)
         self.assertEqual(docks[1].departure_ms - docks[1].arrival_ms, 60_000)
         self.assertGreater(period, docks[1].departure_ms)
+
+    def test_bravery_uses_the_actual_docks_with_a_legacy_export(self):
+        ship = {"spawn_id": 6, "entry": 176310, "name": "Menethil Harbor and Auberdine",
+                "ship_name": "Ship (The Bravery)", "display_id": 3015,
+                "path_id": 967, "speed": 30, "acceleration": 1}
+        docks = (
+            Dock(node(5, 0, -8650.7, 2, 60), 29_120, 89_120, 3.56),
+            Dock(node(16, 1, 8162.6, 2, 60), 145_467, 205_467, 4.48),
+        )
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "travel-transports.json"
+            path.write_text(json.dumps({"routes": [ship]}), encoding="utf-8")
+            table = SimpleNamespace(fields=11, records={})
+            with patch("wowcli.transport_data._schedule", return_value=(235_720, docks)):
+                route, = load_routes(path, table)
+        self.assertEqual(route.name, "Stormwind Harbor and Rut'theran Village")
+        outbound, returning = transport_ride.cross_map_legs([route])
+        for leg, source_map, target_map, origin, target in (
+            (outbound, 0, 1, 5, 16), (returning, 1, 0, 16, 5),
+        ):
+            self.assertEqual((leg.source_map, leg.target_map), (source_map, target_map))
+            self.assertEqual((leg.origin.node.index, leg.target.node.index), (origin, target))
 
     def test_dock_eta_keeps_the_raw_server_sample_separate(self):
         origin = Dock(node(6, 1, 8.0, 2, 60), 20_000, 80_000, 0.0)

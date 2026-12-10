@@ -9,6 +9,10 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 FILENAME = "travel-transports.json"
+# The original transport row can still carry the pre-Cataclysm route label.
+ROUTE_NAMES = {
+    (176310, 967): "Stormwind Harbor and Rut'theran Village",
+}
 
 
 @dataclass(frozen=True)
@@ -175,6 +179,7 @@ def load_routes(path, table):
         nodes = sorted(paths[row["path_id"]], key=lambda node: node.index)
         period, docks = _schedule(nodes, row["speed"], row["acceleration"])
         if period and len(docks) > 1:
-            routes.append(Route(row["spawn_id"], row["entry"], row["name"], row["ship_name"],
+            name = ROUTE_NAMES.get((row["entry"], row["path_id"]), row["name"])
+            routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks))
     return tuple(routes)

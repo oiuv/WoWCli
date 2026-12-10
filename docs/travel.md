@@ -149,6 +149,8 @@ Use the same transport bundle and ground navigation data as above.
 | Undercity | Orgrimmar | `transport-take 164871 1` |
 | Stormwind Harbor | Valiance Keep | `transport-take 190536 571` |
 | Valiance Keep | Stormwind Harbor | `transport-take 190536 0` |
+| Stormwind Harbor | Rut'theran Village | `transport-take 176310 1` |
+| Rut'theran Village | Stormwind Harbor | `transport-take 176310 0` |
 | Orgrimmar | Warsong Hold | `transport-take 186238 571` |
 | Warsong Hold | Orgrimmar | `transport-take 186238 1` |
 | Undercity | Vengeance Landing | `transport-take 181689 571` |
@@ -189,6 +191,14 @@ client clicked the Hellfire Peninsula portal to the Blasted Lands and then
 walked through the Dark Portal into Outland. The same character clicked the
 Shrine of Seven Stars portal to Shattrath on a separate route. Each leg
 confirmed a server-reported map arrival.
+
+On the isolated 5.4.8 realm, an ordinary character rode The Bravery
+between Stormwind Harbor and Rut'theran Village. The outbound command
+was `transport-take 176310 1` and the return used `travel-to 0`.
+On both legs the client walked aboard and ashore and received the
+realm's cross-map passenger update. After returning to Stormwind
+and logging out, the server saved the character ashore. The fixture
+placed the character on the starting pier.
 
 A normal character on the isolated 5.4.8 realm observed The Maiden's Fancy
 at both Ratchet and Booty Bay. The realm reported the same transport GUID at
