@@ -29,7 +29,7 @@ def _observation(world, route, now):
     # A local transport's create block reports its stationary animation origin.
     sample_dock = next((dock for dock in route.docks if dock.node.map_id == world.map_id
                         and (route.local or (obj.pos and math.dist(obj.pos, dock.node.position) <= 1.0))
-                        and dock.arrival_ms <= progress % route.period_ms < dock.departure_ms), None)
+                        and dock.remaining_ms(progress, route.period_ms)), None)
     elapsed = max(0, now - seen_at)
     phase = (progress + int(elapsed * 1000)) % route.period_ms
     result = {"status": "observed", "guid": str(obj.guid), "sample_map_id": world.map_id,
@@ -51,15 +51,16 @@ def snapshot(world, routes, entry=None):
         docks = []
         for dock in route.docks:
             node = dock.node
-            at_dock = phase is not None and dock.arrival_ms <= phase < dock.departure_ms
             item = {"node": node.index, "map_id": node.map_id, "anchor": node.position,
                     "dwell_seconds": node.delay, "arrival_ms": dock.arrival_ms,
                     "departure_ms": dock.departure_ms}
             if dock.station is not None:
                 item["station"] = dock.station
             if phase is not None:
-                item.update(estimated_eta_seconds=0.0 if at_dock else ((dock.arrival_ms - phase) % route.period_ms) / 1000,
-                            estimated_departure_seconds=(dock.departure_ms - phase) / 1000 if at_dock else None)
+                remaining = dock.remaining_ms(phase, route.period_ms)
+                eta = 0.0 if remaining else ((dock.arrival_ms - phase) % route.period_ms) / 1000
+                item.update(estimated_eta_seconds=eta,
+                            estimated_departure_seconds=remaining / 1000 if remaining else None)
             docks.append(item)
         result.append({"entry": route.entry, "spawn_id": route.spawn_id, "name": route.name,
                        "ship_name": route.ship_name, "period_ms": route.period_ms,

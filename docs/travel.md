@@ -240,7 +240,8 @@ python -m wowcli data travel-transports "C:\path\world-database.zip" --output da
 ```
 
 Use the exported file with `dbc/TaxiPathNode.dbc` for ship routes and
-`dbc/TransportAnimation.dbc` for the Deeprun Tram in the active data directory.
+`dbc/TransportAnimation.dbc` for the Deeprun Tram and Undercity elevators
+in the active data directory.
 `transports` lists routes with stops on the current map. Give a transport entry
 to inspect a specific route, for example `transports 20808` for Ratchet and
 Booty Bay. The structured `transport_state` output includes the route period,
@@ -338,7 +339,25 @@ and walk to coordinates on arrival. From either city, `travel-to 369`
 selects a nearby tram entrance. Inside the tram map, `travel-to 0`
 selects the city exit nearest the character.
 
+### Undercity elevators
+
+Re-export `travel-transports.json` to include the three Undercity elevators
+(20649, 20652 and 20655). Each floor's boarding and exit times come from
+the overlap of the stopped platform and the fully open door.
+
+Use `transports 20655` to see its floors and current arrival estimates.
+With a destination on the other level, `travel-to 0 X,Y,Z` can route
+through the elevator. To choose a specific elevator, use
+`transport-take ENTRY dock=0` for Undercity or `dock=1` for the Ruins of
+Lordaeron.
+
 ## Live check
+
+On the isolated 5.4.8 realm, two ordinary Horde characters covered both
+directions on all three Undercity elevators. The test exercised both
+automatic route selection and direct elevator selection. Server GPS confirmed
+the ride inside the shaft and the landing coordinates. Both characters logged
+out with the correct floor saved and no active transport.
 
 Two ordinary characters rode the Deeprun Tram in opposite directions
 on the isolated 5.4.8 realm. One used the Stormwind entrance, boarded

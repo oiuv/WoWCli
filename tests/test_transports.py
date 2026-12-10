@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.gameplay import transport_ride, transports
-from wowcli.transport_data import Dock, PathNode, Route, _schedule, load_routes
+from wowcli.transport_data import Dock, PathNode, Route, _rest_windows, _schedule, _undercity_docks, load_routes
 
 
 def node(index, map_id, x, flags=0, delay=0):
@@ -96,3 +96,24 @@ class TransportScheduleTests(unittest.TestCase):
         result = transports._observation(world, route, 102.0)
         self.assertEqual(result["sample_dock_node"], 1)
         self.assertEqual(result["estimated_progress_ms"], 63000)
+
+    def test_elevator_gate_limits_the_dock_window_across_the_cycle_seam(self):
+        period = 16667
+        low, high = (0, 0, 0), (0, 0, 96.5)
+        platform = [(0, low), (3500, low), (7000, high), (11833, high),
+                    (15167, low), (16667, low)]
+        animations = {20657: {0: low, 3333: low, 3500: (0, 0, -8), 14833: (0, 0, -8),
+                              15000: low, 16667: low},
+                      20656: {0: low, 7000: low, 7167: (0, 0, 4.65), 11500: (0, 0, 4.65),
+                              11667: low, 16667: low}}
+        row = {"entry": 20655, "origin": (1544, 240, -40.78), "orientation": 0}
+        lower, upper = _undercity_docks(row, _rest_windows(platform, period), animations, period)
+        self.assertEqual((lower.arrival_ms, lower.departure_ms), (15167, 20000))
+        self.assertEqual((upper.arrival_ms, upper.departure_ms), (7167, 11500))
+        self.assertEqual(lower.remaining_ms(2000, period), 1333)
+        self.assertEqual(lower.remaining_ms(3400, period), 0)
+        route = Route(187479, 20655, "Undercity Elevator", "Undervator", 455, period, (lower, upper), local=True)
+        world = SimpleNamespace(map_id=0, play=SimpleNamespace(pending_worldport=None))
+        with patch.object(transport_ride, "_phase", return_value=(2000, "42")):
+            self.assertEqual(transport_ride._docked(world, route, lower, minimum=1.0), 42)
+            self.assertIsNone(transport_ride._docked(world, route, lower, minimum=1.4))

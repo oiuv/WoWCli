@@ -11,6 +11,8 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 FILENAME = "travel-transports.json"
 DEEPRUN_MAP = 369
 DEEPRUN_CARS = {218204, 218205}  # The middle car on each track.
+UNDERCITY_GATES = {20649: (20651, 20650), 20652: (20654, 20653), 20655: (20657, 20656)}
+LOCAL_TRANSPORT_MAPS = dict.fromkeys(DEEPRUN_CARS, DEEPRUN_MAP) | dict.fromkeys(UNDERCITY_GATES, 0)
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
     (176310, 967): "Stormwind Harbor and Rut'theran Village",
@@ -34,6 +36,13 @@ class Dock:
     orientation: float
     station: str | None = None
 
+    @property
+    def dwell_ms(self):
+        return self.departure_ms - self.arrival_ms
+
+    def remaining_ms(self, progress, period):
+        return max(0, self.dwell_ms - (progress - self.arrival_ms) % period)
+
 
 @dataclass(frozen=True)
 class Route:
@@ -56,13 +65,13 @@ def _export(lines):
                 raise ValueError("expected positional 18414 gameobject_template rows")
             if row[1] == "15":
                 templates[int(row[0])] = (row[3], int(row[2]), *map(int, row[14:17]), int(row[22]))
-            elif row[1] == "11" and int(row[0]) in DEEPRUN_CARS and row[14] == "0" and row[15] == "0":
+            elif row[1] == "11" and int(row[0]) in LOCAL_TRANSPORT_MAPS and row[14] == "0" and row[15] == "0":
                 local_templates[int(row[0])] = (row[3], int(row[2]))
         elif table == b"transports":
             if len(row) < 3:
                 raise ValueError("expected positional 18414 transports rows")
             spawns.append((int(row[0]), int(row[1]), row[2]))
-        elif len(row) >= 13 and int(row[1]) in DEEPRUN_CARS and int(row[2]) == DEEPRUN_MAP:
+        elif len(row) >= 13 and LOCAL_TRANSPORT_MAPS.get(int(row[1])) == int(row[2]):
             local_spawns.append((int(row[0]), int(row[1]), tuple(map(float, row[9:12])), float(row[12])))
 
     routes = []
@@ -177,37 +186,96 @@ def _schedule(nodes, speed, acceleration):
     return int(elapsed * 1000), tuple(docks)
 
 
-def _tram_routes(rows, table):
+def _rest_windows(sequence, period):
+    stops = []
+    for (arrival, offset), (departure, next_offset) in zip(sequence, sequence[1:]):
+        if math.dist(next_offset, offset) > 0.0001:
+            continue
+        if stops and stops[-1][1] == arrival:
+            first_arrival, _, first_offset = stops[-1]
+            stops[-1] = (first_arrival, departure, first_offset)
+        else:
+            stops.append((arrival, departure, offset))
+    if len(stops) > 1:
+        first, last = stops[0], stops[-1]
+        if first[0] == 0 and last[1] == period and math.dist(first[2], last[2]) <= 0.0001:
+            stops[-1] = (last[0], period + first[1], last[2])
+            stops.pop(0)
+    return stops
+
+
+def _tram_docks(row, sequence):
+    origin_x, origin_y, origin_z = row["origin"]
+    docks = []
+    for (arrival, offset), (departure, next_offset) in zip(sequence, sequence[1:]):
+        if next_offset != offset or departure - arrival < 8000:
+            continue
+        x, y, z = offset
+        # The realm rotates the Subway animation by 180 degrees about Z.
+        position = (origin_x - x, origin_y - y, origin_z + z)
+        index = int(position[1] > 1000)
+        node = PathNode(index, DEEPRUN_MAP, position, 0, (departure - arrival) // 1000)
+        station = ("Ironforge", "Stormwind")[index]
+        docks.append(Dock(node, arrival, departure, row["orientation"], station))
+    return docks
+
+
+def _undercity_docks(row, stops, animations, period):
+    x, y, z = row["origin"]
+    docks = []
+    floors = sorted((rest for rest in stops if rest[1] - rest[0] >= 2000), key=lambda rest: rest[2][2])
+    if len(floors) != 2:
+        return docks
+    for index, ((arrival, departure, offset), gate) in enumerate(zip(floors, UNDERCITY_GATES[row["entry"]])):
+        door = sorted(animations[gate].items())
+        if not door or door[-1][0] != period:
+            return []
+        open_height = max(pos[2] for _, pos in door)
+        overlaps = [
+            (max(arrival, start + shift), min(departure, end + shift))
+            for start, end, pos in _rest_windows(door, period) if abs(pos[2] - open_height) < 0.0001
+            for shift in (-period, 0, period)
+        ]
+        if not overlaps:
+            return []
+        start, end = max(overlaps, key=lambda window: window[1] - window[0])
+        if end - start < 2000:
+            return []
+        node = PathNode(index, 0, (x, y, z + offset[2]), 0, (end - start) // 1000)
+        station = ("Undercity", "Ruins of Lordaeron")[index]
+        docks.append(Dock(node, start, end, row["orientation"], station))
+    return docks
+
+
+def _local_routes(rows, table):
     if table.fields != 7:
         raise ValueError("expected the 7-column TransportAnimation.dbc from build 18414")
-    entries = {row["entry"] for row in rows} & DEEPRUN_CARS
+    entries = {row["entry"] for row in rows} & LOCAL_TRANSPORT_MAPS.keys()
+    doors = {gate for entry in entries if entry in UNDERCITY_GATES for gate in UNDERCITY_GATES[entry]}
     offsets = defaultdict(dict)
     for record in table.records.values():
         entry = table.number(record, 1)
-        if entry in entries:
+        if entry in entries or entry in doors:
             time = table.number(record, 2)
             offsets[entry][time] = tuple(table.float(record, column) for column in (3, 4, 5))
     counts = {entry: sum(row["entry"] == entry for row in rows) for entry in entries}
     for row in rows:
         entry = row["entry"]
-        if counts.get(entry) != 1 or row["display_id"] != 3831:
+        is_tram = entry in DEEPRUN_CARS
+        if counts.get(entry) != 1 or row["display_id"] != (3831 if is_tram else 455):
             continue
         sequence = sorted(offsets[entry].items())
-        origin_x, origin_y, origin_z = row["origin"]
-        docks = []
-        # The realm rotates the Subway animation by 180 degrees about Z.
-        for (arrival, offset), (departure, next_offset) in zip(sequence, sequence[1:]):
-            if next_offset != offset or departure - arrival < 8000:
-                continue
-            x, y, z = offset
-            position = (origin_x - x, origin_y - y, origin_z + z)
-            index = int(position[1] > 1000)  # Ironforge = 0, Stormwind = 1.
-            node = PathNode(index, DEEPRUN_MAP, position, 0, (departure - arrival) // 1000)
-            station = ("Ironforge", "Stormwind")[index]
-            docks.append(Dock(node, arrival, departure, row["orientation"], station))
+        if not sequence:
+            continue
+        period = sequence[-1][0]
+        if is_tram:
+            docks = _tram_docks(row, sequence)
+        else:
+            docks = _undercity_docks(row, _rest_windows(sequence, period), offsets, period)
         if len(docks) == 2 and {dock.node.index for dock in docks} == {0, 1}:
-            yield Route(row["spawn_id"], entry, "Deeprun Tram", row["ship_name"], row["display_id"],
-                        sequence[-1][0], tuple(sorted(docks, key=lambda dock: dock.node.index)), local=True)
+            name = "Deeprun Tram" if is_tram else "Undercity Elevator"
+            yield Route(row["spawn_id"], entry, name, row["ship_name"], row["display_id"],
+                        period, tuple(sorted(docks, key=lambda dock: dock.node.index)), local=True)
 
 
 def load_routes(path, table, animation=None):
@@ -233,5 +301,5 @@ def load_routes(path, table, animation=None):
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks))
     if animation is not None:
-        routes.extend(_tram_routes(data.get("local_routes", ()), animation))
+        routes.extend(_local_routes(data.get("local_routes", ()), animation))
     return tuple(routes)

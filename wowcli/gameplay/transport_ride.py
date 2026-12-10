@@ -7,7 +7,7 @@ import time
 
 from wowcli.gameplay import transports
 from wowcli.session import emit_data
-from wowcli.transport_data import Dock, Route
+from wowcli.transport_data import UNDERCITY_GATES, Dock, Route
 
 
 DEFAULT_TIMEOUT = 600.0
@@ -47,6 +47,8 @@ NIGHT_ELF_SHIP_DECK = ((1, 10.5, 4.925), (1, 10, 5.133), (1, 9.5, 5.34), (1, 9, 
 
 
 SUBWAY_DECK = ((0, -4.15, -10.468), (0, -3.2, -10.468))
+UNDERCITY_LOWER = Gangway((-11.4, 0, -0.5265), ((-6.9, 0, -0.464), (0, 0, -0.464)))
+UNDERCITY_UPPER = Gangway((11.4, 0, -0.2279), ((6.9, 0, -0.464), (0, 0, -0.464)))
 
 
 # Candidate paths measured on the 18414 world and the matching collision model.
@@ -85,6 +87,8 @@ GANGWAYS = {
     (218204, 1): Gangway((0, -7.022, -11.133), SUBWAY_DECK),
     (218205, 0): Gangway((0, -7.401, -11.111), SUBWAY_DECK),
     (218205, 1): Gangway((0, -7.401, -10.657), SUBWAY_DECK),
+    **{(entry, 0): UNDERCITY_LOWER for entry in UNDERCITY_GATES},
+    **{(entry, 1): UNDERCITY_UPPER for entry in UNDERCITY_GATES},
 }
 
 
@@ -94,6 +98,7 @@ SHIP_MODELS = {
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
     187568: 7636, 188511: 7636,
     218204: 3831, 218205: 3831,
+    **dict.fromkeys(UNDERCITY_GATES, 455),
 }
 
 
@@ -231,11 +236,19 @@ def _phase(world, route):
     return sample.get("estimated_progress_ms"), sample.get("guid")
 
 
+def _short_stop(route, dock):
+    return route.local and dock.dwell_ms < 8000
+
+
 def _docked(world, route, dock, minimum=0.0):
     if world.map_id != dock.node.map_id or world.play.pending_worldport is not None:
         return None
     phase, guid = _phase(world, route)
-    if phase is not None and dock.arrival_ms + DOCK_MARGIN * 1000 <= phase < dock.departure_ms - minimum * 1000:
+    if phase is None:
+        return None
+    remaining = dock.remaining_ms(phase, route.period_ms)
+    margin = 250 if _short_stop(route, dock) else DOCK_MARGIN * 1000
+    if minimum * 1000 < remaining <= dock.dwell_ms - margin:
         return int(guid)
     return None
 
@@ -274,7 +287,8 @@ def _report(world, route, status, **details):
 
 
 def _step_off(world, route, dock, gangway, deadline):
-    speed = min(WALK_SPEED, world.play.run_speed())
+    short = _short_stop(route, dock)
+    speed = min(7.0 if short else WALK_SPEED, world.play.run_speed())
     deck = tuple(_world_point(dock, point) for point in reversed(gangway.deck))
     pier = _world_point(dock, gangway.pier)
     while time.monotonic() < deadline and _is_transport(world, route):
@@ -284,7 +298,8 @@ def _step_off(world, route, dock, gangway, deadline):
         minimum = 15
         if route.local and speed > 0:
             points = (position, *deck, pier)
-            minimum = sum(math.dist(start, end) for start, end in zip(points, points[1:])) / speed + 3
+            minimum = sum(math.dist(start, end) for start, end in zip(points, points[1:])) / speed
+            minimum += 0.5 if short else 3
         if not world.play.rooted and _docked(world, route, dock, minimum=minimum):
             emit_data(world, "transport_ride_progress", {
                 "entry": route.entry, "status": "at_destination_dock", "map_id": world.map_id, "node": dock.node.index,
@@ -305,7 +320,8 @@ def ride(world, route, origin, target, deadline):
     departure = GANGWAYS[(route.entry, origin.node.index)]
     arrival = GANGWAYS[(route.entry, target.node.index)]
     pier = _world_point(origin, departure.pier)
-    speed = min(WALK_SPEED, play.run_speed())
+    short = _short_stop(route, origin)
+    speed = min(7.0 if short else WALK_SPEED, play.run_speed())
     deck = tuple(_world_point(origin, point) for point in departure.deck)
     remaining = lambda: max(0.0, deadline - time.monotonic())
 
@@ -323,7 +339,7 @@ def ride(world, route, origin, target, deadline):
         return "pier_unreachable"
 
     minimum = math.dist(pier, deck[0]) + sum(math.dist(a, b) for a, b in zip(deck, deck[1:]))
-    minimum = minimum / speed + 5
+    minimum = minimum / speed + (0.5 if short else 5)
     emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "waiting_at_pier", "map_id": world.map_id})
     while not unavailable():
         guid = _docked(world, route, origin, minimum=minimum)
