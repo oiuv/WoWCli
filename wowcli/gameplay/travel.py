@@ -16,6 +16,7 @@ COMMANDS = {"travel-route", "travel-to"}
 DEFAULT_TIMEOUT = transport_ride.DEFAULT_TIMEOUT
 GROUND_SPEED_ESTIMATE = 7.0
 GROUND_ALLOWANCE = 60.0
+CHECKPOINT_ARRIVAL_RADIUS = 3.0
 
 
 class TravelDeadline:
@@ -159,7 +160,8 @@ def _wait_arrival(world, portal, previous, remaining):
     arrival = _portal_arrival(play, portal)
     expected = arrival["map_id"] == world.map_id == portal.target_map
     if portal.source_map == portal.target_map:
-        expected = expected and arrival["kind"] == "same_map" and math.dist(arrival["position"], portal.destination) <= 3
+        expected = (expected and arrival["kind"] == "same_map"
+                    and math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS)
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
 
@@ -330,10 +332,15 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 report["unavailable_gossip_spawns"].append(edge.spawn_id)
                 if "offered_options" in outcome:
                     offered = set(outcome["offered_options"])
+                    destination_locked = (routing_destination is not None and
+                                          math.dist(edge.destination[:len(routing_destination)], routing_destination)
+                                          <= CHECKPOINT_ARRIVAL_RADIUS)
                     excluded.update(checkpoint.key for checkpoint in edges
-                                    if isinstance(checkpoint, GossipPortal) and checkpoint.spawn_id == edge.spawn_id
+                                    if isinstance(checkpoint, GossipPortal)
                                     and checkpoint.source_map == checkpoint.target_map == edge.source_map
-                                    and checkpoint.choices[0][1] not in offered)
+                                    and (checkpoint.spawn_id == edge.spawn_id or
+                                         (edge.checkpoint_network and checkpoint.checkpoint_network == edge.checkpoint_network))
+                                    and (destination_locked or checkpoint.choices[0][1] not in offered))
             else:
                 report["unreachable_triggers"].append(edge.trigger.id)
         elif (status in {"pier_unreachable", "insufficient_time_for_voyage"} and not world.on_transport

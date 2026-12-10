@@ -119,6 +119,37 @@ used the native pads to reach it and return to Base Camp. Both arrivals
 were confirmed by server movement updates. The fixture allowed solo raid
 entry, positioned the character and reduced the two colossi's health.
 
+### End Time checkpoints
+
+Re-export `travel-portals.json` to include the Time Transit Devices in
+End Time (map 938). Use `gossip-open 209441 go=1` at the entrance
+device to see which Dragonshrine the current instance offers. Give
+`travel-to 938 X,Y,Z` the coordinates of an offered destination.
+`travel-to 938 3711.59,-375.389,113.064` returns to the Entryway of Time
+from a shrine's device.
+
+| Menu option | Coordinates |
+|---|---|
+| Entryway of Time | `3711.59,-375.389,113.064` |
+| Azure Dragonshrine | `2997.37,570.222,25.3074` |
+| Emerald Dragonshrine | `2959.33,64.8018,11.46` |
+| Obsidian Dragonshrine | `4343.33,1294.59,147.504` |
+| Ruby Dragonshrine | `3833.33,1101.35,83.413` |
+| Bronze Dragonshrine | `4042.71,-351.774,122.216` |
+
+The devices share the instance's progression menu. Once a device has
+shown its options, the current route can avoid unavailable choices
+at the other devices. A route to a locked checkpoint can continue on
+foot. The same-map landing is confirmed against the destination position.
+
+An ordinary character entered heroic End Time through the native instance
+entrance on an isolated 5.4.8 realm. This run offered Emerald Dragonshrine.
+A route to the locked Bronze Dragonshrine read the entrance device once
+and remained on foot. The character used the devices to reach Emerald
+Dragonshrine and return to the Entryway of Time. The server confirmed both
+same-map landings and saved the character at the entryway on logout.
+The same client build also repeated the Ulduar gate and round trip.
+
 ## Leaving the Wandering Isle
 
 After completing New Allies (29800), accept A New Fate (31450) and bring your

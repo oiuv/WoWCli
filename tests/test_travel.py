@@ -231,6 +231,7 @@ class GossipPortalTests(unittest.TestCase):
         self.assertEqual(portal, GossipPortal(
             "go", 73286, 194569, "Ulduar Teleporter", 603, tuple(spawn[9:12]),
             ((None, "Teleport to the Formation Grounds."),), 603, (131.248, -35.38, 409.803),
+            checkpoint_network="go_ulduar_teleporter",
         ))
         self.assertEqual(travel.plan_route([portal], 603, portal.entrance, 603, portal.destination), [portal])
 
@@ -263,17 +264,22 @@ class GossipPortalTests(unittest.TestCase):
                 self.assertEqual(travel._cross_gossip(world, portal, lambda: 10)["status"], expected)
 
 
-    def test_travel_uses_native_menu_to_avoid_reopening_the_same_locked_pad(self):
-        locked = GossipPortal("go", 73286, 194569, "Ulduar Teleporter", 603, (0, 0, 0),
-                              ((None, "Formation Grounds"),), 603, (120, 0, 0))
-        alternate = GossipPortal("go", 73286, 194569, "Ulduar Teleporter", 603, (0, 0, 0),
-                                 ((None, "Colossal Forge"),), 603, (122, 0, 0))
+    def test_travel_uses_native_menu_to_avoid_speculative_checkpoint_transfers(self):
+        locked = GossipPortal("go", 191367, 209441, "Time Transit Device", 938, (0, 0, 0),
+                              ((None, "Bronze Dragonshrine."),), 938, (120, 0, 0),
+                              checkpoint_network="go_end_time_teleport")
+        alternate = GossipPortal("go", 191369, 209442, "Time Transit Device", 938, (1, 0, 0),
+                                 ((None, "Bronze Dragonshrine."),), 938, (120, 0, 0),
+                                 checkpoint_network="go_end_time_teleport")
+        entryway = GossipPortal("go", 191367, 209441, "Time Transit Device", 938, (0, 0, 0),
+                                ((None, "Entryway of Time."),), 938, (20, 0, 0),
+                                checkpoint_network="go_end_time_teleport")
         play = SimpleNamespace(is_dead=lambda: False, pending_worldport=None, walk_to=Mock(return_value="ok"))
-        world = SimpleNamespace(map_id=603, pos=(0, 0, 0), play=play)
+        world = SimpleNamespace(map_id=938, pos=(0, 0, 0), play=play)
         with patch.object(travel, "_cross_gossip", return_value={
-            "status": "gossip_option_unavailable", "observed_menu_id": 0, "offered_options": ["Base Camp"],
+            "status": "gossip_option_unavailable", "observed_menu_id": 0, "offered_options": ["Entryway of Time."],
         }) as cross:
-            report = travel.follow_route(world, [locked, alternate], 603, locked.destination,
+            report = travel.follow_route(world, [locked, alternate, entryway], 938, locked.destination,
                                          travel.TravelDeadline(30))
         cross.assert_called_once()
         play.walk_to.assert_called_once()
