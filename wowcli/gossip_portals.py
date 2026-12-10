@@ -21,6 +21,11 @@ SCRIPTED_CHOICES = {
     ),
 }
 
+# These C++ choices use a native menu option and a spell destination stored in the dump.
+SCRIPTED_SPELL_CHOICES = {
+    ("unit", "npc_zephyr", 530): (9205, 0, 37778),
+}
+
 
 @dataclass(frozen=True)
 class GossipPortal:
@@ -161,11 +166,21 @@ def export_gossip_portals(lines):
         scripted = scripted_templates.get((kind, entry))
         if scripted is not None and spawn_mask & 1:
             name, template_script = scripted
-            script = spawn_script or template_script
-            for race, option, target, position in SCRIPTED_CHOICES.get((kind, script, source), ()):
+            script_key = kind, spawn_script or template_script, source
+            for race, option, target, position in SCRIPTED_CHOICES.get(script_key, ()):
                 result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
                                    entrance=_coordinates(coordinates), choices=[(None, option)], required_race=race,
                                    targets=[{"target_map": target, "destination": position, "spell_effect": None}]))
+            spell_choice = SCRIPTED_SPELL_CHOICES.get(script_key)
+            if spell_choice:
+                menu, option, spell = spell_choice
+                destinations = targets.get(spell, ())
+                if options.get(menu, {}).get(option) == 0 and any(target != source for target, _, _ in destinations):
+                    result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
+                                       entrance=_coordinates(coordinates), choices=[(menu, option)], targets=[
+                                           {"target_map": target, "destination": position, "spell_effect": (spell, effect)}
+                                           for target, position, effect in destinations
+                                       ]))
         if spawn_script:
             continue
         template = templates.get((kind, entry))

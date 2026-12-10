@@ -183,6 +183,32 @@ class GossipPortalTests(unittest.TestCase):
         link[13], link[14], link[25:28] = 62, 409, [3, 4, 5]
         self.assertEqual(list(load_gossip_portals(exported(), set())), [self.portal])
 
+    def test_zephyr_uses_the_bound_script_free_option_and_dump_spell_destination(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        creature = [0] * 82
+        creature[0], creature[8], creature[12], creature[80] = 25967, "Zephyr", 9205, "npc_zephyr"
+        spawn = [0] * 30
+        spawn[0], spawn[1], spawn[2], spawn[5], spawn[11], spawn[27] = 100739, 25967, 530, 1, -1747, ""
+        menu = [0] * 14
+        menu[0], menu[5] = 9205, 1
+
+        def exported():
+            return export_gossip_portals([
+                sql("creature_template", creature), sql("creature", spawn),
+                sql("gossip_menu_option", menu), sql("spell_target_position", [37778, 0, 1, -8167, -4766, 34, 0]),
+            ])
+
+        portals = list(load_gossip_portals(exported(), {(37778, 0)}))
+        self.assertEqual(portals, [GossipPortal("unit", 100739, 25967, "Zephyr", 530, (-1747, 0, 0),
+                                              ((9205, 0),), 1, (-8167, -4766, 34))])
+        self.assertEqual(list(load_gossip_portals(exported(), set())), [])
+        menu[10] = 5000
+        self.assertEqual(exported(), [])
+        menu[10], spawn[27] = 0, "npc_other"
+        self.assertEqual(exported(), [])
+
 
 class TransportRouteTests(unittest.TestCase):
     def setUp(self):

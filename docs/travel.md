@@ -63,6 +63,28 @@ correction. Lothos Riftwaker withheld the Molten Core option before
 attunement. After attunement, the NPC cast the spell, and the realm sent
 no map transfer in that test. The result was `portal_unconfirmed`.
 
+### Shattrath to Caverns of Time
+
+Zephyr in Shattrath offers a teleport to the Caverns of Time at Revered
+reputation with the Keepers of Time. Re-export `travel-portals.json` to
+include this route. Near Zephyr, preview the route and then use it with
+the existing travel commands.
+
+```text
+travel-route 1 -8167.18,-4766.80,33.96
+travel-to 1
+```
+
+WoWCli checks the menu Zephyr sends before selecting the teleport. If the
+option is unavailable, the leg reports `gossip_option_unavailable` and the
+planner can try another available route.
+
+On an isolated 5.4.8 realm, an ordinary character at Neutral saw no
+teleport option and remained in Shattrath. A Revered character selected
+Zephyr's option through `travel-to 1` and received the server-confirmed
+arrival at the Caverns of Time. The fixture set the starting reputation
+and positioned both characters near Zephyr.
+
 ## Leaving the Wandering Isle
 
 After completing New Allies (29800), accept A New Fate (31450) and bring your
