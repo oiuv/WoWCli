@@ -147,6 +147,8 @@ Use the same transport bundle and ground navigation data as above.
 | Booty Bay | Ratchet | `transport-take 20808 1` |
 | Orgrimmar | Undercity | `transport-take 164871 0` |
 | Undercity | Orgrimmar | `transport-take 164871 1` |
+| Grom'Gol Base Camp | Orgrimmar | `transport-take 175080 1` |
+| Orgrimmar | Grom'Gol Base Camp | `transport-take 175080 0` |
 | Stormwind Harbor | Valiance Keep | `transport-take 190536 571` |
 | Valiance Keep | Stormwind Harbor | `transport-take 190536 0` |
 | Stormwind Harbor | Rut'theran Village | `transport-take 176310 1` |
@@ -199,6 +201,13 @@ On both legs the client walked aboard and ashore and received the
 realm's cross-map passenger update. After returning to Stormwind
 and logging out, the server saved the character ashore. The fixture
 placed the character on the starting pier.
+
+An ordinary Horde character rode the zeppelin from Grom'Gol to
+Orgrimmar with `transport-take 175080 1` and returned with `travel-to 0`.
+Both legs confirmed normal boarding, a cross-map transfer while aboard,
+and walking ashore. The isolated realm saved the character off the
+transport after the return. The fixture positioned the character at
+the Grom'Gol boarding platform.
 
 A normal character on the isolated 5.4.8 realm observed The Maiden's Fancy
 at both Ratchet and Booty Bay. The realm reported the same transport GUID at
