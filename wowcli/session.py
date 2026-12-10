@@ -17,7 +17,7 @@ COMMAND_HELP = {
                "quest-offer GIVER_ENTRY QUEST_ID [go=1]", "quest-claim QUEST_ID [ITEM_ID]",
                "quest-share QUEST_ID", "quest-share-state", "quest-share-accept [QUEST_ID]",
                "quest-share-decline [QUEST_ID]"],
-    "Character": ["character-stats", "inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-recipes SKILL_ID", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill]",
+    "Character": ["character-stats", "inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-specializations [SKILL_ID]", "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill]",
                   "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID] [timeout=SECONDS]", "cast-state", "cast-stop [SPELL_ID]",
                   "aura-cancel SPELL_ID_OR_NAME", "face-target GUID",

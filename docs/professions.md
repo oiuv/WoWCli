@@ -4,21 +4,35 @@ Run `professions` in an interactive player session to see learned primary and
 secondary professions. Each entry contains the live skill ID, tier, rank, and
 maximum rank. Names and categories come from `SkillLine.dbc`.
 
-Run `profession-recipes SKILL_ID` with one of those skill IDs to see the
-character`s learned item-creation and enchanting recipes. Each recipe has a spell
-ID, name, minimum skill rank, item materials with current bag counts, and fixed
-product item IDs where available. Recipe data comes from the extracted 18414
-tables. Server conditions and modifiers can affect whether a recipe can be
-crafted or how many items it produces.
+Run `profession-recipes SKILL_ID [spell=ID]` for learned item-creation,
+research and enchanting recipes. The list reports skill requirements, current
+bag materials, fixed or variable products, possible recipe discovery, and
+cooldowns observed from the realm. Recipe data comes from the extracted 18414 tables.
 
-## Craft an item
+## Professional specialties
 
-Run `craft SPELL_ID [count=N]` with a learned recipe that has fixed item products.
-`count` is the number of casts. The client checks the bag materials before each
-cast and verifies the product increase before continuing. The `craft_result`
-event reports the number of confirmed casts and the item quantities added.
-If it reports `missing_materials`, gather the listed items and request the remaining
-casts. If it reports `unconfirmed`, check the bags before trying again.
+Use `profession-specializations [SKILL_ID]` to see which specialization spells
+the realm has added to the character's spellbook. Learn or change a specialty
+through the appropriate quest or trainer dialogue. Use `gossip-open` and
+`gossip-choose` to follow the trainer's current menu.
+
+## Craft an item or research a recipe
+
+Run `craft SPELL_ID [count=N]`. The client checks bag materials and visible
+cooldowns before each cast. It confirms fixed and variable products from bag
+changes. Research with no fixed product can also be confirmed when the realm
+adds a learned recipe. `craft_result` reports confirmed casts, actual product
+quantities, and any `discovered_recipes` by spell ID and name.
+
+Alchemy specialization can yield extra items. The quantity in `craft_result`
+is the observed gain. Use `profession-recipes SKILL_ID spell=ID` to inspect a
+new recipe or check the most recent cooldown on a research spell. A
+`cooldown` result has a remaining time when the realm has supplied one.
+
+A batch stops on missing materials, a cooldown, a server rejection, or a cast
+without a confirmed product or discovery. It reports what completed before
+it stopped. Check the bags and recipe list before repeating an
+`unconfirmed` cast.
 
 ## Gather herbs and ore
 
@@ -49,6 +63,15 @@ loot, `gather_result` reports `loot_required`. Use
 same corpse. See the [loot guide](loot.md) for individual loot commands.
 
 ## Live check
+
+On an isolated 5.4.8 realm, an ordinary alchemist used Lauranna Thar'well's
+native dialogue to unlearn and relearn Potion Mastery. The fixture supplied the
+prerequisite quest state and materials, and fixed two crafting outcomes. One
+Master Healing Potion cast yielded two potions and unlocked Potion of the
+Mountains, which the character then crafted. Northrend Alchemy Research
+reported a random item and the newly learned Elixir of Mighty Fortitude.
+An immediate retry returned `cooldown` without consuming materials. Relogging
+confirmed the specialty, discovered recipe, items and server cooldown.
 
 The ordinary character who learned Apprentice First Aid reported rank 1 and
 maximum rank 75. The learned recipe list contained Linen Bandage (spell 3275)

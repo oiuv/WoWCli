@@ -2,12 +2,15 @@
 
 import struct
 
+from wowcli import profession_data
+from wowcli.gameplay.inventory import carried_counts
 from wowcli.session import emit_data
 
 
-COMMANDS = {"professions", "profession-recipes", "craft"}
+COMMANDS = {"professions", "profession-recipes", "profession-specializations", "craft"}
 PRIMARY = 11
 SECONDARY = 9
+SPELL_FAILED_NOT_READY = 70
 _SKILL_WORDS = 64
 _SKILL_TIER = 64
 _SKILL_RANK = 128
@@ -40,48 +43,79 @@ def snapshot(player, base, catalog):
     return sorted(skills, key=lambda skill: skill["skill_id"])
 
 
-def bag_counts(play):
-    counts = {}
-    for _bag, _slot, _guid, item_id, count in play.inventory():
-        counts[item_id] = counts.get(item_id, 0) + count
-    return counts
+def specializations(world, skills):
+    catalog = world.client_catalog
+    known = world.play.known_spells
+    rows = []
+    for skill in skills:
+        options = []
+        for spell_id in profession_data.SPECIALIZATIONS.get(skill["skill_id"], ()):
+            spell = catalog.lookup("spell", spell_id)
+            options.append({"spell_id": spell_id, "name": spell["name"] if spell else None,
+                            "active": spell_id in known})
+        if options:
+            rows.append({"skill": skill, "specializations": options})
+    return {"spellbook_received": world.play.spellbook_seen, "professions": rows}
+
+
+def _cooldown(world, spell_id):
+    return world.play.combat.blocking_cooldown(world.char_guid, spell_id=spell_id)
 
 
 def craft(world, recipe, count):
     spell_id = recipe["spell_id"]
-    result = {"spell_id": spell_id, "requested_count": count, "crafted_count": 0, "products": []}
-    products = {item_id: 0 for item_id in recipe["product_item_ids"]}
+    play = world.play
+    result = {"spell_id": spell_id, "requested_count": count, "crafted_count": 0,
+              "products": [], "learned_spell_ids": []}
+    totals = {}
+    learned = set()
+    fixed_products = recipe["product_item_ids"]
+    variable_product = recipe.get("variable_product", False)
+    may_discover = recipe.get("may_discover", False)
     for _ in range(count):
-        before = bag_counts(world.play)
+        cooldown = _cooldown(world, spell_id)
+        if cooldown is not None:
+            return dict(result, status="cooldown", cooldown=cooldown)
+        before = carried_counts(play)
         missing = [
-            dict(material, in_bags=before.get(material["item_id"], 0))
+            dict(material, in_bags=before[material["item_id"]])
             for material in recipe["materials"]
-            if before.get(material["item_id"], 0) < material["required_count"]
+            if before[material["item_id"]] < material["required_count"]
         ]
         if missing:
             return dict(result, status="missing_materials", materials=missing)
 
+        spells_before = set(play.known_spells)
         cast = world.casts.run(world, spell_id, None, 30.0)
         if cast["status"] == "rejected":
+            if cast["reason"] == SPELL_FAILED_NOT_READY:
+                return dict(result, status="cooldown", cooldown=_cooldown(world, spell_id), cast=cast)
             return dict(result, status="rejected", cast=cast)
         if cast["status"] != "executed":
             return dict(result, status="unconfirmed", cast=cast)
 
-        added = {}
+        additions = {}
 
-        def product_arrived():
-            after = bag_counts(world.play)
-            added.update({item_id: max(0, after.get(item_id, 0) - before.get(item_id, 0))
-                          for item_id in products})
-            return any(added.values())
+        def observed():
+            after = carried_counts(play)
+            candidates = after if variable_product else fixed_products
+            additions.clear()
+            additions.update({item: after[item] - before[item] for item in candidates if after[item] > before[item]})
+            return bool(additions or (not fixed_products and may_discover and play.known_spells - spells_before))
 
-        if not world.play._wait(product_arrived, 5.0):
+        if not play._wait(observed, 5.0):
             return dict(result, status="unconfirmed", cast=cast)
-        for item_id, increment in added.items():
-            products[item_id] += increment
+        if may_discover and play.known_spells == spells_before:
+            play._wait(lambda: bool(play.known_spells - spells_before), 0.4)
+        if not observed():
+            return dict(result, status="unconfirmed", cast=cast)
+        learned.update(play.known_spells - spells_before)
+        for item_id, increment in additions.items():
+            totals[item_id] = totals.get(item_id, 0) + increment
         result["crafted_count"] += 1
-        result["products"] = [{"item_id": item_id, "added_count": added_count}
-                              for item_id, added_count in products.items() if added_count]
+        result["products"] = [{"item_id": item_id, "added_count": increment}
+                              for item_id, increment in sorted(totals.items())]
+        result["learned_spell_ids"] = sorted(learned)
     return dict(result, status="crafted")
 
 
@@ -96,9 +130,12 @@ def _craft_recipe(world, skills, args):
         raise ValueError(f"recipe spell {spell_id} is not learned")
     recipe = next((recipe for skill in skills
                    for recipe in world.client_catalog.profession_recipes(skill["skill_id"], {spell_id})), None)
-    if recipe is None or not recipe["product_item_ids"]:
-        raise ValueError(f"spell {spell_id} has no known recipe with a fixed item product")
-    emit_data(world, "craft_result", craft(world, recipe, count))
+    if recipe is None or not (recipe["product_item_ids"] or recipe["variable_product"] or recipe["may_discover"]):
+        raise ValueError(f"spell {spell_id} has no supported item-creation or research effect")
+    result = craft(world, recipe, count)
+    learned_recipes = world.client_catalog.profession_recipes(recipe["skill_id"], set(result["learned_spell_ids"]))
+    result["discovered_recipes"] = [{"spell_id": row["spell_id"], "name": row["name"]} for row in learned_recipes]
+    emit_data(world, "craft_result", result)
 
 
 def execute(world, base, command, args):
@@ -107,8 +144,11 @@ def execute(world, base, command, args):
         raise ValueError("player state has not arrived yet")
     if command == "professions" and args:
         raise ValueError("usage: professions")
-    if command == "profession-recipes" and len(args) != 1:
-        raise ValueError("usage: profession-recipes SKILL_ID")
+    if command == "profession-recipes" and (not 1 <= len(args) <= 2
+                                            or len(args) == 2 and not args[1].startswith("spell=")):
+        raise ValueError("usage: profession-recipes SKILL_ID [spell=ID]")
+    if command == "profession-specializations" and len(args) > 1:
+        raise ValueError("usage: profession-specializations [SKILL_ID]")
     try:
         skills = snapshot(player, base, world.client_catalog)
         if command == "professions":
@@ -119,16 +159,28 @@ def execute(world, base, command, args):
             _craft_recipe(world, skills, args)
             return
 
+        if command == "profession-specializations" and not args:
+            emit_data(world, "profession_specializations", specializations(world, skills))
+            return
+
         skill_id = int(args[0])
         skill = next((row for row in skills if row["skill_id"] == skill_id), None)
         if skill is None:
             raise ValueError(f"no learned profession with skill ID {skill_id}")
-        recipes = world.client_catalog.profession_recipes(skill_id, world.play.known_spells)
+        if command == "profession-specializations":
+            emit_data(world, "profession_specializations", specializations(world, [skill]))
+            return
+        known = world.play.known_spells
+        if len(args) == 2:
+            known = known & {int(args[1][6:])}
+        recipes = world.client_catalog.profession_recipes(skill_id, known)
     except (OSError, struct.error) as exc:
         raise ValueError(f"profession data unavailable: {exc}") from exc
 
-    counts = bag_counts(world.play)
+    counts = carried_counts(world.play)
+    cooldowns = {row["spell_id"]: row for row in world.play.combat.cooldown_snapshot(world.char_guid)["observed"]}
     for recipe in recipes:
+        recipe["cooldown"] = cooldowns.get(recipe["spell_id"])
         for material in recipe["materials"]:
-            material["in_bags"] = counts.get(material["item_id"], 0)
+            material["in_bags"] = counts[material["item_id"]]
     emit_data(world, "profession_recipes", {"skill": skill, "recipes": recipes})

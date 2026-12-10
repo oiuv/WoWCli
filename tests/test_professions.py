@@ -36,8 +36,9 @@ class ProfessionTests(unittest.TestCase):
             inventory[1251] = inventory.get(1251, 0) + 1
             return {"status": "executed"}
 
-        play = SimpleNamespace(inventory=bags, _wait=lambda predicate, timeout: predicate())
-        world = SimpleNamespace(play=play, casts=SimpleNamespace(run=Mock(side_effect=cast)))
+        play = SimpleNamespace(inventory=bags, _wait=lambda predicate, timeout: predicate(),
+                               combat=Mock(blocking_cooldown=Mock(return_value=None)), known_spells=set())
+        world = SimpleNamespace(char_guid=7, play=play, casts=SimpleNamespace(run=Mock(side_effect=cast)))
         result = craft(world, recipe, 3)
         self.assertEqual((result["status"], result["crafted_count"]), ("missing_materials", 2))
         self.assertEqual(result["products"], [{"item_id": 1251, "added_count": 2}])
@@ -45,8 +46,54 @@ class ProfessionTests(unittest.TestCase):
 
     def test_cast_success_without_a_bag_update_does_not_repeat(self):
         recipe = {"spell_id": 3275, "product_item_ids": [1251], "materials": []}
-        play = SimpleNamespace(inventory=lambda: [], _wait=lambda predicate, timeout: predicate())
-        world = SimpleNamespace(play=play, casts=SimpleNamespace(run=Mock(return_value={"status": "executed"})))
+        play = SimpleNamespace(inventory=lambda: [], _wait=lambda predicate, timeout: predicate(),
+                               combat=Mock(blocking_cooldown=Mock(return_value=None)), known_spells=set())
+        world = SimpleNamespace(char_guid=7, play=play, casts=SimpleNamespace(run=Mock(return_value={"status": "executed"})))
         result = craft(world, recipe, 3)
         self.assertEqual((result["status"], result["crafted_count"]), ("unconfirmed", 0))
         world.casts.run.assert_called_once_with(world, 3275, None, 30.0)
+
+    def test_research_can_confirm_a_new_recipe_without_a_fixed_product(self):
+        play = SimpleNamespace(inventory=lambda: [], _wait=lambda predicate, timeout: predicate(),
+                               combat=Mock(blocking_cooldown=Mock(return_value=None)), known_spells={60893})
+
+        def research(*args):
+            play.known_spells.add(53898)
+            play.combat.blocking_cooldown.return_value = {"spell_id": 60893, "remaining_ms": 100}
+            return {"status": "executed"}
+
+        world = SimpleNamespace(char_guid=7, play=play, casts=SimpleNamespace(run=Mock(side_effect=research)))
+        recipe = {"spell_id": 60893, "product_item_ids": [], "materials": [], "may_discover": True}
+        result = craft(world, recipe, 2)
+        self.assertEqual(result["status"], "cooldown")
+        self.assertEqual(result["crafted_count"], 1)
+        self.assertEqual(result["learned_spell_ids"], [53898])
+        self.assertEqual(result["products"], [])
+        world.casts.run.assert_called_once()
+
+    def test_loot_based_craft_reports_the_actual_item_added(self):
+        items = []
+        play = SimpleNamespace(inventory=lambda: items, _wait=lambda predicate, timeout: predicate(),
+                               combat=Mock(blocking_cooldown=Mock(return_value=None)), known_spells={60893})
+
+        def research(*args):
+            items.append((255, 24, 175, 40077, 2))
+            return {"status": "executed"}
+
+        world = SimpleNamespace(char_guid=7, play=play, casts=SimpleNamespace(run=Mock(side_effect=research)))
+        recipe = {"spell_id": 60893, "product_item_ids": [], "materials": [], "variable_product": True}
+        result = craft(world, recipe, 1)
+        self.assertEqual(result["status"], "crafted")
+        self.assertEqual(result["products"], [{"item_id": 40077, "added_count": 2}])
+
+    def test_realm_not_ready_reports_cooldown_without_guessing_a_duration(self):
+        play = SimpleNamespace(inventory=lambda: [], combat=Mock(blocking_cooldown=Mock(return_value=None)),
+                               known_spells={60893})
+        cast = {"status": "rejected", "reason": 70}
+        world = SimpleNamespace(char_guid=7, play=play, casts=SimpleNamespace(run=Mock(return_value=cast)))
+        recipe = {"spell_id": 60893, "product_item_ids": [], "materials": [], "may_discover": True}
+        result = craft(world, recipe, 2)
+        self.assertEqual((result["status"], result["crafted_count"]), ("cooldown", 0))
+        self.assertIsNone(result["cooldown"])
+        self.assertEqual(result["cast"], cast)
+        world.casts.run.assert_called_once()

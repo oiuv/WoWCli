@@ -68,6 +68,7 @@ class ClientTableTests(unittest.TestCase):
         }
         self.assertEqual(catalog.profession_recipes(129, {3273}), [])
         self.assertEqual(catalog.profession_recipes(129, {3273, 3275}), [
-            {"spell_id": 3275, "name": "Linen Bandage", "minimum_rank": 1,
-             "materials": [{"item_id": 2589, "required_count": 1}], "product_item_ids": [1251]},
+            {"spell_id": 3275, "skill_id": 129, "name": "Linen Bandage", "minimum_rank": 1,
+             "materials": [{"item_id": 2589, "required_count": 1}], "product_item_ids": [1251],
+             "variable_product": False, "may_discover": False},
         ])

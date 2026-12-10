@@ -9,7 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
-from wowcli import archaeology_data, bonus_roll_data, encounter_data, portal_data, scenario_data, transport_data
+from wowcli import archaeology_data, bonus_roll_data, encounter_data, portal_data, profession_data, scenario_data, transport_data
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -705,29 +705,43 @@ class ClientCatalog:
 
         effects, _ = self._table("spell-effects")
         products = {}
+        variable_products = set()
         for row in effects.records.values():
             spell_id = effects.number(row, 27)
             if spell_id not in minimum_ranks or effects.number(row, 1) != 0:
                 continue
             effect = effects.number(row, 2)
-            if effect in RECIPE_EFFECTS:
+            if effect in RECIPE_EFFECTS or (effect == profession_data.SCRIPT_EFFECT
+                                             and spell_id in profession_data.RESEARCH_SPELLS):
                 recipe_products = products.setdefault(spell_id, set())
                 item_id = effects.number(row, 11)
                 if effect in ITEM_CREATION_EFFECTS and item_id:
                     recipe_products.add(item_id)
+                if effect in (profession_data.RANDOM_ITEM_EFFECT, profession_data.REPLACEABLE_ITEM_EFFECT):
+                    variable_products.add(spell_id)
 
         spells, _ = self._table("spell")
+        try:
+            categories, _ = self._table("spell-categories")
+        except FileNotFoundError:
+            categories = None
         recipes = []
         for spell_id, items in sorted(products.items()):
             row = spells.records.get(spell_id)
             if row is None:
                 continue
+            category = categories.records.get(spells.number(row, 13)) if categories else None
+            discovery = (spell_id in profession_data.RESEARCH_SPELLS
+                         or category is not None and categories.number(category, 6) == profession_data.DISCOVERY_MECHANIC)
             recipes.append({
                 "spell_id": spell_id,
+                "skill_id": skill_id,
                 "name": spells.text(row, 1),
                 "minimum_rank": minimum_ranks[spell_id],
                 "materials": self._recipe_materials(spells.number(row, 19)),
                 "product_item_ids": sorted(items),
+                "variable_product": spell_id in variable_products,
+                "may_discover": discovery,
             })
         return recipes
 
