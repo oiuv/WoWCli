@@ -58,7 +58,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, transport_ride, transports, travel
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -4107,6 +4107,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "pvp-status":
         w.pvp_match.execute(w, rest)
+        return
+    if verb == "pvp-flag":
+        pvp_flag.execute(w, UF_PLAYER_FLAGS, UF_UNIT_BYTES_2, rest)
         return
     if verb in pandaren.COMMANDS:
         w.pandaren_faction.execute(w, rest)

@@ -36,6 +36,22 @@ Use `wait-for evt=pvp_completed` in a play script. After leaving a match,
 `pvp-status` keeps the most recent settlement under `last_result` for the
 current character session.
 
+## Character PvP flag
+
+```text
+pvp-flag
+pvp-flag on
+pvp-flag off
+```
+
+Use `pvp-flag` to read the current character's flag. The `pvp_flag` event
+reports whether PvP is currently `active`, whether the character enabled
+it manually, and whether the realm is counting down to disable it. After a
+request, `confirmed` means those fields show the requested change.
+An off request can be confirmed with both `active` and `disable_pending`
+still true. The flag is off once `active` becomes false. A realm's zone
+rules can also keep a character flagged.
+
 ## Tol Barad
 
 On a realm with the Tol Barad battlefield enabled, enter the battlefield on
@@ -332,3 +348,10 @@ counts, and players near the flags received the capture bar. The
 fixture shortened capture times and positioned the characters at
 the objectives. Moving from Hellfire Peninsula to Shattrath cleared
 the snapshot and produced no spurious ownership or count changes.
+
+On an isolated 5.4.8 PvE realm, an ordinary character enabled the
+manual PvP flag and captured Broken Hill. Back in a friendly zone,
+the off request started the realm's timer and the on request cancelled
+it. After a second off request, the first off status was observed at
+the 305-second poll. The fixture positioned the character and shortened
+the tower capture timer. The PvP disable timer ran at its native length.
