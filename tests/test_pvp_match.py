@@ -101,6 +101,34 @@ class PvpMatchTests(unittest.TestCase):
             "match_minutes_remaining": 25,
         })
 
+    def test_team_flag_carriers_use_server_teams_and_clear_independently(self):
+        for map_id in (489, 726):
+            with self.subTest(map_id=map_id):
+                self.match.reset()
+                self.world.map_id = map_id
+                self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+                carriers = self.match.snapshot(self.world)["flag_carriers"]
+                self.assertEqual([(row["team"], row["flag_owner"], row["position"]) for row in carriers], [
+                    ("alliance", "horde", [165.25, 74.5]),
+                    ("horde", "alliance", [145.0, -30.25]),
+                ])
+                self.assertEqual(self.emitted[-1], (
+                    "pvp_flag_carriers", {"map_id": map_id, "carriers": carriers},
+                ))
+                self.match.observe_world_state(self.world, 1546, -1)
+                self.assertEqual(self.match.snapshot(self.world)["flag_carriers"], carriers[1:])
+                self.match.receive_carrier_positions(self.world, ByteReader(b"\x00\x00\x00"))
+                self.assertEqual(self.match.snapshot(self.world)["flag_carriers"], [])
+
+                self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+                with patch.object(pvp_scoreboard, "decode", return_value={"finished": True, "winner": "alliance"}):
+                    self.match.receive_scoreboard(self.world, ByteReader(b""))
+                self.match.receive_carrier_positions(self.world, ByteReader(TOK_TWO_CARRIERS))
+                self.assertEqual(self.match.snapshot(self.world)["flag_carriers"], [])
+                self.match.reset()
+                self.world.map_id = 0
+                self.assertNotIn("flag_carriers", self.match.snapshot(self.world))
+
     def test_team_flag_respawn_sound_clears_a_single_dropped_flag(self):
         for map_id in (489, 726):
             with self.subTest(map_id=map_id):

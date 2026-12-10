@@ -19,6 +19,12 @@ When exactly one flag is observed on the ground, the realm's reset
 broadcast also clears that drop. The timer fields are
 `match_timer_visible` and `match_minutes_remaining`, as sent by the realm.
 
+The `flag_carriers` list shows each carrier's player GUID, battleground
+team, the flag owner's faction and map position `[x, y]`. The realm
+broadcasts the positions about every five seconds. Changes emit
+`pvp_flag_carriers`. A drop or capture can clear a carrier before the
+next position broadcast.
+
 Arena objectives report the number of players alive on each side.
 The `world_states` field preserves the realm's numeric IDs and values.
 
@@ -284,9 +290,16 @@ in the battleground scoreboard.
 | `CMSG_PVP_LOG_DATA` | `0x14C2` | Request the current battleground scoreboard |
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
 | `SMSG_PLAY_SOUND` | `0x102A` | Battleground flag delivery and return broadcasts |
-| `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Temple of Kotmogu and Deepwind Gorge carrier teams and map positions |
+| `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
 
 ## Live checks
+
+Four ordinary characters entered Warsong Gulch and Twin Peaks on an
+isolated 5.4.8 realm. A test GM shortened travel to the flag rooms. On
+each map, both players picked up the opposing flag and saw the same
+carrier records. Moving a carrier updated the coordinates on the other
+player's client. Each drop removed only its own carrier, and leaving
+removed the battleground's carrier list.
 
 The isolated 5.4.8 realm admitted one player per side for Warsong Gulch.
 A test GM shortened travel between the flag rooms. An ordinary player
