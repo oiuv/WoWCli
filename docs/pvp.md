@@ -209,6 +209,15 @@ local capture bar uses `capture_bar_visible` and `capture_bar_progress`.
 When the bar is shown, progress moves toward 0 for Horde and 100 for
 Alliance. `capture_bar_neutral_width` gives the width of the neutral band.
 
+`capture_points` lists the four capture areas with their owners, positions
+and distances. Only the active area shows local progress. Use
+`pvp-capture mage_tower`, `pvp-capture draenei_ruins`,
+`pvp-capture blood_elf_tower` or `pvp-capture fel_reaver_ruins` to walk
+into the area and stay there until the realm confirms team control.
+The default timeout is 210 seconds. Equal presence can stall the bar.
+The command reports the last observed progress if it times out. The
+scoreboard's `flag_captures` still counts deliveries of the central flag.
+
 `netherstorm_flag` reports `at_center`, `alliance_carried`, `horde_carried`,
 `dropped`, or `respawning`. If a player arrives while the flag is away and
 the initial update gives no carrier, the value is `away_from_center` until
@@ -401,6 +410,14 @@ players used `Opening` to contest Blacksmith and Waterworks. The client
 reported both captures, resource ticks, opposing assaults, and successful
 defenses. After the opposing players left, the realm settled both matches
 using a 15-second test timer.
+
+Four ordinary players on an isolated 5.4.8 realm walked into the four capture
+areas using `pvp-capture` and took two towers per team. At Mage Tower, one
+player from each team held the bar at 71. Alliance left the area and
+a second Horde player arrived. The tower became neutral, then Horde
+controlled it at progress 29, changing the tower count from 2–2 to 1–3.
+The local progress cleared on departure. The fixture used GM positioning
+to shorten travel to points outside the capture zones.
 
 In a live Eye of the Storm match, the two players saw their own capture
 bars while taking Mage Tower and Blood Elf Tower. Both sides saw the tower

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_scoreboard
+from wowcli.cli import BitWriter, ByteReader, _session_budget
+from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_eye, pvp_scoreboard
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -401,6 +401,60 @@ class PvpMatchTests(unittest.TestCase):
             "alliance_bases": 1, "horde_bases": 1, "alliance_resources": 5,
             "capture_bar_visible": 1, "capture_bar_progress": 30, "capture_bar_neutral_width": 40,
         })
+
+    def test_eye_capture_bar_is_tied_to_the_point_where_the_update_arrived(self):
+        self.world.map_id = pvp_eye.MAP_ID
+        self.world.pos = pvp_eye.POINT_POSITIONS["mage_tower"]
+        self.match.observe_world_state(self.world, 2719, 67)
+        self.match.observe_world_state(self.world, 2718, 1)
+        points = self.match.snapshot(self.world)["capture_points"]
+        self.assertEqual((points[0]["point"], points[0]["progress"]), ("mage_tower", 67))
+        self.world.pos = pvp_eye.POINT_POSITIONS["draenei_ruins"]
+        self.assertTrue(all(point["progress"] is None for point in self.match.snapshot(self.world)["capture_points"]))
+        self.match.observe_world_state(self.world, 2719, 67)
+        points = self.match.snapshot(self.world)["capture_points"]
+        self.assertEqual((points[0]["point"], points[0]["progress"]), ("draenei_ruins", 67))
+
+    def test_eye_capture_moves_into_the_area_and_waits_for_team_control(self):
+        self.world.map_id = pvp_eye.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.match.objective_icons = {"mage_tower": "neutral"}
+        self.match.scoreboard = {"finished": False, "players": [
+            {"guid": "1", "team": "alliance", "objectives": {"flag_captures": 0}},
+        ]}
+
+        def walk_to(target, stop_range, verb, args, **options):
+            self.assertEqual((target(), verb, args), (pvp_eye.POINT_POSITIONS["mage_tower"],
+                                                     "pvp-capture", ["mage_tower"]))
+            self.assertLess(stop_range, pvp_eye.CAPTURE_RADIUS)
+            self.assertTrue(options["require_path"])
+            self.world.pos = target()
+            self.match.observe_world_state(self.world, 2719, 69)
+            self.match.observe_world_state(self.world, 2718, 1)
+            return "ok"
+
+        def wait(check, _timeout):
+            if not check():
+                self.match.observe_world_state(self.world, 2719, 70)
+                self.match.observe_world_state(self.world, 2730, 1)
+            return check()
+
+        self.world.play = SimpleNamespace(objs={}, walk_to=walk_to, _wait=wait, is_dead=lambda: False,
+                                          vehicle=False, flight=SimpleNamespace(airborne=False))
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_capture.execute(self.world, ["mage-tower"])
+        self.assertEqual(self.emitted[-1], ("pvp_capture_result", {
+            "status": "captured", "team": "alliance", "state": "alliance_controlled",
+            "previous_state": "neutral", "progress": 70, "point": "mage_tower", "map_id": 566,
+        }))
+
+    def test_eye_capture_script_budget_covers_the_full_default_timeout(self):
+        args = SimpleNamespace(hold=0, max_session=0)
+        self.assertEqual(_session_budget(args, ["pvp-capture mage-tower"]), 274)
+        self.assertEqual(_session_budget(args, ["pvp-capture blacksmith"]), 119)
+        self.assertEqual(_session_budget(args, ["pvp-capture mage-tower timeout=240"]), 304)
 
     def test_eye_of_the_storm_flag_updates_drop_capture_and_respawn(self):
         self.world.map_id = 566

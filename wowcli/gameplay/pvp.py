@@ -110,6 +110,7 @@ class PvpMatch:
         self.flag_positions = {}
         self.flag_carriers = []
         self.netherstorm_flag = None
+        self.eye_capture_point = None
         self.orb_carriers = []
         self.deepwind_carried = {}
         self.deepwind_carriers = []
@@ -228,6 +229,11 @@ class PvpMatch:
         previous = self.world_states.get(field)
         self.world_states[field] = value
         name = _fields(world.map_id).get(field)
+        if world.map_id == pvp_eye.MAP_ID:
+            if field == pvp_eye.CAPTURE_BAR_PROGRESS:
+                self.eye_capture_point = pvp_eye.point_at(world.pos)
+            elif field == pvp_eye.CAPTURE_BAR_VISIBLE and value == 0:
+                self.eye_capture_point = None
         if world.map_id == pvp_temple.MAP_ID:
             orb = pvp_temple.ORB_FIELDS.get(field)
             if orb is not None:
@@ -416,6 +422,8 @@ class PvpMatch:
         elif world.map_id in FLAG_CARRIER_MAPS:
             result["flag_carriers"] = self.flag_carriers
             result["flag_objects"] = pvp_flags.visible_flags(world)
+            if world.map_id == pvp_eye.MAP_ID:
+                result["capture_points"] = pvp_eye.describe_points(world, objectives, self)
         elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
         elif world.map_id == pvp_mines.MAP_ID:

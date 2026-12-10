@@ -5017,6 +5017,8 @@ def _session_budget(args_cli, steps, catalog=None):
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
+        if verb == "pvp-capture" and len(parts) == 2:
+            t = pvp_capture.default_timeout(parts[1])
         if verb in {"travel-to", "fly-travel", "transport-take", "quest-ride"}:
             explicit = next((arg.partition("=")[2] for arg in parts[1:] if arg.startswith("timeout=")), None)
             if explicit is not None:

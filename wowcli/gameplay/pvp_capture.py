@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_strand
+from wowcli.gameplay import pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_strand
 from wowcli.session import emit_data
 
 
@@ -18,6 +18,11 @@ _BANNER_MAPS = {
     pvp_strand.MAP_ID: (pvp_strand.BANNER_ENTRIES, pvp_strand.visible_banners),
 }
 _BANNER_LOCKS = {pvp_conquest.MAP_ID: pvp_conquest.banner_locked, pvp_strand.MAP_ID: pvp_strand.banner_locked}
+
+
+def default_timeout(point):
+    name = point.lower().replace("-", "_")
+    return pvp_eye.DEFAULT_CAPTURE_TIMEOUT if name in pvp_eye.POINT_POSITIONS else DEFAULT_TIMEOUT
 
 
 def _capture_target(world, point):
@@ -82,6 +87,8 @@ def _capture(world, point, timeout):
     held_states = (team,) if strand else (team + "_contested", team + "_controlled")
     if state in held_states:
         return {"status": "already_held", "state": state, "team": team}
+    if starting_map == pvp_eye.MAP_ID:
+        return pvp_eye.capture(world, point, team, remaining, availability_error)
     if state == "destroyed":
         return {"status": "objective_destroyed", "state": state, "team": team}
     if banner_locked and banner_locked(point, match.objective_icons):
@@ -163,12 +170,14 @@ def execute(world, args):
     if not 1 <= len(args) <= 2 or (len(args) == 2 and not args[1].startswith("timeout=")):
         raise ValueError("usage: pvp-capture POINT [timeout=SECONDS]")
     point = args[0].lower().replace("-", "_")
-    timeout = int(args[1].partition("=")[2]) if len(args) == 2 else DEFAULT_TIMEOUT
+    timeout = int(args[1].partition("=")[2]) if len(args) == 2 else default_timeout(point)
     if timeout <= 0:
         raise ValueError("timeout must be a positive number of seconds")
     map_id = world.map_id
     if map_id == pvp_deepwind.MAP_ID:
         points = pvp_deepwind.MINE_POSITIONS
+    elif map_id == pvp_eye.MAP_ID:
+        points = pvp_eye.POINT_POSITIONS
     elif map_id in _BANNER_MAPS:
         points = _BANNER_MAPS[map_id][0]
     else:
