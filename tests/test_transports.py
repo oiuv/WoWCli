@@ -6,7 +6,9 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.gameplay import transport_ride, transports
-from wowcli.transport_data import Dock, PathNode, Route, _rest_windows, _schedule, _undercity_docks, load_routes
+from wowcli.transport_data import (
+    Dock, PathNode, Route, _orgrimmar_docks, _rest_windows, _schedule, _undercity_docks, load_routes,
+)
 
 
 def node(index, map_id, x, flags=0, delay=0):
@@ -117,3 +119,17 @@ class TransportScheduleTests(unittest.TestCase):
         with patch.object(transport_ride, "_phase", return_value=(2000, "42")):
             self.assertEqual(transport_ride._docked(world, route, lower, minimum=1.0), 42)
             self.assertIsNone(transport_ride._docked(world, route, lower, minimum=1.4))
+
+    def test_orgrimmar_elevator_uses_the_level_landing_window(self):
+        zero = (0, 0, 0)
+        upper = (0, 0, 66.9)
+        below_landing = (0, 0, -0.33)
+        period = 33333
+        sequence = [(0, zero), (2133, zero), (13967, upper), (19133, upper),
+                    (30800, below_landing), (period, below_landing)]
+        row = {"origin": (1755.31, -4396.6, 42.35), "orientation": 3.74}
+        lower, upper = _orgrimmar_docks(row, _rest_windows(sequence, period))
+        self.assertEqual((lower.arrival_ms, lower.departure_ms), (0, 2133))
+        self.assertEqual(lower.node.position, row["origin"])
+        self.assertEqual(lower.remaining_ms(33000, period), 0)
+        self.assertEqual((upper.arrival_ms, upper.departure_ms), (13967, 19133))

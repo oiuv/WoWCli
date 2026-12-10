@@ -472,6 +472,22 @@ class TransportRouteTests(unittest.TestCase):
         self.assertEqual(result["unavailable_transport_spawns"], [7])
         self.assertEqual([leg["kind"] for leg in result["legs"]], ["transport", "area_trigger"])
 
+    def test_elevator_planning_compares_walkable_paths_between_floors(self):
+        lower = Dock(PathNode(0, 1, (1704.78, -4265.96, 34.88), 0, 4), 31400, 35533, 3.97628)
+        upper = Dock(PathNode(1, 1, (1704.78, -4265.96, 101.34), 0, 4), 13967, 18833, 3.97628)
+        elevator = Route(187462, 206608, "Orgrimmar Elevator", "Elevator", 9542, 33333, (lower, upper), local=True)
+        outbound, inbound = tuple(transport_ride.ride_legs([elevator]))
+        legs = [outbound, inbound]
+        start, goal = outbound.entrance, outbound.destination
+        nav_path = Mock(return_value=(None, "nopath"))
+        world = SimpleNamespace(map_id=1, pos=start, play=SimpleNamespace(nav_path=nav_path))
+
+        self.assertEqual(travel.plan_ground_route(world, legs, 1, goal), [outbound])
+        nav_path.assert_any_call(start, goal, allow_partial=False)
+
+        nav_path.return_value = ([start, goal], "ok")
+        self.assertEqual(travel.plan_ground_route(world, legs, 1, goal), [])
+
     def test_same_map_travel_uses_faster_transport_then_walks_to_coordinates(self):
         origin = Dock(PathNode(27, 1, (1700.0, -4200.0, 151.0), 2, 60), 347_605, 407_605, 0.76)
         target = Dock(PathNode(4, 1, (-1026.0, 376.0, 150.0), 2, 60), 40_192, 100_192, 0.13)

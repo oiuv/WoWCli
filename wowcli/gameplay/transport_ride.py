@@ -7,7 +7,7 @@ import time
 
 from wowcli.gameplay import transports
 from wowcli.session import emit_data
-from wowcli.transport_data import UNDERCITY_GATES, Dock, Route
+from wowcli.transport_data import LOCAL_TRANSPORT_MODELS, UNDERCITY_GATES, Dock, Route
 
 
 DEFAULT_TIMEOUT = 600.0
@@ -89,6 +89,12 @@ GANGWAYS = {
     (218205, 1): Gangway((0, -7.401, -10.657), SUBWAY_DECK),
     **{(entry, 0): UNDERCITY_LOWER for entry in UNDERCITY_GATES},
     **{(entry, 1): UNDERCITY_UPPER for entry in UNDERCITY_GATES},
+    (206608, 0): Gangway((6.6, 0, 2.061), ((5, 0, 0.396), (0, 0, 0.396))),
+    (206608, 1): Gangway((6.4, 0, 0.532), ((5, 0, 0.396), (0, 0, 0.396))),
+    (206609, 0): Gangway((4.525, -4.525, 0.653), ((3.535, -3.535, 0.396), (0, 0, 0.396))),
+    (206609, 1): Gangway((4.525, -4.525, 0.575), ((3.535, -3.535, 0.396), (0, 0, 0.396))),
+    (206610, 0): Gangway((0, -6.4, 0.542), ((0, -5, 0.396), (0, 0, 0.396))),
+    (206610, 1): Gangway((0, -6.8, 0.814), ((0, -5, 0.396), (0, 0, 0.396))),
 }
 
 
@@ -97,8 +103,7 @@ SHIP_MODELS = {
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
     187568: 7636, 188511: 7636,
-    218204: 3831, 218205: 3831,
-    **dict.fromkeys(UNDERCITY_GATES, 455),
+    **LOCAL_TRANSPORT_MODELS,
 }
 
 
@@ -310,7 +315,7 @@ def _step_off(world, route, dock, gangway, deadline):
                         and _docked(world, route, dock) is not None)
             detach = (len(deck), world.leave_transport_natural)
             return "arrived" if _walk_segments(world, dock, (*deck, pier), speed, allowed, detach) else "walk_interrupted"
-        world.pump(0.5)
+        world.pump(0.2 if short else 0.5)
     return "destination_dock_unconfirmed"
 
 
@@ -359,7 +364,7 @@ def ride(world, route, origin, target, deadline):
             if not _walk_segments(world, origin, deck, speed, allowed, (0, attach)):
                 return "walk_interrupted"
             break
-        world.pump(0.5)
+        world.pump(0.2 if short else 0.5)
     else:
         return "departure_dock_unconfirmed"
 

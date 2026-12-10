@@ -12,7 +12,18 @@ FILENAME = "travel-transports.json"
 DEEPRUN_MAP = 369
 DEEPRUN_CARS = {218204, 218205}  # The middle car on each track.
 UNDERCITY_GATES = {20649: (20651, 20650), 20652: (20654, 20653), 20655: (20657, 20656)}
-LOCAL_TRANSPORT_MAPS = dict.fromkeys(DEEPRUN_CARS, DEEPRUN_MAP) | dict.fromkeys(UNDERCITY_GATES, 0)
+ORGRIMMAR_ELEVATORS = {206608, 206609, 206610}
+ELEVATOR_ENTRIES = UNDERCITY_GATES.keys() | ORGRIMMAR_ELEVATORS
+LOCAL_TRANSPORT_MAPS = (
+    dict.fromkeys(DEEPRUN_CARS, DEEPRUN_MAP)
+    | dict.fromkeys(UNDERCITY_GATES, 0)
+    | dict.fromkeys(ORGRIMMAR_ELEVATORS, 1)
+)
+LOCAL_TRANSPORT_MODELS = (
+    dict.fromkeys(DEEPRUN_CARS, 3831)
+    | dict.fromkeys(UNDERCITY_GATES, 455)
+    | dict.fromkeys(ORGRIMMAR_ELEVATORS, 9542)
+)
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
     (176310, 967): "Stormwind Harbor and Rut'theran Village",
@@ -247,6 +258,24 @@ def _undercity_docks(row, stops, animations, period):
     return docks
 
 
+def _orgrimmar_docks(row, stops):
+    # The lower landing is at the spawn height. One platform pauses just
+    # below it before snapping up to the landing at the start of the cycle.
+    lower = next((stop for stop in stops if abs(stop[2][2]) < 0.01), None)
+    upper = max(stops, key=lambda stop: stop[2][2], default=None)
+    if lower is None or upper is None or upper[2][2] <= 0:
+        return []
+    docks = []
+    x, y, z = row["origin"]
+    for index, (arrival, departure, offset) in enumerate((lower, upper)):
+        if departure - arrival < 2000:
+            return []
+        node = PathNode(index, 1, (x, y, z + offset[2]), 0, (departure - arrival) // 1000)
+        station = ("Lower Orgrimmar", "Upper Orgrimmar")[index]
+        docks.append(Dock(node, arrival, departure, row["orientation"], station))
+    return docks
+
+
 def _local_routes(rows, table):
     if table.fields != 7:
         raise ValueError("expected the 7-column TransportAnimation.dbc from build 18414")
@@ -261,19 +290,22 @@ def _local_routes(rows, table):
     counts = {entry: sum(row["entry"] == entry for row in rows) for entry in entries}
     for row in rows:
         entry = row["entry"]
-        is_tram = entry in DEEPRUN_CARS
-        if counts.get(entry) != 1 or row["display_id"] != (3831 if is_tram else 455):
+        if counts.get(entry) != 1 or row["display_id"] != LOCAL_TRANSPORT_MODELS[entry]:
             continue
         sequence = sorted(offsets[entry].items())
         if not sequence:
             continue
         period = sequence[-1][0]
-        if is_tram:
+        if entry in DEEPRUN_CARS:
+            name = "Deeprun Tram"
             docks = _tram_docks(row, sequence)
-        else:
+        elif entry in UNDERCITY_GATES:
+            name = "Undercity Elevator"
             docks = _undercity_docks(row, _rest_windows(sequence, period), offsets, period)
+        else:
+            name = "Orgrimmar Elevator"
+            docks = _orgrimmar_docks(row, _rest_windows(sequence, period))
         if len(docks) == 2 and {dock.node.index for dock in docks} == {0, 1}:
-            name = "Deeprun Tram" if is_tram else "Undercity Elevator"
             yield Route(row["spawn_id"], entry, name, row["ship_name"], row["display_id"],
                         period, tuple(sorted(docks, key=lambda dock: dock.node.index)), local=True)
 

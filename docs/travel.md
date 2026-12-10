@@ -240,8 +240,8 @@ python -m wowcli data travel-transports "C:\path\world-database.zip" --output da
 ```
 
 Use the exported file with `dbc/TaxiPathNode.dbc` for ship routes and
-`dbc/TransportAnimation.dbc` for the Deeprun Tram and Undercity elevators
-in the active data directory.
+`dbc/TransportAnimation.dbc` for the Deeprun Tram, Undercity elevators and
+Orgrimmar elevators in the active data directory.
 `transports` lists routes with stops on the current map. Give a transport entry
 to inspect a specific route, for example `transports 20808` for Ratchet and
 Booty Bay. The structured `transport_state` output includes the route period,
@@ -351,7 +351,26 @@ through the elevator. To choose a specific elevator, use
 `transport-take ENTRY dock=0` for Undercity or `dock=1` for the Ruins of
 Lordaeron.
 
+### Orgrimmar elevators
+
+Re-export `travel-transports.json` to include the Orgrimmar elevators
+(206608, 206609 and 206610). Give an elevator entry to `transports` for
+its next stop and departure estimates.
+
+From the lower city, `transport-take 206609 dock=1` rides the elevator to
+the upper level. For the return trip, select `dock=0` on the same elevator.
+For destinations on the other level near an elevator, `travel-to 1 X,Y,Z`
+compares the walkable path and the elevator route. It continues walking to
+the destination after disembarking.
+
 ## Live check
+
+On the isolated 5.4.8 realm, two ordinary Horde characters covered both
+directions on all three Orgrimmar elevators. The test used automatic route
+selection and explicit elevator commands. Server GPS confirmed the ascent
+and all six landings. The test also repeated an automatically planned
+Undercity ascent. Both characters logged out on the correct floor with no
+active transport.
 
 On the isolated 5.4.8 realm, two ordinary Horde characters covered both
 directions on all three Undercity elevators. The test exercised both

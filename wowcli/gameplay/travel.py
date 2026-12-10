@@ -1,6 +1,7 @@
 """Plan and follow ground routes through portals and scheduled transports."""
 
 from collections import defaultdict
+from functools import cache
 from heapq import heappop, heappush
 import math
 import struct
@@ -10,6 +11,7 @@ from wowcli.gameplay import gossip, transport_ride
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
+from wowcli.transport_data import ELEVATOR_ENTRIES
 
 
 COMMANDS = {"travel-route", "travel-to"}
@@ -49,7 +51,7 @@ class TravelDeadline:
         return max(0.0, self.expires - time.monotonic())
 
 
-def plan_route(edges, source_map, source, target_map, destination=None, excluded=()):
+def plan_route(edges, source_map, source, target_map, destination=None, excluded=(), *, walk_distance=math.dist):
     if source_map == target_map and destination is None:
         return []
     departures = defaultdict(list)
@@ -84,15 +86,19 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
         previous_edge = by_id.get(node)
         map_id, position = (previous_edge.target_map, previous_edge.destination) if previous_edge else (source_map, source)
         if map_id == target_map:
-            tail = math.dist(position[:len(destination)], destination) / GROUND_SPEED_ESTIMATE if destination is not None else 0.0
-            enqueue(finish, node, (hops, seconds + tail))
+            tail = walk_distance(position[:len(destination)], destination) if destination is not None else 0.0
+            if math.isfinite(tail):
+                enqueue(finish, node, (hops, seconds + tail / GROUND_SPEED_ESTIMATE))
             if destination is None:
                 continue
         for edge in departures[map_id]:
             changes_map = edge.target_map != map_id
             if map_id == target_map and changes_map:
                 continue
-            approach = math.dist(position, edge.entrance) / GROUND_SPEED_ESTIMATE
+            walking = walk_distance(position, edge.entrance)
+            if not math.isfinite(walking):
+                continue
+            approach = walking / GROUND_SPEED_ESTIMATE
             interaction = 0.0
             if isinstance(edge, transport_ride.TransportLeg):
                 interaction = edge.estimated_seconds
@@ -100,6 +106,39 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
                 interaction = CHECKPOINT_INTERACTION_SECONDS
             enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
     return None
+
+
+def plan_ground_route(world, edges, target_map, destination, excluded=()):
+    """Compare actual walking routes when a nearby elevator can connect the floors."""
+    source = world.pos
+    args = edges, world.map_id, source, target_map, destination, excluded
+    if (world.map_id != target_map or destination is None or len(destination) != 3
+            or abs(source[2] - destination[2]) < 20):
+        return plan_route(*args)
+
+    nearby_lift = any(
+        isinstance(edge, transport_ride.TransportLeg) and edge.route.entry in ELEVATOR_ENTRIES
+        and edge.source_map == edge.target_map == target_map and edge.key not in excluded
+        and math.dist(source, edge.entrance) <= 100 and math.dist(destination, edge.destination) <= 100
+        for edge in edges
+    )
+    if not nearby_lift:
+        return plan_route(*args)
+
+    @cache
+    def walking_distance(start, end):
+        direct = math.dist(start, end)
+        if direct <= 1.0:
+            return direct
+        path, status = world.play.nav_path(start, end, allow_partial=False)
+        if status in {"nonav", "error"}:
+            return direct
+        if not path or math.dist(path[-1], end) > 2.0:
+            return math.inf
+        points = (start, *path, end)
+        return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+    return plan_route(*args, walk_distance=walking_distance)
 
 
 def describe_leg(portal):
@@ -312,7 +351,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
     while world.map_id != target_map or routing_destination is not None:
         if not remaining():
             return dict(report, status="timed_out")
-        route = plan_route(edges, world.map_id, world.pos, target_map, routing_destination, excluded)
+        route = plan_ground_route(world, edges, target_map, routing_destination, excluded)
         if route is None:
             return dict(report, status="route_unavailable")
         if not route:
@@ -421,7 +460,7 @@ def execute(world, verb, args):
         return
 
     if verb == "travel-route":
-        route = plan_route(edges, world.map_id, world.pos, target_map, destination)
+        route = plan_ground_route(world, edges, target_map, destination)
         legs = [describe_leg(edge) for edge in route or ()]
         result.update(status="planned" if route is not None else "route_unavailable", from_map_id=world.map_id,
                       legs=legs, portals=[leg for leg in legs if leg["kind"] != "transport"])
