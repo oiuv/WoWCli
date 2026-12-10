@@ -636,3 +636,37 @@ class OutdoorBattlefieldTests(unittest.TestCase):
         self.assertEqual(status["objectives"], {})
         self.assertNotIn("personal_standard", status)
         self.assertEqual(self.events, [])
+
+    def test_terokkar_publishes_the_lock_clock_after_all_its_digits_arrive(self):
+        self.world.map_id = 530
+        self.snapshot(3519, {2620: 0, 2767: 1, 2509: 6, 2512: 0, 2510: 0,
+                             2621: 5, 2622: 0, 2683: 1, 2684: 1, 2688: 1, 2694: 1, 2691: 1})
+        first = self.match.snapshot(self.world)
+        self.assertEqual(first["battlefield"], "terokkar_forest")
+        self.assertEqual(first["objectives"], {
+            "phase": "locked", "locked_by": "alliance", "lock_remaining_minutes": 360,
+            "alliance_towers": 5, "horde_towers": 0, "northwest_tower": "alliance",
+            "north_tower": "alliance", "northeast_tower": "alliance", "southeast_tower": "alliance",
+            "south_tower": "alliance",
+        })
+        for field, value in ((2512, 5), (2510, 9)):
+            self.match.observe_world_state(self.world, field, value)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["lock_remaining_minutes"], 360)
+        self.assertEqual(len(self.events), 1)
+        self.match.observe_world_state(self.world, 2509, 5)
+        self.assertEqual(self.events[-1][1]["objective"], "lock_remaining_minutes")
+        self.assertEqual(self.events[-1][1]["value"], 359)
+
+        self.match.observe_world_state(self.world, 2620, 1)
+        self.match.observe_world_state(self.world, 2767, 0)
+        unlocked = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual(unlocked["phase"], "contesting")
+        self.assertNotIn("lock_remaining_minutes", unlocked)
+
+    def test_terokkar_leaves_default_locked_icons_unobserved(self):
+        self.world.map_id = 530
+        self.snapshot(3519, {2620: 0, 2767: 1, 2621: 5, 2622: 0, 2509: 0, 2510: 0, 2512: 5})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["status"], "awaiting_world_states")
+        self.assertEqual(status["objectives"], {})
+        self.assertEqual(self.events, [])

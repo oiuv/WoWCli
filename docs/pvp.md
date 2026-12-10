@@ -131,6 +131,19 @@ the realm has supplied a full aura baseline and the flag is absent.
 The graveyard owner changes when the realm accepts the flag capture.
 Refresh is passive, and leaving the zone clears its objectives.
 
+## Terokkar Forest
+
+In Terokkar Forest, `pvp-status` names the five Spirit Towers, each
+side's server-reported count, and the local capture bar. When the
+realm locks the towers, `phase` becomes `locked` and `locked_by`
+identifies the faction. `lock_remaining_minutes` shows the realm's
+minute display. The client combines the separate timer fields before
+publishing a change.
+
+A realm that sends the default display without tower states reports
+`awaiting_world_states`. Entering another zone clears Terokkar's
+objectives. Refresh is passive.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -407,3 +420,13 @@ changed the graveyard to Alliance, and the character's flag aura
 cleared. A Horde observer received the ownership change. Entering
 Nagrand cleared the Zangarmarsh state. The fixture positioned the
 characters and shortened the beacon capture time.
+
+On an isolated 5.4.8 PvE realm, two ordinary characters enabled their
+manual PvP flags. Horde captured the northwest Spirit Tower. Alliance
+retook it and captured the other four towers. Both characters saw the
+lock and its owning faction, and the timer advanced from 360 to 359
+minutes. The Alliance character received the victory aura. Horde could
+no longer contest the northwest tower during the lock. A move to
+Zangarmarsh cleared Terokkar's objectives and lock state. The fixture
+used GM positioning and shortened tower capture times. The lock timer
+ran at its native rate.

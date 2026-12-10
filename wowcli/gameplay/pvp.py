@@ -4,7 +4,7 @@ import time
 
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_halaa, pvp_hellfire, pvp_markers,
-    pvp_mines, pvp_scoreboard, pvp_strand, pvp_temple, pvp_tol_barad, pvp_wintergrasp, pvp_zangarmarsh,
+    pvp_mines, pvp_scoreboard, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad, pvp_wintergrasp, pvp_zangarmarsh,
 )
 from wowcli.session import emit_data
 
@@ -39,7 +39,7 @@ OBJECTIVE_ICON_FIELDS.update({
 
 OUTDOOR_BATTLEFIELDS = {
     (battlefield.MAP_ID, battlefield.ZONE_ID): battlefield
-    for battlefield in (pvp_halaa, pvp_hellfire, pvp_tol_barad, pvp_wintergrasp, pvp_zangarmarsh)
+    for battlefield in (pvp_halaa, pvp_hellfire, pvp_terokkar, pvp_tol_barad, pvp_wintergrasp, pvp_zangarmarsh)
 }
 OUTDOOR_MAPS = {map_id for map_id, _ in OUTDOOR_BATTLEFIELDS}
 
@@ -109,6 +109,7 @@ class PvpMatch:
         self.objective_icons = {}
         self.scoreboard = None
         self.outdoor_zone = None
+        self.outdoor_timer_pending = {}
 
     def _objectives(self, map_id):
         if map_id in OUTDOOR_MAPS:
@@ -141,12 +142,14 @@ class PvpMatch:
             if world.map_id in OUTDOOR_MAPS:
                 if self.outdoor_zone != zone_id:
                     self.world_states.clear()
+                    self.outdoor_timer_pending.clear()
                     self.outdoor_zone = zone_id
                 battlefield = OUTDOOR_BATTLEFIELDS.get((world.map_id, zone_id))
                 # Some battlefields send a full snapshot before the generic zone packet.
                 if not battlefield or battlefield.INITIAL_FIELD not in states:
                     return
                 self.world_states = states
+                self.outdoor_timer_pending.clear()
                 objectives = battlefield.describe(states)
                 if objectives:
                     emit_data(world, "pvp_objectives", {
@@ -185,7 +188,15 @@ class PvpMatch:
                     or battlefield.INITIAL_FIELD not in self.world_states):
                 return
             previous = self._objectives(world.map_id)
-            self.world_states[field] = value
+            if battlefield is pvp_terokkar and field in pvp_terokkar.LOCK_TIME_FIELDS:
+                # The realm sends the minute digits followed by the hour.
+                self.outdoor_timer_pending[field] = value
+                if field != pvp_terokkar.LOCK_HOURS:
+                    return
+                self.world_states.update(self.outdoor_timer_pending)
+                self.outdoor_timer_pending.clear()
+            else:
+                self.world_states[field] = value
             current = self._objectives(world.map_id)
             if not current:
                 return
