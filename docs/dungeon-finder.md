@@ -139,10 +139,10 @@ item. A party member's query returned that member's own visit.
 
 ## Boss frames and completion
 
-Run `instance-progress` inside a dungeon or raid to see its expected
-encounters, boss defeats observed during this visit, and any Dungeon Finder
-settlement for the current map. Use `wait-for evt=instance_boss_defeated`
-to wait for a recorded defeat. Each defeat includes its evidence in `source`.
+Run `instance-progress` inside a dungeon or raid to see the expected encounters,
+defeats observed in this visit, saved progress for the current instance, and
+any Dungeon Finder settlement. Use `wait-for evt=instance_boss_defeated` to wait
+for a live defeat. Each defeat includes its evidence in `source`.
 
 | Source | Evidence |
 | --- | --- |
@@ -161,10 +161,18 @@ that matches your realm to enable creature and spell credit tracking.
 python -m wowcli data instance-encounters WORLD_SQL_OR_ZIP --output data/instance-encounters.json
 ```
 
-The tracker uses `DungeonEncounter.dbc` for encounter names. Bosses without
-matching evidence in the current visit show `unobserved`. The snapshot clears
-on world transfer. Use `instance-lockouts` to query saved progress for
-encounters whose scripts only update the realm's saved instance state.
+The tracker uses `DungeonEncounter.dbc` for encounter names. A boss observed
+during this visit shows `defeat_observed`. A boss confirmed only by the realm's
+mask shows `lockout_completed`. `realm_progress` identifies the lock warning
+or matching permanent save that supplied the mask. A permanent save must
+match the active map and difficulty. Finder groups keep their existing
+encounter and settlement observations. Bosses with no matching evidence show
+`unobserved`.
+
+The visit snapshot clears on world transfer. Saved progress can still appear
+on a new visit or after a fresh login. It does not emit a new defeat event
+or add a kill to visit history. Use `instance-lockouts` to query the full list
+of saved instances.
 
 On an isolated 5.4.8 realm, five ordinary characters queued for Ragefire Chasm.
 The client tracked Adarogg and Lava Guard Gordoth in both the attacker's and a
@@ -178,6 +186,13 @@ Shado-Pan Monastery. Taran Zhu remained alive and the client recorded encounter
 After a fresh login, the saved visit still contained the same defeat.
 In a separate five-player Drak'Tharon Keep run, the Finder settlement
 confirmed Tharon'ja for a party member at the entrance who never saw the boss.
+
+An ordinary raid leader defeated Kurinnaxx on the isolated 5.4.8 realm. The
+fixture reduced the boss's health to shorten the fight. A party member who
+entered afterward saw the saved progress first in the realm's warning and
+then in the accepted lockout. The leader logged in again and saw the same
+completed encounter from the realm's save. The new visit had no live defeat
+record for Kurinnaxx.
 
 Run `instance-encounters` to see the realm's active boss frames on the current
 map. `instance_encounter` events report engagement, disengagement, priority,

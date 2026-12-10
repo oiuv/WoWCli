@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from wowcli import encounter_data
 from wowcli.cli import run_verb
-from wowcli.gameplay import instance_progress
+from wowcli.gameplay import instance_lockouts, instance_progress
 
 
 class InstanceProgressTests(unittest.TestCase):
@@ -42,12 +42,50 @@ class InstanceProgressTests(unittest.TestCase):
                 }[map_id],
             ),
             instance_progress=instance_progress.InstanceProgress(),
+            instance_lockouts=instance_lockouts.InstanceLockouts(),
         )
+        self.world.instance_lockouts._request = Mock(return_value=[])
 
     def _snapshot(self):
         run_verb(self.world, None, "instance-progress", strict=True)
         self.assertEqual(self.world.emit.call_args.args, ("instance_progress",))
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_bound_lockout_confirms_progress_without_recording_a_local_kill(self):
+        world = self.world
+        world.map_id, world.party.group = 409, None
+        lockout = {"map_id": 409, "difficulty_id": 9, "instance_guid": "12345", "reset_seconds": 1200,
+                   "expired": False, "encounter_mask": 1}
+        world.instance_lockouts._request.return_value = [dict(lockout, difficulty_id=3, encounter_mask=2), lockout]
+        result = self._snapshot()
+        self.assertEqual(result["encounters"][0]["status"], "lockout_completed")
+        self.assertEqual(result["realm_progress"]["source"], "instance_lockout")
+        self.assertEqual(result["realm_progress"]["instance_guid"], "12345")
+        self.assertEqual(result["defeats"], [])
+        self.assertEqual(world.events, [])
+
+    def test_finder_visit_does_not_use_personal_lockout_for_a_different_instance(self):
+        world = self.world
+        result = self._snapshot()
+        self.assertEqual(result["realm_progress"]["status"], "finder_lockout_unavailable")
+        self.assertEqual(result["encounters"][0]["status"], "unobserved")
+        world.instance_lockouts._request.assert_not_called()
+
+    def test_a_worldport_during_the_lockout_request_drops_the_old_snapshot(self):
+        world = self.world
+        world.map_id, world.party.group = 409, None
+
+        def arriving(_):
+            world.map_id = 389
+            world.instance_progress.reset()
+            return [{"map_id": 409, "difficulty_id": 9, "instance_guid": "12345", "reset_seconds": 1200,
+                     "expired": False, "encounter_mask": 1}]
+
+        world.instance_lockouts._request.side_effect = arriving
+        result = self._snapshot()
+        self.assertEqual(result["status"], "context_changed")
+        self.assertEqual(result["map_id"], 389)
+        self.assertNotIn("realm_progress", result)
 
     def test_export_and_load_realm_credit_modes(self):
         rows = [b"INSERT INTO `instance_encounters` VALUES "

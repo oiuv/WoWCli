@@ -1,4 +1,4 @@
-"""Current dungeon and raid progress from native kills, scripted credits and Finder results."""
+"""Dungeon and raid progress from encounter observations and native lockouts."""
 
 import sqlite3
 import struct
@@ -225,19 +225,34 @@ class InstanceProgress:
             status = "outside_instance" if context["map_name"] else "map_data_unavailable"
             emit_data(world, "instance_progress", dict(context, status=status))
             return
+        visit = self.visit_token
+        realm_progress = world.instance_lockouts.current_progress(world, context["difficulty_id"])
+        if world.play.pending_worldport is not None:
+            emit_data(world, "instance_progress", dict(_context(world), status="loading"))
+            return
+        current = _context(world)
+        if visit is not self.visit_token or current != context:
+            emit_data(world, "instance_progress", dict(current, status="context_changed"))
+            return
+
         catalog = world.client_catalog
         try:
             roster = catalog.dungeon_encounter_names(context["map_id"], context["difficulty_id"])
         except (OSError, ValueError, struct.error):
             roster = {}
-        rows = [
-            {"index": index, "encounter_id": entry, "name": name,
-             "status": "defeat_observed" if index in self.defeats else "unobserved"}
-            for index, (entry, name) in sorted(roster.items())
-        ]
+        saved = {row["index"] for row in realm_progress.get("completed_encounters", ())}
+        rows = []
+        for index, (entry, name) in sorted(roster.items()):
+            status = "unobserved"
+            if index in self.defeats:
+                status = "defeat_observed"
+            elif index in saved:
+                status = "lockout_completed"
+            rows.append({"index": index, "encounter_id": entry, "name": name, "status": status})
         self.flush_history(world)
         history = dict(loot=self.loot, **self._history_link()) if getattr(world, "instance_journal", None) else {}
         emit_data(world, "instance_progress", dict(
             context, status="observed", encounter_credit_data=_credit_index(catalog) is not None,
-            encounters=rows, defeats=list(self.defeats.values()), settlement=self.settlement, **history,
+            encounters=rows, defeats=list(self.defeats.values()), settlement=self.settlement,
+            realm_progress=realm_progress, **history,
         ))

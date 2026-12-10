@@ -102,6 +102,35 @@ class InstanceLockouts:
         world.play._wait(lambda: self.rows is not None, 5)
         return self.rows
 
+    def current_progress(self, world, difficulty_id):
+        """Read the active instance's authoritative encounter mask when available."""
+        if difficulty_id is None:
+            return {"status": "difficulty_unconfirmed"}
+        if (world.party.group or {}).get("lfg"):
+            return {"status": "finder_lockout_unavailable"}
+
+        map_id = world.map_id
+        warning = self._warning_snapshot(world)
+        if warning["status"] == "pending" and warning["difficulty_id"] in (None, difficulty_id):
+            mask = warning["encounter_mask"]
+            return {"status": "confirmed", "source": "instance_lock_warning", "encounter_mask": mask,
+                    "completed_encounters": describe_encounter_mask(world.client_catalog, map_id, difficulty_id, mask)}
+
+        rows = self._request(world)
+        if rows is None:
+            return {"status": "lockouts_unconfirmed"}
+        # The realm only admits a permanently bound character to that save
+        # at the current map and difficulty, except in Finder instances.
+        matching = [row for row in rows if row["map_id"] == map_id and row["difficulty_id"] == difficulty_id
+                    and not row["expired"] and row["reset_seconds"] > 0]
+        if len(matching) != 1:
+            return {"status": "ambiguous_lockout" if matching else "no_matching_lockout"}
+        row = matching[0]
+        mask = row["encounter_mask"]
+        return {"status": "confirmed", "source": "instance_lockout", "instance_guid": row["instance_guid"],
+                "encounter_mask": mask,
+                "completed_encounters": describe_encounter_mask(world.client_catalog, map_id, difficulty_id, mask)}
+
     def _respond(self, world, accept):
         pending = self._warning_snapshot(world)
         result = {"choice": "accept" if accept else "decline", "warning": pending}
