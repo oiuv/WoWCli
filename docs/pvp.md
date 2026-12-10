@@ -36,6 +36,24 @@ Use `wait-for evt=pvp_completed` in a play script. After leaving a match,
 `pvp-status` keeps the most recent settlement under `last_result` for the
 current character session.
 
+## Tol Barad
+
+On a realm with the Tol Barad battlefield enabled, enter the battlefield on
+the southern island and run `pvp-status`. The battlefield snapshot reports
+peace, preparations or battle, the announced attacker and defender, the
+active deadline and remaining seconds. It also reports the state of Ironclad
+Garrison, Warden's Vigil, Slagworks, the three spires, and the total captured
+bases and destroyed towers.
+
+`pvp_objectives` reports full battlefield updates. Nearby capture points send
+contesting, controlling and capture-bar updates as `pvp_objective` events.
+The capture bar runs from 0 for Horde to 100 for Alliance. A point outside the
+character's capture area shows its latest observed state. The normal battlefield
+invite can be accepted by starting the session with `--bf-accept`. World
+states arrive from the realm without requesting a scoreboard
+(`pvp-status refresh` reports `passive`). Moving onto Tol Barad Peninsula
+clears the active battlefield view even though the map ID stays the same.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -249,3 +267,14 @@ When Iceblood Tower burned, the client reported it as destroyed and observed
 Horde's 75-point reinforcement loss. The test used GM positioning to shorten
 player travel and reduced the health of the two mine bosses in the isolated
 realm. It used the realm's original capture timers.
+
+On an isolated 5.4.8 realm, an ordinary Alliance player observed the
+Tol Barad truce and preparations, accepted the battlefield invitation,
+and captured Ironclad Garrison. The client received the capture bar,
+the change of ownership and the updated capture count. A test GM used
+the realm's building-state spells to damage and destroy East Spire.
+The ordinary player received both tower updates, the destroyed-tower
+count and the five-minute deadline extension. After the battle ended,
+the client showed the next start time and cleared all battlefield
+fields on entering Tol Barad Peninsula on the same map. The fixture
+used GM positioning and shortened the capture timer.

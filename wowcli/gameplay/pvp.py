@@ -1,8 +1,10 @@
-"""Current battleground and arena observations and confirmed results."""
+"""Current battleground, arena and outdoor battlefield observations."""
+
+import time
 
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard,
-    pvp_strand, pvp_temple,
+    pvp_strand, pvp_temple, pvp_tol_barad,
 )
 from wowcli.session import emit_data
 
@@ -40,6 +42,8 @@ def _mode(map_id):
         return "arena"
     if map_id in BATTLEGROUND_MAPS:
         return "battleground"
+    if map_id == pvp_tol_barad.MAP_ID:
+        return "outdoor_battlefield"
     return None
 
 
@@ -71,7 +75,7 @@ def decode_initial_states(reader, current_map):
     map_id = reader.read_u32()
     if map_id != current_map or _mode(map_id) is None:
         return None
-    reader.read_u32()  # zone
+    zone_id = reader.read_u32()
     reader.read_u32()  # area
     count = reader.read_bits(21)
     if reader.remaining() != count * 8:
@@ -80,7 +84,7 @@ def decode_initial_states(reader, current_map):
     for _ in range(count):
         value = reader.read_i32()
         states[reader.read_u32()] = value
-    return states
+    return zone_id, states
 
 
 class PvpMatch:
@@ -97,8 +101,11 @@ class PvpMatch:
         self.deepwind_carriers = []
         self.objective_icons = {}
         self.scoreboard = None
+        self.outdoor_zone = None
 
     def _objectives(self, map_id):
+        if map_id == pvp_tol_barad.MAP_ID:
+            return pvp_tol_barad.describe(self.world_states) if self.outdoor_zone == pvp_tol_barad.ZONE_ID else {}
         objectives = {name: self.world_states[field] for field, name in _fields(map_id).items()
                       if field in self.world_states}
         if map_id in TEAM_FLAG_MAPS:
@@ -120,8 +127,21 @@ class PvpMatch:
         return objectives
 
     def receive_initial(self, world, reader):
-        states = decode_initial_states(reader, world.map_id)
-        if states is not None:
+        initial = decode_initial_states(reader, world.map_id)
+        if initial is not None:
+            zone_id, states = initial
+            if world.map_id == pvp_tol_barad.MAP_ID:
+                if self.outdoor_zone != zone_id:
+                    self.world_states.clear()
+                    self.outdoor_zone = zone_id
+                # On entry the battlefield's full snapshot precedes the generic zone packet.
+                if zone_id != pvp_tol_barad.ZONE_ID or pvp_tol_barad.BATTLE not in states:
+                    return
+                self.world_states = states
+                emit_data(world, "pvp_objectives", {
+                    "map_id": world.map_id, "zone_id": zone_id, "objectives": self._objectives(world.map_id),
+                })
+                return
             if world.map_id == pvp_temple.MAP_ID:
                 for field, orb in pvp_temple.ORB_FIELDS.items():
                     if field in states and self.world_states.get(field) != states[field]:
@@ -148,6 +168,20 @@ class PvpMatch:
             })
 
     def observe_world_state(self, world, field, value):
+        if world.map_id == pvp_tol_barad.MAP_ID:
+            if (self.outdoor_zone != pvp_tol_barad.ZONE_ID or field not in pvp_tol_barad.OBSERVED_FIELDS
+                    or pvp_tol_barad.BATTLE not in self.world_states):
+                return
+            previous = self._objectives(world.map_id)
+            self.world_states[field] = value
+            current = self._objectives(world.map_id)
+            for name in dict.fromkeys((*previous, *current)):
+                if previous.get(name) != current.get(name):
+                    emit_data(world, "pvp_objective", {
+                        "map_id": world.map_id, "zone_id": self.outdoor_zone, "field_id": field,
+                        "objective": name, "value": current.get(name),
+                    })
+            return
         if _mode(world.map_id) is None:
             return
         previous = self.world_states.get(field)
@@ -263,10 +297,10 @@ class PvpMatch:
             self._set_deepwind_carriers(world, pvp_deepwind.label_carriers(carriers, self.deepwind_carried))
 
     def receive_scoreboard(self, world, reader):
-        score = pvp_scoreboard.decode(reader, world.map_id)
         mode = _mode(world.map_id)
-        if mode is None:
+        if mode not in ("arena", "battleground"):
             return
+        score = pvp_scoreboard.decode(reader, world.map_id)
         first_finish = score["finished"] and not (self.scoreboard and self.scoreboard["finished"])
         self.scoreboard = dict(score, map_id=world.map_id, mode=mode)
         emit_data(world, "pvp_scoreboard", self.scoreboard)
@@ -279,14 +313,27 @@ class PvpMatch:
     def snapshot(self, world):
         mode = _mode(world.map_id)
         status = "outside"
-        if mode is not None:
+        objectives = self._objectives(world.map_id)
+        if mode == "outdoor_battlefield":
+            if self.outdoor_zone != pvp_tol_barad.ZONE_ID:
+                mode = None
+            else:
+                status = "inside" if objectives else "awaiting_world_states"
+                deadline = objectives.get("battle_ends_at") or objectives.get("next_battle_at")
+                if deadline:
+                    objectives["seconds_remaining"] = max(0, deadline - int(time.time()))
+        elif mode is not None:
             status = "completed" if self.scoreboard and self.scoreboard["finished"] else "inside"
         result = {
             "status": status, "map_id": world.map_id, "mode": mode,
-            "objectives": self._objectives(world.map_id), "world_states": self.world_states,
+            "objectives": objectives, "world_states": self.world_states,
             "scoreboard": self.scoreboard, "last_result": self.last_result,
         }
-        if world.map_id == pvp_temple.MAP_ID:
+        if world.map_id == pvp_tol_barad.MAP_ID:
+            result["zone_id"] = self.outdoor_zone
+            if mode == "outdoor_battlefield":
+                result["battlefield"] = "tol_barad"
+        elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
         elif world.map_id == pvp_mines.MAP_ID:
             result["mine_carts"] = pvp_mines.visible_carts(world.play)
@@ -309,5 +356,7 @@ class PvpMatch:
                 outcome = "updated" if received else "unconfirmed"
             elif snapshot["mode"] == "arena" and snapshot["status"] != "completed":
                 outcome = "awaiting_settlement"
+            elif snapshot["mode"] == "outdoor_battlefield":
+                outcome = "passive"
             snapshot["refresh"] = outcome
         emit_data(world, "pvp_status", snapshot)

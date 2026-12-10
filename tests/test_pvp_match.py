@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from wowcli.cli import ByteReader
+from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay import pvp, pvp_scoreboard
 
 
@@ -41,7 +41,7 @@ class PvpPacketsTests(unittest.TestCase):
         self.assertEqual(result["ratings"]["horde"], {"new": 1460, "old": 1440, "mmr": 1490})
 
     def test_initial_state_keeps_signed_values_and_ignores_old_map(self):
-        self.assertEqual(pvp.decode_initial_states(ByteReader(WS_INITIAL), 489), {1581: 0, 1582: 1, 1546: -1})
+        self.assertEqual(pvp.decode_initial_states(ByteReader(WS_INITIAL), 489), (3277, {1581: 0, 1582: 1, 1546: -1}))
         self.assertIsNone(pvp.decode_initial_states(ByteReader(WS_INITIAL), 0))
 
 
@@ -414,3 +414,57 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(objectives["irondeep_mine"], "alliance_controlled")
         self.assertEqual(objectives["dun_baldar_south_bunker"], "destroyed")
         self.assertEqual(objectives["alliance_reinforcements"], 526)
+
+class TolBaradTests(unittest.TestCase):
+    def setUp(self):
+        self.events = []
+        self.world = SimpleNamespace(
+            map_id=732, events=[],
+            emit=lambda event, data: self.events.append((event, json.loads(data))),
+            send_packet=lambda *args: self.fail("outdoor status does not request a scoreboard"),
+        )
+        self.match = pvp.PvpMatch()
+
+    def snapshot(self, zone, states):
+        count = BitWriter()
+        count.bits(len(states), 21)
+        body = (struct.pack("<III", 732, zone, 0) + count.flush()
+                + b"".join(struct.pack("<iI", value, field) for field, value in states.items()))
+        self.match.receive_initial(self.world, ByteReader(body))
+
+    def test_outdoor_scope_survives_main_zone_generic_packet_and_clears_in_peninsula(self):
+        self.snapshot(5095, {5344: 0, 5332: 1200, 5469: 1, 5422: 1})
+        self.snapshot(5095, {0x914: 0})  # Generic initialization follows the native battlefield packet.
+        with patch("wowcli.gameplay.pvp.time.time", return_value=1050):
+            self.match.execute(self.world, ["refresh"])
+        status = self.events[-1][1]
+        self.assertEqual((status["mode"], status["refresh"]), ("outdoor_battlefield", "passive"))
+        self.assertEqual(status["objectives"]["phase"], "peace")
+        self.assertEqual(status["objectives"]["seconds_remaining"], 150)
+        self.assertEqual(status["objectives"]["ironclad_garrison"], "alliance_controlled")
+        self.snapshot(5389, {0x914: 0})
+        self.match.observe_world_state(self.world, 5348, 3)
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["status"], "outside")
+        self.assertEqual(status["objectives"], {})
+        self.assertEqual(status["world_states"], {})
+
+    def test_battle_snapshot_resets_icons_and_applies_live_capture_and_tower_updates(self):
+        self.snapshot(5095, {5344: 0, 5684: 1, 5332: 1200, 5469: 1, 5431: 1})
+        self.snapshot(5095, {5344: 1, 5333: 2000, 5469: 1, 5546: 1, 5420: 1, 5443: 1})
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual((objectives["phase"], objectives["attacking_team"]), ("battle", "alliance"))
+        self.assertIsNone(objectives["next_battle_at"])
+        self.assertIsNone(objectives["slagworks"])
+        self.match.observe_world_state(self.world, 5421, 1)
+        self.assertEqual(self.events[-1][1]["value"], "alliance_capturing")
+        self.match.observe_world_state(self.world, 5443, 0)
+        self.match.observe_world_state(self.world, 5445, 1)
+        self.match.observe_world_state(self.world, 5333, 2300)
+        self.match.observe_world_state(self.world, 5376, 1)
+        self.match.observe_world_state(self.world, 5377, 62)
+        objectives = self.match.snapshot(self.world)["objectives"]
+        self.assertEqual((objectives["east_spire"], objectives["battle_ends_at"]), ("destroyed", 2300))
+        self.assertEqual(objectives["capture_bar_progress"], 62)
+        self.match.observe_world_state(self.world, 5376, 0)
+        self.assertNotIn("capture_bar_progress", self.match.snapshot(self.world)["objectives"])
