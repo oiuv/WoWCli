@@ -407,6 +407,8 @@ class PvpMatch:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
         elif world.map_id in pvp_bases.BANNER_POSITIONS:
             result["capture_banners"] = pvp_bases.visible_banners(world, objectives)
+        elif world.map_id == pvp_alterac.MAP_ID:
+            result["capture_banners"] = pvp_alterac.visible_banners(world, objectives)
         elif world.map_id == pvp_conquest.MAP_ID:
             result["capture_banners"] = pvp_conquest.visible_banners(world, objectives)
         elif world.map_id == pvp_strand.MAP_ID:

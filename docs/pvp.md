@@ -322,8 +322,16 @@ bunkers or towers, and the owners of Irondeep and Coldtooth mines. A tower
 that finishes burning is shown as `destroyed`. Snowfall Graveyard and the
 mines can be `neutral`. Changes emit `pvp_objective`.
 
-Use `pvp-status refresh` for the individual objective counters supplied
-in the battleground scoreboard.
+Nearby interactive flags appear under `capture_banners`. Use
+`pvp-capture snowfall_graveyard`, `pvp-capture stoneheart_bunker` or
+`pvp-capture iceblood_tower` to walk up and use the flag. The command
+accepts all seven graveyards and eight bunkers or towers, using their names
+from `pvp-status`. An assault or defense is confirmed by the matching
+realm ownership change and personal graveyard or tower counter. Enemy
+attacks can interrupt Opening. Clear the guards or have a teammate draw
+their attention before trying again. A burned tower reports
+`objective_destroyed`. The mines are captured by defeating
+their foremen. Use `pvp-status refresh` for the individual objective counters.
 
 ## Protocol
 
@@ -467,6 +475,16 @@ gates reset. The second round counted down from the time set by the first
 capture. The final scoreboard awarded the match to the first attacker when
 the second attacker ran out of time. The fixture used GM positioning to
 shorten travel and reduced the health of the four tested gates.
+
+Four ordinary players used `pvp-capture` on all fifteen Alterac Valley
+flags. Snowfall changed sides twice while contested and later came under
+Alliance control. Alliance defended Stoneheart Graveyard and Stoneheart
+Bunker. The scoreboard confirmed seventeen assaults and two defenses.
+Iceblood Tower burned on the original timer, after which the command
+reported `objective_destroyed`. The isolated realm used GM positioning to
+shorten travel and set the guards to passive for the full capture run.
+A separate run with active guards confirmed that an interrupted Opening
+returned `cast_rejected`.
 
 Four ordinary players entered Alterac Valley on an isolated 5.4.8 realm.
 Alliance captured Snowfall Graveyard and defended Stoneheart Bunker after a

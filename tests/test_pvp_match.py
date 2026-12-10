@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import pvp, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_scoreboard
+from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_scoreboard
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -656,6 +656,64 @@ class PvpMatchTests(unittest.TestCase):
             "green_gate": "intact", "ancient_gate": "intact",
             "left_graveyard": "alliance", "round_timer_visible": 0,
         })
+
+    def test_alterac_resolves_shared_banners_by_position_and_ownership(self):
+        self.world.map_id = pvp_alterac.MAP_ID
+        positions = pvp_alterac.BANNER_POSITIONS
+        self.world.pos = positions["stormpike_aid_station"]
+        objects = (
+            (11, 178365, positions["stormpike_aid_station"]),
+            (12, 178365, positions["stormpike_graveyard"]),
+            (13, 179287, positions["stormpike_graveyard"]),
+            (14, 178943, positions["iceblood_tower"]),
+            (15, 178365, (100, 200, 300)),
+            (16, 180418, positions["snowfall_graveyard"]),
+        )
+        self.world.play.objs = {
+            guid: SimpleNamespace(guid=guid, kind="go", entry=entry, position=lambda pos=position: pos)
+            for guid, entry, position in objects
+        }
+        for field in (1325, 1336, 1368, 1966):
+            self.match.observe_world_state(self.world, field, 1)
+        banners = self.match.snapshot(self.world)["capture_banners"]
+        self.assertEqual([(b["point"], b["guid"], b["state"]) for b in banners], [
+            ("stormpike_aid_station", "11", "alliance_controlled"),
+            ("stormpike_graveyard", "13", "horde_contested"),
+            ("snowfall_graveyard", "16", "neutral"),
+        ])
+
+    def test_alterac_tower_defense_requires_tower_credit(self):
+        self.world.map_id = pvp_alterac.MAP_ID
+        self.world.pos = pvp_alterac.BANNER_POSITIONS["stoneheart_bunker"]
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        flag = SimpleNamespace(guid=12, kind="go", entry=179435, position=lambda: self.world.pos)
+        self.world.play = SimpleNamespace(objs={12: flag}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          walk_to=lambda *_, **__: "ok", _wait=lambda check, _: check())
+        self.match.scoreboard = {"finished": False, "players": [
+            {"guid": "1", "team": "alliance", "objectives": {}},
+        ]}
+        for credit, expected in (("graveyards_defended", "score_unconfirmed"), ("towers_defended", "defended")):
+            with self.subTest(credit=credit):
+                self.match.objective_icons = {"stoneheart_bunker": "horde_contested"}
+
+                def opening(_world, spell, guid, _timeout):
+                    self.assertEqual((spell, guid), (21651, 12))
+                    self.match.observe_world_state(self.world, 1364, 1)
+                    self.match.scoreboard["players"] = [
+                        {"guid": "1", "team": "alliance", "objectives": {credit: 1}},
+                    ]
+                    return {"status": "executed"}
+
+                self.world.casts = SimpleNamespace(run=opening)
+                with patch.object(self.match, "refresh_scoreboard", return_value=True):
+                    pvp_capture.execute(self.world, ["stoneheart-bunker"])
+                self.assertEqual(self.emitted[-1], ("pvp_capture_result", {
+                    "status": expected, "point": "stoneheart_bunker", "team": "alliance", "map_id": 30,
+                    "previous_state": "horde_contested", "state": "alliance_controlled", "banner_guid": "12",
+                }))
 
     def test_alterac_preserves_destroyed_towers_and_live_mine_ownership(self):
         self.world.map_id = 30

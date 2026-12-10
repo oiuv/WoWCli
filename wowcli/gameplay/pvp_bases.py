@@ -1,6 +1,6 @@
 """Named capture points and team resource fields for Arathi Basin and Gilneas."""
 
-import math
+from wowcli.gameplay import pvp_banners
 
 
 TEAM_FIELDS = {
@@ -60,19 +60,4 @@ for map_id, points in POINTS_BY_MAP.items():
 
 
 def visible_banners(world, objectives):
-    banners = []
-    for obj in world.play.objs.values():
-        state = BANNER_STATES.get(obj.entry)
-        if obj.kind != "go" or state is None:
-            continue
-        position = obj.position()
-        if position is None:
-            continue
-        for name, anchor in BANNER_POSITIONS.get(world.map_id, {}).items():
-            if math.dist(anchor, position) <= 1 and objectives.get(name, state) == state:
-                banners.append({
-                    "point": name, "state": state, "guid": str(obj.guid), "position": list(position),
-                    "distance": round(math.dist(world.pos, position), 2),
-                })
-                break
-    return sorted(banners, key=lambda row: (row["distance"], row["point"], row["guid"]))
+    return pvp_banners.visible_by_position(world, objectives, BANNER_POSITIONS.get(world.map_id, {}), BANNER_STATES)

@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import pvp_bases, pvp_conquest, pvp_deepwind, pvp_strand
+from wowcli.gameplay import pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_strand
 from wowcli.session import emit_data
 
 
@@ -12,15 +12,20 @@ DEFAULT_TIMEOUT = 55
 CAPTURE_RANGE = 3.0
 TARGET_APPEARANCE_WAIT = 3
 CAPTURE_CAST_TIMEOUT = 12
-NAMED_BANNER_MAPS = {pvp_conquest.MAP_ID: pvp_conquest, pvp_strand.MAP_ID: pvp_strand}
+_BANNER_MAPS = {
+    pvp_alterac.MAP_ID: (pvp_alterac.BANNER_POSITIONS, pvp_alterac.visible_banners),
+    pvp_conquest.MAP_ID: (pvp_conquest.BANNER_ENTRIES, pvp_conquest.visible_banners),
+    pvp_strand.MAP_ID: (pvp_strand.BANNER_ENTRIES, pvp_strand.visible_banners),
+}
+_BANNER_LOCKS = {pvp_conquest.MAP_ID: pvp_conquest.banner_locked, pvp_strand.MAP_ID: pvp_strand.banner_locked}
 
 
 def _capture_target(world, point):
     icons = world.pvp_match.objective_icons
     if world.map_id == pvp_deepwind.MAP_ID:
         targets = pvp_deepwind.visible_mines(world, icons)
-    elif world.map_id in NAMED_BANNER_MAPS:
-        targets = NAMED_BANNER_MAPS[world.map_id].visible_banners(world, icons)
+    elif world.map_id in _BANNER_MAPS:
+        targets = _BANNER_MAPS[world.map_id][1](world, icons)
     else:
         targets = pvp_bases.visible_banners(world, icons)
     return next((row for row in targets if row["point"] == point), None)
@@ -42,7 +47,7 @@ def _capture(world, point, timeout):
     mine = starting_map == pvp_deepwind.MAP_ID
 
     strand = starting_map == pvp_strand.MAP_ID
-    banner_map = NAMED_BANNER_MAPS.get(starting_map)
+    banner_locked = _BANNER_LOCKS.get(starting_map)
     attacker = match.objective_icons.get("attacking_team") if strand else None
 
     def availability_error():
@@ -77,7 +82,9 @@ def _capture(world, point, timeout):
     held_states = (team,) if strand else (team + "_contested", team + "_controlled")
     if state in held_states:
         return {"status": "already_held", "state": state, "team": team}
-    if banner_map and banner_map.banner_locked(point, match.objective_icons):
+    if state == "destroyed":
+        return {"status": "objective_destroyed", "state": state, "team": team}
+    if banner_locked and banner_locked(point, match.objective_icons):
         return {"status": "banner_locked", "state": state, "team": team}
 
     def await_target():
@@ -139,7 +146,12 @@ def _capture(world, point, timeout):
         return dict(result, status="captured" if cast["status"] == "executed" else "cast_unconfirmed", state=state)
 
     score = _player_score(world, remaining)
-    counter_prefix = "mines" if mine else "bases"
+    if mine:
+        counter_prefix = "mines"
+    elif starting_map == pvp_alterac.MAP_ID:
+        counter_prefix = pvp_alterac.capture_counter(point)
+    else:
+        counter_prefix = "bases"
     for action in ("defended", "assaulted"):
         counter = f"{counter_prefix}_{action}"
         if score and score["objectives"].get(counter, 0) > baseline["objectives"].get(counter, 0):
@@ -157,8 +169,8 @@ def execute(world, args):
     map_id = world.map_id
     if map_id == pvp_deepwind.MAP_ID:
         points = pvp_deepwind.MINE_POSITIONS
-    elif map_id in NAMED_BANNER_MAPS:
-        points = NAMED_BANNER_MAPS[map_id].BANNER_ENTRIES
+    elif map_id in _BANNER_MAPS:
+        points = _BANNER_MAPS[map_id][0]
     else:
         points = pvp_bases.BANNER_POSITIONS.get(map_id)
     if points is None:

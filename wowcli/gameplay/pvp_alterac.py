@@ -1,5 +1,8 @@
 """Alterac Valley reinforcement counters and named objective icons."""
 
+from wowcli.gameplay import pvp_banners
+
+
 MAP_ID = 30
 WORLD_FIELDS = {
     3127: "alliance_reinforcements", 3128: "horde_reinforcements",
@@ -29,6 +32,32 @@ _TOWERS = {
     "frostwolf_west_tower": (1382, 1387, 1365, "horde", "alliance"),
 }
 
+# Each capture point keeps its position when its banner is replaced.
+BANNER_POSITIONS = {
+    "stormpike_aid_station": (638.592, -32.422, 46.0608),
+    "stormpike_graveyard": (669.007, -294.078, 30.2909),
+    "stoneheart_graveyard": (77.8013, -404.7, 46.7549),
+    "snowfall_graveyard": (-202.581, -112.73, 78.4876),
+    "iceblood_graveyard": (-611.962, -396.17, 60.8351),
+    "frostwolf_graveyard": (-1082.45, -346.823, 54.9219),
+    "frostwolf_relief_hut": (-1402.21, -307.431, 89.4424),
+    "dun_baldar_south_bunker": (553.779, -78.6566, 51.9378),
+    "dun_baldar_north_bunker": (674.001, -143.125, 63.6615),
+    "icewing_bunker": (203.281, -360.366, 56.3869),
+    "stoneheart_bunker": (-152.437, -441.758, 40.3982),
+    "iceblood_tower": (-571.88, -262.777, 75.0087),
+    "tower_point": (-768.907, -363.71, 90.8949),
+    "frostwolf_east_tower": (-1302.9, -316.981, 113.867),
+    "frostwolf_west_tower": (-1297.5, -266.767, 114.15),
+}
+_BANNER_STATES = {
+    178364: "horde_controlled", 178365: "alliance_controlled",
+    179286: "alliance_contested", 179287: "horde_contested",
+    178925: "alliance_controlled", 178943: "horde_controlled",
+    178940: "alliance_contested", 179435: "horde_contested",
+    180418: "neutral",
+}
+
 ICON_FIELDS = {
     (field, 1): (graveyard, state)
     for graveyard, fields in _GRAVEYARDS.items()
@@ -48,3 +77,11 @@ ICON_FIELDS.update({
     (1356, 1): ("coldtooth_mine", "horde_controlled"),
     (1357, 1): ("coldtooth_mine", "neutral"),
 })
+
+
+def visible_banners(world, objectives):
+    return pvp_banners.visible_by_position(world, objectives, BANNER_POSITIONS, _BANNER_STATES)
+
+
+def capture_counter(point):
+    return "towers" if point in _TOWERS else "graveyards"
