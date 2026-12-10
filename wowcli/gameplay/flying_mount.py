@@ -5,7 +5,7 @@ import math
 import time
 
 from wowcli.gameplay import flight_packets as packets
-from wowcli.gameplay import flight_journey, flight_route, movement_root
+from wowcli.gameplay import flight_journey, flight_route, movement_root, travel
 from wowcli.gameplay.flight_route import GROUND_CLEARANCE, LANDING_LIFT, MAP_COORD_LIMIT, _clear_route, _surface, plan_flight
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -145,7 +145,7 @@ class Flight:
         return None
 
     def _route_command(self, world, verb, args, observe_mount, terrain, collision):
-        target_map, destination, spell, timeout = flight_journey.arguments(verb, args, DEFAULT_TIMEOUT)
+        target_map, destination, spell, timeout = flight_journey.arguments(verb, args)
         if target_map is None:
             target_map = world.map_id
         if target_map != world.map_id or spell is not None:
@@ -153,10 +153,11 @@ class Flight:
                 plan = flight_journey.preview(world, target_map, destination, terrain, collision)
                 emit_data(world, "flight_plan", plan)
             else:
-                result = flight_journey.follow(world, self, target_map, destination, spell, timeout,
+                budget = travel.TravelDeadline(timeout, default=DEFAULT_TIMEOUT, allowance=DEFAULT_TIMEOUT)
+                result = flight_journey.follow(world, self, target_map, destination, spell, budget,
                                                observe_mount, terrain, collision)
                 emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount),
-                                                       command=verb, **result))
+                                                       command=verb, timeout_seconds=budget.seconds, **result))
             return
 
         status = self._readiness(world, observe_mount) if verb == "fly-travel" else None
@@ -170,6 +171,7 @@ class Flight:
             emit_data(world, "flight_plan", plan)
             return
 
+        timeout = DEFAULT_TIMEOUT if timeout is None else timeout
         status = plan["status"]
         if status == "planned":
             status = self._follow_plan(world, plan, timeout)

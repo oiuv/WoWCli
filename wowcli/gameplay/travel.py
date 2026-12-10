@@ -15,6 +15,36 @@ from wowcli.session import emit_data
 COMMANDS = {"travel-route", "travel-to"}
 DEFAULT_TIMEOUT = transport_ride.DEFAULT_TIMEOUT
 GROUND_SPEED_ESTIMATE = 7.0
+GROUND_ALLOWANCE = 60.0
+
+
+class TravelDeadline:
+    # Reserve time once for each scheduled leg considered during a journey.
+
+    def __init__(self, timeout, *, default=DEFAULT_TIMEOUT, allowance=GROUND_ALLOWANCE):
+        self.started = time.monotonic()
+        self.explicit = timeout
+        self.default = default
+        self.allowance = allowance
+        self.scheduled = {}
+
+    def include(self, route):
+        if self.explicit is None:
+            self.scheduled.update((edge.key, edge.schedule_budget) for edge in route
+                                  if isinstance(edge, transport_ride.TransportLeg))
+
+    @property
+    def seconds(self):
+        if self.explicit is not None:
+            return self.explicit
+        return max(self.default, self.allowance + sum(self.scheduled.values()))
+
+    @property
+    def expires(self):
+        return self.started + self.seconds
+
+    def remaining(self):
+        return max(0.0, self.expires - time.monotonic())
 
 
 def plan_route(edges, source_map, source, target_map, destination=None, excluded=()):
@@ -68,7 +98,8 @@ def describe_leg(portal):
     if isinstance(portal, transport_ride.TransportLeg):
         return dict(result, entry=portal.route.entry, spawn_id=portal.route.spawn_id,
                     departure_node=portal.origin.node.index, arrival_node=portal.target.node.index,
-                    estimated_seconds=round(portal.estimated_seconds, 1))
+                    estimated_seconds=round(portal.estimated_seconds, 1),
+                    schedule_budget_seconds=portal.schedule_budget)
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
     if isinstance(portal, GossipPortal):
@@ -232,7 +263,7 @@ def _cross_transport(world, leg, deadline):
     return result
 
 
-def follow_route(world, edges, target_map, destination, timeout, *, routing_destination=None, approach=None):
+def follow_route(world, edges, target_map, destination, budget, *, routing_destination=None, approach=None):
     """Cross maps and optionally walk to the final position.
 
     Callers can rank arrivals by an XY destination and supply movement before a crossing.
@@ -241,10 +272,7 @@ def follow_route(world, edges, target_map, destination, timeout, *, routing_dest
     report = {"legs": [], "unreachable_triggers": [], "unavailable_portal_spawns": [],
               "unavailable_gossip_spawns": [], "unavailable_transport_spawns": []}
     excluded = set()
-    deadline = time.monotonic() + timeout
-
-    def remaining():
-        return max(0.0, deadline - time.monotonic())
+    remaining = budget.remaining
 
     routing_destination = destination if routing_destination is None else routing_destination
     while world.map_id != target_map:
@@ -253,6 +281,7 @@ def follow_route(world, edges, target_map, destination, timeout, *, routing_dest
         route = plan_route(edges, world.map_id, world.pos, target_map, routing_destination, excluded)
         if not route:
             return dict(report, status="route_unavailable")
+        budget.include(route)
         edge = route[0]
         leg = describe_leg(edge)
         if approach is not None:
@@ -265,7 +294,7 @@ def follow_route(world, edges, target_map, destination, timeout, *, routing_dest
                 report["legs"].append(dict(leg, status="timed_out"))
                 return dict(report, status="timed_out")
         if isinstance(edge, transport_ride.TransportLeg):
-            outcome = _cross_transport(world, edge, deadline)
+            outcome = _cross_transport(world, edge, budget.expires)
         elif isinstance(edge, GameObjectPortal):
             outcome = _cross_object(world, edge, remaining)
         elif isinstance(edge, GossipPortal):
@@ -312,20 +341,17 @@ def available_edges(catalog, race=None):
                    or portal.required_race is None or portal.required_race == race]
     except (OSError, ValueError, struct.error):
         portals = []
-    try:
-        routes = catalog.transport_routes
-    except (OSError, ValueError, KeyError, TypeError, struct.error):
-        routes = ()
-    return [*portals, *transport_ride.cross_map_legs(routes)]
+    return [*portals, *transport_ride.cross_map_legs(transport_ride.available_routes(catalog))]
 
 
 def execute(world, verb, args):
     usage = f"usage: {verb} MAP_ID [X,Y,Z]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
     positional = list(args)
-    timeout = DEFAULT_TIMEOUT
+    timeout = None
     if positional and verb == "travel-to" and positional[-1].startswith("timeout="):
         timeout = float(positional.pop().partition("=")[2])
-    if len(positional) not in (1, 2) or not positional[0].isdecimal() or not math.isfinite(timeout) or timeout <= 0:
+    if (len(positional) not in (1, 2) or not positional[0].isdecimal()
+            or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
         raise ValueError(usage)
     destination = tuple(map(float, positional[1].split(","))) if len(positional) == 2 else None
     if destination is not None and (len(destination) != 3 or not all(math.isfinite(point) for point in destination)):
@@ -347,9 +373,14 @@ def execute(world, verb, args):
         legs = [describe_leg(edge) for edge in route or ()]
         result.update(status="planned" if route is not None else "route_unavailable", from_map_id=world.map_id,
                       legs=legs, portals=[leg for leg in legs if leg["kind"] != "transport"])
+        if route is not None:
+            budget = TravelDeadline(None)
+            budget.include(route)
+            result["timeout_seconds"] = budget.seconds
     elif world.play.is_dead() or world.play.on_taxi() or world.on_transport or world.play.vehicle:
         result.update(status="character_unavailable")
     else:
-        result.update(follow_route(world, edges, target_map, destination, timeout),
-                      map_id=world.map_id, position=world.pos)
+        budget = TravelDeadline(timeout)
+        result.update(follow_route(world, edges, target_map, destination, budget),
+                      map_id=world.map_id, position=world.pos, timeout_seconds=budget.seconds)
     emit_data(world, event, result)

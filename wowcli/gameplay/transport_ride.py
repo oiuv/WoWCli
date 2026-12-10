@@ -11,6 +11,7 @@ from wowcli.transport_data import Dock, Route
 
 
 DEFAULT_TIMEOUT = 600.0
+BOARDING_ALLOWANCE = 30.0
 DOCK_MARGIN = 2.0
 WALK_SPEED = 3.5
 HEARTBEAT = 0.25
@@ -97,9 +98,23 @@ class TransportLeg:
         return _world_point(self.target, GANGWAYS[(self.route.entry, self.target.node.index)].pier)
 
     @property
+    def sailing_seconds(self):
+        return ((self.target.arrival_ms - self.origin.departure_ms) % self.route.period_ms) / 1000
+
+    @property
     def estimated_seconds(self):
-        sailing_ms = (self.target.arrival_ms - self.origin.departure_ms) % self.route.period_ms
-        return (self.route.period_ms / 2 + sailing_ms) / 1000
+        return self.route.period_ms / 2000 + self.sailing_seconds
+
+    @property
+    def schedule_budget(self):
+        return math.ceil(self.route.period_ms / 1000 + self.sailing_seconds + BOARDING_ALLOWANCE)
+
+
+def available_routes(catalog):
+    try:
+        return catalog.transport_routes
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        return ()
 
 
 def cross_map_legs(routes):
@@ -272,17 +287,14 @@ def ride(world, route, origin, target, deadline):
 
 def execute(world, args):
     positional = list(args)
-    timeout = DEFAULT_TIMEOUT
+    timeout = None
     if positional and positional[-1].startswith("timeout="):
         timeout = float(positional.pop().partition("=")[2])
-    if len(positional) != 2 or not all(value.isdecimal() for value in positional) or not math.isfinite(timeout) or timeout <= 0:
+    if (len(positional) != 2 or not all(value.isdecimal() for value in positional)
+            or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
         raise ValueError("usage: transport-take ENTRY MAP_ID [timeout=SECONDS]")
     entry, map_id = map(int, positional)
-    try:
-        routes = world.client_catalog.transport_routes
-    except (OSError, ValueError, KeyError, TypeError, struct.error):
-        routes = ()
-    route = next((route for route in routes if route.entry == entry), None)
+    route = next((route for route in available_routes(world.client_catalog) if route.entry == entry), None)
     if route is None:
         emit_data(world, "transport_ride_result", {"status": "transport_route_unavailable", "entry": entry})
         return
@@ -293,6 +305,10 @@ def execute(world, args):
     docks = usable_docks(route)
     target = next((dock for dock in docks if dock.node.map_id == map_id), None)
     origin = next((dock for dock in docks if dock.node.map_id == world.map_id), None)
+    if timeout is None:
+        timeout = DEFAULT_TIMEOUT
+        if origin is not None and target is not None and origin != target:
+            timeout = max(timeout, TransportLeg(route, origin, target).schedule_budget)
     deadline = time.monotonic() + timeout
     if target is None:
         status = "destination_dock_unavailable"
@@ -302,4 +318,4 @@ def execute(world, args):
         status = "departure_dock_unavailable"
     else:
         status = ride(world, route, origin, target, deadline)
-    _report(world, route, status, target_map_id=map_id)
+    _report(world, route, status, target_map_id=map_id, timeout_seconds=timeout)

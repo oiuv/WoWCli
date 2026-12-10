@@ -1,7 +1,6 @@
 """Join mounted flight to game-native portal and scheduled transport routes."""
 
 import math
-import time
 
 from wowcli.gameplay import flight_route, mounts, travel
 
@@ -12,7 +11,7 @@ LAUNCH_RADII = (12.0, 24.0, 48.0, 72.0)
 LAUNCH_TURNS = (0, math.pi / 4, -math.pi / 4, math.pi / 2, -math.pi / 2, math.pi)
 
 
-def arguments(verb, args, default_timeout):
+def arguments(verb, args):
     usage = f"usage: {verb} [MAP_ID] X,Y"
     if verb == "fly-travel":
         usage += " [mount=SPELL_ID] [timeout=SECONDS]"
@@ -37,8 +36,8 @@ def arguments(verb, args, default_timeout):
         raise ValueError("destination must contain finite X,Y coordinates")
     if any(abs(point) > flight_route.MAP_COORD_LIMIT for point in destination):
         raise ValueError("destination is outside the map bounds")
-    timeout = float(options.get("timeout", default_timeout))
-    if not math.isfinite(timeout) or timeout <= 0:
+    timeout = float(options["timeout"]) if "timeout" in options else None
+    if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
         raise ValueError("timeout must be positive")
     mount = options.get("mount")
     if mount is not None:
@@ -136,17 +135,14 @@ def _walk_to_launch(world, flight, target_map, destination, terrain, collision, 
     return None, direct
 
 
-def follow(world, flight, target_map, destination, spell, timeout, observe_mount, terrain, collision):
+def follow(world, flight, target_map, destination, spell, budget, observe_mount, terrain, collision):
     report = {"from_map_id": world.map_id, "target_map_id": target_map, "destination": destination, "legs": []}
     if not flight.available(world):
         return dict(report, status="character_unavailable")
     if terrain is None:
         return dict(report, status="terrain_unavailable")
 
-    deadline = time.monotonic() + timeout
-
-    def remaining():
-        return max(0.0, deadline - time.monotonic())
+    remaining = budget.remaining
 
     def approach(edge, budget):
         if not flight.available(world):
@@ -171,7 +167,7 @@ def follow(world, flight, target_map, destination, spell, timeout, observe_mount
             return dict(report, status="portal_data_unavailable")
         if spell is None and observe_mount()["mounted"]:
             spell = mounts.active_spell(world)
-        crossing = travel.follow_route(world, edges, target_map, None, remaining(),
+        crossing = travel.follow_route(world, edges, target_map, None, budget,
                                        routing_destination=destination, approach=approach)
         report.update(crossing)
         if crossing["status"] != "arrived":
@@ -186,7 +182,10 @@ def follow(world, flight, target_map, destination, spell, timeout, observe_mount
     if world.map_id != target_map or not flight.available(world):
         return dict(report, status="character_unavailable")
     if observe_mount()["mounted"] is False and spell is not None:
-        report["mount_result"] = mounts.summon(world, spell, observe_mount, remaining())
+        # A transport arrival can delay the first mount spell confirmation after disembarking.
+        boarded = any(leg["kind"] == "transport" for leg in report["legs"])
+        mount_timeout = min(30.0 if boarded else 10.0, remaining())
+        report["mount_result"] = mounts.summon(world, spell, observe_mount, mount_timeout)
     if flight._readiness(world, observe_mount) == "flight_unavailable" and remaining():
         world.play._wait(lambda: flight._readiness(world, observe_mount) != "flight_unavailable",
                          min(2.0, remaining()))

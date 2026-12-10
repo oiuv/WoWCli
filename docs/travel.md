@@ -30,8 +30,9 @@ client approaches the portal and uses it when the expected object is visible
 within five yards. Fixed portals are eligible when a direct spell has a single
 cross-map destination in the matching game data.
 
-The overall timeout defaults to 600 seconds. It uses complete ground
-paths, tries other routes when an entrance is unreachable, and reports arrival
+The overall timeout defaults to at least 600 seconds and can grow with
+scheduled transport legs. The client uses complete ground paths, tries other routes
+when an entrance is unreachable, and reports arrival
 after the corresponding map change. Inspect `travel_result` for the actual map
 and position. A clickable leg has `kind=gameobject` and includes the object
 entry and spawn ID. The realm applies its usual level, quest, group and
@@ -130,23 +131,27 @@ Use the same transport bundle and ground navigation data as above.
 | Warsong Hold | Orgrimmar | `transport-take 186238 1` |
 | Undercity | Vengeance Landing | `transport-take 181689 571` |
 | Vengeance Landing | Undercity | `transport-take 181689 0` |
-| Menethil Harbor | Valgarde | `transport-take 181688 571 timeout=720` |
-| Valgarde | Menethil Harbor | `transport-take 181688 0 timeout=720` |
+| Menethil Harbor | Valgarde | `transport-take 181688 571` |
+| Valgarde | Menethil Harbor | `transport-take 181688 0` |
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
-change and continues to the pier at the destination. The default timeout is
-600 seconds and includes walking, waiting and sailing. Set it with
-`timeout=SECONDS`. Use a longer timeout for Northspear when waiting for its
-next departure. Its full cycle is about seven and a half minutes. Follow
-`transport_ride_progress` for boarding and map changes and
-`transport_ride_result` for the final position.
+change and continues to the pier at the destination. The default allows at
+least 600 seconds. A long route gets enough time for one full cycle, the
+direction's sailing time, and a boarding allowance. Northspear from Menethil
+Harbor to Valgarde gets 686 seconds by default. Set `timeout=SECONDS` to impose
+a hard limit. Follow `transport_ride_progress` for boarding and map changes
+and `transport_ride_result` for the effective `timeout_seconds` and position.
 
 The transports listed above have built-in gangway paths at both stops. `travel-route` can include those routes when the transport bundle is
 available. The `legs` array describes each planned crossing. A transport leg
-includes the entry, both dock nodes and an estimated duration.
-`travel-to` follows a transport leg through disembarkation before continuing
-on the destination map. `transports` lists additional routes and schedules.
+includes the entry, both dock nodes, an estimated duration and
+`schedule_budget_seconds`. `travel-route` reports the planned default in
+`timeout_seconds`. `travel-to` reserves time for scheduled crossings and
+connecting movement, then continues on foot after disembarkation. Its
+`timeout_seconds` can grow if it replans through another transport. An
+explicit `timeout=SECONDS` remains fixed. `transports` lists additional
+routes and schedules.
 
 ## Live check
 
@@ -204,6 +209,14 @@ from Menethil Harbor to Valgarde and back. The character used opposite sides
 of the ship at the two ports, crossed both maps as a confirmed passenger,
 and walked inland after disembarking on return. The logout save confirmed
 the destination map and that the character was no longer on the ship.
+
+On the isolated 5.4.8 realm, two ordinary characters started just after
+Northspear left Menethil Harbor. Both commands waited for the next sailing.
+`transport-take` in a batch session and `travel-to` in an interactive session
+both reached Valgarde in about 661 seconds. A separate `timeout=4` attempt
+returned `insufficient_time_for_voyage` and left the character ashore.
+In a separate sailing, `fly-travel` reserved 866 seconds, disembarked, summoned
+the flying mount and landed at the requested point in Valgarde.
 
 With both data bundles active, the planner selected the Ratchet ferry for a
 point beyond the Booty Bay pier. One command completed the ride and walked to

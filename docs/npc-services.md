@@ -99,6 +99,10 @@ and flight permission. If the arrival is covered, it can walk to a nearby
 takeoff point along a complete navmesh path. The in-game flying skill for the
 destination is required. If the realm removes the mount in transit, the client
 can summon the supplied spell or the mount it identified before departure.
+Without `timeout=SECONDS`, cross-map flight adds the budget for scheduled
+crossings to its normal 180-second flight allowance. The result reports
+the effective `timeout_seconds`. After disembarking, the client can wait up
+to 30 seconds for the mount confirmation within the journey's remaining time.
 
 The cross-map `flight_plan` reports the crossings and an `arrival_preview`
 based on the expected portal exit or pier. The `flight_result` includes the

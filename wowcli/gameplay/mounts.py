@@ -114,7 +114,9 @@ def summon(world, spell, observe, timeout):
         status = "timed_out"
     else:
         deadline = time.monotonic() + timeout
-        cast = world.casts.run(world, spell, None, min(8.0, timeout))
+        # Allow two seconds for the mounted flag after the cast result when the budget permits.
+        cast_timeout = min(timeout, max(8.0, timeout - 2.0))
+        cast = world.casts.run(world, spell, None, cast_timeout)
         remaining = max(0.0, deadline - time.monotonic())
         if cast["status"] != "rejected" and not observe()["mounted"] and remaining:
             world.play._wait(lambda: observe()["mounted"] is True, min(2.0, remaining))

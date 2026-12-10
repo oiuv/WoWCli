@@ -4978,7 +4978,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         log("verb %r not implemented (see issue #172)" % verb)
 
 
-def _session_budget(args_cli, steps):
+def _session_budget(args_cli, steps, catalog=None):
     """#875: wall-clock budget for a --step/--script session = --hold + every step's own timeout + ~4 s of
     per-step overhead (SOAP round trip + the 1 s pump after each step) + 60 s. --max-session N overrides it."""
     if getattr(args_cli, "max_session", 0):
@@ -4998,10 +4998,32 @@ def _session_budget(args_cli, steps):
                     "use-go": 300.0, "use-item": 300.0, "spellclick": 300.0, "wait-quest": 60.0,
                     "vehicle-wait": 60.0, "wait-map": 120.0, "wait-level": 60.0, "hold": 300.0, "follow": 1800.0,
                     "repeat": 3600.0, "retry": 600.0}
+    transport_legs = None
     for line in steps:
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
+        if verb in {"travel-to", "fly-travel", "transport-take"}:
+            explicit = next((arg.partition("=")[2] for arg in parts[1:] if arg.startswith("timeout=")), None)
+            if explicit is not None:
+                try:
+                    seconds = float(explicit)
+                except ValueError:
+                    seconds = 0
+                if math.isfinite(seconds):
+                    t = max(t, seconds)
+            elif catalog is not None:
+                if transport_legs is None:
+                    transport_legs = tuple(transport_ride.cross_map_legs(transport_ride.available_routes(catalog)))
+                if verb == "transport-take" and len(parts) == 3 and parts[1].isdecimal() and parts[2].isdecimal():
+                    entry, target = map(int, parts[1:])
+                    candidates = [leg.schedule_budget for leg in transport_legs
+                                  if leg.route.entry == entry and leg.target_map == target]
+                    t = max(t, max(candidates, default=0))
+                elif verb != "transport-take":
+                    allowance = travel.GROUND_ALLOWANCE if verb == "travel-to" else flying_mount.DEFAULT_TIMEOUT
+                    scheduled = {leg.key: leg.schedule_budget for leg in transport_legs}
+                    t = max(t, allowance + sum(scheduled.values()))
         for m in re.finditer(r"(?:timeout|lootwait)=(\d+(?:\.\d+)?)", line):
             t = max(t, float(m.group(1)))
         if verb == "walk":
@@ -5036,7 +5058,7 @@ def _session_timeout(w, n, line, budget):
 
 
 def run_steps(w, args_cli, steps):
-    budget = _session_budget(args_cli, steps)
+    budget = _session_budget(args_cli, steps, w.client_catalog)
     t0 = time.time()
     state = {"n": 0, "line": ""}
 

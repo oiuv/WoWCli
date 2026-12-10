@@ -36,6 +36,21 @@ class MountTests(unittest.TestCase):
             "status": "mounted", "mounted": True, "display_id": 2404, "spell_id": 458, "on_taxi": False,
         })
 
+    def test_a_larger_budget_accepts_a_late_confirmation_without_recasting(self):
+        def cast(world, spell, target, timeout):
+            if timeout >= 21:
+                self.fields.update({1: mounts.UNIT_FLAG_MOUNT, 2: 2404})
+                return {"status": "executed"}
+            return {"status": "timed_out"}
+
+        self.world.casts.run.side_effect = cast
+        observe = lambda: mounts.state(self.world, 1, 2)
+        self.assertEqual(mounts.summon(self.world, 458, observe, 4)["status"], "unconfirmed")
+        self.world.casts.run.assert_called_once_with(self.world, 458, None, 4)
+        self.world.casts.run.reset_mock()
+        self.assertEqual(mounts.summon(self.world, 458, observe, 30)["status"], "mounted")
+        self.world.casts.run.assert_called_once_with(self.world, 458, None, 28)
+
     def test_dismount_waits_for_the_server_flag_and_sends_empty_native_request(self):
         self.fields.update({1: mounts.UNIT_FLAG_MOUNT, 2: 2404})
 

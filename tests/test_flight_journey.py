@@ -9,11 +9,11 @@ from wowcli.gameplay import flight_journey, travel
 class FlightJourneyTests(unittest.TestCase):
     def test_local_syntax_and_cross_map_options(self):
         parse = flight_journey.arguments
-        self.assertEqual(parse("fly-route", ["-248,1023"], 180), (None, (-248.0, 1023.0), None, 180))
-        self.assertEqual(parse("fly-travel", ["530", "-248,1023", "mount=32235", "timeout=100"], 180),
+        self.assertEqual(parse("fly-route", ["-248,1023"]), (None, (-248.0, 1023.0), None, None))
+        self.assertEqual(parse("fly-travel", ["530", "-248,1023", "mount=32235", "timeout=100"]),
                          (530, (-248.0, 1023.0), 32235, 100.0))
         with self.assertRaises(ValueError):
-            parse("fly-route", ["530", "-248,1023", "mount=32235"], 180)
+            parse("fly-route", ["530", "-248,1023", "mount=32235"])
 
     def test_cross_map_preview_ranks_exit_using_xy_and_moves_no_character(self):
         def crossing(id_, exit_x):
@@ -41,15 +41,15 @@ class FlightJourneyTests(unittest.TestCase):
         flight._readiness.return_value = "flight_unavailable"
         observe_mount = Mock(return_value={"mounted": True})
 
-        def cross(world, edges, target_map, goal, timeout, *, routing_destination, approach):
+        def cross(world, edges, target_map, goal, budget, *, routing_destination, approach):
             self.assertEqual(routing_destination, destination)
             self.assertIsNone(goal)
-            self.assertTrue(0 < timeout <= 180)
+            self.assertTrue(0 < budget.remaining() <= 180)
             world.map_id, world.pos = target_map, landing
             return {"status": "arrived", "legs": [{"kind": "transport", "status": "arrived"}]}
 
         with patch.object(travel, "available_edges", return_value=[Mock()]),                 patch.object(travel, "follow_route", side_effect=cross),                 patch.object(flight_journey, "plan_local") as plan:
-            result = flight_journey.follow(world, flight, 530, destination, 32235, 180,
+            result = flight_journey.follow(world, flight, 530, destination, 32235, travel.TravelDeadline(180),
                                            observe_mount, Mock(), None)
         self.assertEqual(result["status"], "flight_unavailable")
         self.assertEqual(result["flight_start"], landing)

@@ -206,6 +206,55 @@ class TransportRouteTests(unittest.TestCase):
         self.assertEqual(travel.describe_leg(self.ship)["expected_arrival"], self.ship.destination)
 
 
+    def test_default_budget_covers_the_long_departure_wait_and_counts_each_leg_once(self):
+        origin = Dock(PathNode(5, 0, (0.0, 0.0, 0.0), 2, 60), 30_761, 90_761, 0.0)
+        target = Dock(PathNode(36, 571, (5.0, 0.0, 0.0), 2, 60), 300_359, 360_359, 0.0)
+        route = Route(20, 181688, "Northspear", "Northspear", 7446, 445_942, (origin, target))
+        outbound, inbound = transport_ride.cross_map_legs([route])
+        self.assertEqual(outbound.schedule_budget, 686)
+        self.assertEqual(inbound.schedule_budget, 593)
+
+        budget = travel.TravelDeadline(None)
+        budget.include([outbound])
+        budget.include([outbound])
+        self.assertEqual(budget.seconds, 746)
+        budget.include([inbound])
+        self.assertEqual(budget.seconds, 1339)
+
+        explicit = travel.TravelDeadline(20)
+        explicit.include([outbound])
+        self.assertEqual(explicit.seconds, 20)
+
+        from wowcli.cli import _session_budget
+        args = SimpleNamespace(hold=0, max_session=0)
+        catalog = SimpleNamespace(transport_routes=[route])
+        self.assertEqual(_session_budget(args, ["transport-take 181688 571"], catalog), 750)
+        self.assertEqual(_session_budget(args, ["travel-to 571"], catalog), 1403)
+        self.assertEqual(_session_budget(args, ["fly-travel 571 1,2"], catalog), 1523)
+        self.assertEqual(_session_budget(args, ["transport-take 181688 571 timeout=9e2"], catalog), 964)
+        args.max_session = 45
+        self.assertEqual(_session_budget(args, ["travel-to 571"], catalog), 45)
+
+    def test_unavailable_portal_reserves_time_for_the_fallback_ship(self):
+        gate = edge(3, 1, 20, 0, 10)
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False)
+        world = SimpleNamespace(map_id=1, pos=self.ship.entrance, on_transport=False, play=play)
+        budget = travel.TravelDeadline(None, default=80, allowance=30)
+        initial_deadline = budget.expires
+
+        def cross(world, leg, deadline):
+            self.assertIs(leg, self.ship)
+            self.assertGreater(deadline, initial_deadline)
+            world.map_id, world.pos = leg.target_map, leg.destination
+            return {"status": "arrived"}
+
+        with patch.object(travel, "_cross", return_value={"status": "entrance_unreachable"}), \
+                patch.object(travel, "_cross_transport", side_effect=cross):
+            result = travel.follow_route(world, [self.ship, gate], 0, None, budget)
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(budget.seconds, self.ship.schedule_budget + 30)
+        self.assertEqual([leg["kind"] for leg in result["legs"]], ["area_trigger", "transport"])
+
     def test_unreachable_pier_allows_replanning_on_land(self):
         gate = edge(4, 1, 1500, 0, 10)
         play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False)
@@ -218,7 +267,7 @@ class TransportRouteTests(unittest.TestCase):
 
         with patch.object(travel, "_cross_transport", return_value={"status": "pier_unreachable"}), \
                 patch.object(travel, "_cross", side_effect=cross):
-            result = travel.follow_route(world, [self.ship, gate], 0, None, 300)
+            result = travel.follow_route(world, [self.ship, gate], 0, None, travel.TravelDeadline(300))
         self.assertEqual(result["status"], "arrived")
         self.assertEqual(result["unavailable_transport_spawns"], [7])
         self.assertEqual([leg["kind"] for leg in result["legs"]], ["transport", "area_trigger"])
