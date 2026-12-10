@@ -63,6 +63,8 @@ COMMAND_HELP = {
                        "corpse-return [timeout=SECONDS]", "corpse-reclaim"],
     "Gathering": ["gather-nearby [RADIUS]", "gather TARGET_GUID"],
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
+    "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
+                    "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
               "instance-lock-warning", "instance-lock-response accept|decline confirm=1", "instance-reset confirm=1"],

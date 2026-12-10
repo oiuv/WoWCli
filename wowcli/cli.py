@@ -58,7 +58,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, transport_ride, transports, travel
-from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -1204,6 +1204,7 @@ class WorldClient:
         self.quest_sharing = quest_sharing.QuestSharing()
         self.reputation = reputation.Reputation()
         self.currency_wallet = currencies.CurrencyWallet()
+        self.archaeology = archaeology.Archaeology()
         self.challenge_mode = challenge_mode.ChallengeMode()
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.instance_encounters = instance_activity.InstanceEncounters()
@@ -1690,6 +1691,11 @@ class WorldClient:
                 self.achievements.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("achievement decode failed for 0x%04X: %s" % (op, exc))
+        elif op in archaeology.REPLIES:
+            try:
+                self.archaeology.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("archaeology decode failed for 0x%04X: %s" % (op, exc))
         elif op in currencies.REPLIES:
             try:
                 self.currency_wallet.receive(self, op, ByteReader(body))
@@ -2025,6 +2031,7 @@ class WorldClient:
             self.instance_progress.reset()
             self.loot_rolls.leave_map()
             self.loot_state.leave_map()
+            self.archaeology.leave_map()
             self.bonus_rolls.leave_map()
             self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
@@ -3399,7 +3406,7 @@ class WorldClient:
 
     # --- S1b: mount / taxi ---------------------------------------------------
     def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None, *,
-             sequence=1, trade_item=False):
+             sequence=1, trade_item=False, research=()):
         """CMSG_CAST_SPELL with a real TARGET, for the player-facing "use this spell on that
         NPC" mechanic (issue #207: the Hot Rod's 61178 Grab Passenger on Ace/Izzy/Gobber).
 
@@ -3444,7 +3451,7 @@ class WorldClient:
         bw.bit(0)   # hasSrcLocation=false (direct)
         bw.bit(1 if dest is not None else 0)  # hasDestLocation (direct)
         bw.bit(0)   # hasSpellId=true (inverted)
-        bw.bits(0, 2)  # researchDataCount=0
+        bw.bits(len(research), 2)  # type, amount and ID for each research material
         # item_guid: an item target (TARGET_FLAG_ITEM), e.g. a runeforge rune engraved on the equipped weapon.
         # itemTargetGuid mask bits [1,0,7,4,6,5,3,2] (SpellHandler.cpp:822-829), byte seq [4,2,1,5,7,3,6,0] (939-946).
         if trade_item:
@@ -3456,10 +3463,12 @@ class WorldClient:
         has_mask = target_guid is not None or dest is not None or bool(item_guid)
         bw.bit(0 if has_mask else 1)  # hasTargetMask (inverted)
         bw.bit(0 if speed is not None else 1)  # hasMissileSpeed (inverted)
+        for material, _, _ in research:
+            bw.bits(material, 2)
         bw.bit(1)   # hasGlyphIndex=false (inverted)
         bw.bit(0)   # hasMovement=false (direct)
         bw.bit(0 if elevation is not None else 1)  # hasElevation (inverted)
-        bw.bit(1)   # hasCastFlags=false (inverted)
+        bw.bit(not research)   # hasCastFlags (inverted)
         guid = int(target_guid) if target_guid is not None else 0
         gb = guid.to_bytes(8, "little")
         for idx in (5, 4, 2, 7, 1, 6, 3, 0):
@@ -3476,8 +3485,11 @@ class WorldClient:
             tflag = TARGET_FLAG_GAMEOBJECT if (guid >> 52) == 0xF11 else TARGET_FLAG_UNIT
             mask = (tflag if target_guid is not None else 0) |                    (TARGET_FLAG_DEST_LOCATION if dest is not None else 0) |                    (item_flag if item_guid else 0)
             bw.bits(mask, 20)             # hasTargetMask=true
-        # hasCastFlags=false, so no 5-bit castFlags. researchDataCount==0 consumes no bytes.
+        if research:
+            bw.bits(0x8, 5)  # Archaeology cast flag.
         tail = bytearray()
+        for _, amount, material_id in research:
+            tail.extend(struct.pack("<II", amount, material_id))
         for idx in (4, 2, 1, 5, 7, 3, 6, 0):
             if ib[idx]:
                 tail.append(ib[idx] ^ 1)  # itemTargetGuid byte-seq (nothing without an item target)
@@ -4146,6 +4158,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in spellbook.COMMANDS:
         spellbook.execute(w, verb, rest)
+        return
+    if verb in archaeology.COMMANDS:
+        w.archaeology.execute(w, BitWriter, UF_OBJECT_END, UF_PLAYER_RESEARCHING, UF_PLAYER_COINAGE, verb, rest)
         return
     if verb in professions.COMMANDS:
         professions.execute(w, UF_PLAYER_SKILLS, verb, rest)
@@ -6388,6 +6403,7 @@ UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
+UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
 UF_PLAYER_LOOT_SPEC_ID = UF_UNIT_END + 0x720
 UF_GO_CREATED_BY = UF_OBJECT_END + 0x000

@@ -305,6 +305,7 @@ verb in `wowcli/cli.py`.
 | Death recovery | `death-state`, `release-spirit`, `corpse-location`, `corpse-return`, `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |
 | Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |
+| Archaeology | `archaeology-state`, `archaeology-survey`, `archaeology-loot`, `archaeology-solve PROJECT_ID [keystones=N]`, `archaeology-history`. [Archaeology guide](docs/archaeology.md) |
 | Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-enchant SPELL_ID [replace=1]`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/trade.md) |
 | Combat and spells | `cast-state`, `cast-stop [SPELL_ID]`, `aura-cancel SPELL_ID_OR_NAME`, `cooldowns [item=ID|spell=ID]`, `spell-charges [spell=ID|category=ID]`, `attack NPC`, `attack-stop`, `cast SPELL [target]`, `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item-confirm BAG SLOT [timeout=SECONDS]`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, `duel NAME`, `duel-accept [decline]` |
 | Combat log | `combat-log [GUID\|all] [limit=N] [type=damage\|heal\|kill]`. [Combat records](docs/combat-state.md#combat-log) |

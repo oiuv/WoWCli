@@ -9,7 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
-from wowcli import bonus_roll_data, encounter_data, portal_data, scenario_data, transport_data
+from wowcli import archaeology_data, bonus_roll_data, encounter_data, portal_data, scenario_data, transport_data
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -30,6 +30,10 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "research-site": "ResearchSite.dbc",
+    "quest-poi-point": "QuestPOIPoint.dbc",
+    "research-project": "ResearchProject.dbc",
+    "research-branch": "ResearchBranch.dbc",
     "challenge-map": "MapChallengeMode.db2",
     "dungeon-encounter": "DungeonEncounter.dbc",
     "map-difficulty": "MapDifficulty.dbc",
@@ -165,6 +169,19 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    @cached_property
+    def archaeology_sites(self):
+        sites, _ = self._table("research-site")
+        points, _ = self._table("quest-poi-point")
+        return archaeology_data.digsites(sites, points)
+
+    @cached_property
+    def archaeology_projects(self):
+        projects, _ = self._table("research-project")
+        branches, _ = self._table("research-branch")
+        effects, _ = self._table("spell-effects")
+        return archaeology_data.projects(projects, branches, effects)
 
     @cached_property
     def dungeon_encounters(self):
