@@ -52,3 +52,14 @@ class FlyingMountTests(unittest.TestCase):
         cli.run_verb(world, None, "fly-state", strict=True)
         self.assertEqual(world.emit.call_args.args, ("flight_state",))
         self.assertFalse(json.loads(world.emit.call_args.kwargs["data"])["flight_authorized"])
+
+    def test_route_separates_cruise_altitude_and_destination_surface(self):
+        terrain = SimpleNamespace(height=lambda _map, x, _y, **opts: [12.0, 32.0] if x == 5.0 else [10.0])
+        start, end = (0.0, 0.0, 10.2), (10.0, 0.0)
+        plan = flight.plan_flight(terrain, 0, start, end)
+        self.assertEqual(plan["status"], "planned")
+        self.assertEqual(plan["waypoints"], [(0.0, 0.0, 57.0), (10.0, 0.0, 57.0), (10.0, 0.0, 10.15)])
+        high = flight.plan_flight(terrain, 0, (0.0, 0.0, 90.0), end)
+        self.assertEqual(high["cruise_height"], 90.0)
+        below = flight.plan_flight(terrain, 0, (0.0, 0.0, 9.5), end)
+        self.assertEqual(below["status"], "takeoff_surface_unavailable")

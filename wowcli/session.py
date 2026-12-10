@@ -33,7 +33,7 @@ COMMAND_HELP = {
                    "hearthstone [timeout=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
                    "fly-state", "fly-takeoff [HEIGHT] [timeout=SECONDS]", "fly-to X,Y,Z [timeout=SECONDS]",
-                   "fly-land [timeout=SECONDS]"],
+                   "fly-land [timeout=SECONDS]", "fly-route X,Y", "fly-travel X,Y [timeout=SECONDS]"],
     "Escort": ["escort-track NPC_GUID|off [quest=QUEST_ID]", "escort-state",
                "escort-follow [range=YARDS] [timeout=SECONDS] [lost=SECONDS] [fight=0|1]"],
     "Vehicles": ["vehicle-state", "spellclick ENTRY [vehicle=1]",
