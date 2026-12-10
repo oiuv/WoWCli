@@ -252,6 +252,12 @@ Queue with `bg-join 754`. `pvp-status` shows the Goblin, Central and Pandaren
 mines as neutral, contested by a team, or controlled by a team. It also reports
 each team's gold and number of controlled mines.
 
+`capture_points` lists the visible mine targets by name, state, GUID,
+position and distance. Use `pvp-capture goblin_mine`, `pvp-capture central_mine`
+or `pvp-capture pandaren_mine`. The client walks into range and clicks the
+mine target to start the realm's `Capturing` cast. The result confirms the
+point state and the player's mine assault or defense credit.
+
 The two `*_cart_carried` fields identify carts by owner. When another team is
 carrying a cart, the realm broadcasts its player's GUID, team and map position
 `[x, y]` in `cart_carriers` about every five seconds. Changes emit
@@ -316,6 +322,12 @@ in the battleground scoreboard.
 | `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
 
 ## Live checks
+
+Three ordinary characters on the isolated 5.4.8 realm walked to the Goblin,
+Central and Pandaren mine targets and contested them with `pvp-capture`.
+A test GM shortened travel between the locations. After the mines became
+controlled, Horde contested Central and Alliance took it back. The
+scoreboard confirmed each player's mine assaults and the Central defense.
 
 On an isolated 5.4.8 realm, four ordinary characters used `pvp-capture`
 at Blacksmith in Arathi Basin and Waterworks in Battle for Gilneas. A

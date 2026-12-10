@@ -417,6 +417,7 @@ class PvpMatch:
         elif world.map_id == pvp_deepwind.MAP_ID:
             result["cart_carriers"] = self.deepwind_carriers
             result["cart_objects"] = pvp_deepwind.visible_carts(world.play)
+            result["capture_points"] = pvp_deepwind.visible_mines(world, objectives)
         return result
 
     def refresh_scoreboard(self, world, timeout=5):

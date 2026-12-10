@@ -1,6 +1,15 @@
 """Mine ownership and gold carts in the original Deepwind Gorge."""
 
+import math
+
+
 MAP_ID = 1105
+MINE_TARGET_ENTRY = 53194
+MINE_POSITIONS = {
+    "goblin_mine": (-397.7726, 574.368, 111.0529),
+    "central_mine": (-167.5035, 499.059, 92.62903),
+    "pandaren_mine": (68.39236, 431.1771, 111.4928),
+}
 WORLD_FIELDS = {
     7880: "alliance_resources", 7881: "horde_resources",
     8230: "alliance_bases", 8231: "horde_bases",
@@ -36,6 +45,24 @@ def label_carriers(markers, carried):
         if cart is not None and carried.get(cart) is not False:
             carriers.append(dict(marker, cart=cart))
     return carriers
+
+
+def visible_mines(world, objectives):
+    mines = []
+    for unit in world.play.objs.values():
+        if unit.kind != "unit" or unit.entry != MINE_TARGET_ENTRY or not unit.alive():
+            continue
+        position = unit.position()
+        if position is None:
+            continue
+        for name, anchor in MINE_POSITIONS.items():
+            if math.dist(anchor, position) <= 1:
+                mines.append({
+                    "point": name, "state": objectives.get(name), "guid": str(unit.guid),
+                    "position": list(position), "distance": round(math.dist(world.pos, position), 2),
+                })
+                break
+    return sorted(mines, key=lambda mine: (mine["distance"], mine["point"]))
 
 
 def visible_carts(play):

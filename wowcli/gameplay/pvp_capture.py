@@ -1,21 +1,26 @@
-"""Contest a named capture point with the realm's Opening spell."""
+"""Contest a named battleground objective using its native interaction."""
 
 import math
 import time
 
-from wowcli.gameplay import pvp_bases
+from wowcli.gameplay import pvp_bases, pvp_deepwind
 from wowcli.session import emit_data
 
 
 OPENING = 21651
 DEFAULT_TIMEOUT = 55
-BANNER_RANGE = 3.0
-BANNER_RESPAWN_WAIT = 3
+CAPTURE_RANGE = 3.0
+TARGET_APPEARANCE_WAIT = 3
+CAPTURE_CAST_TIMEOUT = 12
 
 
-def _banner(world, point):
+def _capture_target(world, point):
     icons = world.pvp_match.objective_icons
-    return next((row for row in pvp_bases.visible_banners(world, icons) if row["point"] == point), None)
+    if world.map_id == pvp_deepwind.MAP_ID:
+        targets = pvp_deepwind.visible_mines(world, icons)
+    else:
+        targets = pvp_bases.visible_banners(world, icons)
+    return next((row for row in targets if row["point"] == point), None)
 
 
 def _player_score(world, remaining):
@@ -31,6 +36,7 @@ def _capture(world, point, timeout):
     play = world.play
     match = world.pvp_match
     starting_map = world.map_id
+    mine = starting_map == pvp_deepwind.MAP_ID
 
     def unavailable():
         return (world.map_id != starting_map or play.is_dead() or play.vehicle
@@ -54,47 +60,55 @@ def _capture(world, point, timeout):
     if state.startswith(team + "_"):
         return {"status": "already_held", "state": state, "team": team}
 
-    def await_banner():
-        # The realm publishes its icon before the new model spawns.
-        play._wait(lambda: unavailable() or _banner(world, point) is not None,
-                   min(BANNER_RESPAWN_WAIT, remaining()))
-        return None if unavailable() else _banner(world, point)
+    def await_target():
+        # The realm can publish the icon before the new banner appears.
+        play._wait(lambda: unavailable() or _capture_target(world, point) is not None,
+                   min(TARGET_APPEARANCE_WAIT, remaining()))
+        return None if unavailable() else _capture_target(world, point)
 
-    banner = await_banner()
+    missing = "capture_point_unavailable" if mine else "banner_unavailable"
+    unreachable = "capture_point_unreachable" if mine else "banner_unreachable"
+    target = await_target()
     if unavailable():
         return {"status": "character_unavailable"}
-    if banner is None:
-        return {"status": "banner_unavailable"}
-    if banner["state"].startswith(team + "_"):
-        return {"status": "already_held", "state": banner["state"], "team": team}
+    if target is None:
+        return {"status": missing}
+    if (target["state"] or "").startswith(team + "_"):
+        return {"status": "already_held", "state": target["state"], "team": team}
 
-    if play.walk_to(lambda: banner["position"], BANNER_RANGE, "pvp-capture", [point],
+    if play.walk_to(lambda: target["position"], CAPTURE_RANGE, "pvp-capture", [point],
                     timeout=remaining(), abort_fn=unavailable, fail="return", require_path=True) != "ok":
-        return {"status": "banner_unreachable"}
+        return {"status": unreachable}
 
-    banner = await_banner()
+    target = await_target()
     if unavailable():
         return {"status": "character_unavailable"}
-    if banner is None:
-        return {"status": "banner_unavailable"}
-    if math.dist(world.pos, banner["position"]) > BANNER_RANGE + 1:
-        return {"status": "banner_unreachable"}
-    before = banner["state"]
-    result = {"team": team, "previous_state": before, "banner_guid": banner["guid"]}
-    if before.startswith(team + "_"):
+    if target is None:
+        return {"status": missing if mine else unreachable}
+    if math.dist(world.pos, target["position"]) > CAPTURE_RANGE + 1:
+        return {"status": unreachable}
+    before = target["state"]
+    guid_field = "target_guid" if mine else "banner_guid"
+    result = {"team": team, "previous_state": before, guid_field: target["guid"]}
+    if (before or "").startswith(team + "_"):
         return dict(result, status="already_held", state=before)
     if not remaining():
         return dict(result, status="timed_out")
 
-    cast = world.casts.run(world, OPENING, int(banner["guid"]), min(12, remaining()))
-    if cast["status"] == "rejected":
-        return dict(result, status="cast_rejected", reason=cast["reason"])
+    guid = int(target["guid"])
+    if mine:
+        world.spellclick(guid)
+    else:
+        cast = world.casts.run(world, OPENING, guid, min(CAPTURE_CAST_TIMEOUT, remaining()))
+        if cast["status"] == "rejected":
+            return dict(result, status="cast_rejected", reason=cast["reason"])
     if unavailable():
         return dict(result, status="character_unavailable")
 
     contested, controlled = team + "_contested", team + "_controlled"
+    confirmation_timeout = CAPTURE_CAST_TIMEOUT if mine else 5
     play._wait(lambda: unavailable() or match.objective_icons.get(point) in (contested, controlled),
-               min(5, remaining()))
+               min(confirmation_timeout, remaining()))
     if unavailable():
         return dict(result, status="character_unavailable")
     state = match.objective_icons.get(point)
@@ -102,7 +116,9 @@ def _capture(world, point, timeout):
         return dict(result, status="objective_unconfirmed", state=state)
 
     score = _player_score(world, remaining)
-    for action, counter in (("defended", "bases_defended"), ("assaulted", "bases_assaulted")):
+    counter_prefix = "mines" if mine else "bases"
+    for action in ("defended", "assaulted"):
+        counter = f"{counter_prefix}_{action}"
         if score and score["objectives"].get(counter, 0) > baseline["objectives"].get(counter, 0):
             return dict(result, status=action, state=state)
     return dict(result, status="score_unconfirmed", state=state)
@@ -116,7 +132,7 @@ def execute(world, args):
     if timeout <= 0:
         raise ValueError("timeout must be a positive number of seconds")
     map_id = world.map_id
-    points = pvp_bases.BANNER_POSITIONS.get(map_id)
+    points = pvp_deepwind.MINE_POSITIONS if map_id == pvp_deepwind.MAP_ID else pvp_bases.BANNER_POSITIONS.get(map_id)
     if points is None:
         result = {"status": "outside_capture_point_battleground"}
     elif point not in points:

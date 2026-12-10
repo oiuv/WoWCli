@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import pvp, pvp_bases, pvp_capture, pvp_scoreboard
+from wowcli.gameplay import pvp, pvp_bases, pvp_capture, pvp_deepwind, pvp_scoreboard
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -121,6 +121,68 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(event, "pvp_capture_result")
         self.assertEqual(result["status"], "score_unconfirmed")
         self.assertEqual(result["state"], "alliance_contested")
+
+    def test_old_capture_command_reports_unreachable_if_its_banner_despawns(self):
+        self.world.map_id = 529
+        self.world.pos = pvp_bases.BANNER_POSITIONS[529]["blacksmith"]
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        flag = SimpleNamespace(guid=11, kind="go", entry=180088, position=lambda: self.world.pos)
+        self.match.objective_icons = {"blacksmith": "neutral"}
+        self.match.scoreboard = {"finished": False, "players": [{"guid": "1", "team": "alliance"}]}
+
+        def walk_to(*_args, **_options):
+            self.world.play.objs.clear()
+            return "ok"
+
+        self.world.play = SimpleNamespace(objs={11: flag}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          walk_to=walk_to, _wait=lambda check, _: check())
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_capture.execute(self.world, ["blacksmith"])
+        self.assertEqual(self.emitted[-1][1]["status"], "banner_unreachable")
+
+    def test_named_deepwind_capture_clicks_the_correct_mine_and_checks_mine_credit(self):
+        self.world.map_id = pvp_deepwind.MAP_ID
+        self.world.pos = pvp_deepwind.MINE_POSITIONS["central_mine"]
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.match.objective_icons = dict.fromkeys(pvp_deepwind.MINE_POSITIONS, "neutral")
+
+        def unit(guid, name):
+            position = pvp_deepwind.MINE_POSITIONS[name]
+            return SimpleNamespace(guid=guid, kind="unit", entry=53194, alive=lambda: True,
+                                   position=lambda: position)
+
+        def walk_to(position, *_args, **_options):
+            self.world.pos = position()
+            return "ok"
+
+        self.world.play = SimpleNamespace(
+            objs={11: unit(11, "central_mine"), 12: unit(12, "goblin_mine")},
+            is_dead=lambda: False, vehicle=False, flight=SimpleNamespace(airborne=False),
+            walk_to=walk_to, _wait=lambda check, _: check(),
+        )
+        self.match.scoreboard = {"finished": False, "players": [
+            {"guid": "1", "team": "horde", "objectives": {"mines_assaulted": 0}},
+        ]}
+
+        def spellclick(guid):
+            self.assertEqual(guid, 12)
+            self.match.objective_icons["goblin_mine"] = "horde_contested"
+            self.match.scoreboard = {"finished": False, "players": [
+                {"guid": "1", "team": "horde", "objectives": {"mines_assaulted": 1}},
+            ]}
+
+        self.world.spellclick = spellclick
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_capture.execute(self.world, ["goblin-mine"])
+        self.assertEqual(self.emitted[-1], ("pvp_capture_result", {
+            "status": "assaulted", "point": "goblin_mine", "team": "horde", "map_id": 1105,
+            "previous_state": "neutral", "state": "horde_contested", "target_guid": "12",
+        }))
 
     def test_warsong_carrier_slot_clears_a_stale_pickup_value(self):
         self.match.receive_initial(self.world, ByteReader(WS_INITIAL))
