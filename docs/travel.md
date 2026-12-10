@@ -159,6 +159,8 @@ Use the same transport bundle and ground navigation data as above.
 | Valiance Keep | Stormwind Harbor | `transport-take 190536 0` |
 | Stormwind Harbor | Rut'theran Village | `transport-take 176310 1` |
 | Rut'theran Village | Stormwind Harbor | `transport-take 176310 0` |
+| Azuremyst Isle | Rut'theran Village | `transport-take 181646 1` |
+| Rut'theran Village | Azuremyst Isle | `transport-take 181646 530` |
 | Orgrimmar | Warsong Hold | `transport-take 186238 571` |
 | Warsong Hold | Orgrimmar | `transport-take 186238 1` |
 | Undercity | Vengeance Landing | `transport-take 181689 571` |
@@ -179,6 +181,10 @@ Use `dock=NODE` when the route has multiple stops on the same map.
 stops returns `ambiguous_destination_dock` and their node numbers.
 For a same-map sailing, the ride waits for the destination's dock window.
 The `at_destination_dock` progress event includes the destination node.
+
+Elune's Blessing is entry 181646. Its realm label is
+`Azuremyst and Auberdine`. In the 18414 data, it stops at the Azuremyst
+Isle dock (node 6) and the Rut'theran Village dock (node 17).
 
 To travel between Unu'pe and Kamagua, pass the destination coordinates to
 `travel-to 571 X,Y,Z`. The coastal route can include both turtle ferries.
@@ -237,6 +243,15 @@ and disembarkation on the Theramore pier. The return used `travel-to 0`
 and walked to the requested point after disembarking. The final logout
 save put the character on map 0 with no active transport. Both voyages
 used the realm's native sailing schedule.
+
+On the isolated 5.4.8 realm, two ordinary Alliance characters took
+Elune's Blessing in opposite directions. One used `travel-to 1 X,Y,Z`
+from the Azuremyst dock to a point on the Rut'theran pier. The other used
+`transport-take 181646 530`, then walked onto the pier off Azuremyst Isle.
+Both clients received the realm's cross-map passenger update. Logout saves
+confirmed the characters were on the destination piers with no active
+transport. The fixture positioned the characters on their starting piers,
+and the sailings used the native timetable.
 
 An ordinary Horde character rode the zeppelin from Grom'Gol to
 Orgrimmar with `transport-take 175080 1` and returned with `travel-to 0`.
