@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader, _session_budget
-from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_eye, pvp_scoreboard
+from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_eye, pvp_orb, pvp_scoreboard, pvp_temple
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -401,6 +401,74 @@ class PvpMatchTests(unittest.TestCase):
             "alliance_bases": 1, "horde_bases": 1, "alliance_resources": 5,
             "capture_bar_visible": 1, "capture_bar_progress": 30, "capture_bar_neutral_width": 40,
         })
+
+    def test_named_orb_uses_visible_object_and_requires_personal_credit(self):
+        self.world.map_id = pvp_temple.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        orange = pvp_temple.ORBS["orange_orb"]
+        self.world.pos = orange.position
+        self.match.world_states = {orb.world_field: 1 for orb in pvp_temple.ORBS.values()}
+        target = SimpleNamespace(kind="go", entry=orange.entry, guid=11, position=lambda: orange.position)
+        self.world.play = SimpleNamespace(objs={11: target}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          combat=SimpleNamespace(auras={}), walk_to=lambda *a, **kw: "ok",
+                                          _wait=lambda check, _: check())
+        self.match.scoreboard = {"finished": False, "players": [
+            {"guid": "1", "team": "alliance", "objectives": {"orb_handles": 0}},
+        ]}
+
+        def use(guid):
+            self.assertEqual(guid, 11)
+            self.match.world_states[orange.world_field] = 0
+            self.world.play.combat.auras = {1: {0: (0, {"spell_id": orange.aura})}}
+            self.match.scoreboard["players"] = [
+                {"guid": "1", "team": "alliance", "objectives": {"orb_handles": 1}},
+            ]
+
+        self.world.gameobject_use = use
+        self.assertEqual(self.match.snapshot(self.world)["orb_objects"], [
+            {"orb": "orange_orb", "entry": orange.entry, "guid": "11",
+             "position": list(orange.position), "distance": 0},
+        ])
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_orb.execute(self.world, ["orange"])
+        self.assertEqual(self.emitted[-1], ("pvp_orb_result", {
+            "status": "picked_up", "orb": "orange_orb", "map_id": 998,
+            "orb_guid": "11", "team": "alliance", "orb_handles": 1,
+        }))
+        self.assertEqual(self.match.snapshot(self.world)["orb_objects"], [])
+        pvp_orb.execute(self.world, ["blue"])
+        self.assertEqual(self.emitted[-1][1], {
+            "status": "already_carrying", "orb": "blue_orb", "map_id": 998, "held_orb": "orange_orb",
+        })
+
+    def test_named_orb_does_not_claim_someone_elses_pickup(self):
+        self.world.map_id = pvp_temple.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        blue = pvp_temple.ORBS["blue_orb"]
+        self.world.pos = blue.position
+        target = SimpleNamespace(kind="go", entry=blue.entry, guid=11, position=lambda: blue.position)
+        self.world.play = SimpleNamespace(objs={11: target}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          combat=SimpleNamespace(auras={}), walk_to=lambda *a, **kw: "ok",
+                                          _wait=lambda check, _: check())
+        self.match.world_states[blue.world_field] = 1
+        self.match.scoreboard = {"finished": False, "players": [
+            {"guid": "1", "team": "alliance", "objectives": {"orb_handles": 0}},
+        ]}
+
+        def someone_else_takes_the_orb(_guid):
+            self.match.world_states[blue.world_field] = 0
+            self.match.orb_carriers = [{"guid": "2", "orb": "blue_orb"}]
+
+        self.world.gameobject_use = someone_else_takes_the_orb
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_orb.execute(self.world, ["blue_orb"])
+        self.assertEqual(self.emitted[-1][1]["status"], "orb_taken")
 
     def test_eye_capture_bar_is_tied_to_the_point_where_the_update_arrived(self):
         self.world.map_id = pvp_eye.MAP_ID

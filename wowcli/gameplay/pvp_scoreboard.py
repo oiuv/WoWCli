@@ -97,3 +97,12 @@ def decode(reader, map_id):
         "team_counts": team_counts, "finished": finished, "rated_arena": rated_arena,
         "players": players, "ratings": ratings, "winner": WINNERS.get(winner_code), "winner_code": winner_code,
     }
+
+
+def refresh_player(world, timeout):
+    if not world.pvp_match.refresh_scoreboard(world, timeout):
+        return None
+    score = world.pvp_match.scoreboard
+    if score["finished"]:
+        return None
+    return next((row for row in score["players"] if row["guid"] == str(world.char_guid)), None)

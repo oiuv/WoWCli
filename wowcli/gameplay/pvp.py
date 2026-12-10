@@ -426,6 +426,7 @@ class PvpMatch:
                 result["capture_points"] = pvp_eye.describe_points(world, objectives, self)
         elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
+            result["orb_objects"] = pvp_temple.visible_orbs(world, self.world_states)
         elif world.map_id == pvp_mines.MAP_ID:
             result["mine_carts"] = pvp_mines.visible_carts(world.play)
         elif world.map_id == pvp_deepwind.MAP_ID:

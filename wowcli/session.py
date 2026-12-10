@@ -78,6 +78,7 @@ COMMAND_HELP = {
                        "instance-visit VISIT_ID", "scenario-state", "scenario-pois [all]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
+            "pvp-orb COLOR [timeout=SECONDS]",
             "bg-join BATTLEGROUND_ID [group]", "bg-accept", "bg-leave",
             "bg-queue-leave [SLOT]", "arena-join SLOT"],
     "Calendar": ["calendar-list", "calendar-pending", "calendar-event EVENT_ID",

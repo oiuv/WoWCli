@@ -234,7 +234,14 @@ clears the marker, and leaving the match removes the list. Watch
 
 Queue with `bg-join 699`. `pvp-status` reports each team's resources, the
 match timer, and whether the blue, purple, green and orange orbs are
-`available` or `held`.
+`available` or `held`. Nearby available orbs also appear under
+`orb_objects` with their GUID, position and distance.
+
+Use `pvp-orb blue`, `pvp-orb purple`, `pvp-orb green` or `pvp-orb orange`
+to walk to the pedestal and take the orb. The command reports `picked_up`
+after the realm confirms the player holds that color and their personal
+pickup count increases. A player can carry one orb at a time. Orbs return
+to their pedestals when the carrier dies or leaves the match.
 
 The `orb_carriers` list shows each carrier's player GUID, battleground
 team and map position `[x, y]`. The realm broadcasts their positions
@@ -434,6 +441,15 @@ through to the 3–0 settlement. The scoreboard also confirmed the
 defender's player return. A separate Warsong Gulch match confirmed the
 countdown and timed return of a single dropped flag. The isolated realm
 used one player per faction, with GM positioning to shorten travel.
+
+Five ordinary characters joined an isolated 5.4.8 match. Four used
+`pvp-orb` to walk to and pick up the orange, purple, green and blue orbs.
+Each pickup increased the holder's personal count, and both teams scored
+while carrying. The command reported when a player already held an orb or
+when their target had been taken. A melee defeat returned the purple orb.
+The fifth character picked it up, then left the match and the orb returned
+again. The fixture used GM positioning to shorten travel and set the purple
+holder to one health before the ordinary player's attack.
 
 Four ordinary players joined a live Temple of Kotmogu match and picked up
 the four orbs out of color order. Both teams saw each orb matched to its

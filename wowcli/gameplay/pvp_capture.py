@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_strand
+from wowcli.gameplay import pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_scoreboard, pvp_strand
 from wowcli.session import emit_data
 
 
@@ -36,15 +36,6 @@ def _capture_target(world, point):
     return next((row for row in targets if row["point"] == point), None)
 
 
-def _player_score(world, remaining):
-    if not world.pvp_match.refresh_scoreboard(world, min(5, remaining())):
-        return None
-    score = world.pvp_match.scoreboard
-    if score["finished"]:
-        return None
-    return next((row for row in score["players"] if row["guid"] == str(world.char_guid)), None)
-
-
 def _capture(world, point, timeout):
     play = world.play
     match = world.pvp_match
@@ -73,7 +64,7 @@ def _capture(world, point, timeout):
     def remaining():
         return max(0.0, deadline - time.monotonic())
 
-    baseline = _player_score(world, remaining)
+    baseline = pvp_scoreboard.refresh_player(world, min(5, remaining()))
     if baseline is None:
         return {"status": "scoreboard_unconfirmed"}
     team = baseline["team"]
@@ -152,7 +143,7 @@ def _capture(world, point, timeout):
         # This battleground reports graveyard ownership and has no personal capture counter.
         return dict(result, status="captured" if cast["status"] == "executed" else "cast_unconfirmed", state=state)
 
-    score = _player_score(world, remaining)
+    score = pvp_scoreboard.refresh_player(world, min(5, remaining()))
     if mine:
         counter_prefix = "mines"
     elif starting_map == pvp_alterac.MAP_ID:
