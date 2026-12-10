@@ -153,6 +153,8 @@ Use the same transport bundle and ground navigation data as above.
 | Undercity | Orgrimmar | `transport-take 164871 1` |
 | Grom'Gol Base Camp | Orgrimmar | `transport-take 175080 1` |
 | Orgrimmar | Grom'Gol Base Camp | `transport-take 175080 0` |
+| Grom'Gol Base Camp | Undercity | `transport-take 176495 dock=19` |
+| Undercity | Grom'Gol Base Camp | `transport-take 176495 dock=3` |
 | Stormwind Harbor | Valiance Keep | `transport-take 190536 571` |
 | Valiance Keep | Stormwind Harbor | `transport-take 190536 0` |
 | Stormwind Harbor | Rut'theran Village | `transport-take 176310 1` |
@@ -231,6 +233,15 @@ Both legs confirmed normal boarding, a cross-map transfer while aboard,
 and walking ashore. The isolated realm saved the character off the
 transport after the return. The fixture positioned the character at
 the Grom'Gol boarding platform.
+
+Two ordinary Horde characters rode The Purple Princess between
+Grom'Gol Base Camp and Undercity. One used `travel-to` with coordinates
+inside the Undercity tower. The planner selected the zeppelin and the
+character continued on foot after disembarking. The other used
+`transport-take 176495 dock=3` and then walked into the Grom'Gol tower.
+The native timetable ran in both directions, and logout saves confirmed
+both characters were on their destination platforms without an active
+transport. The fixture placed the characters at their starting platforms.
 
 Two ordinary Horde characters rode The Zephyr on the isolated 5.4.8
 realm, starting at opposite ends of the route. A map ID listed both
