@@ -23,6 +23,14 @@ SEAT_SWITCH = 0x04000000
 BOARDING_RANGE = 3.0
 
 
+def passenger_pose(origin, heading, offset):
+    """Project a realm-provided seat offset into world coordinates."""
+    x, y, z = origin
+    dx, dy, dz, facing = offset
+    cos, sin = math.cos(heading), math.sin(heading)
+    return (x + dx * cos - dy * sin, y + dy * cos + dx * sin, z + dz), (heading + facing) % math.tau
+
+
 class ControlBar(NamedTuple):
     owner: int
     buttons: tuple

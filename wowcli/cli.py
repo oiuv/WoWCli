@@ -5356,13 +5356,12 @@ def mv_read_monster_move(body):
     g.seq(r, 5)
     if parab:
         r.f32()
-    if mtype == 4:
-        r.f32()
+    facing = r.f32() if mtype == 4 else None
     g.seq(r, 3)
     flags = r.u32() if has_flags else 0
     g.seq(r, 6)
     if mtype == 2:
-        r.f32(); r.f32(); r.f32()
+        facing = (r.f32(), r.f32(), r.f32())
     g.seq(r, 0)
     seat = r.i8() if has_seat else None
     g.seqs(r, (7, 2, 4))
@@ -5377,7 +5376,7 @@ def mv_read_monster_move(body):
         offsets = [mv_unpack_xyz(p) for p in packed]
         pts = [start] + [(mid[0] - o[0], mid[1] - o[1], mid[2] - o[2]) for o in offsets] + [dest]
     return dict(guid=g.value(), transport=tg.value(), seat=seat, start=start, pts=pts, offsets=offsets,
-                type=mtype, flags=flags, duration=dur, id=sid)
+                type=mtype, flags=flags, duration=dur, id=sid, facing=facing)
 
 
 def mv_read_status(body, seq):
@@ -5652,8 +5651,9 @@ def _mv_dist(a, b):
 class _MvSpline:
     """The client's view of one SMSG_MONSTER_MOVE: polyline walked at constant speed over `dur` ms."""
 
-    def __init__(self, t0, pts, dur):
+    def __init__(self, t0, pts, dur, flags=0, facing=None):
         self.t0, self.pts, self.dur = t0, pts, dur
+        self.flags, self.facing = flags, facing
         self.cum = [0.0]
         for a, b in zip(pts, pts[1:]):
             self.cum.append(self.cum[-1] + _mv_dist(a, b))
@@ -5665,17 +5665,38 @@ class _MvSpline:
     def speed(self):
         return self.plen / (self.dur / 1000.0) if self.dur > 0 else 0.0
 
-    def pos_at(self, t):
+    def _segment_at(self, t):
         if self.dur <= 0 or self.plen <= 0.0 or len(self.pts) < 2:
-            return self.pts[-1]
+            return None
         d = min(max((t - self.t0) * 1000.0 / self.dur, 0.0), 1.0) * self.plen
         for i in range(1, len(self.pts)):
             if self.cum[i] >= d:
                 seg = self.cum[i] - self.cum[i - 1]
                 f = (d - self.cum[i - 1]) / seg if seg > 0 else 1.0
-                a, b = self.pts[i - 1], self.pts[i]
-                return (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f)
-        return self.pts[-1]
+                return self.pts[i - 1], self.pts[i], f
+        return None
+
+    def pos_at(self, t):
+        segment = self._segment_at(t)
+        if segment is None:
+            return self.pts[-1]
+        a, b, f = segment
+        return (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f)
+
+    def heading_at(self, t, initial):
+        if t >= self.end_t() and self.facing is not None:
+            if isinstance(self.facing, tuple):
+                x, y, _ = self.pts[-1]
+                return math.atan2(self.facing[1] - y, self.facing[0] - x)
+            return self.facing
+        # Fixed orientation, falling, and Unknown0 follow the initial facing.
+        segment = self._segment_at(t) if not self.flags & (0x400 | 0x40 | 0x8) else None
+        if segment is not None:
+            a, b, _ = segment
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            if abs(dx) >= 0.01 or abs(dy) >= 0.01:
+                initial = math.atan2(dy, dx)
+        return -initial if self.flags & 0x80000 else initial
 
 
 class _MvStatus:
@@ -5841,9 +5862,10 @@ def mv_read_create_movement(r):
                     r.u32()
                 mtype = r.u8()
                 if mtype == 4:
-                    r.f32()
+                    out["facing"] = r.f32()
                 elif mtype == 2:
-                    r.f32(); r.f32(); r.f32()
+                    fx, fz, fy = r.f32(), r.f32(), r.f32()
+                    out["facing"] = (fx, fy, fz)
                 if sp["parab"]:
                     r.f32()
                 out["dur"] = r.u32()
@@ -6725,6 +6747,7 @@ class PlayState:
         self.vehicle = False
         self.vehicle_guid = None
         self.vehicle_seat = None
+        self.passenger_offset = None
         self.vehicle_control_guid = None
         self.vehicle_t = 0.0
         self.vehicle_why = None
@@ -7154,7 +7177,12 @@ class PlayState:
                 elif mm["seat"] is not None or (o.seated_transport and mm["transport"] != o.seated_transport[0]):
                     o.observe_seat(mm["transport"], mm["seat"])
                 if not mm["transport"]:
-                    o.spline = _MvSpline(time.time(), mm["pts"], mm["duration"]) if mm["duration"] > 0 else None
+                    now = time.time()
+                    facing = mm.get("facing")
+                    if o.spline is not None:
+                        o.o = o.spline.heading_at(now, o.o)
+                    o.spline = (_MvSpline(now, mm["pts"], mm["duration"], mm["flags"], facing)
+                                if mm["duration"] or facing is not None else None)
                     o.pos = mm["pts"][-1]
         elif op == SMSG_PLAYER_MOVE:
             mi = mv_read_status(body, MV_SEQ_PLAYER_MOVE)
@@ -7175,6 +7203,7 @@ class PlayState:
             x, mapid, y, z, o = struct.unpack("<fIfff", body[:20])
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
+            self.passenger_offset = None
             self.pos_corrected += 1
             self.pending_worldport = mapid
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
@@ -7304,6 +7333,7 @@ class PlayState:
             if allow and gv and gv != w.char_guid:
                 if self.vehicle_guid != gv:
                     self.vehicle_seat = None
+                    self.passenger_offset = None
                 self.vehicle_guid = self.vehicle_control_guid = gv
                 self._set_vehicle(True, "control")
                 w.move_guid = gv
@@ -7354,7 +7384,19 @@ class PlayState:
             if self.control_bar and self.control_bar.owner == self.vehicle_guid:
                 self.control_bar = None
             self.vehicle_guid = self.vehicle_seat = self.vehicle_control_guid = None
+            self.passenger_offset = None
             self.w.move_guid = None
+
+    def _sync_passenger_pose(self, now):
+        if not self.vehicle or self.passenger_offset is None or self.vehicle_guid == self.vehicle_control_guid:
+            return
+        base = self.objs.get(self.vehicle_guid)
+        if base is None or base.kind not in ("unit", "player"):
+            return
+        position = base.position(now)
+        if position is not None:
+            heading = base.spline.heading_at(now, base.o) if base.spline is not None else base.o
+            self.w.pos, self.w.orientation = vehicles.passenger_pose(position, heading, self.passenger_offset)
 
     def _observe_vehicle(self):
         if not self.vehicle and self.last_vehicle_status is None:
@@ -7369,12 +7411,20 @@ class PlayState:
         if fl & SPLINEFLAG_TRANSPORT_EXIT:
             self._set_vehicle(False, "spline-exit")
         elif fl & SPLINEFLAG_TRANSPORT_ENTER or (mm["transport"] and mm["seat"] is not None):
+            prior_seat = (self.vehicle_guid, self.vehicle_seat)
             if mm["transport"] and mm["transport"] != self.vehicle_guid:
                 self.vehicle_guid = mm["transport"]
                 self.vehicle_seat = None
             if mm["seat"] is not None:
                 self.vehicle_seat = mm["seat"]
+            if (self.vehicle_guid, self.vehicle_seat) != prior_seat:
+                self.passenger_offset = None
+            if fl & SPLINEFLAG_TRANSPORT_ENTER and self.vehicle_guid and self.vehicle_seat is not None and mm["pts"]:
+                facing = mm.get("facing")
+                self.passenger_offset = (*mm["pts"][-1], facing if isinstance(facing, (int, float)) else 0.0)
+            self.own_spline = None
             self._set_vehicle(True, "spline-enter")
+            self._sync_passenger_pose(time.time())
             return
         if mm["pts"]:
             end = time.time() + mm["duration"] / 1000.0
@@ -7409,6 +7459,8 @@ class PlayState:
         self.w.orientation = o
         self.pos_corrected += 1
         if g.value() == self.w.char_guid:
+            if not trans or tg.value() != self.vehicle_guid:
+                self.passenger_offset = None
             self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
             self.w._at_inside.clear()
             if self.w._walk_trigger_tracker is not None:
@@ -7465,7 +7517,8 @@ class PlayState:
         if mv.get("speeds"):
             o.speeds = mv["speeds"]
         if mv.get("spline") and mv.get("pts") and mv.get("dur", 0) > 0:
-            o.spline = _MvSpline(time.time() - mv.get("passed", 0) / 1000.0, mv["pts"], mv["dur"])
+            o.spline = _MvSpline(time.time() - mv.get("passed", 0) / 1000.0, mv["pts"], mv["dur"],
+                                 mv.get("sflags", 0), mv.get("facing"))
         self._merge(o, vals, created=True)
         if g == self.w.char_guid:
             if mv.get("pos") is not None and mv.get("self"):
@@ -7473,6 +7526,12 @@ class PlayState:
                 self.w.orientation = mv.get("orient", self.w.orientation)
                 self.rooted = bool(mv.get("mflags", 0) & movement_root.FLAG)
                 transport_ride.observe_self(self.w, mv)
+                if o.seated_transport and "transport_local" in mv and not transports.is_world_transport(mv["transport"]):
+                    self.vehicle_guid, self.vehicle_seat = o.seated_transport
+                    self.passenger_offset = mv["transport_local"]
+                    self.own_spline = None
+                    self._set_vehicle(True, "create-seat")
+                    self._observe_vehicle()
                 self.flight.observe_self(mv)
                 if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
                     self.cross_map_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
@@ -8721,6 +8780,7 @@ class PlayState:
     # ------------------------------------------------------------------ cinematics, action bars, conditions
     def tick(self):
         now = time.time()
+        self._sync_passenger_pose(now)
         # The ride-aura notification can also describe the character's own vehicle kit.
         if self.vehicle and self.vehicle_why == "ride-aura" and not self.vehicle_guid and now - self.vehicle_t > 3.0:
             self._set_vehicle(False, "ride-aura without a seat")

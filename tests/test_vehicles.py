@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SPLINEFLAG_TRANSPORT_ENTER,
-                        SPLINEFLAG_TRANSPORT_EXIT, packed_guid)
+                        SPLINEFLAG_TRANSPORT_EXIT, _MvSpline, packed_guid)
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import casting, vehicles
 
@@ -73,6 +74,30 @@ class VehicleTests(unittest.TestCase):
     def test_a_non_seated_transport_spline_is_not_a_vehicle(self):
         self.play._own_spline({"flags": 0, "transport": GUID, "seat": None, "pts": []})
         self.assertEqual(vehicles.snapshot(self.world)["status"], "off")
+
+    def test_passenger_uses_the_observed_seat_offset_with_rotating_carrier_pose(self):
+        self.play._on_create(GUID, 3, {"pos": (100, 200, 5), "orient": math.pi / 2}, {})
+        movement = {"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 1,
+                    "pts": [(2, 3, 4)], "facing": math.pi / 2}
+        self.play._own_spline(movement)
+        self.assertEqual(self.world.pos, (97, 202, 9))
+        self.assertAlmostEqual(self.world.orientation, math.pi)
+
+        carrier = self.play.objs[GUID]
+        carrier.spline = _MvSpline(10, [(100, 200, 5), (112, 200, 8)], 2000, facing=math.pi)
+        self.play._sync_passenger_pose(11)
+        self.assertEqual(self.world.pos, (108, 203, 10.5))
+        self.assertAlmostEqual(self.world.orientation, math.pi / 2)
+        self.play._sync_passenger_pose(12)
+        self.assertEqual(self.world.pos, (110, 197, 12))
+        self.assertAlmostEqual(self.world.orientation, 3 * math.pi / 2)
+
+        self.play._own_spline(dict(movement, seat=2, pts=[(-1, 0, 2)], facing=0.0))
+        self.assertEqual(self.world.pos, (113, 200, 10))
+        self.play._own_spline(dict(movement, flags=SPLINEFLAG_TRANSPORT_EXIT, pts=[]))
+        self.world.pos = (0, 0, 0)
+        self.play._sync_passenger_pose(13)
+        self.assertEqual(self.world.pos, (0, 0, 0))
 
     def test_switch_seat_confirms_the_requested_seat_on_the_same_vehicle(self):
         self.world.send_packet = Mock()

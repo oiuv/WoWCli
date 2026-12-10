@@ -36,6 +36,11 @@ seat on the requested mount. `already_boarded` means the character is
 already riding that teammate's mount. The result includes the observed
 vehicle and seat. To get off, use `vehicle-exit`.
 
+While riding as a passenger, `state` follows the observed carrier position.
+The client rotates the seat offset with the carrier heading and adds it
+to the carrier coordinates. Leaving the seat ends this tracking and
+`state` follows the character movement updates again.
+
 Use `vehicle-seat SEAT [timeout=SECONDS]` when seated to request another
 seat on the same vehicle. The seat index is zero-based and ranges from 0
 to 7. The realm decides whether the requested seat is available and
@@ -98,6 +103,13 @@ and dismounted at the destination. Boarding again by GUID succeeded.
 The host then dismounted and the realm removed the passenger from the
 mount. Both characters logged out. The fixture placed the characters
 and provided the mount spell and riding skills.
+
+The same two ordinary player roles tested passenger positions on the
+Grand Ice Mammoth and a stock Isle of Conquest Catapult (34793). The
+fixture spawned the Catapult, whose passenger seat has a nonzero offset.
+Passenger positions at boarding and after both travel legs, plus a
+Catapult exit position, matched the realm GPS readings within 0.001 yard
+at the sampled points.
 
 A separate Wintergrasp Siege Engine (28312) scenario produced the expected
 seat, cast, and exit events. All fixture clients lost their connections
