@@ -427,7 +427,26 @@ From near either dock, `travel-to 0 X,Y,Z` compares the available airships
 using their observed schedules and the time needed to board. The command
 continues on foot to the destination after disembarking.
 
+### Alliance submarine to Leviathan Cave
+
+Use `transports 203620` to see the submarine's schedule. To travel
+to Leviathan Cave, start in the water near `-7211.63,3904.95,-4.26`
+and run `transport-take 203620 dock=17`. The client swims to the
+gangway, rides the submarine, and walks off onto the cave floor.
+
+For the return trip, start near the cave pier at
+`-6903.89,6014.27,-769.48` and use `transport-take 203620 dock=2`.
+The command leaves the character in the water by the surface stop.
+Use the extracted terrain and collision data described in
+[Open-water movement](#open-water-movement).
+
 ## Live check
+
+Two ordinary Alliance characters sailed in opposite directions on the
+isolated 5.4.8 realm. The fixture started one in open water by the surface
+stop and the other on the cave floor. Both boarded, disembarked at their
+selected dock and matched the realm's reported position. The logout saves
+confirmed both positions and cleared the passenger attachments.
 
 On an isolated 5.4.8 realm, four ordinary Horde characters covered both
 directions on each Twilight Highlands airship. Server GPS matched all

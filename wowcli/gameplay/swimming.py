@@ -1,5 +1,6 @@
 """Swim between submerged points in open water."""
 
+from contextlib import contextmanager
 import math
 import time
 
@@ -41,6 +42,16 @@ def path_status(data, collision, map_id, start, goal):
     return "ready"
 
 
+@contextmanager
+def movement_mode(world):
+    saved_flags = world.play.extra_move_flags
+    world.play.extra_move_flags |= SWIMMING
+    try:
+        yield
+    finally:
+        world.play.extra_move_flags = saved_flags
+
+
 def _swim(world, goal, deadline):
     play = world.play
     start = world.pos
@@ -53,36 +64,46 @@ def _swim(world, goal, deadline):
         return "arrived"
 
     map_id, correction = world.map_id, play.pos_corrected
-    old_flags = play.extra_move_flags
-    play.extra_move_flags |= SWIMMING
-    try:
-        world.move_forward(start, heading, start=True, pitch=pitch)
-        while covered < distance:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return "timed_out"
-            speed = play.swim_speed()
-            if speed <= 0:
-                return "movement_locked"
-            step = min(HEARTBEAT, (distance - covered) / speed, remaining)
-            world.pump(step)
-            if world.map_id != map_id or play.pending_worldport is not None or play.pos_corrected != correction:
-                return "position_changed"
-            if play.is_dead():
-                return "character_unavailable"
-            next_speed = play.swim_speed()
-            if play.rooted or next_speed <= 0:
-                return "movement_locked"
-            covered = min(distance, covered + step * min(speed, next_speed))
-            point = tuple(a + (b - a) * covered / distance for a, b in zip(start, goal))
-            world.move_forward(point, heading, pitch=pitch)
-        return "arrived"
-    finally:
+    with movement_mode(world):
         try:
+            world.move_forward(start, heading, start=True, pitch=pitch)
+            while covered < distance:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return "timed_out"
+                speed = play.swim_speed()
+                if speed <= 0:
+                    return "movement_locked"
+                step = min(HEARTBEAT, (distance - covered) / speed, remaining)
+                world.pump(step)
+                if world.map_id != map_id or play.pending_worldport is not None or play.pos_corrected != correction:
+                    return "position_changed"
+                if play.is_dead():
+                    return "character_unavailable"
+                next_speed = play.swim_speed()
+                if play.rooted or next_speed <= 0:
+                    return "movement_locked"
+                covered = min(distance, covered + step * min(speed, next_speed))
+                point = tuple(a + (b - a) * covered / distance for a, b in zip(start, goal))
+                world.move_forward(point, heading, pitch=pitch)
+            return "arrived"
+        finally:
             if world.map_id == map_id and play.pending_worldport is None and not play.is_dead():
                 world.move_stop()
-        finally:
-            play.extra_move_flags = old_flags
+
+
+def move_to(world, goal, deadline, terrain):
+    data = terrain.default_data_dir() if terrain is not None else None
+    collision = flight_route.model_data(terrain) if data else None
+    if collision is None:
+        return "swim_data_unavailable"
+    try:
+        status = path_status(data, collision, world.map_id, world.pos, goal)
+    except flight_route.COLLISION_ERRORS:
+        return "swim_data_unavailable"
+    if status != "ready":
+        return status
+    return _swim(world, goal, deadline)
 
 
 def execute(world, args, terrain):
@@ -104,16 +125,6 @@ def execute(world, args, terrain):
     elif play.rooted or play.swim_speed() <= 0:
         status = "movement_locked"
     else:
-        data = terrain.default_data_dir() if terrain is not None else None
-        collision = flight_route.model_data(terrain) if data else None
-        if collision is None:
-            status = "swim_data_unavailable"
-        else:
-            try:
-                status = path_status(data, collision, world.map_id, world.pos, goal)
-            except flight_route.COLLISION_ERRORS:
-                status = "swim_data_unavailable"
-            if status == "ready":
-                status = _swim(world, goal, time.monotonic() + timeout)
+        status = move_to(world, goal, time.monotonic() + timeout, terrain)
     emit_data(world, "swim_result", {"status": status, "map_id": world.map_id,
                                      "destination": goal, "position": world.pos})

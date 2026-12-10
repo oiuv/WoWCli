@@ -1,11 +1,13 @@
 """Walk onto scheduled transports, ride as a passenger and leave at a dock."""
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 import math
 import struct
 import time
 
-from wowcli.gameplay import quest_transport, transports
+from navpath import nav
+from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import LOCAL_TRANSPORT_MODELS, UNDERCITY_GATES, Dock, Route
 
@@ -23,6 +25,7 @@ class Gangway:
     # ramp from its outer edge to a place on the main deck.
     pier: tuple[float, float, float]
     deck: tuple[tuple[float, float, float], ...]
+    swim: bool = False
 
 
 ICEBREAKER_DECK = (
@@ -104,6 +107,8 @@ GANGWAYS = {
     (188511, 24): Gangway((0, 19.5, 4.701), TUSKARR_DECK),
     (197195, 4): Gangway((2, 13.25, 5.032), VASHJIR_DECK),
     (203466, 12): Gangway((2, 13.75, 5.101), VASHJIR_DECK),
+    (203620, 2): Gangway((-1, 16.5, 25.95), ((-1, 14, 25.95),), swim=True),
+    (203620, 17): Gangway((-1, 15, 25.725), ((-1, 14, 25.95),)),
     (218204, 0): Gangway((0, -6.872, -10.946), SUBWAY_DECK),
     (218204, 1): Gangway((0, -7.022, -11.133), SUBWAY_DECK),
     (218205, 0): Gangway((0, -7.401, -11.111), SUBWAY_DECK),
@@ -131,7 +136,8 @@ SHIP_MODELS = {
     20808: 3015, 176231: 3015, 176310: 3015,
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
-    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534, 206328: 3031, 206329: 3031,
+    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534, 203620: 9582,
+    206328: 3031, 206329: 3031,
     **LOCAL_TRANSPORT_MODELS,
 }
 
@@ -195,6 +201,8 @@ def available_routes(catalog):
 def ride_legs(routes):
     for route in routes:
         docks = usable_docks(route)
+        if any(GANGWAYS[(route.entry, dock.node.index)].swim for dock in docks):
+            continue
         for origin in docks:
             for target in docks:
                 if target != origin:
@@ -293,6 +301,12 @@ def _short_stop(route, dock):
     return route.local and dock.dwell_ms < 8000
 
 
+def _gangway_speed(play, route, dock, gangway):
+    if gangway.swim:
+        return play.swim_speed()
+    return min(7.0 if _short_stop(route, dock) else WALK_SPEED, play.run_speed())
+
+
 def _boarding_seconds(route, dock, speed):
     gangway = GANGWAYS[(route.entry, dock.node.index)]
     path = (gangway.pier, *gangway.deck)
@@ -326,18 +340,25 @@ def _docked(world, route, dock, minimum=0.0):
     return None
 
 
-def _walk_segments(world, dock, points, speed, allowed, swap=None):
+def _walk_segments(world, dock, points, speed, allowed, swap=None, *, swim=False):
     """Use ordinary start, heartbeat and stop movement over a measured gangway."""
+    with swimming.movement_mode(world) if swim else nullcontext():
+        return _move_segments(world, dock, points, speed, allowed, swap, swim)
+
+
+def _move_segments(world, dock, points, speed, allowed, swap, swim):
     for index, destination in enumerate(points):
         if not allowed():
             return False
         start = world.pos
         distance = math.dist(start, destination)
         if distance > 0.02:
-            heading = math.atan2(destination[1] - start[1], destination[0] - start[0]) % math.tau
+            dx, dy, dz = (b - a for a, b in zip(start, destination))
+            heading = math.atan2(dy, dx) % math.tau
+            movement = {"pitch": math.atan2(dz, math.hypot(dx, dy))} if swim else {}
             count = math.ceil(distance / (speed * HEARTBEAT))
             duration = distance / speed
-            world.move_forward(start, heading, start=True)
+            world.move_forward(start, heading, start=True, **movement)
             for step in range(1, count + 1):
                 world.pump(duration / count)
                 if not allowed():
@@ -346,7 +367,7 @@ def _walk_segments(world, dock, points, speed, allowed, swap=None):
                 point = tuple(a + (b - a) * fraction for a, b in zip(start, destination))
                 if world.on_transport:
                     world.transport_local = (*_local_point(dock, point), (heading - dock.orientation) % math.tau)
-                world.move_forward(point, heading)
+                world.move_forward(point, heading, **movement)
             world.move_stop()
         if swap is not None and swap[0] == index:
             swap[1]()
@@ -361,7 +382,7 @@ def _report(world, route, status, **details):
 
 def _step_off(world, route, dock, gangway, deadline):
     short = _short_stop(route, dock)
-    speed = min(7.0 if short else WALK_SPEED, world.play.run_speed())
+    speed = _gangway_speed(world.play, route, dock, gangway)
     if speed <= 0:
         return "movement_locked"
     deck = tuple(_world_point(dock, point) for point in reversed(gangway.deck))
@@ -384,7 +405,8 @@ def _step_off(world, route, dock, gangway, deadline):
                 return (time.monotonic() < deadline and not world.play.is_dead() and not world.play.rooted
                         and _docked(world, route, dock) is not None)
             detach = (len(deck), world.leave_transport_natural)
-            return "arrived" if _walk_segments(world, dock, (*deck, pier), speed, allowed, detach) else "walk_interrupted"
+            moved = _walk_segments(world, dock, (*deck, pier), speed, allowed, detach, swim=gangway.swim)
+            return "arrived" if moved else "swim_interrupted" if gangway.swim else "walk_interrupted"
         world.pump(0.2 if short else 0.5)
     return "destination_dock_unconfirmed"
 
@@ -394,7 +416,6 @@ def _board(world, route, origin, target, deadline, arrival_allowance=12):
     departure = GANGWAYS[(route.entry, origin.node.index)]
     pier = _world_point(origin, departure.pier)
     short = _short_stop(route, origin)
-    speed = min(7.0 if short else WALK_SPEED, play.run_speed())
     deck = tuple(_world_point(origin, point) for point in departure.deck)
     remaining = lambda: max(0.0, deadline - time.monotonic())
 
@@ -407,10 +428,19 @@ def _board(world, route, origin, target, deadline, arrival_allowance=12):
         if not play._wait(lambda: not play.rooted or unavailable(), remaining()) or unavailable():
             return "movement_locked"
 
-    if play.walk_to(lambda: pier, 0.2, "transport-take", [], timeout=remaining(), fail="return",
-                    abort_fn=unavailable, require_path=True) != "ok" or math.dist(world.pos, pier) > 0.55:
+    if departure.swim:
+        approached = swimming.move_to(world, pier, deadline, nav)
+        if approached != "arrived":
+            return approached
+    elif play.walk_to(lambda: pier, 0.2, "transport-take", [], timeout=remaining(), fail="return",
+                      abort_fn=unavailable, require_path=True) != "ok":
+        return "pier_unreachable"
+    if math.dist(world.pos, pier) > 0.55:
         return "pier_unreachable"
 
+    speed = _gangway_speed(play, route, origin, departure)
+    if speed <= 0:
+        return "movement_locked"
     minimum = _boarding_seconds(route, origin, speed)
     emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "waiting_at_pier", "map_id": world.map_id})
     while not unavailable():
@@ -428,8 +458,8 @@ def _board(world, route, origin, target, deadline, arrival_allowance=12):
                 x, y, z = _local_point(origin, world.pos)
                 world.board_natural(guid, x, y, z)
 
-            if not _walk_segments(world, origin, deck, speed, allowed, (0, attach)):
-                return "walk_interrupted"
+            if not _walk_segments(world, origin, deck, speed, allowed, (0, attach), swim=departure.swim):
+                return "swim_interrupted" if departure.swim else "walk_interrupted"
             break
         world.pump(0.2 if short else 0.5)
     else:

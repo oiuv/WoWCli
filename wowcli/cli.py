@@ -3178,6 +3178,7 @@ class WorldClient:
         self.on_transport = True
         x, y, z = self.pos
         body = build_movement_body(MSE_STOP, self.char_guid, x, y, z, self.orientation,
+                                    movement_flags=self.play.extra_move_flags & swimming.SWIMMING,
                                     transport=(self.transport_guid, float(lx), float(ly), float(lz), 0.0, 0, seat))
         self.send_packet(MSG_MOVE_STOP, body)
         log("sent MSG_MOVE_STOP with transport data (natural board, guid %d local=(%.2f,%.2f,%.2f))"
@@ -3193,7 +3194,8 @@ class WorldClient:
         self.transport_guid = None
         self.transport_local = None
         x, y, z = self.pos
-        body = build_movement_body(MSE_STOP, self.char_guid, x, y, z, self.orientation)
+        body = build_movement_body(MSE_STOP, self.char_guid, x, y, z, self.orientation,
+                                    movement_flags=self.play.extra_move_flags & swimming.SWIMMING)
         self.send_packet(MSG_MOVE_STOP, body)
         log("sent MSG_MOVE_STOP without transport data (natural leave)")
         self.emit("leave_transport_natural")

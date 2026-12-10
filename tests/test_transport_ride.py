@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import quest_transport, transport_ride
+from wowcli.gameplay import quest_transport, swimming, transport_ride
 from wowcli.transport_data import Dock, PathNode, Route
 
 
@@ -133,6 +133,36 @@ class TransportRideTests(unittest.TestCase):
         board.assert_not_called()
         result = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((result["status"], result["quest_status"]), ("quest_not_in_progress", "none"))
+
+    def test_swim_gangway_keeps_water_flags_through_attachment(self):
+        class Swimmer:
+            pos = (0.0, 0.0, -8.0)
+            on_transport = False
+            play = SimpleNamespace(extra_move_flags=0)
+
+            def move_forward(self, point, orientation, *, start=False, pitch=None):
+                self.pos = point
+                self.assert_swimming()
+                self.pitch = pitch
+
+            def move_stop(self):
+                self.assert_swimming()
+
+            def pump(self, seconds):
+                pass
+
+            def assert_swimming(self):
+                if not self.play.extra_move_flags & swimming.SWIMMING:
+                    raise AssertionError("gangway movement lost the swimming flag")
+
+        world = Swimmer()
+        dock = Dock(PathNode(2, 0, (0, 0, 0), 2, 30), 0, 30_000, 0.0)
+        attach = Mock(side_effect=world.assert_swimming)
+        self.assertTrue(transport_ride._walk_segments(
+            world, dock, ((2.0, 0.0, -7.0),), 4.0, lambda: True, (0, attach), swim=True))
+        self.assertGreater(world.pitch, 0)
+        self.assertEqual(world.play.extra_move_flags, 0)
+        attach.assert_called_once()
 
     def test_short_ship_stop_allows_time_to_walk_off(self):
         dock = Dock(PathNode(13, 0, (10.0, 20.0, 300.0), 2, 15), 0, 15_000, 0.0)

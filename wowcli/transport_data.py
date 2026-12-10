@@ -32,6 +32,7 @@ ROUTE_NAMES = {
     (206328, 2477): "Dragonmaw Port and Krazzworks",
 }
 ROUTE_STATIONS = {
+    (203620, 2208): {2: "Vashj'ir waters", 17: "Leviathan Cave"},
     (206329, 2480): {2: "Dragonmaw Port", 13: "Krazzworks"},
     (206328, 2477): {2: "Krazzworks", 8: "Dragonmaw Port"},
 }
