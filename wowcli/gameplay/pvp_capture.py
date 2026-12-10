@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import pvp_bases, pvp_deepwind
+from wowcli.gameplay import pvp_bases, pvp_conquest, pvp_deepwind
 from wowcli.session import emit_data
 
 
@@ -18,6 +18,8 @@ def _capture_target(world, point):
     icons = world.pvp_match.objective_icons
     if world.map_id == pvp_deepwind.MAP_ID:
         targets = pvp_deepwind.visible_mines(world, icons)
+    elif world.map_id == pvp_conquest.MAP_ID:
+        targets = pvp_conquest.visible_banners(world, icons)
     else:
         targets = pvp_bases.visible_banners(world, icons)
     return next((row for row in targets if row["point"] == point), None)
@@ -59,6 +61,9 @@ def _capture(world, point, timeout):
     state = match.objective_icons.get(point, "")
     if state.startswith(team + "_"):
         return {"status": "already_held", "state": state, "team": team}
+
+    if starting_map == pvp_conquest.MAP_ID and pvp_conquest.banner_locked(point, match.objective_icons):
+        return {"status": "banner_locked", "state": state, "team": team}
 
     def await_target():
         # The realm can publish the icon before the new banner appears.
@@ -132,7 +137,12 @@ def execute(world, args):
     if timeout <= 0:
         raise ValueError("timeout must be a positive number of seconds")
     map_id = world.map_id
-    points = pvp_deepwind.MINE_POSITIONS if map_id == pvp_deepwind.MAP_ID else pvp_bases.BANNER_POSITIONS.get(map_id)
+    if map_id == pvp_deepwind.MAP_ID:
+        points = pvp_deepwind.MINE_POSITIONS
+    elif map_id == pvp_conquest.MAP_ID:
+        points = pvp_conquest.BANNER_ENTRIES
+    else:
+        points = pvp_bases.BANNER_POSITIONS.get(map_id)
     if points is None:
         result = {"status": "outside_capture_point_battleground"}
     elif point not in points:

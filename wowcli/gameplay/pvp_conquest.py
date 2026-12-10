@@ -1,5 +1,8 @@
 """Isle of Conquest objectives and reinforcement counters in build 18414."""
 
+import math
+
+
 MAP_ID = 628
 WORLD_FIELDS = {4226: "alliance_reinforcements", 4227: "horde_reinforcements"}
 
@@ -13,6 +16,22 @@ _NODE_FIELDS = {
     "workshop": (4294, 4228, 4293, 4229, 4230),
     "alliance_keep": (4341, 4342, 4343, 4339, 4340),
     "horde_keep": (4346, 4347, 4348, 4344, 4345),
+}
+# Match the order in _NODE_STATES. Keeps start controlled and have no neutral banner.
+BANNER_ENTRIES = {
+    "docks": (195157, 195154, 195156, 195153, 195155),
+    "hangar": (195158, 195144, 195145, 195132, 195130),
+    "quarry": (195338, 195335, 195337, 195334, 195336),
+    "refinery": (195343, 195340, 195342, 195339, 195341),
+    "workshop": (195133, 195150, 195152, 195149, 195151),
+    "alliance_keep": (None, 195397, 195399, 195396, 195398),
+    "horde_keep": (None, 195392, 195394, 195391, 195393),
+}
+_BANNERS = {
+    entry: (node, state)
+    for node, entries in BANNER_ENTRIES.items()
+    for entry, state in zip(entries, _NODE_STATES)
+    if entry is not None
 }
 _GATE_FIELDS = {
     "alliance_front_gate": (4328, 4323),
@@ -33,3 +52,28 @@ ICON_FIELDS.update({
     for gate, fields in _GATE_FIELDS.items()
     for field, state in zip(fields, ("unbreached", "breached"))
 })
+
+
+def banner_locked(point, objectives):
+    if point not in ("alliance_keep", "horde_keep"):
+        return False
+    team = point.removesuffix("_keep")
+    return all(objectives.get(f"{team}_{side}_gate") == "unbreached" for side in ("front", "west", "east"))
+
+
+def visible_banners(world, objectives):
+    banners = []
+    for obj in world.play.objs.values():
+        banner = _BANNERS.get(obj.entry)
+        if obj.kind != "go" or banner is None:
+            continue
+        point, state = banner
+        position = obj.position()
+        if position is None or objectives.get(point, state) != state:
+            continue
+        banners.append({
+            "point": point, "state": state, "guid": str(obj.guid), "position": list(position),
+            "distance": round(math.dist(world.pos, position), 2),
+            "locked": banner_locked(point, objectives),
+        })
+    return sorted(banners, key=lambda row: (row["distance"], row["point"], row["guid"]))

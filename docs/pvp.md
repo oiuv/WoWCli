@@ -278,8 +278,14 @@ counts and the status of the docks, hangar, quarry, refinery, workshop and
 both keeps. It also reports each keep's front, west and east gates as
 `unbreached` or `breached`. Changes to these fields emit `pvp_objective`.
 
-Run `pvp-status refresh` to see individual `bases_assaulted` and
-`bases_defended` on the scoreboard.
+Nearby flags appear in `capture_banners` with position, distance, current state
+and whether the flag is locked. Use `pvp-capture docks` or substitute
+`hangar`, `quarry`, `refinery`, `workshop`, `alliance_keep` or `horde_keep`.
+The flag must be visible to the client. A keep flag is locked until one of
+its gates is breached. The client walks into range and uses Opening. It
+reports `assaulted` or `defended` once the new state and personal credit
+both arrive from the realm. Run `pvp-status refresh` to see individual
+`bases_assaulted` and `bases_defended` on the scoreboard.
 
 ## Strand of the Ancients
 
@@ -419,6 +425,13 @@ A Horde player returned the dropped cart and recovered its gold. Another
 Alliance player captured the cart by walking into the Alliance depot trigger.
 The live scoreboard confirmed a Horde return and an Alliance capture.
 The fixture used GM positioning to shorten player travel.
+
+Three ordinary players used `pvp-capture` to assault all five neutral flags
+and both keeps in Isle of Conquest. The command reported each keep as locked
+before its western gate was breached with a Huge Seaforium Bomb. Alliance
+defended the docks after a Horde assault. The scoreboard confirmed eight
+assaults and one defense across the three players. The fixture used GM
+positioning to shorten travel and reduced both western gates to 9,000 health.
 
 Four ordinary players entered Isle of Conquest on an isolated 5.4.8 realm.
 The refinery, quarry, workshop and docks each transitioned from contested to

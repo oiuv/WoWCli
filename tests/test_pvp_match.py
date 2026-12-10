@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import pvp, pvp_bases, pvp_capture, pvp_deepwind, pvp_scoreboard
+from wowcli.gameplay import pvp, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_scoreboard
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -77,6 +77,41 @@ class PvpMatchTests(unittest.TestCase):
             {"point": "waterworks", "state": "alliance_controlled", "guid": "12",
              "position": list(position), "distance": 0},
         ])
+
+    def test_conquest_flags_follow_icons_and_keep_gates(self):
+        self.world.map_id = pvp_conquest.MAP_ID
+        self.world.play.objs = {
+            guid: SimpleNamespace(guid=guid, kind="go", entry=entry, position=lambda: self.world.pos)
+            for guid, entry in ((11, 195157), (12, 195154), (13, 195393), (14, 195154))
+        }
+        self.world.play.objs[14].kind = "unit"
+        for field in (4305, 4345, 4317, 4319, 4318):
+            self.match.observe_world_state(self.world, field, 1)
+
+        banners = self.match.snapshot(self.world)["capture_banners"]
+        self.assertEqual([(b["point"], b["guid"], b["state"], b["locked"]) for b in banners], [
+            ("docks", "12", "alliance_contested", False),
+            ("horde_keep", "13", "horde_controlled", True),
+        ])
+        self.match.observe_world_state(self.world, 4320, 1)
+        self.assertFalse(self.match.snapshot(self.world)["capture_banners"][-1]["locked"])
+
+    def test_conquest_capture_waits_for_enemy_keep_gate_to_be_breached(self):
+        self.world.map_id = pvp_conquest.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.world.play = SimpleNamespace(is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False))
+        for field in (4345, 4317, 4319, 4318):
+            self.match.observe_world_state(self.world, field, 1)
+        self.match.scoreboard = {"finished": False, "players": [{"guid": "1", "team": "alliance"}]}
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_capture.execute(self.world, ["horde-keep"])
+        self.assertEqual(self.emitted[-1], ("pvp_capture_result", {
+            "status": "banner_locked", "state": "horde_controlled", "team": "alliance",
+            "point": "horde_keep", "map_id": 628,
+        }))
 
     def test_capture_recognizes_own_point_before_the_new_banner_appears(self):
         self.world.map_id = 529
