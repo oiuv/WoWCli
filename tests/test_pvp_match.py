@@ -231,6 +231,23 @@ class PvpMatchTests(unittest.TestCase):
         ])
         self.assertEqual(self.match.snapshot(self.world)["world_states"][2770], 2)
 
+    def test_eye_of_the_storm_deduplicates_the_neutral_flag_and_clears_it_on_delivery(self):
+        self.world.map_id = 566
+        self.match.observe_world_state(self.world, 2757, 0)
+        marker = struct.pack("<BBfBfB", 0x35, 1, 74.5, 0x13, 165.25, 3)
+        packet = bytes.fromhex("00002a0a00") + marker * 2
+        self.match.receive_carrier_positions(self.world, ByteReader(packet))
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["objectives"]["netherstorm_flag"], "alliance_carried")
+        self.assertEqual(status["flag_carriers"], [
+            {"guid": str(0x1234), "team": "alliance", "position": [165.25, 74.5], "flag_owner": "neutral"},
+        ])
+        self.match.receive_sound(self.world, ByteReader(struct.pack("<BI", 0, 8173)))
+        self.match.receive_carrier_positions(self.world, ByteReader(packet))
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["objectives"]["netherstorm_flag"], "respawning")
+        self.assertEqual(status["flag_carriers"], [])
+
     def test_eye_of_the_storm_initial_carrier_slots_are_defaults(self):
         self.world.map_id = 566
         states = ((0, 2757), (1, 2769), (1, 2770))

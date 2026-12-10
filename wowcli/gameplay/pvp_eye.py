@@ -5,6 +5,7 @@ CENTRAL_FLAG = 2757
 CARRIER_FIELDS = {2769: "alliance_carried", 2770: "horde_carried"}
 FLAG_CAPTURE_SOUNDS = {8173: "alliance", 8213: "horde"}
 FLAG_OBJECTIVE = "netherstorm_flag"
+FLAG_WITHOUT_CARRIER = {"at_center", "dropped", "respawning"}
 
 WORLD_FIELDS = {
     2718: "capture_bar_visible", 2719: "capture_bar_progress", 2720: "capture_bar_neutral_width",
@@ -26,6 +27,12 @@ POINT_FIELDS = {
     2732: ("draenei_ruins", "alliance_controlled"),
     2733: ("draenei_ruins", "horde_controlled"),
 }
+
+
+def flag_carriers(markers):
+    # This map returns the same flag picker for both team queries.
+    by_guid = {marker["guid"]: dict(marker, flag_owner="neutral") for marker in markers}
+    return list(by_guid.values())
 
 
 def flag_status(previous, field, value):

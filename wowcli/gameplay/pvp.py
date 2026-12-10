@@ -18,6 +18,7 @@ BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
 ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
 RING_OF_VALOR_FIELDS = {0xE10: "alliance_alive", 0xE11: "horde_alive"}
 TEAM_FLAG_MAPS = {489, 726}  # Warsong Gulch and Twin Peaks
+FLAG_CARRIER_MAPS = TEAM_FLAG_MAPS | {pvp_eye.MAP_ID}
 TEAM_FLAG_OWNERS = {1545: "alliance", 1546: "horde"}
 TEAM_FLAG_FIELDS = {field: f"{owner}_flag_position" for field, owner in TEAM_FLAG_OWNERS.items()}
 FLAG_OWNER_BY_CARRIER = {"alliance": "horde", "horde": "alliance"}
@@ -174,6 +175,8 @@ class PvpMatch:
                 self.netherstorm_flag = pvp_eye.flag_status(
                     self.netherstorm_flag, pvp_eye.CENTRAL_FLAG, states.get(pvp_eye.CENTRAL_FLAG)
                 )
+                if self.netherstorm_flag in pvp_eye.FLAG_WITHOUT_CARRIER:
+                    self._set_flag_carriers(world, [])
             if world.map_id == pvp_deepwind.MAP_ID:
                 for field, cart in pvp_deepwind.INITIAL_CART_FIELDS.items():
                     if states.get(field) in (1, 2):
@@ -271,6 +274,8 @@ class PvpMatch:
         if flag == self.netherstorm_flag:
             return
         self.netherstorm_flag = flag
+        if flag in pvp_eye.FLAG_WITHOUT_CARRIER:
+            self._set_flag_carriers(world, [])
         emit_data(world, "pvp_objective", {
             "map_id": world.map_id, "field_id": field_id, "objective": pvp_eye.FLAG_OBJECTIVE,
             "value": flag, **details,
@@ -334,13 +339,21 @@ class PvpMatch:
             self._set_deepwind_carriers(world, [row for row in self.deepwind_carriers if row["cart"] != cart])
 
     def receive_carrier_positions(self, world, reader):
-        if world.map_id in TEAM_FLAG_MAPS:
+        if world.map_id in FLAG_CARRIER_MAPS:
             if self.scoreboard and self.scoreboard["finished"]:
                 return
-            carriers = pvp_markers.decode_carriers(reader, max_carriers=len(TEAM_FLAG_OWNERS))
-            self._set_flag_carriers(world, [
-                dict(carrier, flag_owner=FLAG_OWNER_BY_CARRIER.get(carrier["team"])) for carrier in carriers
-            ])
+            carriers = pvp_markers.decode_carriers(reader, max_carriers=2)
+            if world.map_id == pvp_eye.MAP_ID:
+                if self.netherstorm_flag in pvp_eye.FLAG_WITHOUT_CARRIER:
+                    return
+                carriers = pvp_eye.flag_carriers(carriers)
+                if carriers and self.netherstorm_flag in (None, "away_from_center") and carriers[0]["team"]:
+                    self._observe_netherstorm_flag(world, f"{carriers[0]['team']}_carried", field_id=None)
+            else:
+                carriers = [
+                    dict(carrier, flag_owner=FLAG_OWNER_BY_CARRIER.get(carrier["team"])) for carrier in carriers
+                ]
+            self._set_flag_carriers(world, carriers)
         elif world.map_id == pvp_temple.MAP_ID:
             carriers = pvp_markers.decode_carriers(reader, max_carriers=len(pvp_temple.ORB_FIELDS))
             self._set_orb_carriers(world, pvp_temple.associate_orbs(carriers, self.world_states))
@@ -359,7 +372,7 @@ class PvpMatch:
         if score["finished"]:
             self.last_result = dict(self.scoreboard, objectives=self._objectives(world.map_id))
         if first_finish:
-            if world.map_id in TEAM_FLAG_MAPS:
+            if world.map_id in FLAG_CARRIER_MAPS:
                 self._set_flag_carriers(world, [])
             world.events.append(("pvp_completed", score["winner"]))
             emit_data(world, "pvp_completion", self.last_result)
@@ -391,7 +404,7 @@ class PvpMatch:
                 result["personal_silithyst"] = pvp_silithus.personal_silithyst(world.play.combat, world.char_guid)
             if battlefield is pvp_zangarmarsh and objectives:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
-        elif world.map_id in TEAM_FLAG_MAPS:
+        elif world.map_id in FLAG_CARRIER_MAPS:
             result["flag_carriers"] = self.flag_carriers
         elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers

@@ -198,6 +198,12 @@ the initial update gives no carrier, the value is `away_from_center` until
 the next flag observation. The flag delivery event includes the scoring
 team. Player flag capture totals are available through `pvp-status refresh`.
 
+While a team holds the flag, `flag_carriers` reports the carrier's GUID,
+team and map position `[x, y]`, with `flag_owner` set to `neutral`. The
+realm sends position updates about every five seconds. A drop or delivery
+clears the marker, and leaving the match removes the list. Watch
+`pvp_flag_carriers` for changes.
+
 ## Temple of Kotmogu
 
 Queue with `bg-join 699`. `pvp-status` reports each team's resources, the
@@ -293,6 +299,14 @@ in the battleground scoreboard.
 | `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
 
 ## Live checks
+
+Two ordinary players entered Eye of the Storm on an isolated 5.4.8 realm.
+A test GM shortened travel to the center and to Fel Reaver Ruins. The
+Alliance player picked up the flag, walked, and dropped it by cancelling
+the aura. Both clients saw one carrier and the Horde client received the
+position change and drop. After the flag returned, the Horde player took
+it to the Horde-controlled Fel Reaver Ruins. Delivery cleared the carrier
+and the realm's scoreboard recorded one flag capture.
 
 Four ordinary characters entered Warsong Gulch and Twin Peaks on an
 isolated 5.4.8 realm. A test GM shortened travel to the flag rooms. On
