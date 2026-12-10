@@ -275,7 +275,7 @@ verb in `wowcli/cli.py`.
 | Targeting and group | `select`, `target GUID`, `group-state`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
 | Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/challenge-mode.md) |
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. [Travel guide](docs/travel.md) |
-| Boat and zeppelin schedules | `transports [ENTRY]`. [Boat and zeppelin data](docs/travel.md#boats-and-zeppelins) |
+| Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
 | Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport) |
 | Saved instances | `instance-lockouts [MAP_ID]`, `instance-lock-warning`, `instance-lock-response`, `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |

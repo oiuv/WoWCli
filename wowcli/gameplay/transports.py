@@ -1,4 +1,4 @@
-"""Observed boat and zeppelin schedules in a normal game session."""
+"""Observed transport schedules in a normal game session."""
 
 import math
 import struct
@@ -15,16 +15,20 @@ def is_world_transport(guid):
     return guid >> 52 == MO_TRANSPORT_HIGH_GUID
 
 
+def matches(route, obj):
+    return (obj.kind == "go" and is_world_transport(obj.guid) and obj.entry == route.entry
+            and (route.local or obj.guid & 0xFFFFFFFF == route.spawn_id))
+
+
 def _observation(world, route, now):
     obj = next((item for item in world.play.objs.values()
-                if item.kind == "go" and is_world_transport(item.guid)
-                and item.guid & 0xFFFFFFFF == route.spawn_id
-                and item.entry == route.entry and item.transport_progress is not None), None)
+                if matches(route, item) and item.transport_progress is not None), None)
     if obj is None:
         return {"status": "unobserved"}
     progress, seen_at = obj.transport_progress
-    sample_dock = next((dock for dock in route.docks if dock.node.map_id == world.map_id and obj.pos
-                        and math.dist(obj.pos, dock.node.position) <= 1.0
+    # A local transport's create block reports its stationary animation origin.
+    sample_dock = next((dock for dock in route.docks if dock.node.map_id == world.map_id
+                        and (route.local or (obj.pos and math.dist(obj.pos, dock.node.position) <= 1.0))
                         and dock.arrival_ms <= progress % route.period_ms < dock.departure_ms), None)
     elapsed = max(0, now - seen_at)
     phase = (progress + int(elapsed * 1000)) % route.period_ms
@@ -51,6 +55,8 @@ def snapshot(world, routes, entry=None):
             item = {"node": node.index, "map_id": node.map_id, "anchor": node.position,
                     "dwell_seconds": node.delay, "arrival_ms": dock.arrival_ms,
                     "departure_ms": dock.departure_ms}
+            if dock.station is not None:
+                item["station"] = dock.station
             if phase is not None:
                 item.update(estimated_eta_seconds=0.0 if at_dock else ((dock.arrival_ms - phase) % route.period_ms) / 1000,
                             estimated_departure_seconds=(dock.departure_ms - phase) / 1000 if at_dock else None)

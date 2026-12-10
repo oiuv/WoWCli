@@ -69,3 +69,30 @@ class TransportScheduleTests(unittest.TestCase):
         result, = transports.snapshot(world, [route])
         self.assertEqual(result["observation"], {"status": "unobserved"})
         self.assertNotIn("estimated_eta_seconds", result["docks"][0])
+
+    def test_tram_uses_animation_stops_and_matches_runtime_guid_by_entry(self):
+        car = {"entry": 218204, "spawn_id": 5866, "ship_name": "Doodad_SubwayCar09",
+               "display_id": 3831, "origin": [4.5, 8.5, 7.0], "orientation": 1.5708}
+        frames = [(218204, t, 0, y, z) for t, y, z in (
+            (0, 0.0, 0.0), (433, 0.0, 0.0), (59067, -2482.0, 0.2),
+            (71167, -2482.0, 0.2), (129800, 0.0, 0.0), (143333, 0.0, 0.0),
+        )]
+        animation = SimpleNamespace(fields=7, records=dict(enumerate(frames)),
+                                    number=lambda record, column: record[column - 1],
+                                    float=lambda record, column: record[column - 1])
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "travel-transports.json"
+            path.write_text(json.dumps({"routes": [], "local_routes": [car]}), encoding="utf-8")
+            route, = load_routes(path, SimpleNamespace(fields=11, records={}), animation)
+        self.assertEqual(route.period_ms, 143333)
+        ironforge, stormwind = route.docks
+        self.assertEqual((ironforge.station, ironforge.node.position), ("Ironforge", (4.5, 8.5, 7.0)))
+        self.assertEqual((stormwind.station, stormwind.node.position), ("Stormwind", (4.5, 2490.5, 7.2)))
+        self.assertEqual(len(list(transport_ride.ride_legs([route]))), 2)
+        self.assertEqual(list(transport_ride.cross_map_legs([route])), [])
+        car_object = SimpleNamespace(guid=0x1FC0000000000AAA, kind="go", entry=218204,
+                                     pos=ironforge.node.position, transport_progress=(61000, 100.0))
+        world = SimpleNamespace(map_id=369, play=SimpleNamespace(objs={car_object.guid: car_object}))
+        result = transports._observation(world, route, 102.0)
+        self.assertEqual(result["sample_dock_node"], 1)
+        self.assertEqual(result["estimated_progress_ms"], 63000)

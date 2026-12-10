@@ -46,6 +46,9 @@ TUSKARR_DECK = ((0, 18.9, 4.755), (0, 17.5, 5.672), (0, 16, 6.653))
 NIGHT_ELF_SHIP_DECK = ((1, 10.5, 4.925), (1, 10, 5.133), (1, 9.5, 5.34), (1, 9, 4.9), (1, 6, 4.9))
 
 
+SUBWAY_DECK = ((0, -4.15, -10.468), (0, -3.2, -10.468))
+
+
 # Candidate paths measured on the 18414 world and the matching collision model.
 GANGWAYS = {
     (20808, 6): Gangway((-3, -14.25, 5.865),
@@ -78,6 +81,10 @@ GANGWAYS = {
     (187568, 18): Gangway((0, 19.5, 5.291), TUSKARR_DECK),
     (188511, 4): Gangway((0, 19.5, 4.854), TUSKARR_DECK),
     (188511, 24): Gangway((0, 19.5, 4.701), TUSKARR_DECK),
+    (218204, 0): Gangway((0, -6.872, -10.946), SUBWAY_DECK),
+    (218204, 1): Gangway((0, -7.022, -11.133), SUBWAY_DECK),
+    (218205, 0): Gangway((0, -7.401, -11.111), SUBWAY_DECK),
+    (218205, 1): Gangway((0, -7.401, -10.657), SUBWAY_DECK),
 }
 
 
@@ -86,6 +93,7 @@ SHIP_MODELS = {
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
     187568: 7636, 188511: 7636,
+    218204: 3831, 218205: 3831,
 }
 
 
@@ -196,8 +204,12 @@ def _local_point(dock, position):
 
 def _is_transport(world, route):
     guid = world.transport_guid
-    return (world.on_transport and guid is not None and transports.is_world_transport(guid)
-            and (guid & 0xFFFFFFFF) == route.spawn_id and world.transport_local is not None)
+    if not world.on_transport or guid is None or not transports.is_world_transport(guid) or world.transport_local is None:
+        return False
+    if route.local:
+        obj = world.play.objs.get(guid)
+        return obj is not None and transports.matches(route, obj)
+    return (guid & 0xFFFFFFFF) == route.spawn_id
 
 
 def observe_self(world, movement):
@@ -268,11 +280,16 @@ def _step_off(world, route, dock, gangway, deadline):
     while time.monotonic() < deadline and _is_transport(world, route):
         if world.play.is_dead():
             return "character_unavailable"
-        if not world.play.rooted and _docked(world, route, dock, minimum=15):
+        position = _world_point(dock, world.transport_local[:3])
+        minimum = 15
+        if route.local and speed > 0:
+            points = (position, *deck, pier)
+            minimum = sum(math.dist(start, end) for start, end in zip(points, points[1:])) / speed + 3
+        if not world.play.rooted and _docked(world, route, dock, minimum=minimum):
             emit_data(world, "transport_ride_progress", {
                 "entry": route.entry, "status": "at_destination_dock", "map_id": world.map_id, "node": dock.node.index,
             })
-            world.pos = _world_point(dock, world.transport_local[:3])
+            world.pos = position
             def allowed():
                 return (time.monotonic() < deadline and not world.play.is_dead() and not world.play.rooted
                         and _docked(world, route, dock) is not None)

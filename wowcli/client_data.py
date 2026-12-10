@@ -44,6 +44,7 @@ LINKED_TABLES = {
     "scenario-step": "ScenarioStep.dbc",
     "taxi-path": "TaxiPath.dbc",
     "taxi-path-node": "TaxiPathNode.dbc",
+    "transport-animation": "TransportAnimation.dbc",
     "vehicle": "Vehicle.dbc",
     "vehicle-seat": "VehicleSeat.dbc",
     "broadcast-text": "BroadcastText.db2",
@@ -476,7 +477,11 @@ class ClientCatalog:
         if not path.is_file():
             return ()
         table, _ = self._table("taxi-path-node")
-        return transport_data.load_routes(path, table)
+        try:
+            animation, _ = self._table("transport-animation")
+        except (OSError, ValueError, struct.error):
+            animation = None
+        return transport_data.load_routes(path, table, animation)
 
     def area_triggers(self):
         table, _ = self._table("area-trigger")
@@ -1011,7 +1016,7 @@ def run_data(args):
                  "instance-encounters": (encounter_data.read_dump, "instance encounter credit"),
                  "scenario-pois": (scenario_data.read_dump, "scenario marker"),
                  "travel-portals": (portal_data.read_dump, "portal and gossip destination"),
-                 "travel-transports": (transport_data.read_dump, "boat and zeppelin route")}
+                 "travel-transports": (transport_data.read_dump, "scheduled transport route")}
     for name, (_, label) in exporters.items():
         command = commands.add_parser(name, help=f"export {label} data from an offline 18414 world SQL dump or ZIP")
         command.add_argument("world_sql", type=Path)

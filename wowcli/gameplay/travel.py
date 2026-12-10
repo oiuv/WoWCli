@@ -106,6 +106,8 @@ def describe_leg(portal):
     result = {"kind": portal.key[0], "name": portal.name, "from_map_id": portal.source_map,
               "entrance": portal.entrance, "to_map_id": portal.target_map, "expected_arrival": portal.destination}
     if isinstance(portal, transport_ride.TransportLeg):
+        if portal.origin.station and portal.target.station:
+            result.update(departure_station=portal.origin.station, arrival_station=portal.target.station)
         return dict(result, entry=portal.route.entry, spawn_id=portal.route.spawn_id,
                     departure_node=portal.origin.node.index, arrival_node=portal.target.node.index,
                     estimated_seconds=round(portal.estimated_seconds, 1),

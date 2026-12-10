@@ -1,4 +1,4 @@
-"""Boat and zeppelin spawn definitions and dock schedules for 5.4.8."""
+"""Transport spawns and dock schedules for 5.4.8."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -9,6 +9,8 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 FILENAME = "travel-transports.json"
+DEEPRUN_MAP = 369
+DEEPRUN_CARS = {218204, 218205}  # The middle car on each track.
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
     (176310, 967): "Stormwind Harbor and Rut'theran Village",
@@ -30,6 +32,7 @@ class Dock:
     arrival_ms: int
     departure_ms: int
     orientation: float
+    station: str | None = None
 
 
 @dataclass(frozen=True)
@@ -41,20 +44,26 @@ class Route:
     display_id: int
     period_ms: int
     docks: tuple[Dock, ...]
+    local: bool = False
 
 
 def _export(lines):
     templates, spawns = {}, []
-    for table, row in iter_insert_rows(lines, {b"gameobject_template", b"transports"}):
+    local_templates, local_spawns = {}, []
+    for table, row in iter_insert_rows(lines, {b"gameobject_template", b"transports", b"gameobject"}):
         if table == b"gameobject_template":
             if len(row) < 50:
                 raise ValueError("expected positional 18414 gameobject_template rows")
             if row[1] == "15":
                 templates[int(row[0])] = (row[3], int(row[2]), *map(int, row[14:17]), int(row[22]))
-        else:
+            elif row[1] == "11" and int(row[0]) in DEEPRUN_CARS and row[14] == "0" and row[15] == "0":
+                local_templates[int(row[0])] = (row[3], int(row[2]))
+        elif table == b"transports":
             if len(row) < 3:
                 raise ValueError("expected positional 18414 transports rows")
             spawns.append((int(row[0]), int(row[1]), row[2]))
+        elif len(row) >= 13 and int(row[1]) in DEEPRUN_CARS and int(row[2]) == DEEPRUN_MAP:
+            local_spawns.append((int(row[0]), int(row[1]), tuple(map(float, row[9:12])), float(row[12])))
 
     routes = []
     for spawn, entry, name in spawns:
@@ -65,7 +74,14 @@ def _export(lines):
             routes.append({"spawn_id": spawn, "entry": entry, "name": name or ship_name,
                            "ship_name": ship_name, "display_id": display_id, "path_id": path,
                            "speed": speed, "acceleration": acceleration})
-    return {"routes": routes}
+    result = {"routes": routes}
+    if local_spawns:
+        result["local_routes"] = [
+            {"spawn_id": spawn, "entry": entry, "ship_name": local_templates[entry][0],
+             "display_id": local_templates[entry][1], "origin": origin, "orientation": facing}
+            for spawn, entry, origin, facing in local_spawns if entry in local_templates
+        ]
+    return result
 
 
 def read_dump(path):
@@ -161,10 +177,44 @@ def _schedule(nodes, speed, acceleration):
     return int(elapsed * 1000), tuple(docks)
 
 
-def load_routes(path, table):
+def _tram_routes(rows, table):
+    if table.fields != 7:
+        raise ValueError("expected the 7-column TransportAnimation.dbc from build 18414")
+    entries = {row["entry"] for row in rows} & DEEPRUN_CARS
+    offsets = defaultdict(dict)
+    for record in table.records.values():
+        entry = table.number(record, 1)
+        if entry in entries:
+            time = table.number(record, 2)
+            offsets[entry][time] = tuple(table.float(record, column) for column in (3, 4, 5))
+    counts = {entry: sum(row["entry"] == entry for row in rows) for entry in entries}
+    for row in rows:
+        entry = row["entry"]
+        if counts.get(entry) != 1 or row["display_id"] != 3831:
+            continue
+        sequence = sorted(offsets[entry].items())
+        origin_x, origin_y, origin_z = row["origin"]
+        docks = []
+        # The realm rotates the Subway animation by 180 degrees about Z.
+        for (arrival, offset), (departure, next_offset) in zip(sequence, sequence[1:]):
+            if next_offset != offset or departure - arrival < 8000:
+                continue
+            x, y, z = offset
+            position = (origin_x - x, origin_y - y, origin_z + z)
+            index = int(position[1] > 1000)  # Ironforge = 0, Stormwind = 1.
+            node = PathNode(index, DEEPRUN_MAP, position, 0, (departure - arrival) // 1000)
+            station = ("Ironforge", "Stormwind")[index]
+            docks.append(Dock(node, arrival, departure, row["orientation"], station))
+        if len(docks) == 2 and {dock.node.index for dock in docks} == {0, 1}:
+            yield Route(row["spawn_id"], entry, "Deeprun Tram", row["ship_name"], row["display_id"],
+                        sequence[-1][0], tuple(sorted(docks, key=lambda dock: dock.node.index)), local=True)
+
+
+def load_routes(path, table, animation=None):
     if table.fields != 11:
         raise ValueError("expected the 11-column TaxiPathNode.dbc from build 18414")
-    rows = json.loads(path.read_text(encoding="utf-8"))["routes"]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data["routes"]
     path_ids = {row["path_id"] for row in rows}
     paths = defaultdict(list)
     for record in table.records.values():
@@ -182,4 +232,6 @@ def load_routes(path, table):
             name = ROUTE_NAMES.get((row["entry"], row["path_id"]), row["name"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks))
+    if animation is not None:
+        routes.extend(_tram_routes(data.get("local_routes", ()), animation))
     return tuple(routes)

@@ -231,7 +231,7 @@ The same aligned characters were placed back on the island to verify both
 scripted dialogue destinations separately. Both race selections were saved
 after normal logout.
 
-## Boats and zeppelins
+## Scheduled transport data
 
 Export the scheduled transports from world data for the same realm.
 
@@ -239,17 +239,18 @@ Export the scheduled transports from world data for the same realm.
 python -m wowcli data travel-transports "C:\path\world-database.zip" --output data/travel-transports.json
 ```
 
-Use the exported file with `dbc/TaxiPathNode.dbc` in the active data directory.
+Use the exported file with `dbc/TaxiPathNode.dbc` for ship routes and
+`dbc/TransportAnimation.dbc` for the Deeprun Tram in the active data directory.
 `transports` lists routes with stops on the current map. Give a transport entry
 to inspect a specific route, for example `transports 20808` for Ratchet and
 Booty Bay. The structured `transport_state` output includes the route period,
 stop coordinates and dwell times.
 
-While the realm exposes the matching boat or zeppelin, the observation includes
-its last reported position and route progress. Countdown fields estimate arrival
-and departure from that sample. `sample_dock_node` identifies a stop when the
-reported position and progress agree. Until the object is observed, the command
-shows the schedule with `observation.status=unobserved`.
+When the realm sends the matching transport, the observation includes its
+reported position and route progress. Countdown fields estimate arrival and
+departure from that sample. For the tram, this position is its animation
+origin and the sampled progress identifies the stop. Until the object is
+observed, the command shows the schedule with `observation.status=unobserved`.
 
 ## Taking a scheduled transport
 
@@ -285,6 +286,8 @@ Use the same transport bundle and ground navigation data as above.
 | Unu'pe | Moa'ki Harbor | `transport-take 187568 dock=4` |
 | Moa'ki Harbor | Kamagua | `transport-take 188511 dock=24` |
 | Kamagua | Moa'ki Harbor | `transport-take 188511 dock=4` |
+| Stormwind tram station | Ironforge tram station | `transport-take 218204 dock=0` |
+| Ironforge tram station | Stormwind tram station | `transport-take 218204 dock=1` |
 
 Use `dock=NODE` when the route has multiple stops on the same map.
 `transports ENTRY` lists the node numbers. A map ID that matches several
@@ -322,7 +325,31 @@ connecting movement, then continues on foot after disembarkation. Its
 explicit `timeout=SECONDS` remains fixed. `transports` lists additional
 routes and schedules.
 
+### Deeprun Tram
+
+Re-export `travel-transports.json` and include `TransportAnimation.dbc`
+in the active client data to use the Deeprun Tram. Inside map 369,
+`transports` lists the middle car on each track, 218204 and 218205,
+with named stations and estimated arrival times. `dock=0` is Ironforge
+and `dock=1` is Stormwind for both cars.
+
+`travel-to 369 X,Y,Z` can plan the tram ride between the two platforms
+and walk to coordinates on arrival. From either city, `travel-to 369`
+selects a nearby tram entrance. Inside the tram map, `travel-to 0`
+selects the city exit nearest the character.
+
 ## Live check
+
+Two ordinary characters rode the Deeprun Tram in opposite directions
+on the isolated 5.4.8 realm. One used the Stormwind entrance, boarded
+the planned car and walked to the requested point after disembarking
+on the Ironforge platform. Realm GPS confirmed the character moving
+through the tunnel during the ride. The other used the middle car on
+the opposite track with `transport-take 218205 dock=1`. Both station
+positions matched the realm GPS readings after disembarking. One
+character used the Ironforge exit, and both logout saves cleared the
+transport attachment. The fixture placed the characters at their starting
+locations.
 
 An ordinary level 90 character on an isolated 5.4.8 realm walked through
 the Dark Portal to Outland and back. In a second route, one command walked
