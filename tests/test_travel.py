@@ -203,7 +203,7 @@ class TransportRouteTests(unittest.TestCase):
         distant = edge(6, 0, 950, 530, 10)
         plan = travel.plan_route([self.reverse, self.ship, distant, nearby], 1, self.ship.entrance, 530)
         self.assertEqual(plan, [self.ship, nearby])
-        self.assertEqual(travel._describe(self.ship)["expected_arrival"], self.ship.destination)
+        self.assertEqual(travel.describe_leg(self.ship)["expected_arrival"], self.ship.destination)
 
 
     def test_unreachable_pier_allows_replanning_on_land(self):
@@ -218,7 +218,7 @@ class TransportRouteTests(unittest.TestCase):
 
         with patch.object(travel, "_cross_transport", return_value={"status": "pier_unreachable"}), \
                 patch.object(travel, "_cross", side_effect=cross):
-            result = travel._travel(world, [self.ship, gate], 0, None, 300)
+            result = travel.follow_route(world, [self.ship, gate], 0, None, 300)
         self.assertEqual(result["status"], "arrived")
         self.assertEqual(result["unavailable_transport_spawns"], [7])
         self.assertEqual([leg["kind"] for leg in result["legs"]], ["transport", "area_trigger"])

@@ -5,7 +5,7 @@ import math
 import time
 
 from wowcli.gameplay import flight_packets as packets
-from wowcli.gameplay import flight_route, movement_root
+from wowcli.gameplay import flight_journey, flight_route, movement_root
 from wowcli.gameplay.flight_route import GROUND_CLEARANCE, LANDING_LIFT, MAP_COORD_LIMIT, _clear_route, _surface, plan_flight
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -145,19 +145,27 @@ class Flight:
         return None
 
     def _route_command(self, world, verb, args, observe_mount, terrain, collision):
-        destination, timeout = _arguments(verb, args)
+        target_map, destination, spell, timeout = flight_journey.arguments(verb, args, DEFAULT_TIMEOUT)
+        if target_map is None:
+            target_map = world.map_id
+        if target_map != world.map_id or spell is not None:
+            if verb == "fly-route":
+                plan = flight_journey.preview(world, target_map, destination, terrain, collision)
+                emit_data(world, "flight_plan", plan)
+            else:
+                result = flight_journey.follow(world, self, target_map, destination, spell, timeout,
+                                               observe_mount, terrain, collision)
+                emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount),
+                                                       command=verb, **result))
+            return
+
         status = self._readiness(world, observe_mount) if verb == "fly-travel" else None
         if status:
             plan = {"status": status}
         elif world.map_id is None or world.pos is None:
             plan = {"status": "position_unavailable"}
-        elif terrain is None:
-            plan = {"status": "terrain_unavailable"}
         else:
-            try:
-                plan = plan_flight(terrain, world.map_id, world.pos, destination, collision)
-            except (OSError, RuntimeError, ValueError):
-                plan = {"status": "terrain_unavailable"}
+            plan = flight_journey.plan_local(terrain, world.map_id, world.pos, destination, collision)
         if verb == "fly-route":
             emit_data(world, "flight_plan", plan)
             return
@@ -315,14 +323,12 @@ def _arguments(verb, args):
         value = float(args[0]) if args else 12.0
         if not math.isfinite(value) or value < GROUND_CLEARANCE:
             raise ValueError("takeoff height must be at least two yards")
-    elif verb == "fly-to" or verb in ROUTE_COMMANDS:
-        names = "X,Y,Z" if verb == "fly-to" else "X,Y"
+    elif verb == "fly-to":
         if len(args) != 1:
-            suffix = "" if verb == "fly-route" else " [timeout=SECONDS]"
-            raise ValueError(f"usage: {verb} {names}{suffix}")
-        value = tuple(float(piece) for piece in args[0].split(","))
-        if len(value) != names.count(",") + 1 or not all(math.isfinite(point) for point in value):
-            raise ValueError(f"destination must contain finite {names} coordinates")
+            raise ValueError("usage: fly-to X,Y,Z [timeout=SECONDS]")
+        value = tuple(map(float, args[0].split(",")))
+        if len(value) != 3 or not all(math.isfinite(point) for point in value):
+            raise ValueError("destination must contain finite X,Y,Z coordinates")
         if any(abs(point) > MAP_COORD_LIMIT for point in value[:2]):
             raise ValueError("destination is outside the map bounds")
     else:

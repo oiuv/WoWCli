@@ -1,6 +1,7 @@
 """Read the mount collection and verify riding state on the 18414 realm."""
 
 import struct
+import time
 
 from wowcli.session import emit_data
 
@@ -25,6 +26,13 @@ def collection(world):
     except (OSError, ValueError, struct.error) as exc:
         return {"spellbook_received": world.play.spellbook_seen, "catalog_error": str(exc), "mounts": []}
     return {"spellbook_received": world.play.spellbook_seen, "catalog_error": None, "mounts": spells}
+
+
+def active_spell(world):
+    mounted_spells = {row["spell_id"] for row in collection(world)["mounts"]}
+    auras = world.play.combat.auras.get(world.char_guid, {})
+    active = {aura["spell_id"] for _, aura in auras.values()} & mounted_spells
+    return active.pop() if len(active) == 1 else None
 
 
 def _spell_id(world, query):
@@ -88,6 +96,11 @@ def execute(world, verb, args, flags_field, display_field):
     if not query:
         raise ValueError("usage: mount SPELL_ID_OR_NAME")
     spell = _spell_id(world, query)
+    emit_data(world, "mount_result", summon(world, spell, observe, 10.0))
+
+
+def summon(world, spell, observe, timeout):
+    current = observe()
     result = {"spell_id": spell}
     if current["on_taxi"]:
         status = "on_taxi"
@@ -95,14 +108,20 @@ def execute(world, verb, args, flags_field, display_field):
         status = "already_mounted"
     elif world.play.spellbook_seen and spell not in world.play.known_spells:
         status = "not_known"
+    elif current["mounted"] is None:
+        status = "character_unavailable"
+    elif timeout <= 0:
+        status = "timed_out"
     else:
-        cast = world.casts.run(world, spell, None, 8.0)
-        if cast["status"] != "rejected" and not observe()["mounted"]:
-            world.play._wait(lambda: observe()["mounted"] is True, 2.0)
+        deadline = time.monotonic() + timeout
+        cast = world.casts.run(world, spell, None, min(8.0, timeout))
+        remaining = max(0.0, deadline - time.monotonic())
+        if cast["status"] != "rejected" and not observe()["mounted"] and remaining:
+            world.play._wait(lambda: observe()["mounted"] is True, min(2.0, remaining))
         current = observe()
         if cast["status"] == "rejected":
             status = "rejected"
             result["reason"] = cast["reason"]
         else:
             status = "mounted" if current["mounted"] else "unconfirmed"
-    emit_data(world, "mount_result", dict(current, **result, status=status))
+    return dict(current, **result, status=status)

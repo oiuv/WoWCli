@@ -69,8 +69,8 @@ The mount appears in `mounts` when the realm adds its spell to your spellbook.
 | `fly-takeoff [HEIGHT] [timeout=SECONDS]` | Climb above the local ground on a flight-authorized mount. The default height is 12 yards. |
 | `fly-to X,Y,Z [timeout=SECONDS]` | Fly a straight segment to absolute coordinates on the current map. |
 | `fly-land [timeout=SECONDS]` | Descend to the surface below and resume ground movement while mounted. |
-| `fly-route X,Y` | Preview the takeoff, any detour waypoints, and the landing on the current map. |
-| `fly-travel X,Y [timeout=SECONDS]` | Follow the planned route to a landing at those coordinates. |
+| `fly-route [MAP_ID] X,Y` | Preview the local flight or list crossings and the estimated arrival flight for another map. |
+| `fly-travel [MAP_ID] X,Y [mount=SPELL_ID] [timeout=SECONDS]` | Follow the route and land at the coordinates. Supply a known mount spell to summon it if unmounted at the destination. |
 
 Summon your flying mount with `mount` and check `fly-state` for
 `flight_authorized=true`. The realm determines flight permission and speed
@@ -90,6 +90,25 @@ A preview with `collision=terrain_only` uses terrain samples. Static model
 checks cover the structures and objects stored in the extracted VMAP tiles.
 Choose an open landing point, especially around moving objects or vehicles.
 
+For a destination on another map, for example
+`fly-travel 530 -248.113,1022.9 mount=32235 timeout=100`, the route uses the same
+portals and scheduled transports as `travel-to`. The character can fly toward a
+crossing when a reachable landing point is available, then uses the native
+crossing on the ground. After crossing, the client checks the confirmed map
+and flight permission. If the arrival is covered, it can walk to a nearby
+takeoff point along a complete navmesh path. The in-game flying skill for the
+destination is required. If the realm removes the mount in transit, the client
+can summon the supplied spell or the mount it identified before departure.
+
+The cross-map `flight_plan` reports the crossings and an `arrival_preview`
+based on the expected portal exit or pier. The `flight_result` includes the
+confirmed `legs`, observed `flight_start`, any `ground_takeoff`,
+and the recalculated `flight_plan`. A failed stage preserves the crossings
+already observed. The command shares one timeout across crossings, mounting
+and flight.
+
+### Live flight checks
+
 On an isolated 5.4.8 realm an ordinary character used a Golden Gryphon to
 take off, fly to a waypoint, land and walk. A second ordinary session saw
 the airborne and grounded coordinates from the realm. A ground mount could
@@ -104,6 +123,15 @@ Near Northshire, the static mesh of an Elwynn tree blocked a straight flight.
 The client rejected that waypoint before sending movement. An ordinary
 character then used `fly-travel` to detour and land, and a second session
 observed the turn and final coordinates from the isolated realm.
+
+During the 5.4.8 live check, an ordinary character crossed the Dark Portal
+from the Eastern Kingdoms to Outland. The confirmed exit was under the portal
+structure. The client navigated to open ground, flew at 109.7 yards and landed
+at the requested coordinates. A second ordinary session independently saw the
+flight and landing on map 530.
+A second run confirmed flying to a reachable landing point before crossing.
+The character also crossed on foot, summoned the Golden Gryphon in Outland,
+and completed the destination flight.
 
 ## Hearthstone
 

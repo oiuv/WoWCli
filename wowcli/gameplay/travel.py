@@ -52,7 +52,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
         previous_edge = by_id.get(node)
         map_id, position = (previous_edge.target_map, previous_edge.destination) if previous_edge else (source_map, source)
         if map_id == target_map:
-            tail = math.dist(position, destination) / GROUND_SPEED_ESTIMATE if destination is not None else 0.0
+            tail = math.dist(position[:len(destination)], destination) / GROUND_SPEED_ESTIMATE if destination is not None else 0.0
             enqueue(finish, node, (hops, seconds + tail))
             continue
         for edge in departures[map_id]:
@@ -62,7 +62,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
     return None
 
 
-def _describe(portal):
+def describe_leg(portal):
     result = {"kind": portal.key[0], "name": portal.name, "from_map_id": portal.source_map,
               "entrance": portal.entrance, "to_map_id": portal.target_map, "expected_arrival": portal.destination}
     if isinstance(portal, transport_ride.TransportLeg):
@@ -91,8 +91,7 @@ def _near_side(trigger, position):
     return x + dx * ratio, y + dy * ratio
 
 
-def _entrance(world, trigger):
-    position = world.pos
+def reachable_trigger(world, trigger, position):
     for x, y in dict.fromkeys((_near_side(trigger, position), trigger.center[:2])):
         for height in dict.fromkeys((position[2], trigger.center[2])):
             path, _ = world.play.nav_path(position, (x, y, height), allow_partial=False)
@@ -126,7 +125,7 @@ def _cross(world, portal, remaining):
         return record is not None and record is not previous
 
     if not trigger.contains(world.pos):
-        goal = _entrance(world, trigger)
+        goal = reachable_trigger(world, trigger, world.pos)
         if goal is None:
             return {"status": "entrance_unreachable"}
         play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
@@ -225,7 +224,12 @@ def _cross_transport(world, leg, deadline):
     return result
 
 
-def _travel(world, edges, target_map, destination, timeout):
+def follow_route(world, edges, target_map, destination, timeout, *, routing_destination=None, approach=None):
+    """Cross maps and optionally walk to the final position.
+
+    Callers can rank arrivals by an XY destination and supply movement before a crossing.
+    Portal interaction and boarding stay in this function.
+    """
     report = {"legs": [], "unreachable_triggers": [], "unavailable_portal_spawns": [],
               "unavailable_gossip_spawns": [], "unavailable_transport_spawns": []}
     excluded = set()
@@ -234,13 +238,24 @@ def _travel(world, edges, target_map, destination, timeout):
     def remaining():
         return max(0.0, deadline - time.monotonic())
 
+    routing_destination = destination if routing_destination is None else routing_destination
     while world.map_id != target_map:
         if not remaining():
             return dict(report, status="timed_out")
-        route = plan_route(edges, world.map_id, world.pos, target_map, destination, excluded)
+        route = plan_route(edges, world.map_id, world.pos, target_map, routing_destination, excluded)
         if not route:
             return dict(report, status="route_unavailable")
         edge = route[0]
+        leg = describe_leg(edge)
+        if approach is not None:
+            leg["approach"] = approach(edge, remaining)
+            if leg["approach"]["status"] != "ready":
+                status = leg["approach"]["status"]
+                report["legs"].append(dict(leg, status=status))
+                return dict(report, status=status)
+            if not remaining():
+                report["legs"].append(dict(leg, status="timed_out"))
+                return dict(report, status="timed_out")
         if isinstance(edge, transport_ride.TransportLeg):
             outcome = _cross_transport(world, edge, deadline)
         elif isinstance(edge, GameObjectPortal):
@@ -249,7 +264,7 @@ def _travel(world, edges, target_map, destination, timeout):
             outcome = _cross_gossip(world, edge, remaining)
         else:
             outcome = _cross(world, edge, remaining)
-        report["legs"].append(dict(_describe(edge), **outcome))
+        report["legs"].append(dict(leg, **outcome))
         status = outcome["status"]
         if status in {"entrance_unreachable", "portal_unavailable", "gossip_option_unavailable"}:
             excluded.add(edge.key)
@@ -283,7 +298,7 @@ def _travel(world, edges, target_map, destination, timeout):
     return dict(report, status=status)
 
 
-def _available_edges(catalog):
+def available_edges(catalog):
     try:
         portals = list(catalog.travel_portals)
     except (OSError, ValueError, struct.error):
@@ -313,19 +328,19 @@ def execute(world, verb, args):
     if world.map_id is None or world.pos is None or world.play.pending_worldport is not None:
         emit_data(world, event, dict(result, status="position_unavailable"))
         return
-    edges = _available_edges(world.client_catalog) if world.map_id != target_map else []
+    edges = available_edges(world.client_catalog) if world.map_id != target_map else []
     if world.map_id != target_map and not edges:
         emit_data(world, event, dict(result, status="portal_data_unavailable"))
         return
 
     if verb == "travel-route":
         route = plan_route(edges, world.map_id, world.pos, target_map, destination)
-        legs = [_describe(edge) for edge in route or ()]
+        legs = [describe_leg(edge) for edge in route or ()]
         result.update(status="planned" if route is not None else "route_unavailable", from_map_id=world.map_id,
                       legs=legs, portals=[leg for leg in legs if leg["kind"] != "transport"])
     elif world.play.is_dead() or world.play.on_taxi() or world.on_transport or world.play.vehicle:
         result.update(status="character_unavailable")
     else:
-        result.update(_travel(world, edges, target_map, destination, timeout),
+        result.update(follow_route(world, edges, target_map, destination, timeout),
                       map_id=world.map_id, position=world.pos)
     emit_data(world, event, result)
