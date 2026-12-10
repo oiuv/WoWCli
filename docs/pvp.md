@@ -117,6 +117,20 @@ A realm that supplies only the default Nagrand world states reports
 `awaiting_world_states`. Entering another Outland zone clears the
 Halaa objectives and selects any objectives that belong to the new zone.
 
+## Zangarmarsh
+
+In Zangarmarsh, `pvp-status` names the East and West Beacons, the Twin
+Spire Graveyard and each faction's scout flag indicator. The real-time
+capture bar belongs to the beacon nearest the current player. Its
+percentage runs from 0 (Horde) to 100 (Alliance).
+
+The scout indicator reports the realm's map state. To verify a flag
+pickup, read `personal_standard`. The field reports a faction and spell
+ID when the character's aura is active. It reports `not_active` when
+the realm has supplied a full aura baseline and the flag is absent.
+The graveyard owner changes when the realm accepts the flag capture.
+Refresh is passive, and leaving the zone clears its objectives.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -379,3 +393,17 @@ guard. Both sides received the change from 11 to 10 guards. The Alliance
 character entered Hellfire Peninsula and saw its tower states instead
 of Halaa's objectives. The fixture positioned the characters, shortened
 the capture timer and reduced guard health.
+
+On an isolated 5.4.8 realm, an ordinary Alliance character captured
+both Zangarmarsh beacons. The scout indicator became ready and the scout
+offered the flag option. Selecting it produced no flag aura. In this
+realm's `OPvPCapturePointZM_GraveYard::HandleGossipOption`, the server
+compares creature entry IDs with scout slot values 0 and 1.
+
+The fixture then gave that character the standard spell for the rest
+of the live test. WoWCli read the active Alliance standard aura.
+The character used Opening on the neutral graveyard banner, the realm
+changed the graveyard to Alliance, and the character's flag aura
+cleared. A Horde observer received the ownership change. Entering
+Nagrand cleared the Zangarmarsh state. The fixture positioned the
+characters and shortened the beacon capture time.

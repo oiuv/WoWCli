@@ -593,3 +593,46 @@ class OutdoorBattlefieldTests(unittest.TestCase):
         self.assertEqual(self.match.snapshot(self.world)["status"], "awaiting_world_states")
         self.assertEqual(self.match.snapshot(self.world)["objectives"], {})
         self.assertEqual(self.events, [])
+
+    def test_zangarmarsh_tracks_both_beacons_and_separates_scout_from_carried_flag(self):
+        self.world.map_id = 530
+        self.world.char_guid = 7
+        combat = SimpleNamespace(auras={9: {0: (0, {"spell_id": 32431})}}, complete_auras={7})
+        self.world.play = SimpleNamespace(combat=combat)
+        self.snapshot(3521, {2653: 1, 2652: 1, 2646: 1, 2647: 1, 2656: 1, 2657: 1})
+        for field, value in ((2652, 0), (2650, 1), (2646, 0), (2644, 1), (2655, 1),
+                             (2656, 0), (2533, 1), (2534, 70), (2535, 20)):
+            self.match.observe_world_state(self.world, field, value)
+        self.match.execute(self.world, ["refresh"])
+        status = self.events[-1][1]
+        self.assertEqual((status["battlefield"], status["refresh"]), ("zangarmarsh", "passive"))
+        self.assertEqual(status["objectives"], {
+            "east_beacon": "alliance", "west_beacon": "alliance", "twin_spire_graveyard": "neutral",
+            "east_beacon_capture_bar_visible": 1, "east_beacon_capture_progress": 70,
+            "east_beacon_neutral_percent": 20, "alliance_scout_flag_ready": True, "horde_scout_flag_ready": False,
+        })
+        self.assertEqual(status["personal_standard"]["status"], "not_active")
+        combat.auras[7] = {0: (0, {"spell_id": 32430})}
+        carrier = self.match.snapshot(self.world)
+        self.assertEqual(carrier["personal_standard"], {"status": "carrying", "faction": "alliance", "spell_id": 32430})
+        self.match.observe_world_state(self.world, 2647, 0)
+        self.match.observe_world_state(self.world, 2648, 1)
+        combat.auras[7].clear()
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["twin_spire_graveyard"], "alliance")
+        self.assertEqual(self.match.snapshot(self.world)["personal_standard"]["status"], "not_active")
+
+        self.snapshot(3518, {2493: 15, 2671: 1})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["battlefield"], "halaa")
+        self.assertNotIn("personal_standard", status)
+        self.assertNotIn("east_beacon", status["objectives"])
+
+    def test_zangarmarsh_waits_on_the_default_world_state_packet(self):
+        self.world.map_id = 530
+        self.snapshot(3521, {2653: 1, 2651: 1, 2645: 1, 2649: 1, 2656: 1, 2657: 1,
+                             2527: 0, 2528: 0, 2529: 0, 2533: 0, 2534: 0, 2535: 0})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["status"], "awaiting_world_states")
+        self.assertEqual(status["objectives"], {})
+        self.assertNotIn("personal_standard", status)
+        self.assertEqual(self.events, [])
