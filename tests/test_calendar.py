@@ -77,3 +77,30 @@ class CalendarTests(unittest.TestCase):
             result = client._event_command(world, BitWriter, 0, "calendar-rsvp", "12", ["accept"])
         self.assertEqual(result["status"], "responded")
         world.send_packet.assert_called_once_with(wire.RSVP, struct.pack("<QQB", 12, 56, 1))
+
+    def test_guild_publication_requires_the_current_rank_right(self):
+        world = SimpleNamespace(
+            send_packet=Mock(),
+            guild=SimpleNamespace(read_permissions=Mock(return_value={"rights": 0x43})),
+        )
+        client = calendar.Calendar()
+        with (patch.object(client, "_list", return_value={"realm_time": "2026-12-10T08:00"}),
+              patch.object(calendar, "membership", return_value=300)):
+            with self.assertRaisesRegex(calendar.CalendarOutcome, "permission_denied"):
+                client._create(world, BitWriter, (0, 1, 2),
+                               ["Practice", "at=2026-12-11T08:00", "scope=guild"])
+        world.send_packet.assert_not_called()
+
+    def test_signup_requires_the_event_guild_and_preserves_existing_attendees(self):
+        world = SimpleNamespace(char_guid=17, send_packet=Mock())
+        client = calendar.Calendar()
+        event = {"event_id": "12", "flags": 0x400, "guild_guid": "300", "at": "2026-12-11T08:00", "invites": []}
+        with patch.object(calendar, "membership", return_value=301):
+            with self.assertRaisesRegex(calendar.CalendarOutcome, "guild_event_required"):
+                client._signup(world, BitWriter, 0, event, None, "2026-12-10T08:00", False)
+        own = {"invite_id": "9", "invite_status": "tentative"}
+        with patch.object(calendar, "membership", return_value=300):
+            result = client._signup(world, BitWriter, 0, event, own, "2026-12-10T08:00", False)
+        self.assertEqual(result["status"], "already_participating")
+        world.send_packet.assert_not_called()
+        self.assertEqual(wire.encode_signup(BitWriter, "12", True), struct.pack("<QB", 12, 0x80))

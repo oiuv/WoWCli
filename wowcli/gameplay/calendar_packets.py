@@ -11,6 +11,7 @@ GET_CALENDAR, CALENDAR = 0x1F9F, 0x1A0A
 GET_EVENT, EVENT = 0x030C, 0x12AE
 ADD_EVENT, UPDATE_EVENT, REMOVE_EVENT = 0x0A37, 0x1F8D, 0x0C61
 INVITE, INVITE_RESULT, RSVP, REMOVE_INVITE = 0x1D8E, 0x15C3, 0x1FB8, 0x0962
+SIGNUP = 0x01E3
 GET_PENDING, PENDING, ERROR = 0x0813, 0x0A3F, 0x142A
 INVITE_ALERT, UPDATE_ALERT, REMOVE_ALERT, UNINVITE_ALERT = 0x0A9F, 0x0A0E, 0x049B, 0x122B
 REPLIES = {
@@ -309,12 +310,12 @@ def decode_error(reader):
     return {"command_code": command, "error_code": error, "detail": _text(reader, size)}
 
 
-def encode_add(writer, own_guid, event):
+def encode_add(writer, own_guid, event, flags):
     title = event["title"].encode()
     description = event["description"].encode()
     guid = _packed_bytes(own_guid)
     header = struct.pack(
-        "<IIiIB", 100, 0, event["dungeon"], encode_time(event["at"]), TYPES.index(event["type"]),
+        "<IIiIB", 100, flags, event["dungeon"], encode_time(event["at"]), TYPES.index(event["type"]),
     )
     bits = writer()
     bits.bits(1, 22)
@@ -355,6 +356,12 @@ def encode_invite(writer, event_id, own_invite_id, name, guild_event):
     bits.bits(len(name), 9)
     bits.bit(guild_event)
     return struct.pack("<QQ", int(event_id), int(own_invite_id)) + bits.flush() + name
+
+
+def encode_signup(writer, event_id, tentative):
+    bits = writer()
+    bits.bit(tentative)
+    return struct.pack("<Q", int(event_id)) + bits.flush()
 
 
 def encode_uninvite(writer, event_id, own_invite_id, invite):

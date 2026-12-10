@@ -12,10 +12,11 @@ USAGE = {
     "calendar-list": "",
     "calendar-pending": "",
     "calendar-event": "EVENT_ID",
-    "calendar-create": '"TITLE" at=YYYY-MM-DDTHH:MM [type=TYPE] [description="TEXT"] [dungeon=ID]',
+    "calendar-create": '"TITLE" at=YYYY-MM-DDTHH:MM [type=TYPE] [description="TEXT"] [dungeon=ID] [scope=personal|guild]',
     "calendar-edit": 'EVENT_ID [title="TITLE"] [at=YYYY-MM-DDTHH:MM] [type=TYPE] [description="TEXT"] [dungeon=ID]',
     "calendar-invite": "EVENT_ID PLAYER",
     "calendar-rsvp": "EVENT_ID accept|tentative|decline",
+    "calendar-signup": "EVENT_ID [tentative]",
     "calendar-uninvite": "EVENT_ID INVITE_ID",
     "calendar-cancel": "EVENT_ID confirm=1",
 }
@@ -23,6 +24,7 @@ COMMANDS = USAGE.keys()
 _EVENT_FIELDS = ("title", "description", "at", "type", "dungeon")
 _RSVP = {"accept": "accepted", "tentative": "tentative", "decline": "declined"}
 _GUILD_EVENT = 0x400
+_CREATE_GUILD_EVENT = 0x00100000
 _LOCKED = 0x10
 _READERS = {
     wire.CALENDAR: wire.decode_calendar,
@@ -38,7 +40,7 @@ _ALERTS = {
     wire.UNINVITE_ALERT: ("calendar_invitation_removed", wire.decode_uninvite_alert),
 }
 _ERRORS = {
-    5: "permission_denied", 6: "event_not_found", 7: "not_invited",
+    5: "permission_denied", 6: "event_not_found", 7: "not_invited", 9: "not_in_guild",
     10: "already_invited", 11: "player_not_found", 12: "different_faction",
     13: "ignored", 14: "invite_limit", 16: "invalid_date", 17: "invalid_time",
     19: "title_required", 20: "event_passed", 21: "event_locked",
@@ -124,8 +126,13 @@ class Calendar:
         else:
             event, decode = _ALERTS[opcode]
             payload = decode(reader)
-            if opcode != wire.INVITE_ALERT or payload["creator_guid"] != str(world.char_guid):
-                emit_data(world, event, payload)
+            if opcode == wire.INVITE_ALERT:
+                if payload["creator_guid"] == str(world.char_guid):
+                    return
+                if payload["flags"] & _GUILD_EVENT and payload["rank"] == 2:
+                    event = "calendar_guild_event_published"
+                    payload = {key: value for key, value in payload.items() if key != "invite_id"}
+            emit_data(world, event, payload)
 
     def _server_error(self):
         result = self.replies.pop(wire.ERROR, None)
@@ -184,7 +191,7 @@ class Calendar:
             own_guild == "0" or event["guild_guid"] != own_guild
         ):
             raise CalendarOutcome("event_not_visible", event_id=event_id)
-        return event, own_invite
+        return event, own_invite, snapshot.get("realm_time")
 
     def _with_names(self, world, event):
         names = world.social.names
@@ -202,19 +209,36 @@ class Calendar:
             invites=[dict(row, player=known.get(int(row["invitee_guid"]))) for row in event["invites"]],
         )
 
-    def _create(self, world, writer, guild_field, args):
+    def _create(self, world, writer, guild_fields, args):
         title = _text(args[0], "Title", 255, required=True)
-        options = _options(args[1:], {"at", "type", "description", "dungeon"})
+        options = _options(args[1:], {"at", "type", "description", "dungeon", "scope"})
+        scope = options.pop("scope", "personal")
+        if scope not in {"personal", "guild"}:
+            raise ValueError("Choose scope=personal or scope=guild.")
         if "at" not in options:
             raise ValueError("Enter the event time with at=YYYY-MM-DDTHH:MM.")
         expected = {"type": "other", "description": "", "dungeon": -1, "title": title, **options}
+        guild_field = guild_fields[0]
         snapshot = self._list(world, guild_field)
         if snapshot["realm_time"] and expected["at"] < snapshot["realm_time"]:
             raise CalendarOutcome("event_passed", realm_time=snapshot["realm_time"])
-        body = wire.encode_add(writer, world.char_guid, expected)
+        guild_guid = 0
+        flags = 0
+        if scope == "guild":
+            guild_guid = membership(world, guild_field)
+            if not guild_guid:
+                raise CalendarOutcome("not_in_guild")
+            permissions = world.guild.read_permissions(world, guild_fields)
+            if permissions is None or membership(world, guild_field) != guild_guid:
+                raise CalendarOutcome("permissions_unconfirmed")
+            if not permissions["rights"] & _CREATE_GUILD_EVENT:
+                raise CalendarOutcome("permission_denied")
+            flags = _GUILD_EVENT
+        body = wire.encode_add(writer, world.char_guid, expected, flags)
         result = self._request(
             world, wire.ADD_EVENT, wire.EVENT, body,
             lambda row: row["send_type"] == 1 and row["creator_guid"] == str(world.char_guid)
+            and row["guild_guid"] == str(guild_guid) and row["flags"] == flags
             and _matches(row, expected), mutation=True,
         )
         return {"status": "created", "event": self._with_names(world, result)}
@@ -282,6 +306,32 @@ class Calendar:
             raise CalendarOutcome("unconfirmed")
         return {"status": "responded", "invite": invite}
 
+    def _signup(self, world, writer, guild_field, event, own_invite, realm_time, tentative):
+        guild_guid = membership(world, guild_field)
+        if not event["flags"] & _GUILD_EVENT or not guild_guid or event["guild_guid"] != str(guild_guid):
+            raise CalendarOutcome("guild_event_required")
+        status = "tentative" if tentative else "signed_up"
+        if own_invite is not None:
+            old_status = own_invite["invite_status"]
+            outcome = "unchanged" if status == old_status else "already_participating"
+            return {"status": outcome, "invite_status": old_status, "invite_id": own_invite["invite_id"]}
+        if event["flags"] & _LOCKED:
+            raise CalendarOutcome("event_locked")
+        if event["at"] and realm_time and event["at"] < realm_time:
+            raise CalendarOutcome("event_passed", realm_time=realm_time)
+        own = str(world.char_guid)
+        if any(row["invitee_guid"] == own for row in event["invites"]):
+            raise CalendarOutcome("already_participating")
+        world.send_packet(wire.SIGNUP, wire.encode_signup(writer, event["event_id"], tentative))
+        confirmed = self._detail(world, event, mutation=True)
+        invite = next((
+            row for row in confirmed["invites"]
+            if row["invitee_guid"] == own and row["invite_status"] == status
+        ), None)
+        if invite is None:
+            raise CalendarOutcome("unconfirmed")
+        return {"status": "signed_up", "invite": invite}
+
     def _uninvite(self, world, writer, event, own_invite_id, invite_id):
         invite = next((row for row in event["invites"] if row["invite_id"] == invite_id), None)
         if invite is None:
@@ -306,8 +356,10 @@ class Calendar:
     def _event_command(self, world, writer, guild_field, verb, event_id, args):
         if verb == "calendar-cancel" and args != ["confirm=1"]:
             raise ValueError("Use calendar-cancel EVENT_ID confirm=1.")
-        organizer = verb not in {"calendar-event", "calendar-rsvp"}
-        event, own_invite = self._choose_event(world, guild_field, event_id, organizer=organizer)
+        if verb == "calendar-signup" and args not in ([], ["tentative"]):
+            raise ValueError("Use calendar-signup EVENT_ID [tentative].")
+        organizer = verb not in {"calendar-event", "calendar-rsvp", "calendar-signup"}
+        event, own_invite, realm_time = self._choose_event(world, guild_field, event_id, organizer=organizer)
         own_invite_id = own_invite["invite_id"] if own_invite else "0"
         if verb == "calendar-event":
             return {"status": "ok", "event": self._with_names(world, event)}
@@ -317,31 +369,38 @@ class Calendar:
             return self._invite(world, writer, event, own_invite_id, args[0])
         if verb == "calendar-rsvp":
             return self._rsvp(world, event, own_invite, args[0])
+        if verb == "calendar-signup":
+            return self._signup(world, writer, guild_field, event, own_invite, realm_time, bool(args))
         if verb == "calendar-uninvite":
             return self._uninvite(world, writer, event, own_invite_id, _id(args[0]))
         return self._cancel(world, guild_field, event, own_invite_id)
 
-    def execute(self, world, writer, guild_field, verb, line):
+    def execute(self, world, writer, guild_fields, verb, line):
         args = shlex.split(line)[1:]
         required = {
             "calendar-list": 0, "calendar-pending": 0, "calendar-event": 1,
             "calendar-invite": 2, "calendar-rsvp": 2, "calendar-uninvite": 2, "calendar-cancel": 2,
         }
-        wrong_length = len(args) != required[verb] if verb in required else len(args) < 2
-        if wrong_length:
+        if verb in required:
+            valid = len(args) == required[verb]
+        elif verb == "calendar-signup":
+            valid = len(args) in (1, 2)
+        else:
+            valid = len(args) >= 2
+        if not valid:
             raise ValueError(f"Usage: {verb} {USAGE[verb]}".rstrip())
         self.replies.pop(wire.ERROR, None)
         event_id = None
         try:
             if verb == "calendar-list":
-                result = dict(self._list(world, guild_field), status="ok")
+                result = dict(self._list(world, guild_fields[0]), status="ok")
             elif verb == "calendar-pending":
                 result = dict(self._request(world, wire.GET_PENDING, wire.PENDING), status="ok")
             elif verb == "calendar-create":
-                result = self._create(world, writer, guild_field, args)
+                result = self._create(world, writer, guild_fields, args)
             else:
                 event_id = _id(args[0])
-                result = self._event_command(world, writer, guild_field, verb, event_id, args[1:])
+                result = self._event_command(world, writer, guild_fields[0], verb, event_id, args[1:])
         except CalendarOutcome as outcome:
             result = outcome.result
         if event_id is not None:

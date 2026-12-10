@@ -4787,7 +4787,8 @@ def run_verb(w, args_cli, line, *, strict=False):
     elif verb in guild.COMMANDS:
         w.guild.execute(w, BitWriter, (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL), verb, rest)
     elif verb in calendar.COMMANDS:
-        w.calendar.execute(w, BitWriter, UF_OBJECT_DATA, verb, line)
+        fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
+        w.calendar.execute(w, BitWriter, fields, verb, line)
     elif verb in guild_finder.COMMANDS:
         fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
         w.guild_finder.execute(w, BitWriter, fields, UF_UNIT_LEVEL, verb, line)
