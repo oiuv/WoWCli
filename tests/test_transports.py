@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from wowcli.gameplay import transport_ride, transports
 from wowcli.transport_data import (
-    Dock, PathNode, Route, _orgrimmar_docks, _rest_windows, _schedule, _undercity_docks, load_routes,
+    Dock, PathNode, Route, _local_routes, _orgrimmar_docks, _rest_windows, _schedule, _undercity_docks, load_routes,
 )
 
 
@@ -127,9 +127,25 @@ class TransportScheduleTests(unittest.TestCase):
         period = 33333
         sequence = [(0, zero), (2133, zero), (13967, upper), (19133, upper),
                     (30800, below_landing), (period, below_landing)]
-        row = {"origin": (1755.31, -4396.6, 42.35), "orientation": 3.74}
+        row = {"entry": 206610, "origin": (1755.31, -4396.6, 42.35), "orientation": 3.74}
         lower, upper = _orgrimmar_docks(row, _rest_windows(sequence, period))
         self.assertEqual((lower.arrival_ms, lower.departure_ms), (0, 2133))
         self.assertEqual(lower.node.position, row["origin"])
         self.assertEqual(lower.remaining_ms(33000, period), 0)
         self.assertEqual((upper.arrival_ms, upper.departure_ms), (13967, 19133))
+
+    def test_thunder_bluff_elevator_dock_order_follows_height(self):
+        records = {index: (index, 4170, frame, 0.0, 0.0, offset)
+                   for index, (frame, offset) in enumerate(((0, 0), (5000, 0), (15000, -61.244),
+                                                            (20000, -61.244), (30033, 0)))}
+        table = SimpleNamespace(fields=7, records=records, number=lambda row, column: row[column],
+                                float=lambda row, column: row[column])
+        row = {"spawn_id": 187469, "entry": 4170, "ship_name": "Mesa Elevator",
+               "display_id": 360, "origin": (-1286.24, 189.72, 130.08), "orientation": 5.20981}
+        route, = _local_routes([row], table)
+        lower, upper = route.docks
+        self.assertEqual((route.period_ms, lower.station, upper.station), (30033, "Mulgore", "Thunder Bluff"))
+        self.assertEqual((lower.arrival_ms, lower.departure_ms), (15000, 20000))
+        self.assertAlmostEqual(lower.node.position[2], 68.836)
+        self.assertEqual((upper.arrival_ms, upper.departure_ms), (0, 5000))
+        self.assertEqual(upper.node.position, row["origin"])

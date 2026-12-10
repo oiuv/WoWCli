@@ -240,8 +240,8 @@ python -m wowcli data travel-transports "C:\path\world-database.zip" --output da
 ```
 
 Use the exported file with `dbc/TaxiPathNode.dbc` for ship routes and
-`dbc/TransportAnimation.dbc` for the Deeprun Tram, Undercity elevators and
-Orgrimmar elevators in the active data directory.
+`dbc/TransportAnimation.dbc` for the Deeprun Tram and local elevators
+in the active data directory.
 `transports` lists routes with stops on the current map. Give a transport entry
 to inspect a specific route, for example `transports 20808` for Ratchet and
 Booty Bay. The structured `transport_state` output includes the route period,
@@ -363,7 +363,24 @@ For destinations on the other level near an elevator, `travel-to 1 X,Y,Z`
 compares the walkable path and the elevator route. It continues walking to
 the destination after disembarking.
 
+### Thunder Bluff elevators
+
+Re-export `travel-transports.json` to include the four Thunder Bluff
+elevators (4170, 4171, 47296 and 47297). For each elevator, `dock=0`
+is the Mulgore landing and `dock=1` is Thunder Bluff.
+
+Use `transports 4170` for the current stop estimates,
+`transport-take 4170 dock=1` to go up or `transport-take 4170 dock=0`
+to go down. From a nearby point, `travel-to 1 X,Y,Z` can route through an
+elevator and continue walking after getting off.
+
 ## Live check
+
+On the isolated 5.4.8 realm, two ordinary Horde characters rode all four
+Thunder Bluff elevators in both directions. One automatically selected an
+elevator from Mulgore and walked farther into Thunder Bluff after leaving
+the platform. Server GPS confirmed the ascent and all eight destinations.
+The logout saves recorded the final floors with no active transport.
 
 On the isolated 5.4.8 realm, two ordinary Horde characters covered both
 directions on all three Orgrimmar elevators. The test used automatic route

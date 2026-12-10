@@ -13,16 +13,18 @@ DEEPRUN_MAP = 369
 DEEPRUN_CARS = {218204, 218205}  # The middle car on each track.
 UNDERCITY_GATES = {20649: (20651, 20650), 20652: (20654, 20653), 20655: (20657, 20656)}
 ORGRIMMAR_ELEVATORS = {206608, 206609, 206610}
-ELEVATOR_ENTRIES = UNDERCITY_GATES.keys() | ORGRIMMAR_ELEVATORS
+THUNDER_BLUFF_ELEVATORS = {4170, 4171, 47296, 47297}
+ELEVATOR_ENTRIES = UNDERCITY_GATES.keys() | ORGRIMMAR_ELEVATORS | THUNDER_BLUFF_ELEVATORS
 LOCAL_TRANSPORT_MAPS = (
     dict.fromkeys(DEEPRUN_CARS, DEEPRUN_MAP)
     | dict.fromkeys(UNDERCITY_GATES, 0)
-    | dict.fromkeys(ORGRIMMAR_ELEVATORS, 1)
+    | dict.fromkeys(ORGRIMMAR_ELEVATORS | THUNDER_BLUFF_ELEVATORS, 1)
 )
 LOCAL_TRANSPORT_MODELS = (
     dict.fromkeys(DEEPRUN_CARS, 3831)
     | dict.fromkeys(UNDERCITY_GATES, 455)
     | dict.fromkeys(ORGRIMMAR_ELEVATORS, 9542)
+    | dict.fromkeys(THUNDER_BLUFF_ELEVATORS, 360)
 )
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
@@ -265,13 +267,19 @@ def _orgrimmar_docks(row, stops):
     upper = max(stops, key=lambda stop: stop[2][2], default=None)
     if lower is None or upper is None or upper[2][2] <= 0:
         return []
+    return _elevator_docks(row, (lower, upper), ("Lower Orgrimmar", "Upper Orgrimmar"))
+
+
+def _elevator_docks(row, floors, stations):
+    if len(floors) != 2:
+        return []
     docks = []
     x, y, z = row["origin"]
-    for index, (arrival, departure, offset) in enumerate((lower, upper)):
+    map_id = LOCAL_TRANSPORT_MAPS[row["entry"]]
+    for index, ((arrival, departure, offset), station) in enumerate(zip(floors, stations)):
         if departure - arrival < 2000:
             return []
-        node = PathNode(index, 1, (x, y, z + offset[2]), 0, (departure - arrival) // 1000)
-        station = ("Lower Orgrimmar", "Upper Orgrimmar")[index]
+        node = PathNode(index, map_id, (x, y, z + offset[2]), 0, (departure - arrival) // 1000)
         docks.append(Dock(node, arrival, departure, row["orientation"], station))
     return docks
 
@@ -302,9 +310,14 @@ def _local_routes(rows, table):
         elif entry in UNDERCITY_GATES:
             name = "Undercity Elevator"
             docks = _undercity_docks(row, _rest_windows(sequence, period), offsets, period)
-        else:
+        elif entry in ORGRIMMAR_ELEVATORS:
             name = "Orgrimmar Elevator"
             docks = _orgrimmar_docks(row, _rest_windows(sequence, period))
+        else:
+            name = "Thunder Bluff Elevator"
+            # The lift can start at either floor. Dock indices follow height.
+            floors = sorted(_rest_windows(sequence, period), key=lambda floor: floor[2][2])
+            docks = _elevator_docks(row, floors, ("Mulgore", "Thunder Bluff"))
         if len(docks) == 2 and {dock.node.index for dock in docks} == {0, 1}:
             yield Route(row["spawn_id"], entry, name, row["ship_name"], row["display_id"],
                         period, tuple(sorted(docks, key=lambda dock: dock.node.index)), local=True)
