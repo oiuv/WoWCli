@@ -7,6 +7,7 @@ import struct
 import time
 
 from wowcli.gameplay import transport_ride
+from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
 
@@ -70,6 +71,9 @@ def _describe(portal):
                     estimated_seconds=round(portal.estimated_seconds, 1))
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+    if isinstance(portal, GossipPortal):
+        return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, source_kind=portal.source_kind,
+                    choices=[{"menu_id": menu, "option_id": option} for menu, option in portal.choices])
     return dict(result, trigger_id=portal.trigger.id)
 
 
@@ -101,25 +105,24 @@ def _wait_arrival(world, portal, previous, remaining):
     play = world.play
 
     def arrived():
-        return play.teleport_arrival is not None and play.teleport_arrival is not previous
+        return play.cross_map_arrival is not None and play.cross_map_arrival is not previous
 
     if not arrived() and remaining() > 0:
         play._wait(arrived, min(12.0, remaining()))
     if not arrived():
         return {"status": "portal_unconfirmed"}
-    arrival = play.teleport_arrival
-    status = "arrived" if (arrival["kind"] == "cross_map" and arrival["map_id"] == portal.target_map
-                           and world.map_id == portal.target_map) else "unexpected_arrival"
+    arrival = play.cross_map_arrival
+    status = "arrived" if arrival["map_id"] == world.map_id == portal.target_map else "unexpected_arrival"
     return {"status": status, "arrival": arrival}
 
 
 def _cross(world, portal, remaining):
     play = world.play
-    previous = play.teleport_arrival
+    previous = play.cross_map_arrival
     trigger = portal.trigger
 
     def arrived():
-        record = play.teleport_arrival
+        record = play.cross_map_arrival
         return record is not None and record is not previous
 
     if not trigger.contains(world.pos):
@@ -136,12 +139,11 @@ def _cross(world, portal, remaining):
     return _wait_arrival(world, portal, previous, remaining)
 
 
-def _cross_object(world, portal, remaining):
+def _approach_interactive(world, portal, kind, remaining):
     play = world.play
-    previous = play.teleport_arrival
 
     def visible():
-        return play.nearest(portal.entry, ("go",),
+        return play.nearest(portal.entry, (kind,),
                             pred=lambda obj: math.dist(obj.position(), portal.entrance) <= 6.0)
 
     def goal():
@@ -156,18 +158,63 @@ def _cross_object(world, portal, remaining):
                                abort_fn=lambda: changed_maps() or play.is_dead() or not remaining(),
                                require_path=True)
         if changed_maps():
+            return None, {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
+        if play.is_dead():
+            return None, {"status": "character_unavailable"}
+        if outcome != "ok" and math.dist(world.pos, goal()) > 5.0:
+            return None, {"status": "entrance_unreachable"}
+    obj = visible()
+    if obj is None or math.dist(world.pos, obj.position()) > 5.0:
+        return None, {"status": "portal_unavailable"}
+    if not remaining():
+        return None, {"status": "timed_out"}
+    return obj, None
+
+
+def _cross_object(world, portal, remaining):
+    previous = world.play.cross_map_arrival
+    obj, failure = _approach_interactive(world, portal, "go", remaining)
+    if failure is not None:
+        return failure
+    world.gameobject_use(obj.guid)
+    return _wait_arrival(world, portal, previous, remaining)
+
+
+def _cross_gossip(world, portal, remaining):
+    source, failure = _approach_interactive(world, portal, portal.source_kind, remaining)
+    if failure is not None:
+        return failure
+    play = world.play
+
+    def transferring():
+        return play.pending_worldport is not None or world.map_id != portal.source_map
+
+    previous = None
+    world.gossip = None
+    play.face(source.position())
+    opener = world.gameobject_use if portal.source_kind == "go" else world.gossip_hello
+    opener(source.guid)
+    for menu_id, option_id in portal.choices:
+        def received():
+            return world.gossip is not None and world.gossip is not previous
+
+        if not received() and remaining():
+            play._wait(lambda: received() or transferring() or play.is_dead(), min(6.0, remaining()))
+        if transferring():
             return {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
         if play.is_dead():
             return {"status": "character_unavailable"}
-        if outcome != "ok" and math.dist(world.pos, goal()) > 5.0:
-            return {"status": "entrance_unreachable"}
-    obj = visible()
-    if obj is None or math.dist(world.pos, obj.position()) > 5.0:
-        return {"status": "portal_unavailable"}
-    if not remaining():
-        return {"status": "timed_out"}
-    world.gameobject_use(obj.guid)
-    return _wait_arrival(world, portal, previous, remaining)
+        if not remaining():
+            return {"status": "timed_out"}
+        menu = world.gossip if received() else None
+        if menu is None or menu["guid"] != source.guid or menu["menu"] != menu_id:
+            return {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"] if menu else None}
+        options = [row for row in menu["options"] if row["id"] == option_id]
+        if len(options) != 1 or options[0]["coded"] or options[0]["money"]:
+            return {"status": "gossip_option_unavailable", "observed_menu_id": menu_id}
+        previous, last_arrival = menu, play.cross_map_arrival
+        world.gossip_select(option_id, source.guid, menu_id)
+    return _wait_arrival(world, portal, last_arrival, remaining)
 
 
 def _cross_transport(world, leg, deadline):
@@ -180,7 +227,7 @@ def _cross_transport(world, leg, deadline):
 
 def _travel(world, edges, target_map, destination, timeout):
     report = {"legs": [], "unreachable_triggers": [], "unavailable_portal_spawns": [],
-              "unavailable_transport_spawns": []}
+              "unavailable_gossip_spawns": [], "unavailable_transport_spawns": []}
     excluded = set()
     deadline = time.monotonic() + timeout
 
@@ -198,14 +245,18 @@ def _travel(world, edges, target_map, destination, timeout):
             outcome = _cross_transport(world, edge, deadline)
         elif isinstance(edge, GameObjectPortal):
             outcome = _cross_object(world, edge, remaining)
+        elif isinstance(edge, GossipPortal):
+            outcome = _cross_gossip(world, edge, remaining)
         else:
             outcome = _cross(world, edge, remaining)
         report["legs"].append(dict(_describe(edge), **outcome))
         status = outcome["status"]
-        if status in {"entrance_unreachable", "portal_unavailable"}:
+        if status in {"entrance_unreachable", "portal_unavailable", "gossip_option_unavailable"}:
             excluded.add(edge.key)
             if isinstance(edge, GameObjectPortal):
                 report["unavailable_portal_spawns"].append(edge.spawn_id)
+            elif isinstance(edge, GossipPortal):
+                report["unavailable_gossip_spawns"].append(edge.spawn_id)
             else:
                 report["unreachable_triggers"].append(edge.trigger.id)
         elif (status in {"pier_unreachable", "insufficient_time_for_voyage"} and not world.on_transport

@@ -1,4 +1,4 @@
-"""Static destination data for natural area-trigger portals in build 18414."""
+"""Static destination data for build 18414 portal and conversation routes."""
 
 from dataclasses import dataclass
 import json
@@ -6,6 +6,7 @@ import math
 import re
 
 from wowcli.gameobject_portals import export_objects
+from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import read_world_dump
 
@@ -83,6 +84,7 @@ def export_portals(lines):
 def read_dump(path):
     result = read_world_dump(path, export_portals)
     result["gameobjects"] = read_world_dump(path, export_objects)
+    result["gossip"] = read_world_dump(path, export_gossip_portals)
     return result
 
 
@@ -123,4 +125,8 @@ def load_portals(directory, triggers, teleport_effects=()):
         portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects))
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid gameobject portal row in {FILENAME}") from exc
+    try:
+        portals.extend(load_gossip_portals(data.get("gossip", ()), teleport_effects))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"invalid gossip portal row in {FILENAME}") from exc
     return portals

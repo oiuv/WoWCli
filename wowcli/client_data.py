@@ -959,7 +959,7 @@ def run_data(args):
     exporters = {"bonus-rolls": (bonus_roll_data.read_dump, "bonus-roll template"),
                  "instance-encounters": (encounter_data.read_dump, "instance encounter credit"),
                  "scenario-pois": (scenario_data.read_dump, "scenario marker"),
-                 "travel-portals": (portal_data.read_dump, "portal destination"),
+                 "travel-portals": (portal_data.read_dump, "portal and gossip destination"),
                  "travel-transports": (transport_data.read_dump, "boat and zeppelin route")}
     for name, (_, label) in exporters.items():
         command = commands.add_parser(name, help=f"export {label} data from an offline 18414 world SQL dump or ZIP")

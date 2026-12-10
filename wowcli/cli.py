@@ -6708,6 +6708,7 @@ class PlayState:
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
         self.pending_worldport = None
         self.teleport_arrival = None
+        self.cross_map_arrival = None
         self.own_spline = None          # (t_end, end_pos) of a server spline moving this character
         self.taxi_spline = None         # (t_end, map, spline_id, end_pos) awaiting client confirmation
         self.errors = {}
@@ -7433,7 +7434,8 @@ class PlayState:
                 transport_ride.observe_self(self.w, mv)
                 self.flight.observe_self(mv)
                 if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
-                    self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
+                    self.cross_map_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
+                    self.teleport_arrival = self.cross_map_arrival
                     self.pending_worldport = None
             log("[SELF] create level=%d hp=%d/%d run=%.2f quests=%d items=%d" % (
                 o.u32(UF_UNIT_LEVEL), o.health, o.max_health, self.run_speed(), len(self.quest_log()),

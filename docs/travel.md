@@ -1,6 +1,6 @@
 # Cross-map travel
 
-Export area triggers and fixed clickable portals from an offline 18414
+Export area triggers, fixed clickable portals, and SmartAI dialogue routes from an offline 18414
 `world.sql` or a ZIP containing it. Use world data that matches your realm.
 
 ```powershell
@@ -11,8 +11,8 @@ Put `travel-portals.json` beside `dbc/` in the active WoWCli data directory.
 The export provides destination coordinates and the positions of fixed portal
 objects. `AreaTrigger.dbc` provides trigger geometry and `SpellEffect.dbc`
 identifies teleport effects with a database destination. Ground movement uses
-the extracted `mmaps/`. Re-export an existing area-trigger bundle to add portal
-objects.
+the extracted `mmaps/`. Re-export an existing bundle to add the latest portal
+objects and dialogue routes.
 
 `travel-route MAP_ID [X,Y,Z]` returns a route without moving. It prefers fewer
 map crossings, then a shorter estimated trip. The estimate includes ground
@@ -36,6 +36,31 @@ after the corresponding map change. Inspect `travel_result` for the actual map
 and position. A clickable leg has `kind=gameobject` and includes the object
 entry and spawn ID. The realm applies its usual level, quest, group and
 instance-entry rules.
+
+## Dialogue teleports
+
+A leg with `kind=gossip` identifies its NPC or object, spawn ID and each
+menu and option in the path. `travel-to` approaches the source, opens its
+conversation, and checks the current menu before each selection. It follows
+free, uncoded options with a single fixed destination. The realm checks
+the usual quest, faction and instance requirements.
+
+If the option is missing, the leg reports `gossip_option_unavailable` and the
+planner can try another route. After the final choice, the client waits for
+the realm's map transfer and returns the observed position. When the realm
+sends no matching transfer, the leg reports `portal_unconfirmed`.
+Use [NPC conversations](gossip.md) to choose a paid or coded option manually.
+
+The exporter recognises SmartAI actions that teleport the player directly
+or cast a spell with one compatible database destination. This includes
+linked actions and submenus described by the realm's gossip tables.
+
+On an isolated 5.4.8 realm, an ordinary character accepted The Mission and
+used Sky Admiral Rogers's menu to arrive in the Jade Forest. The route
+confirmed the map change after the realm also sent a local position
+correction. Lothos Riftwaker withheld the Molten Core option before
+attunement. After attunement, the NPC cast the spell, and the realm sent
+no map transfer in that test. The result was `portal_unconfirmed`.
 
 ## Boats and zeppelins
 

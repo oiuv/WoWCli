@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 
 from wowcli.gameplay import transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
+from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import GameObjectPortal, Portal, _gameobject_portals, export_portals
 from wowcli.transport_data import Dock, PathNode, Route
 
@@ -30,7 +31,7 @@ class TravelPlannerTests(unittest.TestCase):
 
     def test_entering_trigger_without_realm_arrival_is_unconfirmed(self):
         portal = edge(3, 0, 0, 2, 0)
-        play = SimpleNamespace(teleport_arrival=None, pending_worldport=None,
+        play = SimpleNamespace(cross_map_arrival=None, pending_worldport=None,
                                is_dead=lambda: False, _wait=Mock())
         world = SimpleNamespace(pos=(0, 0, 0), map_id=0, play=play,
                                 _observe_walk_area_triggers=Mock())
@@ -66,7 +67,7 @@ class ClickablePortalTests(unittest.TestCase):
 
     def test_walks_to_visible_object_before_click_and_confirms_arrival(self):
         item = SimpleNamespace(guid=123, position=lambda: self.portal.entrance)
-        play = SimpleNamespace(nearest=Mock(return_value=item), teleport_arrival=None,
+        play = SimpleNamespace(nearest=Mock(return_value=item), cross_map_arrival=None,
                                pending_worldport=None, is_dead=lambda: False)
         world = SimpleNamespace(pos=(0, 0, 0), map_id=1, play=play)
 
@@ -80,7 +81,7 @@ class ClickablePortalTests(unittest.TestCase):
             self.assertEqual(guid, item.guid)
             self.assertLessEqual(abs(world.pos[0] - self.portal.entrance[0]), 5)
             world.map_id = 2
-            play.teleport_arrival = {"map_id": 2, "kind": "cross_map", "position": self.portal.destination}
+            play.cross_map_arrival = {"map_id": 2, "kind": "cross_map", "position": self.portal.destination}
 
         play.walk_to = Mock(side_effect=walk)
         world.gameobject_use = Mock(side_effect=click)
@@ -89,7 +90,7 @@ class ClickablePortalTests(unittest.TestCase):
         world.gameobject_use.assert_called_once_with(item.guid)
 
     def test_missing_object_is_never_clicked(self):
-        play = SimpleNamespace(nearest=Mock(return_value=None), teleport_arrival=None, pending_worldport=None)
+        play = SimpleNamespace(nearest=Mock(return_value=None), cross_map_arrival=None, pending_worldport=None)
         world = SimpleNamespace(pos=self.portal.entrance, map_id=1, play=play, gameobject_use=Mock())
         self.assertEqual(travel._cross_object(world, self.portal, lambda: 10), {"status": "portal_unavailable"})
         world.gameobject_use.assert_not_called()
@@ -102,6 +103,85 @@ class ClickablePortalTests(unittest.TestCase):
                ]}
         self.assertEqual(list(_gameobject_portals([row], {(65728, 0)})), [self.portal])
         self.assertEqual(list(_gameobject_portals([row], {(65728, 0), (65728, 1)})), [])
+
+
+class GossipPortalTests(unittest.TestCase):
+    def setUp(self):
+        self.portal = GossipPortal("unit", 10, 14387, "NPC", 0, (5, 0, 0), ((80, 1), (82, 0)), 409, (3, 4, 5))
+        source = SimpleNamespace(guid=19, position=lambda: self.portal.entrance)
+        play = SimpleNamespace(nearest=Mock(return_value=source), cross_map_arrival=None, face=Mock(),
+                               pending_worldport=None, is_dead=lambda: False, _wait=Mock())
+        self.world = SimpleNamespace(pos=self.portal.entrance, map_id=0, play=play, gossip=None,
+                                     gossip_select=Mock(), gossip_hello=Mock())
+
+    def test_follows_observed_submenus_and_waits_for_native_arrival(self):
+        world = self.world
+        world.gossip_hello.side_effect = lambda _: self._menu(80, 1)
+
+        def select(_option, _guid, menu):
+            if menu == 80:
+                self._menu(82, 0)
+            else:
+                world.map_id = 409
+                world.play.cross_map_arrival = {"map_id": 409, "kind": "cross_map", "position": (3, 4, 5)}
+                # Realms can send a local movement correction directly after a map transfer.
+                world.play.teleport_arrival = {"map_id": 409, "kind": "same_map", "position": (3, 4, 5.1)}
+
+        world.gossip_select.side_effect = select
+        result = travel._cross_gossip(world, self.portal, lambda: 10)
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(result["arrival"], world.play.cross_map_arrival)
+        self.assertEqual([call.args for call in world.gossip_select.call_args_list], [(1, 19, 80), (0, 19, 82)])
+
+    def test_will_not_select_a_now_paid_or_unrelated_menu(self):
+        for menu, money in ((80, 5000), (81, 0)):
+            with self.subTest(menu=menu, money=money):
+                self.world.gossip_hello.side_effect = lambda _: self._menu(menu, 1, money)
+                result = travel._cross_gossip(self.world, self.portal, lambda: 10)
+                self.assertEqual(result["status"], "gossip_option_unavailable")
+                self.world.gossip_select.assert_not_called()
+
+    def _menu(self, menu, option, money=0):
+        self.world.gossip = {"menu": menu, "guid": 19, "options": [{"id": option, "coded": False, "money": money}]}
+
+    def test_exports_free_options_with_fixed_destinations_and_checks_spell_effects(self):
+        def sql(table, fields):
+            values = []
+            for value in fields:
+                values.append(f"'{value}'" if isinstance(value, str) else str(value))
+            return f"INSERT INTO {table} VALUES ({','.join(values)});".encode()
+
+        creature = [0] * 82
+        creature[0], creature[8], creature[12], creature[60], creature[80] = 14387, "NPC", 80, "SmartAI", ""
+        spawn = [0] * 30
+        spawn[0], spawn[1], spawn[2], spawn[11], spawn[27] = 10, 14387, 0, 5, ""
+        start = [0] * 30
+        start[:10] = [14387, 0, 0, 2, 62, 0, 100, 0, 82, 0]
+        start[13] = 72  # Close the gossip window, then follow the linked action.
+        link = [0] * 30
+        link[:7] = [14387, 0, 2, 0, 61, 0, 100]
+        link[13], link[14], link[20] = 11, 25139, 7
+        menu = [0] * 14
+        menu[0], menu[1], menu[5], menu[7] = 80, 1, 1, 82
+        finish = [0] * 14
+        finish[0], finish[5] = 82, 1
+
+        def exported():
+            return export_gossip_portals([
+                sql("creature_template", creature), sql("creature", spawn),
+                sql("smart_scripts", start), sql("smart_scripts", link),
+                sql("gossip_menu_option", menu), sql("gossip_menu_option", finish),
+                sql("spell_target_position", [25139, 0, 409, 3, 4, 5, 0]),
+            ])
+
+        rows = exported()
+        self.assertEqual(list(load_gossip_portals(rows, {(25139, 0)})), [self.portal])
+        self.assertFalse(list(load_gossip_portals(rows, set())))
+        finish[10] = 5000
+        self.assertEqual(exported(), [])
+        finish[10] = 0
+        link[13], link[14], link[25:28] = 62, 409, [3, 4, 5]
+        self.assertEqual(list(load_gossip_portals(exported(), set())), [self.portal])
 
 
 class TransportRouteTests(unittest.TestCase):
