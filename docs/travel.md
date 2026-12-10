@@ -150,6 +150,33 @@ Dragonshrine and return to the Entryway of Time. The server confirmed both
 same-map landings and saved the character at the entryway on logout.
 The same client build also repeated the Ulduar gate and round trip.
 
+### Icecrown Citadel checkpoints
+
+Re-export `travel-portals.json` to include the Scourge Transporters in
+Icecrown Citadel (map 631). Use `travel-route 631 X,Y,Z` to preview the
+route, then `travel-to 631 X,Y,Z` to use it. The device offers its menu
+according to the raid's progress and the pad you are using. WoWCli
+matches the current free option by its numeric ID. For example,
+`gossip-open 202242 go=1` opens the Light's Hammer device.
+
+| Menu destination | Coordinates |
+|---|---|
+| Light's Hammer | `-17.0711,2211.47,30.0546` |
+| Oratory of the Damned | `-503.62,2211.47,62.8235` |
+| Rampart of Skulls | `-615.145,2211.47,199.972` |
+| Deathbringer's Rise | `-549.131,2211.29,539.291` |
+| Upper Spire | `4199.48,2769.32,351.372` |
+| Sindragosa's Lair | `4356.58,2565.75,220.402` |
+
+On the isolated 5.4.8 realm, an ordinary character walked into the raid.
+The starting device offered no teleport until the character defeated
+Lord Marrowgar. The character then travelled to the Oratory of the
+Damned and back to Light's Hammer. After Lady Deathwhisper was defeated,
+the character travelled directly to the Rampart of Skulls and to
+Deathbringer's Rise, returning to Light's Hammer from each. The menus
+omitted the current pad's destination. The fixture allowed solo entry,
+positioned the character and reduced the two bosses' health and mana.
+
 ## Leaving the Wandering Isle
 
 After completing New Allies (29800), accept A New Fate (31450) and bring your

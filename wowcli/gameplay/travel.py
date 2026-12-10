@@ -17,6 +17,7 @@ DEFAULT_TIMEOUT = transport_ride.DEFAULT_TIMEOUT
 GROUND_SPEED_ESTIMATE = 7.0
 GROUND_ALLOWANCE = 60.0
 CHECKPOINT_ARRIVAL_RADIUS = 3.0
+CHECKPOINT_INTERACTION_SECONDS = 2.0
 
 
 class TravelDeadline:
@@ -92,8 +93,12 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             if map_id == target_map and changes_map:
                 continue
             approach = math.dist(position, edge.entrance) / GROUND_SPEED_ESTIMATE
-            ride_time = edge.estimated_seconds if isinstance(edge, transport_ride.TransportLeg) else 0.0
-            enqueue(edge.key, node, (hops + changes_map, seconds + approach + ride_time))
+            interaction = 0.0
+            if isinstance(edge, transport_ride.TransportLeg):
+                interaction = edge.estimated_seconds
+            elif isinstance(edge, GossipPortal) and not changes_map:
+                interaction = CHECKPOINT_INTERACTION_SECONDS
+            enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
     return None
 
 
@@ -108,8 +113,12 @@ def describe_leg(portal):
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
     if isinstance(portal, GossipPortal):
-        choices = [{"option_text": option} if menu is None else {"menu_id": menu, "option_id": option}
-                   for menu, option in portal.choices]
+        choices = []
+        for menu, option in portal.choices:
+            choice = {"option_text": option} if isinstance(option, str) else {"option_id": option}
+            if menu is not None:
+                choice["menu_id"] = menu
+            choices.append(choice)
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, source_kind=portal.source_kind, choices=choices)
         if portal.required_race is not None:
             result["required_race"] = portal.required_race
@@ -258,7 +267,7 @@ def _cross_gossip(world, portal, remaining):
         menu = world.gossip if received() else None
         if menu is None or menu["guid"] != source.guid or (menu_id is not None and menu["menu"] != menu_id):
             return {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"] if menu else None}
-        if menu_id is None:
+        if isinstance(selector, str):
             option = gossip.free_text_option(menu, selector)
         else:
             options = [row for row in menu["options"] if row["id"] == selector]
@@ -266,8 +275,9 @@ def _cross_gossip(world, portal, remaining):
         if option is None or option["coded"] or option["money"]:
             outcome = {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"]}
             if portal.source_map == portal.target_map:
-                outcome["offered_options"] = [item["text"] for item in menu["options"]
-                                              if not item["coded"] and not item["money"]]
+                field = "text" if isinstance(selector, str) else "id"
+                offered_key = "offered_options" if field == "text" else "offered_option_ids"
+                outcome[offered_key] = [item[field] for item in menu["options"] if not item["coded"] and not item["money"]]
             return outcome
         previous, last_arrival = menu, _portal_arrival(play, portal)
         world.gossip_select(option["id"], source.guid, menu["menu"])
@@ -330,8 +340,9 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 report["unavailable_portal_spawns"].append(edge.spawn_id)
             elif isinstance(edge, GossipPortal):
                 report["unavailable_gossip_spawns"].append(edge.spawn_id)
-                if "offered_options" in outcome:
-                    offered = set(outcome["offered_options"])
+                offered_options = outcome.get("offered_options", outcome.get("offered_option_ids"))
+                if offered_options is not None:
+                    offered = set(offered_options)
                     destination_locked = (routing_destination is not None and
                                           math.dist(edge.destination[:len(routing_destination)], routing_destination)
                                           <= CHECKPOINT_ARRIVAL_RADIUS)

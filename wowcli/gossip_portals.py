@@ -51,6 +51,18 @@ INSTANCE_CHECKPOINTS = {
 }
 
 
+ICECROWN_CHECKPOINT_SCRIPT = ("go", "icecrown_citadel_teleport", 631)
+# These database gossip option IDs stay fixed as the raid unlocks choices.
+ICECROWN_CHECKPOINTS = (
+    (0, 70781, 202242),  # Light's Hammer
+    (1, 70856, 202243),  # Oratory of the Damned
+    (2, 70857, 202244),  # Rampart of Skulls
+    (3, 70858, 202245),  # Deathbringer's Rise
+    (4, 70859, 202235),  # Upper Spire
+    (5, 70861, 202246),  # Sindragosa's Lair
+)
+
+
 @dataclass(frozen=True)
 class GossipPortal:
     source_kind: str
@@ -132,6 +144,12 @@ def _destinations(scripts, row, spell_targets):
                 yield map_id, position, (parameter, effect)
 
 
+def _checkpoint_options(script_key, entry):
+    if script_key == ICECROWN_CHECKPOINT_SCRIPT:
+        return ((spell, option) for option, spell, destination_pad in ICECROWN_CHECKPOINTS if entry != destination_pad)
+    return INSTANCE_CHECKPOINTS.get(script_key, {}).items()
+
+
 def export_gossip_portals(lines):
     templates, scripted_templates, spawns = {}, {}, []
     scripts, options, targets = defaultdict(dict), defaultdict(dict), defaultdict(list)
@@ -192,18 +210,20 @@ def export_gossip_portals(lines):
         if scripted is not None and spawn_mask:
             name, template_script = scripted
             script_key = kind, spawn_script or template_script, source
-            if script_key in INSTANCE_CHECKPOINTS:
+            for spell, option in _checkpoint_options(script_key, entry):
                 entrance = _coordinates(coordinates)
-                for spell, option in INSTANCE_CHECKPOINTS[script_key].items():
-                    destinations = [
-                        {"target_map": target, "destination": position, "spell_effect": None}
-                        for target, position, effect in targets.get(spell, ())
-                        if target == source and effect == 0 and math.dist(entrance, position) > 2.0
-                    ]
-                    if destinations:
-                        result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
-                                           entrance=entrance, choices=[(None, option)], targets=destinations,
-                                           instance_checkpoint=True, checkpoint_network=script_key[1]))
+                destinations = [
+                    {"target_map": target, "destination": position, "spell_effect": None}
+                    for target, position, effect in targets.get(spell, ())
+                    if target == source and effect == 0 and math.dist(entrance, position) > 2.0
+                ]
+                if destinations:
+                    checkpoint = dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
+                                      entrance=entrance, choices=[(None, option)], targets=destinations,
+                                      instance_checkpoint=True)
+                    if script_key in INSTANCE_CHECKPOINTS:
+                        checkpoint["checkpoint_network"] = script_key[1]
+                    result.append(checkpoint)
         if scripted is not None and spawn_mask & 1:
             for race, option, target, position in SCRIPTED_CHOICES.get(script_key, ()):
                 result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
@@ -248,8 +268,11 @@ def load_gossip_portals(rows, teleport_effects):
         network = row.get("checkpoint_network") if checkpoint else None
         if race is not None or checkpoint:
             choices = tuple((menu, option) for menu, option in row["choices"])
-            valid_choices = (len(choices) == 1 and choices[0][0] is None
-                             and isinstance(choices[0][1], str) and bool(choices[0][1].strip()))
+            valid_choices = False
+            if len(choices) == 1 and choices[0][0] is None:
+                selector = choices[0][1]
+                valid_choices = (isinstance(selector, str) and bool(selector.strip())
+                                 or (checkpoint and type(selector) is int and selector >= 0))
         else:
             choices = tuple((int(menu), int(option)) for menu, option in row["choices"])
             valid_choices = choices and all(menu > 0 and option >= 0 for menu, option in choices)

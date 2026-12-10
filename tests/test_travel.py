@@ -287,6 +287,60 @@ class GossipPortalTests(unittest.TestCase):
         self.assertEqual([leg["status"] for leg in report["legs"]], ["gossip_option_unavailable"])
 
 
+    def test_icecrown_checkpoints_skip_the_current_pad_and_gm_destination(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 50
+        template[0], template[1], template[3], template[48] = 202242, 10, "Scourge Transporter", "icecrown_citadel_teleport"
+        spawn = [0] * 23
+        spawn[:6] = [53295, 202242, 631, 0, 0, 120]
+        spawn[9:12] = [-17.0711, 2211.47, 30.0546]
+        spawn[20] = ""
+        rows = export_gossip_portals([
+            sql("gameobject_template", template), sql("gameobject", spawn),
+            sql("spell_target_position", [70781, 0, 631, -17.0711, 2211.47, 30.0546, 0]),
+            sql("spell_target_position", [70856, 0, 631, -503.62, 2211.47, 62.8235, 0]),
+            sql("spell_target_position", [70860, 0, 631, 529.302, -2124.49, 840.857, 0]),
+        ])
+        portal, = load_gossip_portals(rows, ())
+        self.assertEqual(portal.choices, ((None, 1),))
+        self.assertIsNone(portal.checkpoint_network)
+        self.assertEqual(travel.describe_leg(portal)["choices"], [{"option_id": 1}])
+        self.assertEqual(portal.destination, (-503.62, 2211.47, 62.8235))
+
+    def test_icecrown_checkpoint_chooses_the_native_option_id_in_a_localized_menu(self):
+        portal = GossipPortal("go", 53295, 202242, "Scourge Transporter", 631, (0, 0, 0),
+                              ((None, 1),), 631, (-503.62, 2211.47, 62.8235))
+        world = self.world
+        world.map_id = 631
+        world.play.teleport_arrival = None
+        options = []
+        world.gameobject_use = Mock(side_effect=lambda _: setattr(
+            world, "gossip", {"guid": 19, "menu": 0, "options": options}))
+        self.assertEqual(travel._cross_gossip(world, portal, lambda: 8)["offered_option_ids"], [])
+        world.gossip_select.assert_not_called()
+        options.append({"id": 1, "text": "传送到诅咒大厅。", "coded": False, "money": 0})
+
+        def arrived(*_):
+            world.play.teleport_arrival = {"map_id": 631, "kind": "same_map", "position": portal.destination}
+
+        world.gossip_select.side_effect = arrived
+        self.assertEqual(travel._cross_gossip(world, portal, lambda: 8)["status"], "arrived")
+        world.gossip_select.assert_called_once_with(1, 19, 0)
+
+
+    def test_icecrown_prefers_one_direct_checkpoint_over_two_instant_steps(self):
+        start, intermediate, target = (0, 0, 0), (40, 0, 0), (100, 0, 0)
+        direct = GossipPortal("go", 53295, 202242, "Scourge Transporter", 631, start,
+                              ((None, 2),), 631, target)
+        first = GossipPortal("go", 53295, 202242, "Scourge Transporter", 631, start,
+                             ((None, 1),), 631, intermediate)
+        second = GossipPortal("go", 53294, 202243, "Scourge Transporter", 631, intermediate,
+                              ((None, 2),), 631, target)
+        self.assertEqual(travel.plan_route([direct, first, second], 631, start, 631, target), [direct])
+
+
 class TransportRouteTests(unittest.TestCase):
     def setUp(self):
         origin = Dock(PathNode(6, 1, (0.0, 0.0, 0.0), 2, 60), 30_000, 90_000, 0.0)
