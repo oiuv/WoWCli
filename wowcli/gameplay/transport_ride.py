@@ -24,6 +24,12 @@ class Gangway:
     deck: tuple[tuple[float, float, float], ...]
 
 
+ICEBREAKER_DECK = (
+    (6, 13.5, 5.20), (6, 12.65, 5.24), (6, 10, 6.80),
+    (6, 7, 8.56), (6, 4, 9.61),
+)
+
+
 # Candidate paths measured on the 18414 world and the matching collision model.
 GANGWAYS = {
     (20808, 6): Gangway((-3, -14.25, 5.865),
@@ -32,10 +38,12 @@ GANGWAYS = {
                          ((-3, 12.8, 5.86), (-3, 11, 6.08), (-3, 10, 6.10), (-3, 0, 6.10))),
     (164871, 4): Gangway((-6, 1.5, -17.307), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
     (164871, 19): Gangway((-6, 1.5, -17.837), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
+    (190536, 4): Gangway((6, 14.5, 5.453), ICEBREAKER_DECK),
+    (190536, 16): Gangway((6, 14.5, 6.195), ICEBREAKER_DECK),
 }
 
 
-SHIP_MODELS = {20808: 3015, 164871: 3031}
+SHIP_MODELS = {20808: 3015, 164871: 3031, 190536: 7446}
 
 
 def usable_docks(route):

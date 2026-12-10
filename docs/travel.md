@@ -124,6 +124,8 @@ Use the same transport bundle and ground navigation data as above.
 | Booty Bay | Ratchet | `transport-take 20808 1` |
 | Orgrimmar | Undercity | `transport-take 164871 0` |
 | Undercity | Orgrimmar | `transport-take 164871 1` |
+| Stormwind Harbor | Valiance Keep | `transport-take 190536 571` |
+| Valiance Keep | Stormwind Harbor | `transport-take 190536 0` |
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
@@ -132,8 +134,8 @@ change and continues to the pier at the destination. The default timeout is
 `timeout=SECONDS`. Follow `transport_ride_progress` for boarding
 and map changes and `transport_ride_result` for the final position.
 
-The Maiden's Fancy and The Thundercaller have built-in gangway paths at both
-stops. `travel-route` can include those routes when the transport bundle is
+The Maiden's Fancy, The Thundercaller and The Kraken have built-in gangway
+paths at both stops. `travel-route` can include those routes when the transport bundle is
 available. The `legs` array describes each planned crossing. A transport leg
 includes the entry, both dock nodes and an estimated duration.
 `travel-to` follows a transport leg through disembarkation before continuing
@@ -170,6 +172,12 @@ Undercity tower and back. Both map changes retained the server's passenger
 attachment. The character walked off at both towers and the final save showed
 no active transport. A separate test with a rooted character stayed on the
 approach and returned the movement restriction when the command timed out.
+
+Two ordinary characters on the isolated 5.4.8 realm rode The Kraken in
+opposite directions. The fixture placed them inside the starting piers. The
+players walked onto the same ship, received its passenger state after each
+map transfer, and walked off. The return command continued inland to the
+requested position after disembarking in Stormwind.
 
 With both data bundles active, the planner selected the Ratchet ferry for a
 point beyond the Booty Bay pier. One command completed the ride and walked to
