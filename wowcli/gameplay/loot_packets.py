@@ -9,6 +9,8 @@ RESPONSE, REMOVED, RELEASED, RELEASE_ALL = 0x128A, 0x0C3E, 0x123F, 0x0E2B
 MONEY_CLEARED, MONEY_NOTIFY, AREA_TARGETS = 0x1632, 0x14C0, 0x0C32
 OPEN, RELEASE, STORE, MONEY = 0x1CE2, 0x0840, 0x0354, 0x02F6
 OPEN_ITEM = 0x1D10
+MASTER_LIST, MASTER_GIVE, ITEM_PUSH = 0x02BF, 0x1DE1, 0x0E0A
+MASTER_SLOT = 2
 ITEM_SPARSE_HASH = 0x919BE54E
 AVAILABLE = {3, 4}
 
@@ -164,3 +166,81 @@ def take_packet(writer_type, entries):
         body.extend(guid[index] ^ 1 for index in (0, 4, 1, 7, 6, 5, 3, 2) if guid[index])
         body.append(slot)
     return bytes(body)
+
+
+def decode_master_list(reader):
+    loot = PacketGuid()
+    loot.masks(reader, (1,))
+    count = reader.read_bits(24)
+    if count > 40:
+        raise ValueError("invalid master loot candidate count")
+    loot.masks(reader, (5,))
+    candidates = [PacketGuid() for _ in range(count)]
+    for player in candidates:
+        player.masks(reader, (4, 1, 2, 5, 3, 7, 0, 6))
+    loot.masks(reader, (2, 0, 6, 7, 3, 4))
+
+    loot.seqs(reader, (3, 0, 2))
+    for player in candidates:
+        player.seqs(reader, (1, 3, 7, 2, 0, 6, 4, 5))
+    loot.seqs(reader, (7, 1, 6, 4, 5))
+    _exact(reader)
+    guids = tuple(player.value() for player in candidates)
+    if not loot.value() or 0 in guids:
+        raise ValueError("invalid master loot GUID")
+    return loot.value(), guids
+
+
+def master_give_packet(writer_type, loot, slot, recipient):
+    target, view = recipient.to_bytes(8, "little"), loot.to_bytes(8, "little")
+    bits = writer_type()
+    for index in (0, 2, 4, 1, 7, 6):
+        bits.bit(bool(target[index]))
+    bits.bits(1, 23)
+    for index in (6, 1, 7, 0, 3, 4, 5, 2):
+        bits.bit(bool(view[index]))
+    for index in (3, 5):
+        bits.bit(bool(target[index]))
+    body = bytearray(bits.flush())
+    body.append(slot)
+    body.extend(view[index] ^ 1 for index in (3, 0, 6, 7, 1, 4, 2, 5) if view[index])
+    body.extend(target[index] ^ 1 for index in (4, 5, 2, 3, 6, 0, 7, 1) if target[index])
+    return bytes(body)
+
+
+def decode_item_push(reader):
+    item, player = PacketGuid(), PacketGuid()
+    _pair(reader, item, player, "s2 l4 s5", masks=True)
+    reader.read_bit()  # Display in chat.
+    player.masks(reader, (1,))
+    received = bool(reader.read_bit())
+    _pair(reader, item, player, "s4 l6 l5 l7 l0 s0 s7 l2 s6", masks=True)
+    bonus = bool(reader.read_bit())
+    _pair(reader, item, player, "l3 s1", masks=True)
+    created = bool(reader.read_bit())
+    item.masks(reader, (3,))
+
+    _pair(reader, item, player, "l1 s1")
+    reader.skip(4)  # Pet species.
+    _pair(reader, item, player, "s0 l5 l2")
+    suffix = reader.read_u32()
+    item.seqs(reader, (7,))
+    reader.skip(4)  # Pet quality.
+    entry, random_property = reader.read_u32(), reader.read_i32()
+    item.seqs(reader, (6,))
+    reader.skip(4)  # Pet breed.
+    total = reader.read_u32()
+    _pair(reader, item, player, "s2 l0")
+    count = reader.read_u32()
+    _pair(reader, item, player, "l7 s5 l4")
+    slot, bag = reader.read_u32(), reader.read_u8()
+    player.seqs(reader, (3, 6))
+    reader.skip(4)  # Pet level.
+    item.seqs(reader, (3, 4))
+    _exact(reader)
+    if not player.value() or not entry or not count:
+        raise ValueError("invalid item receipt")
+    return {"recipient_guid": str(player.value()), "entry": entry, "count": count,
+            "inventory_total": total, "bag": bag, "slot": None if slot == 0xFFFFFFFF else slot,
+            "random_property_id": random_property, "suffix_factor": suffix,
+            "received": received, "created": created, "bonus": bonus}

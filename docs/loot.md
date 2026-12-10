@@ -47,6 +47,28 @@ win, `loot_roll_receipt` reports the matching increase in your bags. With
 instance history enabled, that receipt is saved to the visit with its source.
 Disenchant outcomes show the winner and mark the material receipt unconfirmed.
 
+## Assign master loot
+
+The group leader can run `loot-method master NAME_OR_GUID` to select the
+master looter. `group-state` reports the active method and its `looter_guid`.
+The master looter opens the corpse or chest with `loot-open SOURCE_GUID`.
+
+```text
+loot-master-list
+loot-master-list LOOT_GUID
+master-give LOOT_GUID SLOT NAME_OR_GUID
+```
+
+The list reports the server's candidates per open window and the slots marked
+for master loot. Use the loot GUID shown in the window. The realm still checks
+whether the recipient can receive the particular item and has bag space.
+
+`master_give_result` reports `awarded` after the server announces the matching
+item stack for the selected recipient and removes the exact slot. It reports
+`rejected` for an inventory rejection and `unconfirmed` when it lacks either
+confirmation. Party clients also receive `loot_item_push` notifications. Use
+`inventory-state` on the recipient to inspect the carried stack.
+
 ## Roll for a personal raid bonus
 
 Prepare the realm's bonus-roll templates with its offline world SQL dump or
@@ -92,6 +114,14 @@ arrive in `SMSG_LOOT_RESPONSE`, `SMSG_LOOT_REMOVED` and
 update.
 
 ## Live check
+
+Two ordinary characters on an isolated 5.4.8 realm defeated Kurinnaxx in the
+Ruins of Ahn'Qiraj. The fixture supplied two fixed drops. The master looter
+assigned Vestments of the Shifting Sands to the other character and Qiraji
+Sacrificial Dagger to himself. Both awards removed the selected slot, appeared
+in the selected character's bags, and persisted after relogging. An unopened
+loot GUID, a character outside the candidate list, and an already awarded slot
+were rejected before sending a request.
 
 Ordinary characters on an isolated 5.4.8 realm defeated Jin'rokh in Throne of
 Thunder. The fixture supplied a known loot table and controlled the reward

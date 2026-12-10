@@ -219,7 +219,6 @@ CMSG_QUESTGIVER_ACCEPT_QUEST = 0x06D1
 CMSG_QUESTGIVER_COMPLETE_QUEST = 0x0659
 CMSG_QUESTGIVER_CHOOSE_REWARD = 0x07CB
 
-CMSG_LOOT_MASTER_GIVE = 0x1DE1
 
 CMSG_LFG_JOIN = 0x046B
 CMSG_LFG_SET_ROLES = 0x08A2
@@ -2025,6 +2024,7 @@ class WorldClient:
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
             self.loot_rolls.leave_map()
+            self.loot_state.leave_map()
             self.bonus_rolls.leave_map()
             self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
@@ -3617,31 +3617,6 @@ class WorldClient:
     def loot_all(self, wait=3.0):
         return loot.take_all(self, BitWriter, wait, UF_PLAYER_COINAGE)
 
-    def loot_master_give(self, slot, target_guid):
-        """CMSG_LOOT_MASTER_GIVE (LootHandler.cpp:582-637), one item: bits
-        target[0,2,4,1,7,6], size=ReadBits(23)=1, lootGuid mask
-        [6,1,7,0,3,4,5,2], target[3,5]; bytes slot(u8), lootGuid byteseq
-        [3,0,6,7,1,4,2,5], target byteseq [4,5,2,3,6,0,7,1]."""
-        g = self.loot_rolls.last_guid or self.loot_state.source_guid or 0
-        t = int(target_guid)
-        gb = g.to_bytes(8, "little")
-        tb = t.to_bytes(8, "little")
-        bw = BitWriter()
-        for idx in (0, 2, 4, 1, 7, 6):
-            bw.bit(tb[idx] != 0)
-        bw.bits(1, 23)
-        for idx in (6, 1, 7, 0, 3, 4, 5, 2):
-            bw.bit(gb[idx] != 0)
-        for idx in (3, 5):
-            bw.bit(tb[idx] != 0)
-        body = bw.flush()
-        body += struct.pack("<B", int(slot))
-        body += guid_byte_seq(g, (3, 0, 6, 7, 1, 4, 2, 5))
-        body += guid_byte_seq(t, (4, 5, 2, 3, 6, 0, 7, 1))
-        self.send_packet(CMSG_LOOT_MASTER_GIVE, body)
-        log("sent CMSG_LOOT_MASTER_GIVE slot=%s target=%d loot=%d" % (slot, t, g))
-        self.emit("master_give", slot=slot, target=t)
-
     # --- S1b: LFG / BG group queue -------------------------------------------
     def lfg_join(self, dungeon_id, roles=0, comment=""):
         """CMSG_LFG_JOIN (LFGHandler.cpp:26-101): u8 unk0, 3x u32 skip, u32
@@ -4663,10 +4638,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             w.release_spirit()
     elif verb in loot_rolls.COMMANDS:
         w.loot_rolls.execute(w, BitWriter, verb, rest)
-    elif verb == "master-give":
-        target = resolve(rest[1])
-        if target:
-            w.loot_master_give(int(rest[0]), target)
     elif verb == "lfg-leave":
         w.lfg_leave(int(rest[0]) if rest else None)
     elif verb == "bg-join":

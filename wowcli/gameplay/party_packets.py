@@ -142,7 +142,8 @@ def decode_roster(reader):
                   "raid": bool(group_type & 2), "lfg": lfg, "lfg_dungeon_id": lfg_dungeon_id,
                   "position": position, "counter": counter,
                   "dungeon_difficulty": dungeon, "raid_difficulty": raid, "loot_method": method,
-                  "loot_threshold": threshold, "members": members}
+                  "loot_threshold": threshold, "looter_guid": str(looter.value()) if looter.value() else None,
+                  "members": members}
 
 
 def _read_pair(reader, group, player, order, *, bits=False):

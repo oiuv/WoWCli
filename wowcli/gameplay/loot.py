@@ -4,16 +4,16 @@ import math
 import struct
 from collections import Counter, deque
 
-from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets
+from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets, master_loot
 from wowcli.session import emit_data
 
 
 LOOTABLE = 0x02
 CORPSE_LOOT = 1
 HAS_LOOT, WRAPPED = 0x04, 0x08
-COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close"}
+COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close"} | master_loot.COMMANDS
 REPLIES = {packets.RESPONSE, packets.REMOVED, packets.RELEASED, packets.RELEASE_ALL,
-           packets.MONEY_CLEARED, packets.MONEY_NOTIFY, packets.AREA_TARGETS}
+           packets.MONEY_CLEARED, packets.MONEY_NOTIFY, packets.AREA_TARGETS, packets.MASTER_LIST, packets.ITEM_PUSH}
 
 
 class LootSession:
@@ -25,6 +25,7 @@ class LootSession:
         self.pending_windows = 0
         self.payouts = deque(maxlen=512)
         self.item_flags = {}
+        self.master = master_loot.MasterLoot()
 
     def receive_item_flags(self, reader):
         header = packets.decode_item_flags(reader)
@@ -36,6 +37,10 @@ class LootSession:
         self.windows.clear()
         self.source_guid = self.requested = self.response = None
         self.pending_windows = 0
+
+    def leave_map(self):
+        self.clear_windows()
+        self.master.candidates.clear()
 
     def request(self, source):
         self.requested = source
@@ -91,7 +96,9 @@ class LootSession:
             self._opened(world, packets.decode_response(reader_type, body))
             return
         reader = reader_type(body)
-        if opcode == packets.REMOVED:
+        if opcode in {packets.MASTER_LIST, packets.ITEM_PUSH}:
+            self.master.receive(world, opcode, reader)
+        elif opcode == packets.REMOVED:
             source, loot, slot = packets.decode_removed(reader)
             window = self.windows.get(loot)
             if window and window["source_guid"] == source:
@@ -351,6 +358,9 @@ def open_item(world, writer_type, dynamic_field, args, options):
 
 def execute(world, writer_type, command, args, money_field):
     state = world.loot_state
+    if command in master_loot.COMMANDS:
+        state.master.execute(world, writer_type, command, args)
+        return
     if command in {"loot-nearby", "loot-close"}:
         valid = len(args) <= 1
     else:
