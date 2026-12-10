@@ -24,6 +24,18 @@ table or vehicle record gives `layout_unavailable` with any observed
 passengers still included. A vehicle outside the current view gives
 `not_visible`.
 
+Use `vehicle-board NAME|GUID [timeout=SECONDS]` to ride an observed
+teammate's multi-passenger mount. Join the same party, then use the
+teammate's name or player GUID from `group-state`. WoWCli walks into
+interaction range when needed. The realm chooses the seat and sends
+the passenger state. The timeout covers both the approach and the
+boarding confirmation, and defaults to 15 seconds.
+
+`vehicle_board_result` reports `boarded` after the realm confirms a
+seat on the requested mount. `already_boarded` means the character is
+already riding that teammate's mount. The result includes the observed
+vehicle and seat. To get off, use `vehicle-exit`.
+
 Use `vehicle-seat SEAT [timeout=SECONDS]` when seated to request another
 seat on the same vehicle. The seat index is zero-based and ranges from 0
 to 7. The realm decides whether the requested seat is available and
@@ -78,6 +90,14 @@ view of the other. The observer saw its two passenger seats and both
 vendor occupants. Dismounting cleared the layout and the occupants.
 The isolated fixture spawned the Demolisher, placed the characters and
 provided the Mammoth spell and riding skills.
+
+In an isolated build 18414 realm, two ordinary characters formed a party.
+One summoned a Grand Ice Mammoth and the other approached from about
+15 yards away. The passenger boarded by name, rode for about 19 yards,
+and dismounted at the destination. Boarding again by GUID succeeded.
+The host then dismounted and the realm removed the passenger from the
+mount. Both characters logged out. The fixture placed the characters
+and provided the mount spell and riding skills.
 
 A separate Wintergrasp Siege Engine (28312) scenario produced the expected
 seat, cast, and exit events. All fixture clients lost their connections

@@ -1,7 +1,8 @@
-"""Build 18414 vehicle observations, seat changes, and action-bar casts."""
+"""Build 18414 vehicle observations, boarding, seat changes, and action-bar casts."""
 
 import math
 import struct
+import time
 from typing import NamedTuple
 
 from wowcli.packet import PacketGuid
@@ -9,6 +10,7 @@ from wowcli.session import emit_data
 
 
 PET_CAST_FAILED = 0x149B
+PLAYER_VEHICLE_ENTER = 0x0277
 REQUEST_SWITCH_SEAT = 0x1143
 SET_VEHICLE_RECORD = 0x149F
 DISMOUNT = 0x0E3A
@@ -18,6 +20,7 @@ VEHICLE_ACTION_BAR = 0x0800
 SEAT_CONTROL = 0x00000800
 SEAT_ENTER_EXIT = 0x02000000
 SEAT_SWITCH = 0x04000000
+BOARDING_RANGE = 3.0
 
 
 class ControlBar(NamedTuple):
@@ -158,6 +161,70 @@ def seat_layout(world, args):
                                         "can_switch_from": None if flags is None else bool(flags & SEAT_SWITCH)})
             status = "ok"
     emit_data(world, "vehicle_seats", dict(result, status=status))
+
+
+def _board_teammate(world, pack_guid, guid, timeout, combat_flag, args):
+    play = world.play
+    origin_map = world.map_id
+    deadline = time.monotonic() + timeout
+
+    def confirmed():
+        return (play.vehicle and play.vehicle_guid == guid
+                and play.vehicle_seat is not None and 0 <= play.vehicle_seat < SEAT_COUNT)
+
+    def blocked():
+        if world.map_id != origin_map or play.pending_worldport is not None:
+            return "map_changed"
+        if play.vehicle and play.vehicle_guid is not None:
+            return "already_boarded" if confirmed() else "already_seated"
+        if guid is None or guid == world.char_guid or guid not in world.group_members.values():
+            return "not_a_teammate"
+        unit = play.objs.get(guid)
+        if unit is None or unit.position() is None:
+            return "target_not_visible"
+        if unit.kind != "player" or not unit.vehicle_id:
+            return "target_not_a_vehicle"
+        if play.is_dead() or play.flight.airborne or play.on_taxi():
+            return "character_unavailable"
+        own = play.me()
+        if own is not None and own.unit_flags & combat_flag:
+            return "in_combat"
+        return None
+
+    if (status := blocked()) is not None:
+        return status
+
+    def destination():
+        return play.objs[guid].position() if blocked() is None else None
+
+    if math.dist(world.pos, destination()) > BOARDING_RANGE:
+        outcome = play.walk_to(destination, BOARDING_RANGE, "vehicle-board", args, timeout=timeout,
+                               stuck_s=min(timeout, 10.0), fail="return", require_path=True)
+        if (status := blocked()) is not None:
+            return status
+        if outcome != "ok":
+            return "timed_out" if time.monotonic() >= deadline else "approach_failed"
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return "timed_out"
+    if math.dist(world.pos, destination()) > 5.0:
+        return "out_of_range"
+    body = pack_guid(guid, (5, 7, 3, 0, 2, 4, 6, 1), (5, 3, 1, 2, 7, 0, 6, 4))
+    world.send_packet(PLAYER_VEHICLE_ENTER, body)
+    return "boarded" if play._wait(confirmed, remaining) else "timed_out"
+
+
+def board_player(world, pack_guid, combat_flag, args):
+    usage = "usage: vehicle-board NAME|GUID [timeout=SECONDS]"
+    if not 1 <= len(args) <= 2 or len(args) == 2 and not args[1].startswith("timeout="):
+        raise ValueError(usage)
+    timeout = float(args[1].split("=", 1)[1]) if len(args) == 2 else 15.0
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("vehicle boarding timeout must be a positive finite number")
+    guid = world.resolve_target(args[0])
+    status = _board_teammate(world, pack_guid, guid, timeout, combat_flag, args)
+    emit_data(world, "vehicle_board_result", {"status": status, "target": args[0],
+              "target_guid": str(guid) if guid else None, "vehicle": snapshot(world)})
 
 
 def switch_seat(world, pack_guid, args):

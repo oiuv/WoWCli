@@ -13,6 +13,7 @@ from wowcli.gameplay import casting, vehicles
 
 
 GUID = 0xF130007068018012
+TEAMMATE = 0x0700000000000051
 SPELL = 60206
 
 
@@ -153,6 +154,62 @@ class VehicleTests(unittest.TestCase):
         self.assertEqual(observed["status"], "layout_unavailable")
         self.assertEqual(observed["passengers"][0]["seat"], 2)
         self.assertEqual(observed["seats"], [])
+
+    def test_boards_a_teammate_after_approach_and_matching_seat_update(self):
+        world = self.world
+        world.resolve_target = Mock(return_value=TEAMMATE)
+        world.group_members = {"rider": TEAMMATE}
+        world.map_id = 0
+        world.pos = (0, 0, 0)
+        world.send_packet = Mock()
+        self.play.on_taxi = lambda: False
+        self.play._on_create(TEAMMATE, 4, {"vehicle_id": 312, "pos": (12, 0, 0)}, {})
+
+        def approach(target, reach, *args, **options):
+            self.assertEqual(target(), (12, 0, 0))
+            self.assertEqual(reach, 3.0)
+            self.assertTrue(options["require_path"])
+            world.send_packet.assert_not_called()
+            world.pos = (10, 0, 0)
+            return "ok"
+
+        def receive_updates(confirm, _timeout):
+            self.assertFalse(confirm())
+            self.play._own_spline({"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": TEAMMATE + 1,
+                                   "seat": 1, "pts": []})
+            self.assertFalse(confirm())
+            self.play._own_spline({"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": TEAMMATE,
+                                   "seat": 2, "pts": []})
+            return confirm()
+
+        self.play.walk_to = approach
+        self.play._wait = receive_updates
+        vehicles.board_player(world, packed_guid, 0x80000, ["Rider"])
+        world.send_packet.assert_called_once_with(0x0277, bytes.fromhex("500650"))
+        observed = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(observed["status"], "boarded")
+        self.assertEqual(observed["vehicle"]["seat"], 2)
+
+    def test_leaves_the_vehicle_request_unsent_when_the_target_dismounts_during_approach(self):
+        world = self.world
+        world.resolve_target = Mock(return_value=TEAMMATE)
+        world.group_members = {"rider": TEAMMATE}
+        world.map_id = 0
+        world.pos = (0, 0, 0)
+        world.send_packet = Mock()
+        self.play.on_taxi = lambda: False
+        self.play._on_create(TEAMMATE, 4, {"vehicle_id": 312, "pos": (12, 0, 0)}, {})
+
+        def approach(target, *args, **kwargs):
+            self.play.objs[TEAMMATE].vehicle_id = None
+            self.assertIsNone(target())
+            return "gone"
+
+        self.play.walk_to = approach
+        vehicles.board_player(world, packed_guid, 0x80000, ["Rider"])
+        world.send_packet.assert_not_called()
+        observed = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(observed["status"], "target_not_a_vehicle")
 
     def test_vehicle_cast_confirmation_checks_caster_and_pet_failure_layout(self):
         casts = casting.CastConfirmation()

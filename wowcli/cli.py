@@ -4287,6 +4287,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "vehicle-seats":
         vehicles.seat_layout(w, rest)
         return
+    if verb == "vehicle-board":
+        vehicles.board_player(w, packed_guid, UNIT_FLAG_IN_COMBAT, rest)
+        return
     if verb == "vehicle-seat":
         vehicles.switch_seat(w, packed_guid, rest)
         return
