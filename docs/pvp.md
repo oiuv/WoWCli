@@ -186,8 +186,15 @@ point as `neutral`, `alliance_contested`, `horde_contested`,
 `alliance_controlled`, or `horde_controlled`. Both maps also provide team
 resource totals, the number of controlled bases, and the resource limit.
 
-When in range of a banner, use `nearby 10 kind=go` to find its GUID and
-`cast 21651 GUID` to start the realm's `Opening` cast.
+`capture_banners` lists the visible points by name, banner GUID, position and
+distance. Use `pvp-capture blacksmith` in Arathi Basin or
+`pvp-capture waterworks` in Battle for Gilneas while the banner is visible.
+The command walks into range and casts the realm's `Opening` spell.
+
+Read `pvp_capture_result` for the realm's outcome. `assaulted` means your
+team has started contesting the point. `defended` means your team regained
+control. Both results require the point update and a personal scoreboard
+credit. Use `pvp-status` to see when the contested point changes to controlled.
 
 Individual point states come from the realm's active map icons. In Gilneas,
 an already occupied point can be absent from the initial list. The next
@@ -309,6 +316,13 @@ in the battleground scoreboard.
 | `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
 
 ## Live checks
+
+On an isolated 5.4.8 realm, four ordinary characters used `pvp-capture`
+at Blacksmith in Arathi Basin and Waterworks in Battle for Gilneas. A
+test GM shortened the approach. On each map, Alliance walked into range,
+assaulted the neutral point, and waited for the realm to grant control.
+Horde then contested it and Alliance took it back. The scoreboard
+credited both Alliance players with one assault and one defense.
 
 Six ordinary players used the GUIDs from `flag_objects` on an isolated
 5.4.8 realm. A test GM shortened travel to the flag rooms and the center

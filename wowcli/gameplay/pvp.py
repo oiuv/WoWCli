@@ -405,6 +405,8 @@ class PvpMatch:
                 result["personal_silithyst"] = pvp_silithus.personal_silithyst(world.play.combat, world.char_guid)
             if battlefield is pvp_zangarmarsh and objectives:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
+        elif world.map_id in pvp_bases.BANNER_POSITIONS:
+            result["capture_banners"] = pvp_bases.visible_banners(world, objectives)
         elif world.map_id in FLAG_CARRIER_MAPS:
             result["flag_carriers"] = self.flag_carriers
             result["flag_objects"] = pvp_flags.visible_flags(world)
@@ -417,6 +419,11 @@ class PvpMatch:
             result["cart_objects"] = pvp_deepwind.visible_carts(world.play)
         return result
 
+    def refresh_scoreboard(self, world, timeout=5):
+        previous = self.scoreboard
+        world.send_packet(pvp_scoreboard.REQUEST, b"")
+        return world.play._wait(lambda: self.scoreboard is not previous, timeout)
+
     def execute(self, world, args):
         if args not in ([], ["refresh"]):
             raise ValueError("usage: pvp-status [refresh]")
@@ -424,9 +431,7 @@ class PvpMatch:
         if args:
             outcome = snapshot["status"]
             if snapshot["mode"] == "battleground":
-                previous = self.scoreboard
-                world.send_packet(pvp_scoreboard.REQUEST, b"")
-                received = world.play._wait(lambda: self.scoreboard is not previous, 5)
+                received = self.refresh_scoreboard(world)
                 snapshot = self.snapshot(world)
                 outcome = "updated" if received else "unconfirmed"
             elif snapshot["mode"] == "arena" and snapshot["status"] != "completed":

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import pvp, pvp_scoreboard
+from wowcli.gameplay import pvp, pvp_bases, pvp_capture, pvp_scoreboard
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -63,6 +63,64 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.emitted[-1], (
             "pvp_objective", {"map_id": 489, "field_id": 1581, "objective": "alliance_captures", "value": 3},
         ))
+
+    def test_capture_banner_matches_the_point_and_current_realm_icon(self):
+        self.world.map_id = 761
+        position = pvp_bases.BANNER_POSITIONS[761]["waterworks"]
+        self.world.pos = position
+        self.world.play.objs = {
+            guid: SimpleNamespace(guid=guid, kind="go", entry=entry, position=lambda: position)
+            for guid, entry in ((11, 208780), (12, 180058), (13, 180059), (14, 180101))
+        }
+        self.match.observe_world_state(self.world, 1782, 1)
+        self.assertEqual(self.match.snapshot(self.world)["capture_banners"], [
+            {"point": "waterworks", "state": "alliance_controlled", "guid": "12",
+             "position": list(position), "distance": 0},
+        ])
+
+    def test_capture_recognizes_own_point_before_the_new_banner_appears(self):
+        self.world.map_id = 529
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.world.play = SimpleNamespace(objs={}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False))
+        self.match.objective_icons = {"blacksmith": "alliance_controlled"}
+        self.match.scoreboard = {"finished": False, "players": [{"guid": "1", "team": "alliance"}]}
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_capture.execute(self.world, ["blacksmith"])
+        self.assertEqual(self.emitted[-1], ("pvp_capture_result", {
+            "status": "already_held", "state": "alliance_controlled", "team": "alliance",
+            "point": "blacksmith", "map_id": 529,
+        }))
+
+    def test_capture_does_not_report_personal_credit_from_a_point_change_alone(self):
+        self.world.map_id = 529
+        self.world.pos = pvp_bases.BANNER_POSITIONS[529]["blacksmith"]
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        flag = SimpleNamespace(guid=11, kind="go", entry=180088, position=lambda: self.world.pos)
+        self.world.play = SimpleNamespace(objs={11: flag}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          walk_to=lambda *_, **__: "ok", _wait=lambda check, _: check())
+        self.match.objective_icons = {"blacksmith": "neutral"}
+        self.match.scoreboard = {"finished": False, "players": [
+            {"guid": "1", "team": "alliance", "objectives": {"bases_assaulted": 0, "bases_defended": 0}},
+        ]}
+
+        def opening(_world, spell, guid, _timeout):
+            self.assertEqual((spell, guid), (21651, 11))
+            self.match.objective_icons["blacksmith"] = "alliance_contested"
+            return {"status": "executed"}
+
+        self.world.casts = SimpleNamespace(run=opening)
+        with patch.object(self.match, "refresh_scoreboard", return_value=True):
+            pvp_capture.execute(self.world, ["blacksmith"])
+        event, result = self.emitted[-1]
+        self.assertEqual(event, "pvp_capture_result")
+        self.assertEqual(result["status"], "score_unconfirmed")
+        self.assertEqual(result["state"], "alliance_contested")
 
     def test_warsong_carrier_slot_clears_a_stale_pickup_value(self):
         self.match.receive_initial(self.world, ByteReader(WS_INITIAL))
