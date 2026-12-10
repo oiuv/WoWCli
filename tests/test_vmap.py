@@ -1,0 +1,40 @@
+from pathlib import Path
+from struct import pack
+from tempfile import TemporaryDirectory
+import unittest
+
+from navpath.vmap import MAGIC, MAP_MIDPOINT, VMapCollision
+
+
+def _hierarchy(bounds):
+    return pack("<6f6I", *bounds, 3, 3 << 30, 1, 0, 1, 0)
+
+
+def _model():
+    bounds = (0, -2, 0, 0, 2, 10)
+    return b"".join((
+        MAGIC, b"WMOD", pack("<2I", 8, 0), b"GMOD", pack("<I", 1),
+        pack("<6f2I", *bounds, 0, 0),
+        b"VERT", pack("<2I9f", 40, 3, 0, -2, 0, 0, 2, 0, 0, 0, 10),
+        b"TRIM", pack("<5I", 16, 1, 0, 1, 2),
+        b"MBIH", _hierarchy(bounds), b"LIQU", pack("<I", 0),
+        b"GBIH", _hierarchy(bounds),
+    ))
+
+
+class VMapTests(unittest.TestCase):
+    def test_queries_rotated_model_triangles_and_ignores_empty_space_inside_bounds(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            data.joinpath("0000.vmtree").write_bytes(MAGIC + b"\x01NODE")
+            name = b"roof.wmo\x00"
+            mid = MAP_MIDPOINT
+            placement = pack("<IHI7f6fI", 4, 0, 1, mid, mid, 0, 0, 90, 0, 1,
+                             mid - 2, mid - 0.01, 0, mid + 2, mid + 0.01, 10, len(name))
+            data.joinpath("0000_32_32.vmtile").write_bytes(MAGIC + pack("<I", 1) + placement + name + pack("<I", 0))
+            data.joinpath("roof.wmo.vmo").write_bytes(_model())
+            collision = VMapCollision(data)
+            hit = collision.first_hit(0, (0, -4, 2), (0, 4, 2))
+            self.assertEqual(hit.model, "roof.wmo")
+            self.assertAlmostEqual(hit.point[1], 0.0, places=5)
+            self.assertIsNone(collision.first_hit(0, (1.8, -4, 8), (1.8, 4, 8)))

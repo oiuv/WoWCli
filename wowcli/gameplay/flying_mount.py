@@ -1,10 +1,12 @@
 """Control a flying mount after the realm grants flight."""
 
+from itertools import pairwise
 import math
 import time
 
 from wowcli.gameplay import flight_packets as packets
-from wowcli.gameplay import movement_root
+from wowcli.gameplay import flight_route, movement_root
+from wowcli.gameplay.flight_route import GROUND_CLEARANCE, LANDING_LIFT, MAP_COORD_LIMIT, _clear_route, _surface, plan_flight
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -29,11 +31,7 @@ START_DESCEND = 0x01D1
 STOP_ASCEND = 0x115A
 FALL_LAND = 0x08FA
 
-GROUND_CLEARANCE = 2.0
-DEFAULT_CRUISE_CLEARANCE = 25.0
-LANDING_LIFT = 0.15
 HEARTBEAT = 0.25
-MAP_COORD_LIMIT = 533.3333 * 32 - 0.5
 
 
 def decode_update(reader, opcode):
@@ -113,7 +111,7 @@ class Flight:
                 and not play.is_dead() and not play.rooted and not play.vehicle and not play.on_taxi()
                 and not world.on_transport and world._mguid() == world.char_guid)
 
-    def command(self, world, verb, args, observe_mount, terrain):
+    def command(self, world, verb, args, observe_mount, terrain, collision=None):
         if verb == "fly-state":
             if args:
                 raise ValueError("usage: fly-state")
@@ -121,7 +119,7 @@ class Flight:
             return
 
         if verb in ROUTE_COMMANDS:
-            self._route_command(world, verb, args, observe_mount, terrain)
+            self._route_command(world, verb, args, observe_mount, terrain, collision)
             return
 
         value, timeout = _arguments(verb, args)
@@ -134,7 +132,7 @@ class Flight:
             elif terrain is None:
                 status = "terrain_unavailable"
             else:
-                status = self._flight(world, verb, value, timeout, terrain)
+                status = self._flight(world, verb, value, timeout, terrain, collision)
         emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount), status=status, command=verb))
 
     def _readiness(self, world, observe_mount):
@@ -146,7 +144,7 @@ class Flight:
             return "flight_unavailable"
         return None
 
-    def _route_command(self, world, verb, args, observe_mount, terrain):
+    def _route_command(self, world, verb, args, observe_mount, terrain, collision):
         destination, timeout = _arguments(verb, args)
         status = self._readiness(world, observe_mount) if verb == "fly-travel" else None
         if status:
@@ -157,7 +155,7 @@ class Flight:
             plan = {"status": "terrain_unavailable"}
         else:
             try:
-                plan = plan_flight(terrain, world.map_id, world.pos, destination)
+                plan = plan_flight(terrain, world.map_id, world.pos, destination, collision)
             except (OSError, RuntimeError, ValueError):
                 plan = {"status": "terrain_unavailable"}
         if verb == "fly-route":
@@ -168,15 +166,17 @@ class Flight:
         if status == "planned":
             status = self._follow_plan(world, plan, timeout)
         report = dict(self.snapshot(world, observe_mount), status=status, command=verb)
-        if plan["status"] == "planned":
-            report["waypoints"] = plan["waypoints"]
+        for field in ("waypoints", "collision", "avoided_model", "avoidance", "obstacle"):
+            if field in plan:
+                report[field] = plan[field]
         emit_data(world, "flight_result", report)
 
     def _follow_plan(self, world, plan, timeout):
-        takeoff, cruise, landing = plan["waypoints"]
+        *cruise, landing = plan["waypoints"]
+        takeoff = cruise[0]
         vertical_speed = min(self.speed, 7.0)
-        total = (abs(takeoff[2] - world.pos[2]) + abs(landing[2] - cruise[2])) / vertical_speed
-        total += math.dist(takeoff, cruise) / self.speed
+        total = (abs(takeoff[2] - world.pos[2]) + abs(landing[2] - cruise[-1][2])) / vertical_speed
+        total += sum(math.dist(a, b) for a, b in pairwise(cruise)) / self.speed
         if total > timeout:
             return "insufficient_time"
         deadline = time.monotonic() + timeout
@@ -188,14 +188,16 @@ class Flight:
             self._set_airborne(world, True)
         if takeoff[2] > world.pos[2] and not self._vertical(world, world.pos, takeoff, remaining()):
             return "flight_interrupted"
-        if math.dist(world.pos, cruise) > 0.001 and self._advance(world, world.pos, cruise, remaining()) != "arrived":
-            return "flight_interrupted"
+        for waypoint in cruise[1:]:
+            if math.dist(world.pos, waypoint) > 0.001:
+                if not remaining() or self._advance(world, world.pos, waypoint, remaining()) != "arrived":
+                    return "flight_interrupted"
         if not self._vertical(world, world.pos, landing, remaining()):
             return "flight_interrupted"
         self._set_airborne(world, False)
         return "landed"
 
-    def _flight(self, world, verb, value, timeout, terrain):
+    def _flight(self, world, verb, value, timeout, terrain, collision):
         start = world.pos
         try:
             if verb == "fly-to":
@@ -220,6 +222,11 @@ class Flight:
                 return "invalid_takeoff_height"
         if verb == "fly-land" and goal[2] > start[2] + LANDING_LIFT:
             return "landing_surface_unavailable"
+        try:
+            if flight_route.model_hit(collision, world.map_id, start, goal) is not None:
+                return "model_clearance"
+        except flight_route.COLLISION_ERRORS:
+            return "collision_data_unavailable"
         if verb == "fly-to":
             return self._advance(world, start, goal, timeout)
         if math.dist(start, goal) / min(self.speed, 7.0) > timeout:
@@ -293,42 +300,6 @@ class Flight:
             fraction = travelled / distance
             move(tuple(a + (b - a) * fraction for a, b in zip(start, goal)))
         return True
-
-
-def _surface(terrain, map_id, point):
-    levels = terrain.height(map_id, point[0], point[1], all_levels=True)
-    return max(levels) if levels else None
-
-
-def _terrain_profile(terrain, map_id, start, goal):
-    steps = max(1, math.ceil(math.hypot(goal[0] - start[0], goal[1] - start[1]) / 5.0))
-    for index in range(steps + 1):
-        fraction = index / steps
-        x, y = (a + (b - a) * fraction for a, b in zip(start[:2], goal[:2]))
-        yield fraction, _surface(terrain, map_id, (x, y))
-
-
-def _clear_route(terrain, map_id, start, goal):
-    for fraction, floor in _terrain_profile(terrain, map_id, start, goal):
-        if floor is None:
-            return "terrain_unavailable"
-        height = start[2] + (goal[2] - start[2]) * fraction
-        if height < floor + GROUND_CLEARANCE:
-            return "terrain_clearance"
-    return None
-
-
-def plan_flight(terrain, map_id, start, destination):
-    ground = []
-    for _, floor in _terrain_profile(terrain, map_id, start, destination):
-        if floor is None:
-            return {"status": "terrain_unavailable"}
-        ground.append(floor)
-    if ground[0] > start[2] + LANDING_LIFT:
-        return {"status": "takeoff_surface_unavailable"}
-    height = max(start[2], max(ground) + DEFAULT_CRUISE_CLEARANCE)
-    return {"status": "planned", "map_id": map_id, "departure": start, "cruise_height": height,
-            "waypoints": [(*start[:2], height), (*destination, height), (*destination, ground[-1] + LANDING_LIFT)]}
 
 
 def _arguments(verb, args):

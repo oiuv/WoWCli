@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
+from navpath.vmap import VMapHit
 from wowcli import cli
 from wowcli.gameplay import flying_mount as flight
 
@@ -63,3 +64,35 @@ class FlyingMountTests(unittest.TestCase):
         self.assertEqual(high["cruise_height"], 90.0)
         below = flight.plan_flight(terrain, 0, (0.0, 0.0, 9.5), end)
         self.assertEqual(below["status"], "takeoff_surface_unavailable")
+
+
+    def test_model_avoidance_builds_a_clear_detour(self):
+        terrain = SimpleNamespace(height=lambda _map, _x, _y, **opts: [0.0])
+
+        def hit(_map, start, end):
+            if min(start[0], end[0]) < 5 < max(start[0], end[0]):
+                fraction = (5 - start[0]) / (end[0] - start[0])
+                y = start[1] + (end[1] - start[1]) * fraction
+                z = start[2] + (end[2] - start[2]) * fraction
+                if abs(y) < 1 and z < 60:
+                    return VMapHit("Tower.wmo", (5, y, z), (4, -1, 0, 6, 1, 60))
+            return None
+
+        collision = SimpleNamespace(first_hit=hit)
+        start = (0, 0, 0.2)
+        plan = flight.plan_flight(terrain, 0, start, (10, 0), collision)
+        self.assertEqual(plan["status"], "planned")
+        self.assertEqual(plan["avoidance"], "detour")
+        self.assertEqual(plan["avoided_model"]["model"], "Tower.wmo")
+        self.assertGreater(len(plan["waypoints"]), 3)
+        route = [start, *plan["waypoints"]]
+        for a, b in zip(route, route[1:]):
+            self.assertIsNone(flight.flight_route.model_hit(collision, 0, a, b))
+
+    def test_takeoff_is_rejected_when_a_model_blocks_the_vertical_leg(self):
+        terrain = SimpleNamespace(height=lambda _map, _x, _y, **opts: [0.0])
+        collision = SimpleNamespace(first_hit=lambda _map, a, b: VMapHit("Roof.wmo", (0, 0, 4), None)
+                                    if abs(a[0]) < 1 and a[2] < 4 < b[2] else None)
+        plan = flight.plan_flight(terrain, 0, (0, 0, 0.2), (10, 0), collision)
+        self.assertEqual(plan["status"], "model_clearance")
+        self.assertEqual(plan["obstacle"]["model"], "Roof.wmo")

@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flying_mount, movement_root, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, movement_root, transport_ride, transports, travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4080,7 +4080,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         def observe_mount():
             return mounts.state(w, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
 
-        w.play.flight.command(w, verb, rest, observe_mount, None if verb == "fly-state" else nav_module())
+        terrain = None if verb == "fly-state" else nav_module()
+        collision = flight_route.model_data(terrain) if terrain is not None else None
+        w.play.flight.command(w, verb, rest, observe_mount, terrain, collision)
         return
     if verb in mounts.COMMANDS:
         mounts.execute(w, verb, rest, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
