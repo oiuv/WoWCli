@@ -35,6 +35,8 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
     for distance, obj, position in matches[:limit]:
         row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
                "distance": round(distance, 2), "position": position}
+        if obj.vehicle_id:
+            row["vehicle_id"] = obj.vehicle_id
         if obj.kind == "player":
             row["name"] = names.get(obj.guid)
         else:

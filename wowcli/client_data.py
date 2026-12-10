@@ -44,6 +44,8 @@ LINKED_TABLES = {
     "scenario-step": "ScenarioStep.dbc",
     "taxi-path": "TaxiPath.dbc",
     "taxi-path-node": "TaxiPathNode.dbc",
+    "vehicle": "Vehicle.dbc",
+    "vehicle-seat": "VehicleSeat.dbc",
     "broadcast-text": "BroadcastText.db2",
     "lock": "Lock.dbc",
     "quest-v2": "QuestV2.dbc",
@@ -169,6 +171,24 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    def vehicle_seats(self, vehicle_id):
+        vehicle, vehicle_source = self._table("vehicle")
+        vehicle_row = vehicle.records.get(vehicle_id)
+        if vehicle_row is None:
+            return None
+        seats, seat_source = self._table("vehicle-seat")
+        if vehicle.fields < 15 or seats.fields < 2:
+            raise ValueError("invalid build 18414 vehicle table layout")
+        layout = []
+        for index in range(8):
+            seat_id = vehicle.number(vehicle_row, 7 + index)
+            if not seat_id:
+                continue
+            seat_row = seats.records.get(seat_id)
+            flags = seats.number(seat_row, 1) if seat_row is not None else None
+            layout.append({"seat": index, "seat_id": seat_id, "flags": flags})
+        return layout, [vehicle_source, seat_source]
 
     @cached_property
     def archaeology_sites(self):

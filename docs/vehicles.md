@@ -11,6 +11,19 @@ The `actions` list contains the numbered buttons sent for the vehicle or
 controlled unit. A matching action bar is indicated by `action_bar_received`.
 Names come from the extracted client spell table when available.
 
+Run `vehicle-seats` while riding, or pass a visible vehicle GUID from
+`nearby` to inspect it before boarding. When a vehicle record is known,
+`nearby` also includes its `vehicle_id`. The `vehicle_seats` event reports
+the zero-based seat indices defined by `Vehicle.dbc` and the control,
+enter/exit and switch flags from `VehicleSeat.dbc`.
+
+The `passengers` list reports occupants seen in the realm's object and
+movement updates. A seat absent from the list has no observed rider.
+The realm decides whether a switch can use that seat. A missing client
+table or vehicle record gives `layout_unavailable` with any observed
+passengers still included. A vehicle outside the current view gives
+`not_visible`.
+
 Use `vehicle-seat SEAT [timeout=SECONDS]` when seated to request another
 seat on the same vehicle. The seat index is zero-based and ranges from 0
 to 7. The realm decides whether the requested seat is available and
@@ -57,6 +70,14 @@ remained in seat 0. After the driver changed to seat 3, the passenger
 took seat 0, gained control and executed Ram. They then returned to their
 original seats, dismounted and logged out. Both characters were saved
 with no active transport.
+
+Two ordinary characters inspected a stock Demolisher (34775), saw the
+driver on reentering visibility, and observed each other's seat changes
+and exits. One character then summoned a Traveler's Tundra Mammoth in
+view of the other. The observer saw its two passenger seats and both
+vendor occupants. Dismounting cleared the layout and the occupants.
+The isolated fixture spawned the Demolisher, placed the characters and
+provided the Mammoth spell and riding skills.
 
 A separate Wintergrasp Siege Engine (28312) scenario produced the expected
 seat, cast, and exit events. All fixture clients lost their connections

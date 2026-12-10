@@ -1,9 +1,14 @@
+import json
+from pathlib import Path
 import struct
+from tempfile import TemporaryDirectory
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from wowcli.cli import BitWriter, ByteReader, PlayState, SPLINEFLAG_TRANSPORT_ENTER, SPLINEFLAG_TRANSPORT_EXIT, packed_guid
+from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SPLINEFLAG_TRANSPORT_ENTER,
+                        SPLINEFLAG_TRANSPORT_EXIT, packed_guid)
+from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import casting, vehicles
 
 
@@ -34,7 +39,7 @@ def bar_packet(guid, flags=0x800):
 
 class VehicleTests(unittest.TestCase):
     def setUp(self):
-        self.world = SimpleNamespace(move_guid=None, emit=Mock(), client_catalog=SimpleNamespace(
+        self.world = SimpleNamespace(char_guid=1, move_guid=None, emit=Mock(), client_catalog=SimpleNamespace(
             lookup=lambda kind, spell: {"name": "Ram"} if spell == SPELL else None))
         self.play = self.world.play = PlayState(self.world)
 
@@ -103,6 +108,51 @@ class VehicleTests(unittest.TestCase):
         vehicles.switch_seat(self.world, packed_guid, ["0"])
         self.assertIn('"status":"timed_out"', self.world.emit.call_args.kwargs["data"])
         self.assertEqual(self.play.vehicle_seat, 2)
+
+    def test_layout_joins_sparse_client_seats_and_live_passenger_observations(self):
+        def write_dbc(directory, name, *rows):
+            width = len(rows[0])
+            payload = b"".join(struct.pack(f"<{width}I", *row) for row in rows)
+            (directory / name).write_bytes(struct.pack("<4s4I", b"WDBC", len(rows), width, width * 4, 0) + payload)
+
+        with TemporaryDirectory() as folder:
+            dbc = Path(folder) / "dbc"
+            dbc.mkdir()
+            write_dbc(dbc, "Vehicle.dbc", (509, 0, 0, 0, 0, 0, 0, 5766, 0, 5767, 0, 0, 0, 0, 0))
+            write_dbc(dbc, "VehicleSeat.dbc", (5766, 0x06000800), (5767, 0x06000000))
+            self.world.client_catalog = ClientCatalog(folder)
+            self.play._on_create(GUID, 3, {"vehicle_id": 509}, {})
+            self.play._on_create(2, 4, {"transport": GUID, "transport_seat": 2}, {})
+
+            def inspect():
+                vehicles.seat_layout(self.world, [str(GUID)])
+                return json.loads(self.world.emit.call_args.kwargs["data"])
+
+            initial = inspect()
+            self.assertEqual(initial["status"], "ok")
+            self.assertEqual(initial["layout_sources"], ["dbc/Vehicle.dbc", "dbc/VehicleSeat.dbc"])
+            self.assertEqual([(seat["seat"], seat["can_control"]) for seat in initial["seats"]], [(0, True), (2, False)])
+            self.assertEqual(initial["passengers"], [{"seat": 2, "guid": "2", "kind": "player", "is_self": False}])
+
+            move = {"guid": 2, "flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 0, "pts": [(0, 0, 0)]}
+            with patch("wowcli.cli.mv_read_monster_move", return_value=move):
+                self.play._on_packet(SMSG_MONSTER_MOVE, b"")
+                self.assertEqual(inspect()["passengers"][0]["seat"], 0)
+                move.update(flags=0, seat=None)
+                self.play._on_packet(SMSG_MONSTER_MOVE, b"")
+                self.assertEqual(inspect()["passengers"][0]["seat"], 0)
+                move.update(flags=SPLINEFLAG_TRANSPORT_EXIT)
+                self.play._on_packet(SMSG_MONSTER_MOVE, b"")
+                self.assertEqual(inspect()["passengers"], [])
+
+    def test_reports_seen_passengers_when_layout_is_unavailable(self):
+        self.play._on_create(GUID, 3, {}, {})
+        self.play._on_create(2, 4, {"transport": GUID, "transport_seat": 2}, {})
+        vehicles.seat_layout(self.world, [str(GUID)])
+        observed = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(observed["status"], "layout_unavailable")
+        self.assertEqual(observed["passengers"][0]["seat"], 2)
+        self.assertEqual(observed["seats"], [])
 
     def test_vehicle_cast_confirmation_checks_caster_and_pet_failure_layout(self):
         casts = casting.CastConfirmation()

@@ -38,6 +38,7 @@ COMMAND_HELP = {
     "Escort": ["escort-track NPC_GUID|off [quest=QUEST_ID]", "escort-state",
                "escort-follow [range=YARDS] [timeout=SECONDS] [lost=SECONDS] [fight=0|1]"],
     "Vehicles": ["vehicle-state", "spellclick ENTRY [vehicle=1]",
+                 "vehicle-seats [GUID]",
                  "vehicle-seat SEAT [timeout=SECONDS]",
                  "vehicle-cast SLOT|SPELL [target=ENTRY] [at=X,Y,Z] [wait=SECONDS]", "vehicle-exit"],
     "Food and drink": ["refreshments [food|drink]", "eat [ITEM_ID_OR_NAME]", "drink [ITEM_ID_OR_NAME]"],

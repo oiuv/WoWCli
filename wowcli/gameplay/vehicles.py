@@ -10,9 +10,14 @@ from wowcli.session import emit_data
 
 PET_CAST_FAILED = 0x149B
 REQUEST_SWITCH_SEAT = 0x1143
+SET_VEHICLE_RECORD = 0x149F
+DISMOUNT = 0x0E3A
 SEAT_COUNT = 8
 SLOT_COUNT = 10
 VEHICLE_ACTION_BAR = 0x0800
+SEAT_CONTROL = 0x00000800
+SEAT_ENTER_EXIT = 0x02000000
+SEAT_SWITCH = 0x04000000
 
 
 class ControlBar(NamedTuple):
@@ -85,6 +90,74 @@ def snapshot(world):
         "actions": [{"slot": slot, "spell_id": spell, "name": _spell_name(world, spell)}
                     for slot, (spell, _) in enumerate(bar.buttons if bar else (), 1) if spell],
     }
+
+
+def observe_vehicle_record(world, reader, opcode):
+    guid = PacketGuid()
+    if opcode == SET_VEHICLE_RECORD:
+        guid.masks(reader, (5, 7, 2, 1, 4, 0, 3, 6))
+        guid.seqs(reader, (5, 7, 4, 6, 2, 1, 3, 0))
+        vehicle_id = reader.read_u32()
+    else:
+        guid.masks(reader, (6, 3, 0, 7, 1, 2, 5, 4))
+        guid.seqs(reader, (3, 6, 7, 5, 1, 4, 2, 0))
+        vehicle_id = 0
+    unit = world.play.objs.get(guid.value())
+    if unit is not None and (opcode == SET_VEHICLE_RECORD or unit.kind == "player"):
+        unit.vehicle_id = vehicle_id or None
+
+
+def seat_layout(world, args):
+    if len(args) > 1:
+        raise ValueError("usage: vehicle-seats [GUID]")
+    play = world.play
+    self_guid = world.char_guid
+    own = play.objs.get(self_guid)
+    current = ((play.vehicle_guid, play.vehicle_seat) if play.vehicle and play.vehicle_guid else
+               own.seated_transport if own is not None else None)
+    if args:
+        guid = int(args[0], 0)
+        if not 0 < guid < 1 << 64:
+            raise ValueError("vehicle GUID is out of range")
+    elif current:
+        guid = current[0]
+    elif own is not None and own.vehicle_id:
+        guid = self_guid
+    else:
+        guid = None
+
+    result = {"vehicle_guid": str(guid) if guid else None, "vehicle_id": None, "entry": None,
+              "seats": [], "passengers": [], "layout_sources": []}
+    unit = play.objs.get(guid)
+    if guid is None:
+        status = "no_vehicle"
+    elif unit is None:
+        status = "not_visible"
+    else:
+        for obj in play.objs.values():
+            attachment = current if obj.guid == self_guid else obj.seated_transport
+            if attachment and attachment[0] == guid and attachment[1] is not None and 0 <= attachment[1] < SEAT_COUNT:
+                result["passengers"].append({"guid": str(obj.guid), "kind": obj.kind,
+                                             "seat": attachment[1], "is_self": obj.guid == self_guid})
+        result["passengers"].sort(key=lambda row: (row["seat"], int(row["guid"])))
+        result.update(vehicle_id=unit.vehicle_id, entry=unit.entry)
+        layout = None
+        if unit.vehicle_id:
+            try:
+                layout = world.client_catalog.vehicle_seats(unit.vehicle_id)
+            except (OSError, ValueError, struct.error):
+                pass
+        status = "layout_unavailable"
+        if layout is not None:
+            rows, result["layout_sources"] = layout
+            for row in rows:
+                flags = row["flags"]
+                result["seats"].append({"seat": row["seat"], "seat_id": row["seat_id"],
+                                        "can_control": None if flags is None else bool(flags & SEAT_CONTROL),
+                                        "can_enter_exit": None if flags is None else bool(flags & SEAT_ENTER_EXIT),
+                                        "can_switch_from": None if flags is None else bool(flags & SEAT_SWITCH)})
+            status = "ok"
+    emit_data(world, "vehicle_seats", dict(result, status=status))
 
 
 def switch_seat(world, pack_guid, args):

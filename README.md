@@ -401,6 +401,7 @@ its last position, so a later verb for the same entry walks back there.
 | `stable-list NPC_ENTRY`, `stable-move NPC_ENTRY PET_ID SLOT` | Read the hunter's stable and move or swap pets between slots. |
 | `pet-attack [target=ENTRY]`, `pet-follow`, `pet-stay` | Pet or charm commands through `CMSG_PET_ACTION`. With no `target=`, `pet-attack` attacks what is attacking you. |
 | `vehicle-state` | Shows the vehicle, seat, movement control, and observed actions. |
+| `vehicle-seats [GUID]` | Shows defined seats and observed passengers for your vehicle or a visible one. |
 | `vehicle-seat SEAT [timeout=SECONDS]` | Requests a different zero-based seat on the same vehicle and waits for realm confirmation. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |

@@ -9,6 +9,7 @@ class WorldViewTests(unittest.TestCase):
     def test_filter_does_not_query_hidden_or_out_of_range_objects(self):
         def unit(guid, x):
             return SimpleNamespace(guid=guid, entry=300, kind="unit", position=lambda: (x, 0, 0),
+                                   vehicle_id=509 if guid == 12 else None,
                                    fields={1: 5}, health=20, max_health=20, alive=lambda: True)
 
         creature = Mock(return_value={"name": "Sample"})
@@ -20,4 +21,5 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(result["matched"], 2)
         self.assertEqual(result["objects"][0]["guid"], "12")
         self.assertEqual(result["objects"][0]["name"], "Sample")
+        self.assertEqual(result["objects"][0]["vehicle_id"], 509)
         creature.assert_called_once_with(world, 300)
