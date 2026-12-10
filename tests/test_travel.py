@@ -297,3 +297,45 @@ class TransportRouteTests(unittest.TestCase):
         self.assertEqual(result["status"], "arrived")
         self.assertEqual(result["unavailable_transport_spawns"], [7])
         self.assertEqual([leg["kind"] for leg in result["legs"]], ["transport", "area_trigger"])
+
+    def test_same_map_travel_uses_faster_transport_then_walks_to_coordinates(self):
+        origin = Dock(PathNode(27, 1, (1700.0, -4200.0, 151.0), 2, 60), 347_605, 407_605, 0.76)
+        target = Dock(PathNode(4, 1, (-1026.0, 376.0, 150.0), 2, 60), 40_192, 100_192, 0.13)
+        route = Route(10, 190549, "Orgrimmar and Thunder Bluff", "The Zephyr", 3031, 598_857, (origin, target))
+        legs = tuple(transport_ride.ride_legs([route]))
+        outbound, inbound = legs
+        start = outbound.entrance
+        destination = tuple(value + offset for value, offset in zip(outbound.destination, (5, 0, 0)))
+        self.assertEqual(travel.plan_route(legs, 1, start, 1, destination), [outbound])
+        self.assertEqual(travel.plan_route(legs, 1, start, 1, start), [])
+        self.assertEqual(travel.plan_route(legs, 1, start, 1), [])
+        self.assertEqual(travel.plan_route(legs, 1, start, 1, destination, {outbound.key}), [])
+
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False)
+        world = SimpleNamespace(map_id=1, pos=start, on_transport=False, play=play)
+        budget = travel.TravelDeadline(None)
+
+        def ride(world, leg, deadline):
+            self.assertIs(leg, outbound)
+            self.assertEqual(deadline, budget.expires)
+            world.pos = leg.destination
+            return {"status": "arrived"}
+
+        def walk(goal, *args, **options):
+            self.assertEqual(world.pos, outbound.destination)
+            self.assertTrue(options["require_path"])
+            world.pos = goal()
+            return "ok"
+
+        play.walk_to = Mock(side_effect=walk)
+        with patch.object(travel, "_cross_transport", side_effect=ride) as cross:
+            result = travel.follow_route(world, legs, 1, destination, budget)
+        cross.assert_called_once()
+        self.assertEqual((result["status"], world.pos), ("arrived", destination))
+        self.assertEqual(budget.seconds, outbound.schedule_budget + travel.GROUND_ALLOWANCE)
+
+        from wowcli.cli import _session_budget
+        args = SimpleNamespace(hold=0, max_session=0)
+        catalog = SimpleNamespace(transport_routes=(route,))
+        self.assertEqual(_session_budget(args, ["travel-to 1 -1026,376,133"], catalog),
+                         outbound.schedule_budget + inbound.schedule_budget + travel.GROUND_ALLOWANCE + 64)

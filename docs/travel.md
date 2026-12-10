@@ -17,8 +17,12 @@ objects and dialogue routes.
 `travel-route MAP_ID [X,Y,Z]` returns a route without moving. It prefers fewer
 map crossings, then a shorter estimated trip. The estimate includes ground
 approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z]`
-follows the route and recalculates after each crossing. Give X, Y and Z as one
-comma-separated argument to also walk to a point on the destination map.
+follows the route and recalculates after each leg. Give X, Y and Z as one
+comma-separated argument to walk to a point on the destination map.
+For a destination on the current map, the planner compares the estimated
+walk to trips on supported local transports, including the estimated wait.
+A route that stays on the current map can combine walking and a sailing.
+An on-map request without coordinates completes at the current position.
 
 ```text
 travel-route 530
@@ -235,6 +239,14 @@ waited through the native sailing and walked off at the requested dock.
 Both trips stayed on Kalimdor. The server saved both characters at their
 destination towers with no active transport. The fixture positioned the
 characters on the starting platforms.
+
+A second pair of ordinary Horde characters used `travel-route 1 X,Y,Z`
+and `travel-to 1 X,Y,Z` without selecting a dock. Both characters took a
+short walk near their starting platform. The longer destination selected
+The Zephyr in each direction. After stepping off, each character walked
+inland to the requested coordinates. The scheduler reserved 921 seconds
+from Orgrimmar and 937 seconds from Thunder Bluff under the native
+timetable. Both logout saves confirmed the final ground positions.
 
 A normal character on the isolated 5.4.8 realm observed The Maiden's Fancy
 at both Ratchet and Booty Bay. The realm reported the same transport GUID at

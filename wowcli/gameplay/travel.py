@@ -1,4 +1,4 @@
-"""Plan and follow cross-map routes through portals and scheduled transports."""
+"""Plan and follow ground routes through portals and scheduled transports."""
 
 from collections import defaultdict
 from heapq import heappop, heappush
@@ -48,7 +48,7 @@ class TravelDeadline:
 
 
 def plan_route(edges, source_map, source, target_map, destination=None, excluded=()):
-    if source_map == target_map:
+    if source_map == target_map and destination is None:
         return []
     departures = defaultdict(list)
     by_id = {}
@@ -84,11 +84,15 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
         if map_id == target_map:
             tail = math.dist(position[:len(destination)], destination) / GROUND_SPEED_ESTIMATE if destination is not None else 0.0
             enqueue(finish, node, (hops, seconds + tail))
-            continue
+            if destination is None:
+                continue
         for edge in departures[map_id]:
+            changes_map = edge.target_map != map_id
+            if map_id == target_map and changes_map:
+                continue
             approach = math.dist(position, edge.entrance) / GROUND_SPEED_ESTIMATE
             ride_time = edge.estimated_seconds if isinstance(edge, transport_ride.TransportLeg) else 0.0
-            enqueue(edge.key, node, (hops + 1, seconds + approach + ride_time))
+            enqueue(edge.key, node, (hops + changes_map, seconds + approach + ride_time))
     return None
 
 
@@ -264,7 +268,7 @@ def _cross_transport(world, leg, deadline):
 
 
 def follow_route(world, edges, target_map, destination, budget, *, routing_destination=None, approach=None):
-    """Cross maps and optionally walk to the final position.
+    """Follow the selected travel legs and optionally walk to the final position.
 
     Callers can rank arrivals by an XY destination and supply movement before a crossing.
     Portal interaction and boarding stay in this function.
@@ -275,12 +279,14 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
     remaining = budget.remaining
 
     routing_destination = destination if routing_destination is None else routing_destination
-    while world.map_id != target_map:
+    while world.map_id != target_map or routing_destination is not None:
         if not remaining():
             return dict(report, status="timed_out")
         route = plan_route(edges, world.map_id, world.pos, target_map, routing_destination, excluded)
-        if not route:
+        if route is None:
             return dict(report, status="route_unavailable")
+        if not route:
+            break
         budget.include(route)
         edge = route[0]
         leg = describe_leg(edge)
@@ -335,13 +341,14 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
     return dict(report, status=status)
 
 
-def available_edges(catalog, race=None):
+def available_edges(catalog, race=None, *, include_same_map=False):
     try:
         portals = [portal for portal in catalog.travel_portals if not isinstance(portal, GossipPortal)
                    or portal.required_race is None or portal.required_race == race]
     except (OSError, ValueError, struct.error):
         portals = []
-    return [*portals, *transport_ride.cross_map_legs(transport_ride.available_routes(catalog))]
+    legs = transport_ride.ride_legs if include_same_map else transport_ride.cross_map_legs
+    return [*portals, *legs(transport_ride.available_routes(catalog))]
 
 
 def execute(world, verb, args):
@@ -363,7 +370,9 @@ def execute(world, verb, args):
     if world.map_id is None or world.pos is None or world.play.pending_worldport is not None:
         emit_data(world, event, dict(result, status="position_unavailable"))
         return
-    edges = available_edges(world.client_catalog, world.char_race) if world.map_id != target_map else []
+    edges = []
+    if world.map_id != target_map or destination is not None:
+        edges = available_edges(world.client_catalog, world.char_race, include_same_map=True)
     if world.map_id != target_map and not edges:
         emit_data(world, event, dict(result, status="portal_data_unavailable"))
         return

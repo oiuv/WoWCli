@@ -133,13 +133,17 @@ def available_routes(catalog):
         return ()
 
 
-def cross_map_legs(routes):
+def ride_legs(routes):
     for route in routes:
         docks = usable_docks(route)
         for origin in docks:
             for target in docks:
-                if target.node.map_id != origin.node.map_id:
+                if target != origin:
                     yield TransportLeg(route, origin, target)
+
+
+def cross_map_legs(routes):
+    return (leg for leg in ride_legs(routes) if leg.source_map != leg.target_map)
 
 
 def _target_docks(docks, selector):
