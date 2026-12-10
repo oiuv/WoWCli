@@ -27,7 +27,7 @@ COMMAND_HELP = {
                   "spellbook [NAME_OR_ID]", "action-bar [SLOT]", "action-set SLOT SPELL_ID", "action-clear SLOT",
                   "action-cast SLOT [GUID] [timeout=SECONDS]"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]", "goto-path X,Y,Z",
-                   "faction-select horde|alliance", "travel-route MAP_ID [X,Y,Z]", "travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]", "transports [ENTRY]", "transport-take ENTRY MAP_ID [timeout=SECONDS]", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
+                   "faction-select horde|alliance", "travel-route MAP_ID [X,Y,Z]", "travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]", "transports [ENTRY]", "transport-take ENTRY MAP_ID|dock=NODE [timeout=SECONDS]", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
                    "taxi-list NPC_ENTRY", "taxi-route NPC_ENTRY NODE_ID_OR_NAME",
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME", "home-location", "bind-home NPC_ENTRY",
                    "hearthstone [timeout=SECONDS]",

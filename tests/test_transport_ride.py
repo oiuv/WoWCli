@@ -1,7 +1,8 @@
+import json
 from types import SimpleNamespace
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.gameplay import transport_ride
 from wowcli.transport_data import Dock, PathNode, Route
@@ -69,3 +70,26 @@ class TransportRideTests(unittest.TestCase):
         self.assertEqual(result, "movement_locked")
         play.walk_to.assert_not_called()
         play._wait.assert_called_once()
+
+    def test_same_map_route_selects_a_dock_and_reserves_the_voyage_time(self):
+        bluff = Dock(PathNode(4, 1, (-1026.0, 376.0, 150.0), 2, 60), 40_192, 100_192, 0.13)
+        orgrimmar = Dock(PathNode(27, 1, (1724.0, -4238.0, 151.0), 2, 60), 347_605, 407_605, 0.76)
+        route = Route(10, 190549, "Orgrimmar and Thunder Bluff", "The Zephyr", 3031, 598_857, (bluff, orgrimmar))
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, on_taxi=lambda: False, vehicle=False)
+        catalog = SimpleNamespace(transport_routes=(route,))
+        world = SimpleNamespace(play=play, map_id=1, pos=orgrimmar.node.position, on_transport=False,
+                                transport_guid=None, client_catalog=catalog, emit=Mock())
+
+        with patch.object(transport_ride, "ride", return_value="arrived") as ride:
+            transport_ride.execute(world, ["190549", "1"])
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["dock_nodes"], [4, 27])
+            ride.assert_not_called()
+            transport_ride.execute(world, ["190549", "dock=4"])
+
+        self.assertEqual(ride.call_args.args[:4], (world, route, orgrimmar, bluff))
+        data = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((data["departure_node"], data["arrival_node"], data["timeout_seconds"]), (27, 4, 861))
+
+        from wowcli.cli import _session_budget
+        args = SimpleNamespace(hold=0, max_session=0)
+        self.assertEqual(_session_budget(args, ["transport-take 190549 dock=4"], catalog), 925)

@@ -5002,14 +5002,11 @@ def _session_budget(args_cli, steps, catalog=None):
                 if math.isfinite(seconds):
                     t = max(t, seconds)
             elif catalog is not None:
-                if transport_legs is None:
-                    transport_legs = tuple(transport_ride.cross_map_legs(transport_ride.available_routes(catalog)))
-                if verb == "transport-take" and len(parts) == 3 and parts[1].isdecimal() and parts[2].isdecimal():
-                    entry, target = map(int, parts[1:])
-                    candidates = [leg.schedule_budget for leg in transport_legs
-                                  if leg.route.entry == entry and leg.target_map == target]
-                    t = max(t, max(candidates, default=0))
+                if verb == "transport-take" and len(parts) == 3:
+                    t = max(t, transport_ride.script_budget(catalog, parts[1], parts[2]))
                 elif verb != "transport-take":
+                    if transport_legs is None:
+                        transport_legs = tuple(transport_ride.cross_map_legs(transport_ride.available_routes(catalog)))
                     allowance = travel.GROUND_ALLOWANCE if verb == "travel-to" else flying_mount.DEFAULT_TIMEOUT
                     scheduled = {leg.key: leg.schedule_budget for leg in transport_legs}
                     t = max(t, allowance + sum(scheduled.values()))

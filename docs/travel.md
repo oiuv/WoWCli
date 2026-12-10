@@ -161,6 +161,14 @@ Use the same transport bundle and ground navigation data as above.
 | Valgarde | Menethil Harbor | `transport-take 181688 0` |
 | Menethil Harbor | Theramore Isle | `transport-take 176231 1` |
 | Theramore Isle | Menethil Harbor | `transport-take 176231 0` |
+| Orgrimmar | Thunder Bluff | `transport-take 190549 dock=4` |
+| Thunder Bluff | Orgrimmar | `transport-take 190549 dock=27` |
+
+Use `dock=NODE` when the route has multiple stops on the same map.
+`transports ENTRY` lists the node numbers. A map ID that matches several
+stops returns `ambiguous_destination_dock` and their node numbers.
+For a same-map sailing, the ride waits for the destination's dock window.
+The `at_destination_dock` progress event includes the destination node.
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
@@ -219,6 +227,14 @@ Both legs confirmed normal boarding, a cross-map transfer while aboard,
 and walking ashore. The isolated realm saved the character off the
 transport after the return. The fixture positioned the character at
 the Grom'Gol boarding platform.
+
+Two ordinary Horde characters rode The Zephyr on the isolated 5.4.8
+realm, starting at opposite ends of the route. A map ID listed both
+candidate docks. With the chosen node, each character walked aboard,
+waited through the native sailing and walked off at the requested dock.
+Both trips stayed on Kalimdor. The server saved both characters at their
+destination towers with no active transport. The fixture positioned the
+characters on the starting platforms.
 
 A normal character on the isolated 5.4.8 realm observed The Maiden's Fancy
 at both Ratchet and Booty Bay. The realm reported the same transport GUID at

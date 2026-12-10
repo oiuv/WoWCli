@@ -57,6 +57,8 @@ GANGWAYS = {
     (164871, 19): Gangway((-6, 1.5, -17.837), ((-6, 0.15, -17.76), (-6, -0.9, -17.67))),
     (175080, 3): Gangway((-6, -17.1, -17.61), GROMGOL_DECK),
     (175080, 12): Gangway((-6, -17.1, -17.38), GROMGOL_DECK),
+    (190549, 4): Gangway((-6, -17.2, -16.956), GROMGOL_DECK),
+    (190549, 27): Gangway((-6, -17.2, -17.957), GROMGOL_DECK),
     (190536, 4): Gangway((6, 14.5, 5.453), ICEBREAKER_DECK),
     (190536, 16): Gangway((6, 14.5, 6.195), ICEBREAKER_DECK),
     (186238, 4): Gangway((-1, 1.65, -17.415), ((-1, 0.42, -17.75), (-1, -8, -17.72))),
@@ -70,7 +72,7 @@ GANGWAYS = {
 
 SHIP_MODELS = {
     20808: 3015, 176231: 3015, 176310: 3015,
-    164871: 3031, 175080: 3031, 190536: 7446,
+    164871: 3031, 175080: 3031, 190549: 3031, 190536: 7446,
     186238: 7546, 181689: 7546, 181688: 7446,
 }
 
@@ -138,6 +140,28 @@ def cross_map_legs(routes):
             for target in docks:
                 if target.node.map_id != origin.node.map_id:
                     yield TransportLeg(route, origin, target)
+
+
+def _target_docks(docks, selector):
+    if selector.startswith("dock="):
+        index = int(selector.removeprefix("dock="))
+        return tuple(dock for dock in docks if dock.node.index == index)
+    map_id = int(selector)
+    return tuple(dock for dock in docks if dock.node.map_id == map_id)
+
+
+def script_budget(catalog, entry, selector):
+    """Reserve enough time for the longest possible sailing to the selected dock."""
+    if not entry.isdecimal() or not selector.removeprefix("dock=").isdecimal():
+        return 0
+    entry = int(entry)
+    budgets = []
+    for route in available_routes(catalog):
+        if route.entry == entry:
+            docks = usable_docks(route)
+            budgets.extend(TransportLeg(route, origin, target).schedule_budget
+                           for target in _target_docks(docks, selector) for origin in docks if origin != target)
+    return max(budgets, default=0)
 
 
 def _world_point(dock, local):
@@ -229,6 +253,9 @@ def _step_off(world, route, dock, gangway, deadline):
         if world.play.is_dead():
             return "character_unavailable"
         if not world.play.rooted and _docked(world, route, dock, minimum=15):
+            emit_data(world, "transport_ride_progress", {
+                "entry": route.entry, "status": "at_destination_dock", "map_id": world.map_id, "node": dock.node.index,
+            })
             world.pos = _world_point(dock, world.transport_local[:3])
             def allowed():
                 return (time.monotonic() < deadline and not world.play.is_dead() and not world.play.rooted
@@ -288,6 +315,8 @@ def ride(world, route, origin, target, deadline):
         return "departure_dock_unconfirmed"
 
     emit_data(world, "transport_ride_progress", {"entry": route.entry, "status": "on_deck", "map_id": world.map_id})
+    if origin.node.map_id == target.node.map_id:
+        return _step_off(world, route, target, arrival, deadline)
     while remaining() and not play.is_dead():
         if world.map_id == target.node.map_id and play.pending_worldport is None:
             if not _is_transport(world, route):
@@ -304,10 +333,11 @@ def execute(world, args):
     timeout = None
     if positional and positional[-1].startswith("timeout="):
         timeout = float(positional.pop().partition("=")[2])
-    if (len(positional) != 2 or not all(value.isdecimal() for value in positional)
+    if (len(positional) != 2 or not positional[0].isdecimal()
+            or not positional[1].removeprefix("dock=").isdecimal()
             or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
-        raise ValueError("usage: transport-take ENTRY MAP_ID [timeout=SECONDS]")
-    entry, map_id = map(int, positional)
+        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE [timeout=SECONDS]")
+    entry, selector = int(positional[0]), positional[1]
     route = next((route for route in available_routes(world.client_catalog) if route.entry == entry), None)
     if route is None:
         emit_data(world, "transport_ride_result", {"status": "transport_route_unavailable", "entry": entry})
@@ -317,19 +347,30 @@ def execute(world, args):
         _report(world, route, "character_unavailable")
         return
     docks = usable_docks(route)
-    target = next((dock for dock in docks if dock.node.map_id == map_id), None)
-    origin = next((dock for dock in docks if dock.node.map_id == world.map_id), None)
+    targets = _target_docks(docks, selector)
+    if not targets:
+        _report(world, route, "destination_dock_unavailable", destination=selector)
+        return
+    if len(targets) > 1:
+        _report(world, route, "ambiguous_destination_dock", target_map_id=int(selector),
+                dock_nodes=[dock.node.index for dock in targets])
+        return
+    target = targets[0]
+    aboard = _is_transport(world, route)
+    origins = (dock for dock in docks if dock.node.map_id == world.map_id and not aboard)
+    origin = min(origins, key=lambda dock: math.dist(world.pos, dock.node.position), default=None)
     if timeout is None:
         timeout = DEFAULT_TIMEOUT
-        if origin is not None and target is not None and origin != target:
+        if aboard:
+            timeout = max(timeout, math.ceil(route.period_ms / 1000 + BOARDING_ALLOWANCE))
+        elif origin is not None and origin != target:
             timeout = max(timeout, TransportLeg(route, origin, target).schedule_budget)
     deadline = time.monotonic() + timeout
-    if target is None:
-        status = "destination_dock_unavailable"
-    elif _is_transport(world, route):
+    if aboard:
         status = _step_off(world, route, target, GANGWAYS[(entry, target.node.index)], deadline)
     elif origin is None or origin == target or world.on_transport:
         status = "departure_dock_unavailable"
     else:
         status = ride(world, route, origin, target, deadline)
-    _report(world, route, status, target_map_id=map_id, timeout_seconds=timeout)
+    _report(world, route, status, target_map_id=target.node.map_id, arrival_node=target.node.index,
+            departure_node=origin.node.index if origin else None, timeout_seconds=timeout)
