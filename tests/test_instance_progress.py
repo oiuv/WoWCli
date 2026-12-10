@@ -94,3 +94,12 @@ class InstanceProgressTests(unittest.TestCase):
         self.assertEqual(result["history_visit_id"], tracker.history_visit_id)
         saved, retried = self.world.instance_journal.save.call_args_list
         self.assertEqual(saved, retried)
+
+    def test_loot_from_a_previous_visit_does_not_enter_the_current_history(self):
+        self.world.instance_journal = SimpleNamespace(save=Mock())
+        tracker = self.world.instance_progress
+        previous = tracker.visit_token
+        tracker.reset()
+        tracker.observe_loot(self.world, previous, "money", [{"received_copper": 3}])
+        self.assertEqual(self._snapshot()["loot"]["money"], [])
+        self.world.instance_journal.save.assert_not_called()

@@ -9,6 +9,7 @@ from wowcli.session import emit_data
 
 
 LOOTABLE = 0x02
+CORPSE_LOOT = 1
 HAS_LOOT, WRAPPED = 0x04, 0x08
 COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close"}
 REPLIES = {packets.RESPONSE, packets.REMOVED, packets.RELEASED, packets.RELEASE_ALL,
@@ -120,8 +121,21 @@ def _carried(player):
     return counts
 
 
+def _history_sources(world, windows):
+    if getattr(world, "instance_journal", None) is None:
+        return None, set()
+    sources = set()
+    for window in windows:
+        source = window["source_guid"]
+        obj = world.play.objs.get(source)
+        if window["loot_type"] == CORPSE_LOOT and obj is not None and obj.kind in {"unit", "go"}:
+            sources.add(source)
+    return world.instance_progress.visit_token, sources
+
+
 def _take(world, writer_type, selections):
     player = world.play
+    visit_token, sources = _history_sources(world, [window for window, _ in selections])
     before = _carried(player)
     world.inventory_failure = None
     request = [(window["loot_guid"], item["slot"]) for window, item in selections]
@@ -155,6 +169,12 @@ def _take(world, writer_type, selections):
         else:
             result["status"] = "unconfirmed"
         outcome.append(result)
+    if sources:
+        recorded = [
+            dict(row, name=inventory.describe_item(world, 0, row["entry"], row["count"])["name"])
+            for row in outcome if row["status"] == "taken" and int(row["source_guid"]) in sources
+        ]
+        world.instance_progress.observe_loot(world, visit_token, "items", recorded)
     return outcome
 
 
@@ -164,6 +184,7 @@ def _money(world, money_field):
     offered = sum(window["money_copper"] for window in windows)
     if not offered:
         return {"status": "empty", "offered_copper": 0, "received_copper": 0}
+    visit_token, sources = _history_sources(world, windows)
     player = world.play
     me = player.me()
     if me is None:
@@ -177,8 +198,14 @@ def _money(world, money_field):
                 and me.u64(money_field) - before == sum(row["received_copper"] for row in state.payouts))
 
     received = player._wait(confirmed, 5.0)
-    return {"status": "taken" if received else "unconfirmed", "offered_copper": offered,
-            "received_copper": me.u64(money_field) - before, "payouts": list(state.payouts)}
+    result = {"status": "taken" if received else "unconfirmed", "offered_copper": offered,
+              "received_copper": me.u64(money_field) - before, "payouts": list(state.payouts)}
+    if sources and received and result["received_copper"] > 0 and sources == {
+        window["source_guid"] for window in windows
+    }:
+        record = dict(result, source_guids=[str(guid) for guid in sorted(sources)])
+        world.instance_progress.observe_loot(world, visit_token, "money", [record])
+    return result
 
 
 def _close(world, sources):

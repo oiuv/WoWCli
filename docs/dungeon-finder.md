@@ -114,8 +114,11 @@ python -m wowcli --cmd play --interactive --char NAME --instance-history data/in
 Run `instance-history` for recent recorded visits, or use
 `instance-history 389 limit=5` to filter by map and limit the list.
 Run `instance-visit VISIT_ID` with an ID from the list to read the boss
-defeats and Finder settlement, including the actual rewards the realm sent.
-The active `instance-progress` snapshot includes the visit ID after the
+defeats, Finder settlement, and confirmed items and copper collected
+directly from corpses and chests. A recorded item includes its loot source
+and links to the encounter when the client observed that boss defeat.
+The copper total reflects what the character received, including their share
+when the realm splits a payout. The active `instance-progress` snapshot includes the visit ID after the
 first record has been saved.
 
 Each visit starts when the client logs in or loads an instance and receives

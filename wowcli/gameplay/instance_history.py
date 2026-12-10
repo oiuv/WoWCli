@@ -81,8 +81,10 @@ class InstanceJournal:
 
     @staticmethod
     def _decode(row):
+        record = json.loads(row["payload"])
+        record.setdefault("loot", {"items": [], "money": []})
         return dict(
-            json.loads(row["payload"]), visit_id=row["visit_id"], map_id=row["map_id"],
+            record, visit_id=row["visit_id"], map_id=row["map_id"],
             first_recorded_at=row["first_recorded_at"], last_recorded_at=row["last_recorded_at"],
         )
 
@@ -101,6 +103,8 @@ class InstanceJournal:
             visits.append(dict(
                 {field: visit[field] for field in SUMMARY_FIELDS},
                 defeat_count=len(visit["defeats"]), settled=visit["settlement"] is not None,
+                looted_item_stacks=len(visit["loot"]["items"]),
+                looted_copper=sum(row["received_copper"] for row in visit["loot"]["money"]),
             ))
         return visits
 

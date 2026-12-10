@@ -112,7 +112,7 @@ class LootTests(unittest.TestCase):
         self.assertIn(56, state.windows)
 
     def test_item_is_confirmed_after_both_slot_removal_and_bag_update(self):
-        window = {"loot_guid": 44, "source_guid": 30, "removed": set()}
+        window = {"loot_guid": 44, "source_guid": 30, "loot_type": 1, "removed": set()}
         item = {"slot": 2, "entry": 159, "count": 2}
         carried = [(255, 23, 58, 159, 5)]
 
@@ -123,15 +123,24 @@ class LootTests(unittest.TestCase):
             carried[0] = (255, 23, 58, 159, 7)
             return predicate()
 
-        world = SimpleNamespace(play=SimpleNamespace(inventory=lambda: carried, _wait=wait),
-                                inventory_failure=None, send_packet=Mock())
+        tracker = SimpleNamespace(visit_token=object(), observe_loot=Mock())
+        world = SimpleNamespace(
+            play=SimpleNamespace(inventory=lambda: carried, _wait=wait, objs={30: SimpleNamespace(kind="unit")}),
+            inventory_failure=None, send_packet=Mock(), instance_journal=True, instance_progress=tracker,
+            client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Refreshing Spring Water"}),
+        )
         result, = loot._take(world, BitWriter, [(window, item)])
         world.send_packet.assert_called_once_with(packets.STORE, bytes.fromhex("00 00 02 40 2d 02"))
         self.assertEqual((result["status"], result["count"]), ("taken", 2))
+        tracker.observe_loot.assert_called_once_with(
+            world, tracker.visit_token, "items", [dict(result, name="Refreshing Spring Water")],
+        )
+        world.play.objs[30].kind = "item"
+        self.assertEqual(loot._history_sources(world, [window])[1], set())
 
     def test_money_waits_for_the_actual_shared_award_instead_of_the_shown_total(self):
         state = loot.LootSession()
-        state.windows[44] = {"money_copper": 9}
+        state.windows[44] = {"money_copper": 9, "source_guid": 30, "loot_type": 1}
         balance = 30
         me = SimpleNamespace(u64=lambda _: balance)
 
@@ -144,7 +153,14 @@ class LootTests(unittest.TestCase):
             balance += 4
             return predicate()
 
-        world = SimpleNamespace(loot_state=state, play=SimpleNamespace(me=lambda: me, _wait=wait), send_packet=Mock())
+        tracker = SimpleNamespace(visit_token=object(), observe_loot=Mock())
+        world = SimpleNamespace(
+            loot_state=state, send_packet=Mock(), instance_journal=True, instance_progress=tracker,
+            play=SimpleNamespace(me=lambda: me, _wait=wait, objs={30: SimpleNamespace(kind="unit")}),
+        )
         result = loot._money(world, 1)
         world.send_packet.assert_called_once_with(packets.MONEY)
         self.assertEqual((result["status"], result["offered_copper"], result["received_copper"]), ("taken", 9, 4))
+        tracker.observe_loot.assert_called_once_with(
+            world, tracker.visit_token, "money", [dict(result, source_guids=["30"])],
+        )

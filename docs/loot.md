@@ -17,6 +17,10 @@ the open windows, copper, item names, stack counts and slot numbers.
   the windows. The `loot_all_result` event reports the outcome for each stack,
   the amount received and the close result.
 
+With `--instance-history` enabled, confirmed items and copper collected
+directly from corpses and chests inside a dungeon or raid are saved with the
+visit. See [Instance history](dungeon-finder.md#instance-history).
+
 Check the current window and carried inventory before retrying an
 `unconfirmed` claim. The realm reports roll, master loot and locked slots
 through `slot_type`. Direct collection uses item slots marked
@@ -47,6 +51,11 @@ arrive in `SMSG_LOOT_RESPONSE`, `SMSG_LOOT_REMOVED` and
 update.
 
 ## Live check
+
+On an isolated 5.4.8 realm, an ordinary character defeated Adarogg in
+Ragefire Chasm and collected two Linen Cloth and 53 copper. The visit
+stored the boss's loot source and the amounts received. After starting
+a new client session, the character could still query that visit.
 
 An ordinary character defeated two Northwatch Scouts in Durotar. The first
 loot window showed one Small Barnacled Clam and 10 copper. The character

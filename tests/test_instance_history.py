@@ -40,6 +40,13 @@ class InstanceHistoryTests(unittest.TestCase):
         saved = reopened.visit(10, VISIT_ID)
         self.assertEqual(saved["first_recorded_at"], original["first_recorded_at"])
         self.assertEqual(saved["settlement"], RECORD["settlement"])
+        self.assertEqual(saved["loot"], {"items": [], "money": []})
+        reopened.save(10, VISIT_ID, dict(RECORD, loot={
+            "items": [{"entry": 2589, "count": 2}], "money": [{"received_copper": 53}],
+        }))
+        new_summary, = reopened.recent(10, 389, 20)
+        self.assertEqual((new_summary["looted_item_stacks"], new_summary["looted_copper"]), (1, 53))
+        saved = reopened.visit(10, VISIT_ID)
         self.assertEqual(len(reopened.recent(10, 389, 20)), 1)
         self.assertEqual(reopened.recent(10, 409, 20), [])
         self.assertIsNone(reopened.visit(11, VISIT_ID))

@@ -66,6 +66,8 @@ class InstanceProgress:
     def reset(self):
         self.defeats = {}
         self.settlement = None
+        self.loot = {"items": [], "money": []}
+        self.visit_token = object()
         self.history_visit_id = None
         self.pending_history = None
         self.history_saved = False
@@ -77,6 +79,7 @@ class InstanceProgress:
             self.history_visit_id = uuid4().hex
         self.pending_history = dict(
             context, defeats=list(self.defeats.values()), settlement=self.settlement,
+            loot={kind: list(rows) for kind, rows in self.loot.items()},
         )
         self.flush_history(world)
         return self._history_link()
@@ -131,6 +134,20 @@ class InstanceProgress:
             world.events.append(("instance_boss_defeated", encounter_id))
             emit_data(world, "instance_boss_defeated", dict(record, **self._record_history(world, context)))
 
+    def observe_loot(self, world, visit_token, kind, records):
+        if not records or visit_token is not self.visit_token or world.play.pending_worldport is not None:
+            return
+        context = _context(world)
+        if not context["instance_type"]:
+            return
+        if kind == "items":
+            bosses = {row["target_guid"]: row["encounter_id"] for row in self.defeats.values()}
+            records = [dict(row, encounter_id=bosses.get(row["source_guid"])) for row in records]
+        self.loot[kind].extend(records)
+        emit_data(world, "instance_loot_received", dict(
+            context, kind=kind, records=records, **self._record_history(world, context),
+        ))
+
     def observe_settlement(self, world, completion):
         context = _context(world)
         if not context["instance_type"] or world.play.pending_worldport is not None:
@@ -169,8 +186,8 @@ class InstanceProgress:
             for index, (entry, name) in sorted(roster.items())
         ]
         self.flush_history(world)
+        history = dict(loot=self.loot, **self._history_link()) if getattr(world, "instance_journal", None) else {}
         emit_data(world, "instance_progress", dict(
             context, status="observed", encounter_credit_data=_credit_index(catalog) is not None,
-            encounters=rows, defeats=list(self.defeats.values()), settlement=self.settlement,
-            **self._history_link(),
+            encounters=rows, defeats=list(self.defeats.values()), settlement=self.settlement, **history,
         ))
