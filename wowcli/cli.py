@@ -60,6 +60,7 @@ from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales,
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
+from wowcli.gameplay import calendar, calendar_packets
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -1235,6 +1236,7 @@ class WorldClient:
         self.guild_admin = guild_admin.GuildAdmin()
         self.guild_charter = guild_charter.GuildCharter()
         self.guild_finder = guild_finder.GuildFinder()
+        self.calendar = calendar.Calendar()
         self.guild_members = guild_members.GuildMembers()
         self.guild_bank = guild_bank.GuildBank()
         self.emotes = emotes.Emotes()
@@ -2057,6 +2059,11 @@ class WorldClient:
                 self.guild.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("guild decode failed for 0x%04X: %s" % (op, exc))
+        elif op in calendar_packets.REPLIES:
+            try:
+                self.calendar.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("calendar decode failed for 0x%04X: %s" % (op, exc))
         elif op in guild_finder_packets.REPLIES:
             try:
                 self.guild_finder.receive(self, op, ByteReader(body))
@@ -4779,6 +4786,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.channels.execute(w, verb, line.strip())
     elif verb in guild.COMMANDS:
         w.guild.execute(w, BitWriter, (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL), verb, rest)
+    elif verb in calendar.COMMANDS:
+        w.calendar.execute(w, BitWriter, UF_OBJECT_DATA, verb, line)
     elif verb in guild_finder.COMMANDS:
         fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
         w.guild_finder.execute(w, BitWriter, fields, UF_UNIT_LEVEL, verb, line)
