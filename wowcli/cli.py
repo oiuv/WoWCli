@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, movement_root, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, transport_ride, transports, travel
 from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -264,7 +264,6 @@ OBSERVED_470 = {0x0B01: "SMSG_TRIGGER_CINEMATIC", 0x1A9E: "SMSG_ATTACKSTART", 0x
                 0x128A: "SMSG_LOOT_RESPONSE", 0x123F: "SMSG_LOOT_RELEASE_RESPONSE",
                 0x034E: "SMSG_GOSSIP_COMPLETE", 0x06AF: "SMSG_AI_REACTION",
                 0x134C: "SMSG_QUESTGIVER_QUEST_DETAILS", 0x02D4: "SMSG_QUESTGIVER_QUEST_LIST",
-                0x15E0: "SMSG_SHOW_NEURTRAL_PLAYER_FACTION_SELECT_UI",
                 0x1AAE: "SMSG_LIST_INVENTORY", 0x189F: "SMSG_TRAINER_LIST", 0x09D8: "SMSG_SPELL_GO"}
 
 # Group.h GROUP_UPDATE_FLAG_* (ascending bit order == field write order)
@@ -1164,6 +1163,7 @@ class WorldClient:
         self.fishing = fishing.Fishing(UF_GO_CREATED_BY, UF_GO_BYTES_1)
         self.loot_rolls = loot_rolls.LootRolls()
         self.bonus_rolls = bonus_rolls.BonusRolls()
+        self.pandaren_faction = pandaren.FactionSelection()
         self.resurrect_request_guid = None
         self.summon_request_guid = None
         # S2 (issue #191): area-trigger enter/leave edge tracking and
@@ -1670,6 +1670,8 @@ class WorldClient:
         if op == combat_state.AURA_UPDATE:
             self.play.roll.observe_aura()
             self.bonus_rolls.observe_auras(self)
+        if op == pandaren.PROMPT:
+            self.pandaren_faction.receive(self, body)
         if op in gossip.WINDOWS:
             self.conversation.receive_window(op)
         elif op == gossip.COMPLETE:
@@ -4119,6 +4121,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-status":
         w.pvp_match.execute(w, rest)
         return
+    if verb in pandaren.COMMANDS:
+        w.pandaren_faction.execute(w, rest)
+        return
     if verb in travel.COMMANDS:
         travel.execute(w, verb, rest)
         return
@@ -4914,14 +4919,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             return
         guid = w.obj_guid(kv["guid"]) if "guid" in kv else None
         w.gossip_select(opt, guid, int(kv["menu"]) if "menu" in kv else None, kv.get("code", ""))
-    elif verb == "faction-select":
-        # faction-select <horde|alliance|0|1>  (CMSG_SELECT_FACTION, neutral pandaren only)
-        v = (rest[0].lower() if rest else "")
-        choice = {"horde": 0, "0": 0, "alliance": 1, "1": 1}.get(v)
-        if choice is None:
-            log("faction-select: need horde|alliance")
-            return
-        w.select_faction(choice)
     elif verb in ("gameobject-use", "gameobject-report-use"):
         # gameobject-use <rawguid|entry:spawnId>  (CMSG_GAMEOBJ_USE / CMSG_GAMEOBJ_REPORT_USE)
         g = w.obj_guid(rest[0]) if rest else 0
@@ -7451,6 +7448,11 @@ class PlayState:
         o.fields.update(vals)
         o.seen = time.time()
         if me:
+            if UF_UNIT_BYTES_0 in vals:
+                race = vals[UF_UNIT_BYTES_0] & 0xFF
+                if race:
+                    self.w.char_race = race
+                    self.w.language = RACE_LANGUAGE.get(race, LANG_COMMON)
             if any(UF_PLAYER_QUEST_LOG <= k < UF_PLAYER_QUEST_LOG + QUEST_LOG_SLOTS * QUEST_SLOT_FIELDS for k in vals) \
                     or self.quest_prev is None:
                 self._quest_diff()
@@ -8839,7 +8841,7 @@ def _is_int(tok):
 PLAY_VERBS = ("goto-path", "goto-npc", "goto-go", "kill", "accept", "accept-go", "turnin", "turnin-go", "talk",
               "use-go", "use-item", "spellclick", "collect", "wait-quest", "vehicle-wait", "wait-map", "wait-level",
               "choose-reward", "hold", "follow", "pet-cast", "vehicle-cast", "quest-log", "inventory", "objects",
-              "equip", "pet-attack", "pet-follow", "pet-stay", "vehicle-exit", "relog", "spirit-healer", "sell", "destroy", "cast-on", "buy", "react", "abandon", "repair", "repair-all", "repair-item", "rest", "probe-attack", "pet-passive", "pet-defensive", "pet-assist", "select-faction",
+              "equip", "pet-attack", "pet-follow", "pet-stay", "vehicle-exit", "relog", "spirit-healer", "sell", "destroy", "cast-on", "buy", "react", "abandon", "repair", "repair-all", "repair-item", "rest", "probe-attack", "pet-passive", "pet-defensive", "pet-assist",
               "gear-up", "spec", "leave-camp", "select-nearest")
 
 
@@ -9434,15 +9436,6 @@ def run_play_verb(w, args_cli, verb, rest):
         if not ps._wait(lambda: ps.vehicle == want_on, float(kv.get("timeout", 60)), 0.25):
             ps.stuck(verb, args, "vehicle-%s-not-seen" % ("enter" if want_on else "exit"))
         ps.ok(verb, args, "vehicle=%d" % int(ps.vehicle))
-    elif verb == "select-faction":
-        # select-faction alliance|horde - the Pandaren neutral faction pick (quest 31450 "A New Fate"). Gossip "I'm ready to choose
-        # my destiny" on Spirit of Master Shang Xi 56013 (talk 56013 option=destiny) makes the server send
-        # SMSG_SHOW_NEURTRAL_PLAYER_FACTION_SELECT_UI; the client answers with CMSG_SELECT_FACTION (u32: 1 Alliance, 0 Horde).
-        choice = 0 if (pos and pos[0].lower() in ("horde", "0")) else 1
-        w.send_packet(CMSG_SELECT_FACTION, struct.pack("<I", choice))
-        log("sent CMSG_SELECT_FACTION choice=%d (%s)" % (choice, "Alliance" if choice else "Horde"))
-        w.pump(3.0)
-        ps.ok(verb, args, "pos=%s" % ps.pos_str())
     elif verb == "wait-map":
         # wait-map MAP [timeout=S]
         want = int(pos[0])
@@ -10090,7 +10083,7 @@ def main():
                          "gossip-hello <npc|rawguid> (CMSG_GOSSIP_HELLO, logs options); "
                          "gossip-select <optionId|text=SUBSTR> [code=TXT] [guid=G] [menu=M] "
                          "(CMSG_GOSSIP_SELECT_OPTION, uses last gossip menu); "
-                         "faction-select <horde|alliance> (CMSG_SELECT_FACTION, neutral pandaren); "
+                         "faction-select <horde|alliance> (confirm a neutral Pandaren faction choice); "
                          "gameobject-use|gameobject-report-use <rawguid|entry:spawnId> (CMSG_GAMEOBJ_USE/REPORT_USE; "
                          "entry:spawnId builds the static GO guid); "
                          "attack <npc|rawguid> / attack-stop (CMSG_ATTACKSWING / CMSG_ATTACKSTOP); "

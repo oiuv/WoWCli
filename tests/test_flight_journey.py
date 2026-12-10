@@ -21,7 +21,7 @@ class FlightJourneyTests(unittest.TestCase):
                                    entrance=(0.0, 0.0, 0.0), destination=(exit_x, 0.0, 125.0),
                                    trigger=SimpleNamespace(id=id_))
         farther, nearer = crossing(1, 300.0), crossing(2, 100.0)
-        world = SimpleNamespace(map_id=0, pos=(0.0, 0.0, 0.0), client_catalog=Mock(),
+        world = SimpleNamespace(map_id=0, pos=(0.0, 0.0, 0.0), client_catalog=Mock(), char_race=1,
                                 play=SimpleNamespace(pending_worldport=None, walk_to=Mock()))
         with patch.object(travel, "available_edges", return_value=[farther, nearer]),                 patch.object(flight_journey, "plan_local", return_value={"status": "model_clearance"}) as plan:
             result = flight_journey.preview(world, 530, (101.0, 0.0), None, None)
@@ -34,7 +34,7 @@ class FlightJourneyTests(unittest.TestCase):
     def test_cross_map_flight_uses_observed_arrival_and_server_permission(self):
         landing = (70.0, 80.0, 30.0)
         destination = (120.0, 80.0)
-        world = SimpleNamespace(map_id=0, pos=(0.0, 0.0, 0.0), client_catalog=Mock(),
+        world = SimpleNamespace(map_id=0, pos=(0.0, 0.0, 0.0), client_catalog=Mock(), char_race=1,
                                 play=SimpleNamespace(_wait=Mock()))
         flight = Mock(airborne=False)
         flight.available.return_value = True

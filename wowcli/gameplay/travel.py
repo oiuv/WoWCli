@@ -6,7 +6,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import transport_ride
+from wowcli.gameplay import gossip, transport_ride
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
@@ -72,8 +72,12 @@ def describe_leg(portal):
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
     if isinstance(portal, GossipPortal):
-        return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, source_kind=portal.source_kind,
-                    choices=[{"menu_id": menu, "option_id": option} for menu, option in portal.choices])
+        choices = [{"option_text": option} if menu is None else {"menu_id": menu, "option_id": option}
+                   for menu, option in portal.choices]
+        result.update(entry=portal.entry, spawn_id=portal.spawn_id, source_kind=portal.source_kind, choices=choices)
+        if portal.required_race is not None:
+            result["required_race"] = portal.required_race
+        return result
     return dict(result, trigger_id=portal.trigger.id)
 
 
@@ -193,7 +197,7 @@ def _cross_gossip(world, portal, remaining):
     play.face(source.position())
     opener = world.gameobject_use if portal.source_kind == "go" else world.gossip_hello
     opener(source.guid)
-    for menu_id, option_id in portal.choices:
+    for menu_id, selector in portal.choices:
         def received():
             return world.gossip is not None and world.gossip is not previous
 
@@ -206,13 +210,17 @@ def _cross_gossip(world, portal, remaining):
         if not remaining():
             return {"status": "timed_out"}
         menu = world.gossip if received() else None
-        if menu is None or menu["guid"] != source.guid or menu["menu"] != menu_id:
+        if menu is None or menu["guid"] != source.guid or (menu_id is not None and menu["menu"] != menu_id):
             return {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"] if menu else None}
-        options = [row for row in menu["options"] if row["id"] == option_id]
-        if len(options) != 1 or options[0]["coded"] or options[0]["money"]:
-            return {"status": "gossip_option_unavailable", "observed_menu_id": menu_id}
+        if menu_id is None:
+            option = gossip.free_text_option(menu, selector)
+        else:
+            options = [row for row in menu["options"] if row["id"] == selector]
+            option = options[0] if len(options) == 1 else None
+        if option is None or option["coded"] or option["money"]:
+            return {"status": "gossip_option_unavailable", "observed_menu_id": menu["menu"]}
         previous, last_arrival = menu, play.cross_map_arrival
-        world.gossip_select(option_id, source.guid, menu_id)
+        world.gossip_select(option["id"], source.guid, menu["menu"])
     return _wait_arrival(world, portal, last_arrival, remaining)
 
 
@@ -298,9 +306,10 @@ def follow_route(world, edges, target_map, destination, timeout, *, routing_dest
     return dict(report, status=status)
 
 
-def available_edges(catalog):
+def available_edges(catalog, race=None):
     try:
-        portals = list(catalog.travel_portals)
+        portals = [portal for portal in catalog.travel_portals if not isinstance(portal, GossipPortal)
+                   or portal.required_race is None or portal.required_race == race]
     except (OSError, ValueError, struct.error):
         portals = []
     try:
@@ -328,7 +337,7 @@ def execute(world, verb, args):
     if world.map_id is None or world.pos is None or world.play.pending_worldport is not None:
         emit_data(world, event, dict(result, status="position_unavailable"))
         return
-    edges = available_edges(world.client_catalog) if world.map_id != target_map else []
+    edges = available_edges(world.client_catalog, world.char_race) if world.map_id != target_map else []
     if world.map_id != target_map and not edges:
         emit_data(world, event, dict(result, status="portal_data_unavailable"))
         return

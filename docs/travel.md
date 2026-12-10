@@ -1,6 +1,6 @@
 # Cross-map travel
 
-Export area triggers, fixed clickable portals, and SmartAI dialogue routes from an offline 18414
+Export area triggers, fixed clickable portals, and supported dialogue routes from an offline 18414
 `world.sql` or a ZIP containing it. Use world data that matches your realm.
 
 ```powershell
@@ -39,8 +39,8 @@ instance-entry rules.
 
 ## Dialogue teleports
 
-A leg with `kind=gossip` identifies its NPC or object, spawn ID and each
-menu and option in the path. `travel-to` approaches the source, opens its
+A leg with `kind=gossip` identifies its NPC or object, spawn ID and the
+menu choices in the path. `travel-to` approaches the source, opens its
 conversation, and checks the current menu before each selection. It follows
 free, uncoded options with a single fixed destination. The realm checks
 the usual quest, faction and instance requirements.
@@ -61,6 +61,38 @@ confirmed the map change after the realm also sent a local position
 correction. Lothos Riftwaker withheld the Molten Core option before
 attunement. After attunement, the NPC cast the spell, and the realm sent
 no map transfer in that test. The result was `portal_unconfirmed`.
+
+## Leaving the Wandering Isle
+
+After completing New Allies (29800), accept A New Fate (31450) and bring your
+neutral Pandaren close to the Spirit of Master Shang Xi. Then choose a faction
+explicitly.
+
+```text
+faction-select alliance
+faction-select horde
+```
+
+Run one of those commands. WoWCli opens the visible NPC's menu if needed,
+selects the option that opens the faction prompt, and waits for the realm
+to send the prompt before submitting your choice. It reports
+`faction_selection_result` with the observed race, map, and arrival. Once the
+realm confirms the choice, the character cannot use this command to switch
+factions.
+
+Already-aligned Pandaren still on the island can use `travel-to 0` for
+Stormwind or `travel-to 1` for Orgrimmar, according to their faction.
+Re-export `travel-portals.json` to include these routes. The exporter finds
+Shang Xi's script binding and island spawns in the world dump. WoWCli
+matches the exact native dialogue text and uses the option ID sent for
+that interaction. A preview exposes the choice text and required race.
+
+On an isolated 5.4.8 realm, two ordinary neutral Pandaren with the preceding
+quest state chose different factions and arrived in Stormwind and Durotar. A
+third character without A New Fate was refused before submitting a choice.
+The same aligned characters were placed back on the island to verify both
+scripted dialogue destinations separately. Both race selections were saved
+after normal logout.
 
 ## Boats and zeppelins
 

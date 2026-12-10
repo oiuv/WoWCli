@@ -58,6 +58,12 @@ def decode_menu(reader):
     return {"guid": guid.value(), "menu": menu, "text": text_id, "options": options, "quests": quest_list}
 
 
+def free_text_option(menu, expected):
+    choices = [option for option in menu["options"]
+               if option["text"] == expected and not option["coded"] and not option["money"]]
+    return choices[0] if len(choices) == 1 else None
+
+
 def decode_point(reader, map_id):
     flags, x, y = reader.read_u32(), reader.read_f32(), reader.read_f32()
     icon, importance = reader.read_u32(), reader.read_u32()

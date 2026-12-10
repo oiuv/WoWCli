@@ -1,4 +1,4 @@
-"""Cross-map destinations offered through ordinary 18414 SmartAI conversations."""
+"""Cross-map destinations offered through ordinary 18414 conversations."""
 
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -13,6 +13,13 @@ TELEPORT, CAST, INVOKER_CAST = 62, 11, 85
 ACTION_INVOKER = 7
 SPAWN_TABLES = {b"creature": ("unit", 11, 27), b"gameobject": ("go", 9, 20)}
 SCRIPT_KINDS = {"0": "unit", "1": "go"}
+# Fixed cross-map choices defined by C++ rather than the SQL gossip tables.
+SCRIPTED_CHOICES = {
+    ("unit", "npc_shang_xi_choose_faction", 860): (
+        (25, "I would like to go to Stormwind", 0, (-8866.55, 671.93, 97.90)),
+        (26, "I would like to go to Orgrimmar", 1, (1577.30, -4453.64, 15.68)),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -23,9 +30,11 @@ class GossipPortal:
     name: str
     source_map: int
     entrance: tuple[float, float, float]
-    choices: tuple[tuple[int, int], ...]
+    choices: tuple[tuple[int | None, int | str], ...]
     target_map: int
     destination: tuple[float, float, float]
+
+    required_race: int | None = None
 
     @property
     def key(self):
@@ -94,7 +103,7 @@ def _destinations(scripts, row, spell_targets):
 
 
 def export_gossip_portals(lines):
-    templates, spawns = {}, []
+    templates, scripted_templates, spawns = {}, {}, []
     scripts, options, targets = defaultdict(dict), defaultdict(dict), defaultdict(list)
     tables = {b"creature_template", b"gameobject_template", b"gossip_menu_option",
               b"smart_scripts", b"spell_target_position", *SPAWN_TABLES}
@@ -103,13 +112,15 @@ def export_gossip_portals(lines):
             kind, position, script = SPAWN_TABLES[table]
             if len(fields) <= script:
                 raise ValueError("expected positional 18414 spawn rows")
-            if not fields[script]:
-                spawns.append((kind, *map(int, fields[:3]), *fields[position:position + 3]))
+            spawn_mask = int(fields[5])
+            spawns.append((kind, *map(int, fields[:3]), spawn_mask, fields[script], fields[position:position + 3]))
         elif table in {b"creature_template", b"gameobject_template"}:
             template = _template(table, fields)
             if template and template[2] > 0:
                 kind, name, root = template
                 templates[kind, int(fields[0])] = name, root
+            kind, label, script = ("unit", 8, 80) if table == b"creature_template" else ("go", 3, 48)
+            scripted_templates[kind, int(fields[0])] = fields[label], fields[script]
         elif table == b"smart_scripts":
             if len(fields) != 30:
                 raise ValueError("expected positional 18414 smart_scripts rows")
@@ -146,7 +157,17 @@ def export_gossip_portals(lines):
         return selections
 
     result = []
-    for kind, spawn, entry, source, x, y, z in spawns:
+    for kind, spawn, entry, source, spawn_mask, spawn_script, coordinates in spawns:
+        scripted = scripted_templates.get((kind, entry))
+        if scripted is not None and spawn_mask & 1:
+            name, template_script = scripted
+            script = spawn_script or template_script
+            for race, option, target, position in SCRIPTED_CHOICES.get((kind, script, source), ()):
+                result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
+                                   entrance=_coordinates(coordinates), choices=[(None, option)], required_race=race,
+                                   targets=[{"target_map": target, "destination": position, "spell_effect": None}]))
+        if spawn_script:
+            continue
         template = templates.get((kind, entry))
         if template is None:
             continue
@@ -159,7 +180,7 @@ def export_gossip_portals(lines):
                     for target, point, effect in sorted(destinations, key=lambda row: (row[0], row[1], row[2] or (0, 0)))
                 ]
                 result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
-                                   entrance=_coordinates((x, y, z)), choices=choices, targets=rows))
+                                   entrance=_coordinates(coordinates), choices=choices, targets=rows))
     return result
 
 
@@ -167,9 +188,16 @@ def load_gossip_portals(rows, teleport_effects):
     for row in rows:
         source, kind = int(row["map_id"]), row["source_kind"]
         spawn, entry = int(row["spawn_id"]), int(row["entry"])
-        choices = tuple((int(menu), int(option)) for menu, option in row["choices"])
-        if (source < 0 or kind not in ("unit", "go") or min(spawn, entry) < 1
-                or not choices or any(menu < 1 or option < 0 for menu, option in choices)):
+        race = row.get("required_race")
+        if race is None:
+            choices = tuple((int(menu), int(option)) for menu, option in row["choices"])
+            valid_choices = choices and all(menu > 0 and option >= 0 for menu, option in choices)
+        else:
+            race = int(race)
+            choices = tuple((menu, option) for menu, option in row["choices"])
+            valid_choices = (len(choices) == 1 and choices[0][0] is None
+                             and isinstance(choices[0][1], str) and bool(choices[0][1].strip()))
+        if source < 0 or kind not in ("unit", "go") or min(spawn, entry) < 1 or not valid_choices:
             raise ValueError("invalid gossip portal fields")
         destinations = {
             (int(target["target_map"]), _coordinates(target["destination"])) for target in row["targets"]
@@ -180,4 +208,4 @@ def load_gossip_portals(rows, teleport_effects):
         map_id, position = destinations.pop()
         if map_id >= 0 and map_id != source:
             yield GossipPortal(kind, spawn, entry, str(row["name"]), source, _coordinates(row["entrance"]),
-                               choices, map_id, position)
+                               choices, map_id, position, race)

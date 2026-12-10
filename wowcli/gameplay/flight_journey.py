@@ -61,7 +61,7 @@ def preview(world, target_map, destination, terrain, collision):
     report = {"from_map_id": world.map_id, "target_map_id": target_map, "destination": destination}
     if world.map_id is None or world.pos is None or world.play.pending_worldport is not None:
         return dict(report, status="position_unavailable")
-    edges = travel.available_edges(world.client_catalog)
+    edges = travel.available_edges(world.client_catalog, world.char_race)
     if not edges:
         return dict(report, status="portal_data_unavailable")
     route = travel.plan_route(edges, world.map_id, world.pos, target_map, destination)
@@ -166,7 +166,7 @@ def follow(world, flight, target_map, destination, spell, timeout, observe_mount
         return {"status": "ready", "mode": "ground"}
 
     if world.map_id != target_map:
-        edges = travel.available_edges(world.client_catalog)
+        edges = travel.available_edges(world.client_catalog, world.char_race)
         if not edges:
             return dict(report, status="portal_data_unavailable")
         if spell is None and observe_mount()["mounted"]:
