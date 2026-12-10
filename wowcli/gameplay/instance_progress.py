@@ -1,6 +1,8 @@
 """Current dungeon and raid progress from native combat and Finder results."""
 
+import sqlite3
 import struct
+from uuid import uuid4
 
 from wowcli.session import emit_data
 
@@ -64,6 +66,36 @@ class InstanceProgress:
     def reset(self):
         self.defeats = {}
         self.settlement = None
+        self.history_visit_id = None
+        self.pending_history = None
+        self.history_saved = False
+
+    def _record_history(self, world, context):
+        if getattr(world, "instance_journal", None) is None:
+            return {}
+        if self.history_visit_id is None:
+            self.history_visit_id = uuid4().hex
+        self.pending_history = dict(
+            context, defeats=list(self.defeats.values()), settlement=self.settlement,
+        )
+        self.flush_history(world)
+        return self._history_link()
+
+    def flush_history(self, world):
+        if self.pending_history is None:
+            return
+        try:
+            world.instance_journal.save(world.char_guid, self.history_visit_id, self.pending_history)
+        except (sqlite3.Error, ValueError) as exc:
+            emit_data(world, "instance_history_error", {
+                "status": "write_failed", "visit_id": self.history_visit_id, "message": str(exc),
+            })
+        else:
+            self.pending_history = None
+            self.history_saved = True
+
+    def _history_link(self):
+        return {"history_visit_id": self.history_visit_id} if self.history_saved else {}
 
     def observe_kill(self, world, kill):
         if not kill or not kill["target_entry"] or world.play.pending_worldport is not None:
@@ -97,7 +129,7 @@ class InstanceProgress:
             )
             self.defeats[index] = record
             world.events.append(("instance_boss_defeated", encounter_id))
-            emit_data(world, "instance_boss_defeated", record)
+            emit_data(world, "instance_boss_defeated", dict(record, **self._record_history(world, context)))
 
     def observe_settlement(self, world, completion):
         context = _context(world)
@@ -106,8 +138,14 @@ class InstanceProgress:
         dungeon = _lookup(world.client_catalog, "lfg-dungeon", completion["dungeon_id"])
         if dungeon.get("map_id") != context["map_id"]:
             return
-        self.settlement = dict(completion, source="dungeon_finder")
-        emit_data(world, "instance_run_settled", dict(context, settlement=self.settlement))
+        settlement = dict(completion, source="dungeon_finder")
+        if settlement == self.settlement:
+            self.flush_history(world)
+            return
+        self.settlement = settlement
+        emit_data(world, "instance_run_settled", dict(
+            context, settlement=self.settlement, **self._record_history(world, context),
+        ))
 
     def execute(self, world, args):
         if args:
@@ -130,7 +168,9 @@ class InstanceProgress:
              "status": "defeat_observed" if index in self.defeats else "unobserved"}
             for index, (entry, name) in sorted(roster.items())
         ]
+        self.flush_history(world)
         emit_data(world, "instance_progress", dict(
             context, status="observed", encounter_credit_data=_credit_index(catalog) is not None,
             encounters=rows, defeats=list(self.defeats.values()), settlement=self.settlement,
+            **self._history_link(),
         ))

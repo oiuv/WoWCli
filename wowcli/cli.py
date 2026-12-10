@@ -41,6 +41,7 @@ import random
 import re
 import select
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -48,6 +49,7 @@ import time
 import threading
 import zlib
 import faulthandler
+from contextlib import ExitStack, closing
 
 from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
@@ -60,7 +62,7 @@ from wowcli.gameplay import achievements, auction, auction_buyer, auction_sales,
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import calendar, calendar_packets
+from wowcli.gameplay import calendar, calendar_packets, instance_history
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -1141,6 +1143,7 @@ class WorldClient:
         self.last_activity = time.time()
         self.decompressor = zlib.decompressobj(-15)
         self.event_log = None
+        self.instance_journal = None
         self.plugins = None
         self.client_catalog = ClientCatalog()
         self.bf_accept = False
@@ -1149,6 +1152,8 @@ class WorldClient:
         self.reset_character_state()
 
     def reset_character_state(self):
+        if hasattr(self, "instance_progress"):
+            self.instance_progress.flush_history(self)
         self.map_id = None
         self.pos = None
         self.orientation = 0.0
@@ -2022,6 +2027,7 @@ class WorldClient:
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
             self.instance_encounters.reset()
+            self.instance_progress.flush_history(self)
             self.instance_progress.reset()
             self.instance_lockouts.leave_map()
             self.challenge_mode.reset()
@@ -4388,6 +4394,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "instance-progress":
         w.instance_progress.execute(w, rest)
+        return
+    if verb in instance_history.COMMANDS:
+        instance_history.execute(w, verb, rest)
         return
     if verb == "instance-lockouts":
         w.instance_lockouts.execute(w, rest)
@@ -10163,6 +10172,7 @@ def relog_client(w, args_cli, wait=2.0):
     K = auth_login(args_cli.host, args_cli.auth_port, args_cli.account, args_cli.password)
     nw = WorldClient(args_cli.host, args_cli.world_port, K, args_cli.account)
     nw.event_log = w.event_log
+    nw.instance_journal = w.instance_journal
     nw.plugins = w.plugins
     nw.handshake(K, realm_id=args_cli.realm)
     nw.char_enum()
@@ -10372,6 +10382,7 @@ def main():
     ap.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
                     help="retry a lost interactive world connection, then pause until resume (default: 0)")
     ap.add_argument("--event-log", help="write gameplay events to a new JSON Lines file")
+    ap.add_argument("--instance-history", metavar="FILE", help="record instance visits in a reusable SQLite file")
     ap.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
                     help="enable an optional Python plugin for this play session (repeatable)")
     ap.add_argument("--step", action="append", default=[],
@@ -10415,17 +10426,29 @@ def main():
         args.plugin_host = plugins.load(args.plugin)
     except ValueError as exc:
         ap.error(str(exc))
-    if not args.event_log:
+    args.instance_journal = None
+    if not args.event_log and not args.instance_history:
         return _run_client(args)
     if args.cmd != "play":
-        ap.error("--event-log requires --cmd play")
-    try:
-        stream = open(args.event_log, "x", encoding="utf-8")
-    except OSError as exc:
-        ap.error(f"could not open event log: {exc}")
-    with stream:
+        ap.error("--event-log and --instance-history require --cmd play")
+    with ExitStack() as resources:
+        event_log = None
+        if args.instance_history:
+            try:
+                journal = instance_history.InstanceJournal(
+                    args.instance_history, args.host, args.auth_port, args.world_port, args.realm,
+                )
+                args.instance_journal = resources.enter_context(closing(journal))
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                ap.error(f"could not open instance history: {exc}")
+        if args.event_log:
+            try:
+                stream = resources.enter_context(open(args.event_log, "x", encoding="utf-8"))
+            except OSError as exc:
+                ap.error(f"could not open event log: {exc}")
+            event_log = session.EventLog(stream)
         try:
-            return _run_client(args, session.EventLog(stream))
+            return _run_client(args, event_log)
         finally:
             _graceful_logout()
 
@@ -10433,6 +10456,7 @@ def main():
 def _open_world(args, key, event_log):
     world = WorldClient(args.host, args.world_port, key, args.account)
     world.event_log = event_log
+    world.instance_journal = getattr(args, "instance_journal", None)
     world.plugins = args.plugin_host
     world.bf_accept = args.bf_accept
     try:
@@ -10447,6 +10471,7 @@ def _open_world(args, key, event_log):
 
 def _reconnect_character(args, previous, guid):
     global _PUMP_CLIENT
+    previous.instance_progress.flush_history(previous)
     key = auth_login(args.host, args.auth_port, args.account, args.password)
     world = _open_world(args, key, previous.event_log)
     try:
@@ -10667,9 +10692,11 @@ def _graceful_logout():
     client exit). Off by default: drivers that touch the master after the client exits rely on it staying online."""
     global _PUMP_CLIENT
     w, _PUMP_CLIENT = _PUMP_CLIENT, None   # once only
-    if w is None or os.environ.get("WOWCLI_LOGOUT", "0") != "1":
+    if w is None:
         return
-    w.logout()
+    w.instance_progress.flush_history(w)
+    if os.environ.get("WOWCLI_LOGOUT", "0") == "1":
+        w.logout()
 
 
 def run():

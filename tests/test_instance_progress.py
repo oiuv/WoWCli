@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -82,3 +83,14 @@ class InstanceProgressTests(unittest.TestCase):
         self.assertEqual(self._snapshot()["settlement"], dict(completion, source="dungeon_finder"))
         tracker.reset()
         self.assertIsNone(self._snapshot()["settlement"])
+
+    def test_history_retries_the_same_snapshot_without_hiding_live_progress(self):
+        self.world.instance_journal = SimpleNamespace(save=Mock(side_effect=[sqlite3.OperationalError("locked"), None]))
+        tracker = self.world.instance_progress
+        tracker.observe_settlement(self.world, {"dungeon_id": 4, "copper": 3500})
+        self.assertEqual(self.world.emit.call_args.args, ("instance_run_settled",))
+        self.assertEqual(tracker.settlement["copper"], 3500)
+        result = self._snapshot()
+        self.assertEqual(result["history_visit_id"], tracker.history_visit_id)
+        saved, retried = self.world.instance_journal.save.call_args_list
+        self.assertEqual(saved, retried)

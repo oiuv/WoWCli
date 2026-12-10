@@ -103,6 +103,32 @@ for Guardians of Mogu'shan. The character with seeded personal loot locks saw
 Feng the Accursed and The Stone Guard on both Mogu'shan wings. The other
 character had an empty lock list.
 
+## Instance history
+
+Enable local history and reuse the same file for later sessions.
+
+```powershell
+python -m wowcli --cmd play --interactive --char NAME --instance-history data/instance-history.sqlite
+```
+
+Run `instance-history` for recent recorded visits, or use
+`instance-history 389 limit=5` to filter by map and limit the list.
+Run `instance-visit VISIT_ID` with an ID from the list to read the boss
+defeats and Finder settlement, including the actual rewards the realm sent.
+The active `instance-progress` snapshot includes the visit ID after the
+first record has been saved.
+
+Each visit starts when the client logs in or loads an instance and receives
+its first recorded defeat or settlement. Records are scoped by address, realm
+and character. After reconnecting, use the visit ID to review the earlier
+observations and use `instance-lockouts` for the realm's current saved progress.
+
+On an isolated 5.4.8 realm, five ordinary characters shared one history file
+while completing a Random Classic Dungeon run in Ragefire Chasm. After a
+fresh client login, the character's visit still contained both observed
+defeats and the realm's settlement of 3500 copper, 3050 experience, and one
+item. A party member's query returned that member's own visit.
+
 ## Boss frames and completion
 
 Run `instance-progress` inside a dungeon or raid to see its expected
