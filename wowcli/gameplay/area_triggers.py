@@ -44,6 +44,10 @@ class AreaTriggerTracker:
         self.map_id = None
         self.inside = set()
 
+    def reset(self):
+        self.map_id = None
+        self.inside.clear()
+
     def observe(self, map_id, position):
         previous = self.inside if map_id == self.map_id else set()
         current = {

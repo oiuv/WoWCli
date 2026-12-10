@@ -177,6 +177,28 @@ Deathbringer's Rise, returning to Light's Hammer from each. The menus
 omitted the current pad's destination. The fixture allowed solo entry,
 positioned the character and reduced the two bosses' health and mana.
 
+### Icecrown Citadel Spire passage
+
+Re-export `travel-portals.json` to include the passage from Deathbringer's
+Rise and its return entrance. With a destination on the other side of the
+passage, the planner can include the walk-in portal in a same-map route.
+
+```text
+travel-to 631 4126.35,2769.23,350.963
+travel-to 631 -482.01,2211.44,541.2
+```
+
+The entrance opens after Deathbringer Saurfang is defeated. If the realm
+sends the character back to Deathbringer's Rise, `travel_result` reports
+`destination_locked` with the confirmed return position and ends the route.
+
+On the isolated 5.4.8 realm, an ordinary character confirmed the locked
+return before the fight, started Saurfang's encounter through both of
+Muradin's menus, defeated Saurfang and walked through the passage in both
+directions. The logout save matched the return position. The fixture
+allowed solo entry, set Muradin's phase, positioned the character for
+the test and reduced the three bosses' health and mana.
+
 ## Leaving the Wandering Isle
 
 After completing New Allies (29800), accept A New Fate (31450) and bring your

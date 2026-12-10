@@ -169,18 +169,21 @@ def _wait_arrival(world, portal, previous, remaining):
     arrival = _portal_arrival(play, portal)
     expected = arrival["map_id"] == world.map_id == portal.target_map
     if portal.source_map == portal.target_map:
-        expected = (expected and arrival["kind"] == "same_map"
-                    and math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS)
+        same_map = expected and arrival["kind"] == "same_map"
+        blocked = getattr(portal, "blocked_destination", None)
+        if same_map and blocked is not None and math.dist(arrival["position"], blocked) <= CHECKPOINT_ARRIVAL_RADIUS:
+            return {"status": "destination_locked", "arrival": arrival}
+        expected = same_map and math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
 
 def _cross(world, portal, remaining):
     play = world.play
-    previous = play.cross_map_arrival
+    previous = _portal_arrival(play, portal)
     trigger = portal.trigger
 
     def arrived():
-        record = play.cross_map_arrival
+        record = _portal_arrival(play, portal)
         return record is not None and record is not previous
 
     if not trigger.contains(world.pos):
@@ -192,7 +195,7 @@ def _cross(world, portal, remaining):
                      fail="return", require_path=True)
     if play.is_dead():
         return {"status": "character_unavailable"}
-    if world.map_id == trigger.map_id and play.pending_worldport is None:
+    if world.map_id == trigger.map_id and not arrived() and play.pending_worldport is None:
         world._observe_walk_area_triggers()
     return _wait_arrival(world, portal, previous, remaining)
 

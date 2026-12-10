@@ -8,11 +8,13 @@ import re
 from wowcli.gameobject_portals import export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
-from wowcli.world_dump import read_world_dump
+from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 FILENAME = "travel-portals.json"
 BUILD = 18414
+ICECROWN_SPIRE_ENTRANCE = 5698
+ICECROWN_SPIRE_EXIT = 5700
 INSERT = re.compile(rb"^\s*INSERT\s+INTO\s+\x60?areatrigger_teleport\x60?\s+VALUES\b", re.I)
 NUMBER = rb"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 ROW = re.compile(
@@ -27,7 +29,7 @@ class Portal:
     name: str
     target_map: int
     destination: tuple[float, float, float]
-
+    blocked_destination: tuple[float, float, float] | None = None
 
     @property
     def key(self):
@@ -81,8 +83,27 @@ def export_portals(lines):
     return {"build": BUILD, "portals": portals}
 
 
+def _spire_trigger_scripts(lines):
+    return {int(trigger): script for _, (trigger, script) in iter_insert_rows(lines, {b"areatrigger_scripts"})
+            if int(trigger) in (ICECROWN_SPIRE_ENTRANCE, ICECROWN_SPIRE_EXIT)}
+
+
+def _export_spire_transfers(portals, scripts):
+    for portal in portals:
+        if portal["target_map"] != 631:
+            continue
+        trigger = portal["trigger_id"]
+        if trigger == ICECROWN_SPIRE_ENTRANCE and scripts.get(trigger) == "at_icc_saurfang_portal":
+            # The script takes precedence over areatrigger_teleport.
+            portal.update(same_map=True, destination=(4126.35, 2769.23, 350.963),
+                          blocked_destination=(-549.5, 2211.5, 539.3))
+        elif trigger == ICECROWN_SPIRE_EXIT and trigger not in scripts:
+            portal["same_map"] = True
+
+
 def read_dump(path):
     result = read_world_dump(path, export_portals)
+    _export_spire_transfers(result["portals"], read_world_dump(path, _spire_trigger_scripts))
     result["gameobjects"] = read_world_dump(path, export_objects)
     result["gossip"] = read_world_dump(path, export_gossip_portals)
     return result
@@ -116,11 +137,16 @@ def load_portals(directory, triggers, teleport_effects=()):
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"invalid portal row in {FILENAME}") from exc
-        if len(coordinates) != 3 or not all(math.isfinite(point) for point in coordinates) or map_id < 0:
+        try:
+            blocked = tuple(map(float, row["blocked_destination"])) if "blocked_destination" in row else None
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid blocked portal destination in {FILENAME}") from exc
+        points = (coordinates,) if blocked is None else (coordinates, blocked)
+        if map_id < 0 or any(len(point) != 3 or not all(map(math.isfinite, point)) for point in points):
             raise ValueError(f"invalid portal destination in {FILENAME}")
         trigger = by_id.get(trigger_id)
-        if trigger_id > 0 and trigger is not None and trigger.map_id != map_id:
-            portals.append(Portal(trigger, name, map_id, coordinates))
+        if trigger_id > 0 and trigger is not None and (trigger.map_id != map_id or row.get("same_map") is True):
+            portals.append(Portal(trigger, name, map_id, coordinates, blocked))
     try:
         portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects))
     except (KeyError, TypeError, ValueError) as exc:

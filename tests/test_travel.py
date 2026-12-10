@@ -1,11 +1,14 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.gameplay import transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
-from wowcli.portal_data import GameObjectPortal, Portal, _gameobject_portals, export_portals
+from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
 from wowcli.transport_data import Dock, PathNode, Route
 
 
@@ -38,6 +41,24 @@ class TravelPlannerTests(unittest.TestCase):
         self.assertEqual(travel._cross(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
         world._observe_walk_area_triggers.assert_called_once_with()
 
+    def test_same_map_portal_reports_the_server_lock_and_accepts_a_fresh_arrival(self):
+        trigger = AreaTrigger(5698, 631, (0, 0, 0), 0, 2, (0, 0, 0), 0)
+        portal = Portal(trigger, "Spire", 631, (100, 0, 0), (-30, 0, 0))
+        previous = {"map_id": 631, "position": portal.destination, "kind": "same_map"}
+        play = SimpleNamespace(teleport_arrival=previous, pending_worldport=None,
+                               is_dead=lambda: False, _wait=Mock())
+        world = SimpleNamespace(pos=trigger.center, map_id=631, play=play)
+        world._observe_walk_area_triggers = Mock()
+        self.assertEqual(travel._cross(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
+
+        def server_teleports(position):
+            play.teleport_arrival = {"map_id": 631, "position": position, "kind": "same_map"}
+
+        world._observe_walk_area_triggers.side_effect = lambda: server_teleports(portal.blocked_destination)
+        self.assertEqual(travel._cross(world, portal, lambda: 10)["status"], "destination_locked")
+        world._observe_walk_area_triggers.side_effect = lambda: server_teleports(portal.destination)
+        self.assertEqual(travel._cross(world, portal, lambda: 10)["status"], "arrived")
+
 
 class PortalExportTests(unittest.TestCase):
     def test_exports_only_teleport_destinations_and_decodes_mysql_labels(self):
@@ -53,6 +74,28 @@ INSERT INTO areatrigger_teleport VALUES
             {"trigger_id": 221, "name": "Magister's, Terrace", "target_map": 585,
              "destination": [5.5, -2.25, 3.0]},
         ]})
+
+    def test_spire_imports_the_native_script_destination_and_standard_exit(self):
+        dump = """INSERT INTO areatrigger_teleport VALUES
+(5698,'Spire entrance',631,4138.76,2769,351,0),
+(5700,'Spire exit',631,-482.01,2211.44,541.2,0),
+(5718,'Frozen Throne',631,529,45,395,0);
+INSERT INTO areatrigger_scripts VALUES
+(5698,'at_icc_saurfang_portal'),(5718,'at_frozen_throne_teleport');
+"""
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            source = directory / "world.sql"
+            source.write_text(dump, encoding="utf-8")
+            triggers = [edge(trigger_id, 631, 0, 631, 0).trigger for trigger_id in (5698, 5700, 5718)]
+            (directory / FILENAME).write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            entry, exit_portal = load_portals(directory, triggers)
+        self.assertEqual(entry.trigger.id, 5698)
+        self.assertEqual(entry.destination, (4126.35, 2769.23, 350.963))
+        self.assertEqual(entry.blocked_destination, (-549.5, 2211.5, 539.3))
+        self.assertEqual(exit_portal.trigger.id, 5700)
+        self.assertEqual(exit_portal.destination, (-482.01, 2211.44, 541.2))
+        self.assertIsNone(exit_portal.blocked_destination)
 
 
 class ClickablePortalTests(unittest.TestCase):

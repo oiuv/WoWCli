@@ -56,6 +56,9 @@ class AreaTriggerTests(unittest.TestCase):
         self.assertEqual(tracker.observe(0, (10, 0, 0)), [(197, False)])
         self.assertEqual(tracker.observe(0, (8, 0, 0)), [(197, True)])
         self.assertEqual(tracker.observe(1, (8, 0, 0)), [(198, True)])
+        tracker.reset()
+        self.assertEqual(tracker.observe(1, (10, 0, 0)), [])
+        self.assertEqual(tracker.observe(1, (8, 0, 0)), [(198, True)])
 
     def test_explicit_walk_uses_shared_trigger_tracking_during_and_after_movement(self):
         depot = AreaTrigger(9012, 1105, (0.0, 0.0, 0.0), 0, 5.0, (0, 0, 0), 0)

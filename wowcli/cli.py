@@ -7383,6 +7383,9 @@ class PlayState:
         self.pos_corrected += 1
         if g.value() == self.w.char_guid:
             self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
+            self.w._at_inside.clear()
+            if self.w._walk_trigger_tracker is not None:
+                self.w._walk_trigger_tracker.reset()
         log("[MOVE] server teleport -> (%.1f, %.1f, %.1f)%s" % (x, y, z, " on transport" if trans else ""))
 
     def _update_object(self, body):
