@@ -169,12 +169,23 @@ Use the same transport bundle and ground navigation data as above.
 | Theramore Isle | Menethil Harbor | `transport-take 176231 0` |
 | Orgrimmar | Thunder Bluff | `transport-take 190549 dock=4` |
 | Thunder Bluff | Orgrimmar | `transport-take 190549 dock=27` |
+| Moa'ki Harbor | Unu'pe | `transport-take 187568 dock=18` |
+| Unu'pe | Moa'ki Harbor | `transport-take 187568 dock=4` |
+| Moa'ki Harbor | Kamagua | `transport-take 188511 dock=24` |
+| Kamagua | Moa'ki Harbor | `transport-take 188511 dock=4` |
 
 Use `dock=NODE` when the route has multiple stops on the same map.
 `transports ENTRY` lists the node numbers. A map ID that matches several
 stops returns `ambiguous_destination_dock` and their node numbers.
 For a same-map sailing, the ride waits for the destination's dock window.
 The `at_destination_dock` progress event includes the destination node.
+
+To travel between Unu'pe and Kamagua, pass the destination coordinates to
+`travel-to 571 X,Y,Z`. The coastal route can include both turtle ferries.
+At Moa'ki Harbor, the client walks from the first ferry's pier to the other
+pier and waits for its next sailing. In the matching world data, the
+route named `Unu'pe Turtle Boat` is entry 188511, with node 4 at
+Moa'ki Harbor and node 24 at Kamagua.
 
 The command waits for any active movement restriction to clear, walks to the
 pier, waits for the transport to dock and walks across the gangway. It follows the server's passenger state during the map
@@ -258,6 +269,15 @@ The Zephyr in each direction. After stepping off, each character walked
 inland to the requested coordinates. The scheduler reserved 921 seconds
 from Orgrimmar and 937 seconds from Thunder Bluff under the native
 timetable. Both logout saves confirmed the final ground positions.
+
+Two ordinary characters travelled between Unu'pe and Kamagua in opposite
+directions with `travel-to 571 X,Y,Z`. Both disembarked at Moa'ki Harbor,
+walked between the two piers, and boarded the other turtle ferry.
+The character from Kamagua waited for the next sailing at Moa'ki in the
+same command. Both walked to the requested coordinates after the final
+sailing, and their logout saves confirmed the ground positions.
+The test used the native timetables and positioned the characters on the
+starting piers.
 
 A normal character on the isolated 5.4.8 realm observed The Maiden's Fancy
 at both Ratchet and Booty Bay. The realm reported the same transport GUID at

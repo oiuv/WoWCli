@@ -42,6 +42,7 @@ NORTHSPEAR_DECK = (
 SMALL_SHIP_DECK = ((-3, 12.8, 5.86), (-3, 11, 6.08), (-3, 10, 6.10), (-3, 0, 6.10))
 GROMGOL_DECK = ((-6, -15.9, -17.72), (-6, -12, -17.72), (-6, -7, -17.67))
 ZEPPELIN_CENTER_DECK = ((-6, 0.15, -17.76), (-6, -0.9, -17.67))
+TUSKARR_DECK = ((0, 18.9, 4.755), (0, 17.5, 5.672), (0, 16, 6.653))
 
 
 # Candidate paths measured on the 18414 world and the matching collision model.
@@ -70,6 +71,10 @@ GANGWAYS = {
     (181689, 10): Gangway((-2, -17.45, -17.172), VENGEANCE_DECK),
     (181688, 5): Gangway((6, -14.6, 5.11), tuple((x, -y, z) for x, y, z in NORTHSPEAR_DECK)),
     (181688, 36): Gangway((6, 14.6, 5.93), NORTHSPEAR_DECK),
+    (187568, 4): Gangway((0, 19.5, 4.812), TUSKARR_DECK),
+    (187568, 18): Gangway((0, 19.5, 5.291), TUSKARR_DECK),
+    (188511, 4): Gangway((0, 19.5, 4.854), TUSKARR_DECK),
+    (188511, 24): Gangway((0, 19.5, 4.701), TUSKARR_DECK),
 }
 
 
@@ -77,6 +82,7 @@ SHIP_MODELS = {
     20808: 3015, 176231: 3015, 176310: 3015,
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     186238: 7546, 181689: 7546, 181688: 7446,
+    187568: 7636, 188511: 7636,
 }
 
 
