@@ -124,6 +124,12 @@ The client rejected that waypoint before sending movement. An ordinary
 character then used `fly-travel` to detour and land, and a second session
 observed the turn and final coordinates from the isolated realm.
 
+At another Elwynn test point, two builds used the same extracted VMAP and
+the same realm. The earlier build reported `collision_data_unavailable`
+when it encountered a valid one-sided branch. The corrected build blocked
+a route through `Elwynntreecanopy04.m2` and completed a nearby open route.
+A second session observed the climb and landing.
+
 During the 5.4.8 live check, an ordinary character crossed the Dark Portal
 from the Eastern Kingdoms to Outland. The confirmed exit was under the portal
 structure. The client navigated to open ground, flew at 109.7 yards and landed

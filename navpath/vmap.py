@@ -95,18 +95,21 @@ class _Hierarchy:
                 for index in range(offset, end):
                     yield UINT.unpack_from(self.indices, index * 4)[0]
                 continue
-            if offset <= node:
-                raise ValueError("invalid VMAP mesh hierarchy branch")
             left, right = struct.unpack_from("<2f", self.tree, (node + 1) * 4)
             if packed & (1 << 29):  # A branch bounded by both clipping planes.
-                child = _clip(origin[axis], delta[axis], left, right, *interval)
-                if child is not None:
-                    stack.append((offset, child))
+                children = ((offset, left, right),)
             else:
-                for child_node, low, high in ((offset + 3, right, INF), (offset, -INF, left)):
-                    child = _clip(origin[axis], delta[axis], low, high, *interval)
-                    if child is not None:
-                        stack.append((child_node, child))
+                children = ((offset + 3, right, INF), (offset, -INF, left))
+            for child_node, low, high in children:
+                # Native one-sided nodes clip the empty side to infinity. Its
+                # unused offset can point at the parent rather than a child.
+                if low == INF or high == -INF:
+                    continue
+                if child_node <= node or (child_node + 3) * 4 > len(self.tree):
+                    raise ValueError("invalid VMAP mesh hierarchy branch")
+                child = _clip(origin[axis], delta[axis], low, high, *interval)
+                if child is not None:
+                    stack.append((child_node, child))
 
 
 def _minus(a, b):

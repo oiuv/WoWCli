@@ -3,7 +3,7 @@ from struct import pack
 from tempfile import TemporaryDirectory
 import unittest
 
-from navpath.vmap import MAGIC, MAP_MIDPOINT, VMapCollision
+from navpath.vmap import MAGIC, MAP_MIDPOINT, VMapCollision, _Hierarchy
 
 
 def _hierarchy(bounds):
@@ -23,6 +23,19 @@ def _model():
 
 
 class VMapTests(unittest.TestCase):
+    def test_right_only_native_node_can_store_its_own_index_for_the_empty_left_side(self):
+        tree = pack("<I2f3I", 0, -float("inf"), 0.0, 3 << 30, 1, 0)
+        tree = _Hierarchy((-3, -2, 0, 3, 2, 10), memoryview(tree), memoryview(pack("<I", 7)))
+        self.assertEqual(list(tree.candidates((-2, 0, 2), (4, 0, 0), 1.0)), [7])
+        self.assertEqual(list(tree.candidates((2, 0, 2), (-4, 0, 0), 1.0)), [7])
+        self.assertEqual(list(tree.candidates((-2, 0, 2), (0, 1, 0), 1.0)), [])
+
+    def test_nonempty_self_reference_still_fails(self):
+        tree = pack("<I2f3I", 0, -1.0, 0.0, 3 << 30, 1, 0)
+        tree = _Hierarchy((-3, -2, 0, 3, 2, 10), memoryview(tree), memoryview(pack("<I", 7)))
+        with self.assertRaisesRegex(ValueError, "invalid VMAP mesh hierarchy branch"):
+            list(tree.candidates((-2, 0, 2), (4, 0, 0), 1.0))
+
     def test_queries_rotated_model_triangles_and_ignores_empty_space_inside_bounds(self):
         with TemporaryDirectory() as folder:
             data = Path(folder)
