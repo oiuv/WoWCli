@@ -73,6 +73,19 @@ Refresh is passive.
 Leaving Wintergrasp clears its objective fields, including on a move
 to another zone on the same map.
 
+## Hellfire Peninsula
+
+In Hellfire Peninsula, `pvp-status` reports `battlefield: hellfire_peninsula`.
+The snapshot names Broken Hill, The Overlook and The Stadium, with their
+displayed faction and each side's confirmed tower count. Near a tower, the
+capture bar gives `capture_bar_progress` from 0 (Horde) to 100 (Alliance)
+and the neutral band percentage. The realm broadcasts ownership and counts,
+while capture progress is local to the character. Refresh is passive.
+
+On a realm that supplies only the default tower icons, the client reports
+`awaiting_world_states`. Crossing into another Outland zone clears the
+Hellfire snapshot even though the map ID stays unchanged.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -310,3 +323,12 @@ and the Alliance vehicle count rise from zero to one. After the battle,
 the client showed the next start time and cleared all battlefield
 fields on arrival in Dalaran. The fixture used GM positioning and
 shortened the workshop capture timer.
+
+On an isolated 5.4.8 PvP realm, ordinary Alliance and Horde characters
+captured the three Hellfire towers. Alliance first took Broken Hill
+and The Overlook. Horde took Broken Hill from Alliance and captured
+The Stadium. Both sides received the final Alliance 1, Horde 2
+counts, and players near the flags received the capture bar. The
+fixture shortened capture times and positioned the characters at
+the objectives. Moving from Hellfire Peninsula to Shattrath cleared
+the snapshot and produced no spurious ownership or count changes.

@@ -516,3 +516,38 @@ class OutdoorBattlefieldTests(unittest.TestCase):
         status = self.match.snapshot(self.world)
         self.assertEqual((status["status"], status["zone_id"]), ("outside", 4395))
         self.assertEqual((status["objectives"], status["world_states"]), ({}, {}))
+
+    def test_hellfire_captures_follow_zone_and_clear_when_leaving(self):
+        self.world.map_id = 530
+        self.snapshot(3483, {2478: 0, 2476: 0, 2473: 0, 2485: 1, 2482: 1, 2472: 1, 2489: 1, 2490: 1})
+        for field, value in ((2485, 0), (2483, 1), (2476, 1), (2473, 1), (2474, 68), (2475, 20)):
+            self.match.observe_world_state(self.world, field, value)
+        self.match.execute(self.world, ["refresh"])
+        status = self.events[-1][1]
+        self.assertEqual((status["battlefield"], status["refresh"]), ("hellfire_peninsula", "passive"))
+        self.assertEqual(status["objectives"], {
+            "alliance_towers": 1, "horde_towers": 0, "broken_hill": "alliance",
+            "the_overlook": "neutral", "the_stadium": "neutral", "capture_bar_visible": 1,
+            "capture_bar_progress": 68, "capture_bar_neutral_percent": 20,
+        })
+        changed = {row["objective"]: row["value"] for kind, row in self.events if kind == "pvp_objective"}
+        self.assertEqual(changed["broken_hill"], "alliance")
+
+        # The server clears Hellfire's overlay before it initializes the destination zone.
+        before = len(self.events)
+        for field in (2490, 2489, 2476, 2483):
+            self.match.observe_world_state(self.world, field, 0)
+        self.assertEqual(len(self.events), before)
+        self.snapshot(3703, {2478: 9})
+        self.match.observe_world_state(self.world, 2476, 2)
+        status = self.match.snapshot(self.world)
+        self.assertEqual((status["status"], status["zone_id"]), ("outside", 3703))
+        self.assertEqual((status["objectives"], status["world_states"]), ({}, {}))
+
+    def test_hellfire_waits_for_state_instead_of_reporting_fallback_icons(self):
+        self.world.map_id = 530
+        self.snapshot(3483, {2478: 0, 2476: 0, 2473: 0, 2484: 1, 2481: 1, 2470: 1, 2489: 1, 2490: 1})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["status"], "awaiting_world_states")
+        self.assertEqual(status["objectives"], {})
+        self.assertEqual(self.events, [])

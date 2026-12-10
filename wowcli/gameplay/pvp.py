@@ -3,8 +3,8 @@
 import time
 
 from wowcli.gameplay import (
-    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_markers, pvp_mines, pvp_scoreboard,
-    pvp_strand, pvp_temple, pvp_tol_barad, pvp_wintergrasp,
+    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_hellfire, pvp_markers,
+    pvp_mines, pvp_scoreboard, pvp_strand, pvp_temple, pvp_tol_barad, pvp_wintergrasp,
 )
 from wowcli.session import emit_data
 
@@ -37,7 +37,11 @@ OBJECTIVE_ICON_FIELDS.update({
 })
 
 
-OUTDOOR_BATTLEFIELDS = {battlefield.MAP_ID: battlefield for battlefield in (pvp_tol_barad, pvp_wintergrasp)}
+OUTDOOR_BATTLEFIELDS = {
+    (battlefield.MAP_ID, battlefield.ZONE_ID): battlefield
+    for battlefield in (pvp_hellfire, pvp_tol_barad, pvp_wintergrasp)
+}
+OUTDOOR_MAPS = {map_id for map_id, _ in OUTDOOR_BATTLEFIELDS}
 
 
 def _mode(map_id):
@@ -45,7 +49,7 @@ def _mode(map_id):
         return "arena"
     if map_id in BATTLEGROUND_MAPS:
         return "battleground"
-    if map_id in OUTDOOR_BATTLEFIELDS:
+    if map_id in OUTDOOR_MAPS:
         return "outdoor_battlefield"
     return None
 
@@ -107,9 +111,9 @@ class PvpMatch:
         self.outdoor_zone = None
 
     def _objectives(self, map_id):
-        battlefield = OUTDOOR_BATTLEFIELDS.get(map_id)
-        if battlefield:
-            return battlefield.describe(self.world_states) if self.outdoor_zone == battlefield.ZONE_ID else {}
+        if map_id in OUTDOOR_MAPS:
+            battlefield = OUTDOOR_BATTLEFIELDS.get((map_id, self.outdoor_zone))
+            return battlefield.describe(self.world_states) if battlefield else {}
         objectives = {name: self.world_states[field] for field, name in _fields(map_id).items()
                       if field in self.world_states}
         if map_id in TEAM_FLAG_MAPS:
@@ -134,18 +138,20 @@ class PvpMatch:
         initial = decode_initial_states(reader, world.map_id)
         if initial is not None:
             zone_id, states = initial
-            battlefield = OUTDOOR_BATTLEFIELDS.get(world.map_id)
-            if battlefield:
+            if world.map_id in OUTDOOR_MAPS:
                 if self.outdoor_zone != zone_id:
                     self.world_states.clear()
                     self.outdoor_zone = zone_id
-                # On entry the battlefield's full snapshot precedes the generic zone packet.
-                if zone_id != battlefield.ZONE_ID or battlefield.BATTLE not in states:
+                battlefield = OUTDOOR_BATTLEFIELDS.get((world.map_id, zone_id))
+                # Some battlefields send a full snapshot before the generic zone packet.
+                if not battlefield or battlefield.INITIAL_FIELD not in states:
                     return
                 self.world_states = states
-                emit_data(world, "pvp_objectives", {
-                    "map_id": world.map_id, "zone_id": zone_id, "objectives": self._objectives(world.map_id),
-                })
+                objectives = battlefield.describe(states)
+                if objectives:
+                    emit_data(world, "pvp_objectives", {
+                        "map_id": world.map_id, "zone_id": zone_id, "objectives": objectives,
+                    })
                 return
             if world.map_id == pvp_temple.MAP_ID:
                 for field, orb in pvp_temple.ORB_FIELDS.items():
@@ -173,14 +179,16 @@ class PvpMatch:
             })
 
     def observe_world_state(self, world, field, value):
-        battlefield = OUTDOOR_BATTLEFIELDS.get(world.map_id)
-        if battlefield:
-            if (self.outdoor_zone != battlefield.ZONE_ID or field not in battlefield.OBSERVED_FIELDS
-                    or battlefield.BATTLE not in self.world_states):
+        if world.map_id in OUTDOOR_MAPS:
+            battlefield = OUTDOOR_BATTLEFIELDS.get((world.map_id, self.outdoor_zone))
+            if (not battlefield or field not in battlefield.OBSERVED_FIELDS
+                    or battlefield.INITIAL_FIELD not in self.world_states):
                 return
             previous = self._objectives(world.map_id)
             self.world_states[field] = value
             current = self._objectives(world.map_id)
+            if not current:
+                return
             for name in dict.fromkeys((*previous, *current)):
                 if previous.get(name) != current.get(name):
                     emit_data(world, "pvp_objective", {
@@ -318,17 +326,16 @@ class PvpMatch:
 
     def snapshot(self, world):
         mode = _mode(world.map_id)
-        battlefield = OUTDOOR_BATTLEFIELDS.get(world.map_id)
+        battlefield = OUTDOOR_BATTLEFIELDS.get((world.map_id, self.outdoor_zone))
         status = "outside"
         objectives = self._objectives(world.map_id)
         if battlefield:
-            if self.outdoor_zone != battlefield.ZONE_ID:
-                mode = None
-            else:
-                status = "inside" if objectives else "awaiting_world_states"
-                deadline = objectives.get("battle_ends_at") or objectives.get("next_battle_at")
-                if deadline:
-                    objectives["seconds_remaining"] = max(0, deadline - int(time.time()))
+            status = "inside" if objectives else "awaiting_world_states"
+            deadline = objectives.get("battle_ends_at") or objectives.get("next_battle_at")
+            if deadline:
+                objectives["seconds_remaining"] = max(0, deadline - int(time.time()))
+        elif mode == "outdoor_battlefield":
+            mode = None
         elif mode is not None:
             status = "completed" if self.scoreboard and self.scoreboard["finished"] else "inside"
         result = {
@@ -336,9 +343,9 @@ class PvpMatch:
             "objectives": objectives, "world_states": self.world_states,
             "scoreboard": self.scoreboard, "last_result": self.last_result,
         }
-        if battlefield:
+        if world.map_id in OUTDOOR_MAPS:
             result["zone_id"] = self.outdoor_zone
-            if mode == "outdoor_battlefield":
+            if battlefield:
                 result["battlefield"] = battlefield.SLUG
         elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
