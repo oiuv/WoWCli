@@ -144,6 +144,24 @@ A realm that sends the default display without tower states reports
 `awaiting_world_states`. Entering another zone clears Terokkar's
 objectives. Refresh is passive.
 
+## Silithus
+
+In Silithus, `pvp-status` shows each faction's delivered Silithyst and
+the realm's delivery goal. An inactive realm reports
+`awaiting_world_states`. The live counters are also available as
+`pvp_objective` events.
+
+With PvP enabled, approach a Silithyst Geyser. Use
+`nearby 10 kind=go entry=181598` to find its GUID, then use
+`gameobject-use GUID` within interaction range. Read
+`personal_silithyst.carrying` to confirm the pickup before travelling
+to your faction's delivery point. Alliance delivers at
+`-7142.04,1397.92,4.33` (trigger 4162), and Horde delivers at
+`-7588.48,756.81,-16.42` (trigger 4168). Walk into the point with the
+18414 client data configured. Check that `carrying` clears, the
+faction's count increases, and `traces_of_silithyst` is active.
+A personal field can be `null` until the character's aura list arrives.
+
 ## Capture-point battlegrounds
 
 Queue for Arathi Basin with `bg-join 3` or for Battle for Gilneas with
@@ -430,3 +448,12 @@ no longer contest the northwest tower during the lock. A move to
 Zangarmarsh cleared Terokkar's objectives and lock state. The fixture
 used GM positioning and shortened tower capture times. The lock timer
 ran at its native rate.
+
+On an isolated 5.4.8 realm, ordinary Alliance and Horde characters each
+used a Silithyst Geyser and walked into their faction's delivery point.
+Each pickup set the carrying aura. Each delivery removed it, applied
+Traces of Silithyst and increased that faction's count. Both players saw
+the 1–1 total against the 200 delivery goal. When the Alliance player
+entered Tanaris, WoWCli cleared the local display without reporting a
+score reset. The Horde player still saw 1–1. The fixture positioned
+the characters and placed a stock geyser near each delivery point.

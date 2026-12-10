@@ -670,3 +670,49 @@ class OutdoorBattlefieldTests(unittest.TestCase):
         self.assertEqual(status["status"], "awaiting_world_states")
         self.assertEqual(status["objectives"], {})
         self.assertEqual(self.events, [])
+
+    def test_silithus_tracks_counters_and_the_local_players_silithyst(self):
+        self.world.map_id = 1
+        self.world.char_guid = 7
+        combat = SimpleNamespace(auras={9: {0: (0, {"spell_id": 29519})}}, complete_auras=set())
+        self.world.play = SimpleNamespace(combat=combat)
+        self.snapshot(1377, {2313: 0, 2314: 0, 2317: 200})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["battlefield"], "silithus")
+        self.assertEqual(status["objectives"], {
+            "alliance_silithyst": 0, "horde_silithyst": 0, "silithyst_goal": 200,
+        })
+        self.assertIsNone(status["personal_silithyst"]["carrying"])
+
+        combat.complete_auras.add(7)
+        combat.auras[7] = {0: (0, {"spell_id": 29519})}
+        self.assertEqual(self.match.snapshot(self.world)["personal_silithyst"],
+                         {"carrying": True, "traces_of_silithyst": False})
+        combat.auras[7][0] = (0, {"spell_id": 29534})
+        self.match.observe_world_state(self.world, 2313, 1)
+        self.assertEqual(self.match.snapshot(self.world)["objectives"]["alliance_silithyst"], 0)
+        self.match.observe_world_state(self.world, 2314, 0)
+        self.match.observe_world_state(self.world, 2317, 200)
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["objectives"]["alliance_silithyst"], 1)
+        self.assertEqual(status["personal_silithyst"], {"carrying": False, "traces_of_silithyst": True})
+        self.assertEqual(self.events[-1][1]["objective"], "alliance_silithyst")
+        self.assertEqual(self.events[-1][1]["field_id"], 2313)
+
+        for field, value in ((2313, 0), (2314, 0), (2317, 0)):
+            self.match.observe_world_state(self.world, field, value)
+        self.assertEqual(len(self.events), 2)
+        self.snapshot(440, {0x914: 0})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["status"], "outside")
+        self.assertEqual(status["objectives"], {})
+        self.assertNotIn("personal_silithyst", status)
+
+    def test_silithus_default_world_states_do_not_show_an_active_race(self):
+        self.world.map_id = 1
+        self.snapshot(1377, {2313: 0, 2314: 0, 2317: 0})
+        status = self.match.snapshot(self.world)
+        self.assertEqual(status["status"], "awaiting_world_states")
+        self.assertEqual(status["objectives"], {})
+        self.assertNotIn("personal_silithyst", status)
+        self.assertEqual(self.events, [])

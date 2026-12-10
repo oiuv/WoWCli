@@ -4,7 +4,8 @@ import time
 
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_halaa, pvp_hellfire, pvp_markers,
-    pvp_mines, pvp_scoreboard, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad, pvp_wintergrasp, pvp_zangarmarsh,
+    pvp_mines, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad,
+    pvp_wintergrasp, pvp_zangarmarsh,
 )
 from wowcli.session import emit_data
 
@@ -39,7 +40,8 @@ OBJECTIVE_ICON_FIELDS.update({
 
 OUTDOOR_BATTLEFIELDS = {
     (battlefield.MAP_ID, battlefield.ZONE_ID): battlefield
-    for battlefield in (pvp_halaa, pvp_hellfire, pvp_terokkar, pvp_tol_barad, pvp_wintergrasp, pvp_zangarmarsh)
+    for battlefield in (pvp_halaa, pvp_hellfire, pvp_silithus, pvp_terokkar, pvp_tol_barad,
+                        pvp_wintergrasp, pvp_zangarmarsh)
 }
 OUTDOOR_MAPS = {map_id for map_id, _ in OUTDOOR_BATTLEFIELDS}
 
@@ -109,7 +111,7 @@ class PvpMatch:
         self.objective_icons = {}
         self.scoreboard = None
         self.outdoor_zone = None
-        self.outdoor_timer_pending = {}
+        self.outdoor_state_pending = {}
 
     def _objectives(self, map_id):
         if map_id in OUTDOOR_MAPS:
@@ -142,14 +144,14 @@ class PvpMatch:
             if world.map_id in OUTDOOR_MAPS:
                 if self.outdoor_zone != zone_id:
                     self.world_states.clear()
-                    self.outdoor_timer_pending.clear()
+                    self.outdoor_state_pending.clear()
                     self.outdoor_zone = zone_id
                 battlefield = OUTDOOR_BATTLEFIELDS.get((world.map_id, zone_id))
                 # Some battlefields send a full snapshot before the generic zone packet.
                 if not battlefield or battlefield.INITIAL_FIELD not in states:
                     return
                 self.world_states = states
-                self.outdoor_timer_pending.clear()
+                self.outdoor_state_pending.clear()
                 objectives = battlefield.describe(states)
                 if objectives:
                     emit_data(world, "pvp_objectives", {
@@ -188,22 +190,29 @@ class PvpMatch:
                     or battlefield.INITIAL_FIELD not in self.world_states):
                 return
             previous = self._objectives(world.map_id)
+            commit_field = None
             if battlefield is pvp_terokkar and field in pvp_terokkar.LOCK_TIME_FIELDS:
                 # The realm sends the minute digits followed by the hour.
-                self.outdoor_timer_pending[field] = value
-                if field != pvp_terokkar.LOCK_HOURS:
-                    return
-                self.world_states.update(self.outdoor_timer_pending)
-                self.outdoor_timer_pending.clear()
-            else:
+                commit_field = pvp_terokkar.LOCK_HOURS
+            elif battlefield is pvp_silithus:
+                # The goal arrives after both counters. Zero means the player left.
+                commit_field = pvp_silithus.INITIAL_FIELD
+            if commit_field is None:
                 self.world_states[field] = value
+            else:
+                self.outdoor_state_pending[field] = value
+                if field != commit_field:
+                    return
+                self.world_states.update(self.outdoor_state_pending)
+                self.outdoor_state_pending.clear()
             current = self._objectives(world.map_id)
             if not current:
                 return
             for name in dict.fromkeys((*previous, *current)):
                 if previous.get(name) != current.get(name):
                     emit_data(world, "pvp_objective", {
-                        "map_id": world.map_id, "zone_id": self.outdoor_zone, "field_id": field,
+                        "map_id": world.map_id, "zone_id": self.outdoor_zone,
+                        "field_id": pvp_silithus.OBJECTIVE_FIELDS[name] if battlefield is pvp_silithus else field,
                         "objective": name, "value": current.get(name),
                     })
             return
@@ -358,6 +367,8 @@ class PvpMatch:
             result["zone_id"] = self.outdoor_zone
             if battlefield:
                 result["battlefield"] = battlefield.SLUG
+            if battlefield is pvp_silithus and objectives:
+                result["personal_silithyst"] = pvp_silithus.personal_silithyst(world.play.combat, world.char_guid)
             if battlefield is pvp_zangarmarsh and objectives:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
         elif world.map_id == pvp_temple.MAP_ID:
