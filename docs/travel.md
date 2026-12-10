@@ -231,6 +231,25 @@ The same aligned characters were placed back on the island to verify both
 scripted dialogue destinations separately. Both race selections were saved
 after normal logout.
 
+## Open-water movement
+
+Use `swim-to X,Y,Z [timeout=SECONDS]` when the character and destination
+are both submerged. The client checks the direct segment against
+`data/maps/` terrain and water levels and the static models in
+`data/vmaps/`. Use separate waypoints to go around obstacles.
+
+Each step uses the swim speed reported by the server, including changes
+from effects such as Aquatic Form. Use `state` to read
+`swim_speed_yards_per_second` and `swim_result` to read the outcome, the
+requested coordinates and the resulting client position.
+
+On an isolated 5.4.8 realm, ordinary characters swam to server-confirmed
+points in Vashj'ir and off the Stormwind coast. The dive and diagonal ascent
+used swim speeds reported by the realm. Testing covered the base speed
+(4.72 yards per second), Aquatic Form (7.08) and Sea Legs (10.34). The
+above-water destination returned `submerged_path_unavailable` while
+the character stayed at the starting point.
+
 ## Scheduled transport data
 
 Export the scheduled transports from world data for the same realm.

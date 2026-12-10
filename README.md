@@ -377,6 +377,7 @@ its last position, so a later verb for the same entry walks back there.
 | Verb | What it does |
 |---|---|
 | `goto-path x,y,z [map=M] [range=R] [swim=1]` | Walk the navmesh path there. `swim=1` sends the swimming movement flag. |
+| `swim-to X,Y,Z [timeout=SECONDS]` | Swim directly to a submerged point after checking terrain and collision. [Open-water movement](docs/travel.md#open-water-movement) |
 | `goto-npc ENTRY [range=R] [near=x,y,z] [wait=S]` / `goto-go ENTRY [...]` | Walk to the nearest creature / gameobject of that entry and re-target it if it moves. When nothing is in view, walk to `near=`, or to the nearest spawn from the optional read-only DB lookup (below). |
 | `kill ENTRY [count=N] [quest=Q] [loot=1]` | Fight the nearest live, attackable unit of ENTRY that no one else has tapped. Approach, face, auto-attack, pet attack, then a starter class rotation built from the known spells. Fights back when attacked, loots, and after a death releases, walks back and reclaims the corpse. Stops after N kills, or when the quest (or this entry's objective) is complete. |
 | `collect ITEM count=N from=ENTRY` / `collect ITEM count=N go=ENTRY` | Kill and loot, or use and loot gameobjects (never the same node twice within 90 s), until the bags hold N. |

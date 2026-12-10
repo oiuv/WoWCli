@@ -53,3 +53,21 @@ class RunSpeedTests(unittest.TestCase):
         play._on_packet(movement_speed.SET_RUN_SPEED, MOUNTED)
         self.assertFalse(play.pending_run_speeds)
         self.assertEqual(play.run_speed(), 7.0)
+
+    def test_swim_speed_uses_its_own_ack_and_does_not_change_run_speed(self):
+        update = b"\x49" + struct.pack("<I", 9) + b"\x06" + struct.pack("<f", 7.5) + b"\x06\x53"
+        self.assertEqual(movement_speed.decode_swim_speed(ByteReader(update)), (PLAYER, 9, 7.5))
+
+        world = SimpleNamespace(char_guid=PLAYER, pos=(1.0, 2.0, 3.0), orientation=1.25,
+                                _move_ts=lambda: 500, _transport_tuple=lambda: None,
+                                send_packet=Mock(), emit=Mock())
+        play = PlayState(world)
+        play.objs[PLAYER] = TrackedObject(PLAYER, 4)
+        play._on_packet(movement_speed.SET_SWIM_SPEED, update)
+        play.apply_swim_speeds()
+
+        opcode, packet = world.send_packet.call_args.args
+        self.assertEqual(opcode, movement_speed.ACK_SWIM_SPEED)
+        self.assertEqual(struct.unpack_from("<ffIff", packet), (7.5, 2.0, 9, 3.0, 1.0))
+        self.assertEqual((play.run_speed(), play.swim_speed()), (7.0, 7.5))
+        self.assertFalse(play.pending_swim_speeds)

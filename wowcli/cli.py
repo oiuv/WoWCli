@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, swimming, transport_ride, transports, travel
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -1665,6 +1665,8 @@ class WorldClient:
             self.bonus_rolls.check_receipt(self)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
+        if self.play.pending_swim_speeds:
+            self.play.apply_swim_speeds()
         if self.play.flight.pending:
             self.play.flight.acknowledge(self)
         if op == combat_state.AURA_UPDATE:
@@ -3265,8 +3267,9 @@ class WorldClient:
 
     def move_stop(self):
         x, y, z = self.pos
+        flags = self.play.flight.flags | (self.play.extra_move_flags & swimming.SWIMMING)
         body = build_movement_body(MSE_STOP, self._mguid(), x, y, z, self.orientation,
-                                    movement_flags=self.play.flight.flags, timestamp_ms=self._move_ts(),
+                                    movement_flags=flags, timestamp_ms=self._move_ts(),
                                     transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_STOP, body)
 
@@ -4039,6 +4042,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "money_copper": w.play.money_copper(),
             **posture.describe(w.play.posture.current(w)),
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
+            "swim_speed_yards_per_second": round(w.play.swim_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
             "dead": w.play.is_dead(), "ghost": w.play.is_ghost(), "on_taxi": w.play.on_taxi(),
@@ -4113,6 +4117,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in pandaren.COMMANDS:
         w.pandaren_faction.execute(w, rest)
+        return
+    if verb == "swim-to":
+        swimming.execute(w, rest, nav_module())
         return
     if verb in travel.COMMANDS:
         travel.execute(w, verb, rest)
@@ -4988,7 +4995,7 @@ def _session_budget(args_cli, steps, catalog=None):
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
-                    "travel-to": travel.DEFAULT_TIMEOUT,
+                    "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
@@ -5120,7 +5127,7 @@ MV_CMSG_NAME_QUERY = 0x0328
 MV_SMSG_NAME_QUERY_RESPONSE = 0x169B
 MV_HIGH_PLAYER = 0x070
 MV_HIGH_MO_TRANSPORT = 0x1FC             # ObjectGuid HighGuid::Mo_Transport; the counter is the `transports` guid
-MV_SWIM_SPEED_BASE = 4.722222
+MV_SWIM_SPEED_BASE = movement_speed.DEFAULT_SWIM_SPEED
 MV_TRACK_S = 0.5           # TRACK line cadence (s): the client's drawn position of every mover
 
 MV_SEQ_PLAYER_MOVE = [   # MovementStructures.cpp:22-97 (PlayerMove)
@@ -6722,6 +6729,7 @@ class PlayState:
         self.w = w
         self.objs = {}
         self.pending_run_speeds = []
+        self.pending_swim_speeds = []
         self.known_spells = set()
         self.spellbook_seen = False
         self.talent_layout = None
@@ -6795,28 +6803,42 @@ class PlayState:
         return (self.taxi_spline is not None or self.w.npc_services.awaiting_taxi_spline()
                 or bool(me and me.u32(UF_UNIT_FLAGS) & UNIT_FLAG_TAXI_FLIGHT))
 
-    def run_speed(self):
+    def _movement_speed(self, mode, default):
         me = self.me()
-        spd = me.speeds.get("run") if me else None
-        return spd if spd is not None and math.isfinite(spd) and spd >= 0 else 7.0
+        speed = me.speeds.get(mode) if me else None
+        return speed if speed is not None and math.isfinite(speed) and speed >= 0 else default
+
+    def run_speed(self):
+        return self._movement_speed("run", 7.0)
+
+    def swim_speed(self):
+        return self._movement_speed("swim", movement_speed.DEFAULT_SWIM_SPEED)
 
     def apply_run_speeds(self):
+        self._apply_speed_updates("run", self.pending_run_speeds, movement_speed.ACK_RUN_SPEED,
+                                  movement_speed.RUN_SPEED_ACK_FIELDS)
+
+    def apply_swim_speeds(self):
+        self._apply_speed_updates("swim", self.pending_swim_speeds, movement_speed.ACK_SWIM_SPEED,
+                                  movement_speed.SWIM_SPEED_ACK_FIELDS)
+
+    def _apply_speed_updates(self, mode, updates, opcode, fields):
         player = self.me()
         world = self.w
         if player is None or world.pos is None:
             return
-        for counter, speed in self.pending_run_speeds:
-            player.speeds["run"] = speed
+        for counter, speed in updates:
+            player.speeds[mode] = speed
             body = build_movement_body(
-                movement_speed.RUN_SPEED_ACK_FIELDS, world.char_guid, *world.pos, world.orientation,
+                fields, world.char_guid, *world.pos, world.orientation,
                 movement_flags=self.extra_move_flags | self.flight.flags, timestamp_ms=world._move_ts(),
                 transport=world._transport_tuple(), count=counter, extra_float=speed,
             )
-            world.send_packet(movement_speed.ACK_RUN_SPEED, body)
-            session.emit_data(world, "run_speed_changed", {
+            world.send_packet(opcode, body)
+            session.emit_data(world, f"{mode}_speed_changed", {
                 "yards_per_second": round(speed, 4), "counter": counter,
             })
-        self.pending_run_speeds.clear()
+        updates.clear()
 
     def is_dead(self):
         me = self.me()
@@ -7146,6 +7168,10 @@ class PlayState:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
                 self.pending_run_speeds.append((counter, speed))
+        elif op == movement_speed.SET_SWIM_SPEED:
+            guid, counter, speed = movement_speed.decode_swim_speed(ByteReader(body))
+            if guid == w.char_guid:
+                self.pending_swim_speeds.append((counter, speed))
         elif op in spell_charges.REPLIES:
             if w.spell_charges.receive(w.char_guid, op, ByteReader(body)):
                 session.emit_data(w, "spell_charges_changed", w.spell_charges.snapshot())
