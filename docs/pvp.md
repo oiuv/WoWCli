@@ -25,6 +25,16 @@ broadcasts the positions about every five seconds. Changes emit
 `pvp_flag_carriers`. A drop or capture can clear a carrier before the
 next position broadcast.
 
+Warsong Gulch, Twin Peaks, and Eye of the Storm also report `flag_objects`.
+Each visible flag has its owner, GUID, entry, position `[x, y, z]`, distance
+in yards and a status of `at_base` or `dropped`. On Eye of the Storm the
+owner is `neutral` and `at_base` means the central stand.
+
+Use `gameobject-use GUID` within interaction range to pick up an enemy or
+neutral flag, or to return your own team's dropped flag. Run `pvp-status`
+again to confirm the flag changed state. An empty list means there are no
+flag objects in the character's current view.
+
 Arena objectives report the number of players alive on each side.
 The `world_states` field preserves the realm's numeric IDs and values.
 
@@ -299,6 +309,14 @@ in the battleground scoreboard.
 | `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
 
 ## Live checks
+
+Six ordinary players used the GUIDs from `flag_objects` on an isolated
+5.4.8 realm. A test GM shortened travel to the flag rooms and the center
+stand. In Warsong Gulch and Twin Peaks, Alliance picked up and dropped
+the Horde flag. Horde used the dropped flag's GUID and the scoreboard
+recorded one return on each map. In Eye of the Storm, Horde took the
+neutral flag from the ground, dropped it, and watched it return to the
+center. The temporary objects disappeared and the stands reappeared.
 
 Two ordinary players entered Eye of the Storm on an isolated 5.4.8 realm.
 A test GM shortened travel to the center and to Fel Reaver Ruins. The

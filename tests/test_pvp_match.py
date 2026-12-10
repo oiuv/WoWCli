@@ -50,7 +50,7 @@ class PvpMatchTests(unittest.TestCase):
         self.emitted = []
         self.sent = []
         self.world = SimpleNamespace(
-            map_id=489, events=[],
+            map_id=489, events=[], pos=(10, 20, 30), play=SimpleNamespace(objs={}),
             emit=lambda event, data: self.emitted.append((event, json.loads(data))),
             send_packet=lambda opcode, body: self.sent.append((opcode, body)),
         )
@@ -128,6 +128,37 @@ class PvpMatchTests(unittest.TestCase):
                 self.match.reset()
                 self.world.map_id = 0
                 self.assertNotIn("flag_carriers", self.match.snapshot(self.world))
+
+    def test_flag_objects_report_only_visible_interaction_targets_on_each_map(self):
+        def gameobject(guid, entry, position, kind="go"):
+            return SimpleNamespace(guid=guid, kind=kind, entry=entry, position=lambda: position)
+
+        self.world.play.objs = {
+            9: gameobject(9, 179830, (13, 24, 30)),
+            7: gameobject(7, 179786, (10, 20, 31)),
+            6: gameobject(6, 179785, None),
+            5: gameobject(5, 179831, (10, 20, 30), kind="unit"),
+            3: gameobject(3, 184142, (10, 22, 30)),
+            2: gameobject(2, 184493, (10, 20, 30)),
+        }
+        for map_id in (489, 726):
+            with self.subTest(map_id=map_id):
+                self.world.map_id = map_id
+                self.assertEqual(self.match.snapshot(self.world)["flag_objects"], [
+                    {"flag_owner": "horde", "status": "dropped", "guid": "7", "entry": 179786,
+                     "position": [10, 20, 31], "distance": 1.0},
+                    {"flag_owner": "alliance", "status": "at_base", "guid": "9", "entry": 179830,
+                     "position": [13, 24, 30], "distance": 5.0},
+                ])
+        self.world.map_id = 566
+        self.assertEqual(self.match.snapshot(self.world)["flag_objects"], [
+            {"flag_owner": "neutral", "status": "dropped", "guid": "3", "entry": 184142,
+             "position": [10, 22, 30], "distance": 2.0},
+        ])
+        del self.world.play.objs[3]
+        self.assertEqual(self.match.snapshot(self.world)["flag_objects"], [])
+        self.world.map_id = 0
+        self.assertNotIn("flag_objects", self.match.snapshot(self.world))
 
     def test_team_flag_respawn_sound_clears_a_single_dropped_flag(self):
         for map_id in (489, 726):

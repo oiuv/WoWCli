@@ -3,7 +3,8 @@
 import time
 
 from wowcli.gameplay import (
-    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_halaa, pvp_hellfire, pvp_markers,
+    pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_flags, pvp_halaa, pvp_hellfire,
+    pvp_markers,
     pvp_mines, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad,
     pvp_wintergrasp, pvp_zangarmarsh,
 )
@@ -406,6 +407,7 @@ class PvpMatch:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
         elif world.map_id in FLAG_CARRIER_MAPS:
             result["flag_carriers"] = self.flag_carriers
+            result["flag_objects"] = pvp_flags.visible_flags(world)
         elif world.map_id == pvp_temple.MAP_ID:
             result["orb_carriers"] = self.orb_carriers
         elif world.map_id == pvp_mines.MAP_ID:
