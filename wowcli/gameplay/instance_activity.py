@@ -1,5 +1,7 @@
 """Boss frames observed from the realm on the current instance map."""
 
+import struct
+
 from wowcli.packet import read_raw_packed_guid
 from wowcli.session import emit_data
 
@@ -17,6 +19,21 @@ FRAME_FIELDS = {
     9: ("encounter_order_updated", ()),
     10: ("combat_resurrection_added", ()),
 }
+
+
+def describe_encounter_mask(catalog, map_id, difficulty_id, mask):
+    if not mask:
+        return []
+    try:
+        names = catalog.dungeon_encounter_names(map_id, difficulty_id)
+    except (OSError, ValueError, struct.error):
+        names = {}
+    rows = []
+    for index in range(32):
+        if mask & (1 << index):
+            entry, name = names.get(index, (None, None))
+            rows.append({"index": index, "encounter_id": entry, "name": name})
+    return rows
 
 
 def decode_frame(reader):

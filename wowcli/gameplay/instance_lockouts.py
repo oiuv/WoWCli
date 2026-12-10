@@ -3,6 +3,7 @@
 import struct
 import time
 
+from wowcli.gameplay.instance_activity import describe_encounter_mask
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -53,26 +54,11 @@ def _record(catalog, kind, record_id):
         return {}
 
 
-def _completed(catalog, map_id, difficulty_id, mask):
-    if not mask:
-        return None
-    try:
-        names = catalog.dungeon_encounter_names(map_id, difficulty_id)
-    except (OSError, ValueError, struct.error):
-        names = {}
-    rows = []
-    for index in range(32):
-        if mask & (1 << index):
-            entry, name = names.get(index, (None, None))
-            rows.append({"index": index, "encounter_id": entry, "name": name})
-    return rows
-
-
 def _describe(catalog, row):
     map_id, difficulty_id = row["map_id"], row["difficulty_id"]
     return dict(row, map_name=_record(catalog, "map", map_id).get("name"),
                 difficulty_name=_record(catalog, "difficulty", difficulty_id).get("name"),
-                completed_encounters=_completed(catalog, map_id, difficulty_id, row["encounter_mask"]))
+                completed_encounters=describe_encounter_mask(catalog, map_id, difficulty_id, row["encounter_mask"]) or None)
 
 
 class InstanceLockouts:
@@ -100,7 +86,7 @@ class InstanceLockouts:
         difficulty = group.get(mode_fields.get(map_info.get("instance_type")))
         self.warning = {"map_id": world.map_id, "map_name": map_info.get("name"), "difficulty_id": difficulty,
                         "encounter_mask": mask, "time_limit_ms": limit, "flags": flags,
-                        "completed_encounters": _completed(catalog, world.map_id, difficulty, mask)}
+                        "completed_encounters": describe_encounter_mask(catalog, world.map_id, difficulty, mask) or None}
         self.deadline = time.monotonic() + limit / 1000
         emit_data(world, "instance_lock_warning", self._warning_snapshot(world))
 

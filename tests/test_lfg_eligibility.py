@@ -8,7 +8,7 @@ from wowcli.cli import BitWriter, ByteReader, run_verb
 from wowcli.gameplay import lfg_eligibility as lfg
 
 
-def player_reply():
+def player_reply(entry=0x06000102):
     bits = BitWriter()
     bits.bits(1, 20)
     bits.bit(1)
@@ -21,7 +21,7 @@ def player_reply():
     fields = [
         800, 0, 124, 2, 1003, 4, 0,    # XP and one shortage reward.
         0, 0, 150, 2, 1005, 125,       # Copper and one ordinary reward item.
-        0, 0, 1, 1, 0, 0x06000102,    # Random Classic Dungeon.
+        0, 0, 1, 1, 0, entry,         # Displayed Finder entry.
         396, 200, 0, 0, 0, 1, 1, 14, 1,
         0x01000001, 2, 100, 70,        # Wailing Caverns lock.
     ]
@@ -102,3 +102,49 @@ class LfgEligibilityTests(unittest.TestCase):
         self.assertEqual(result["status"], "confirmed")
         lock, = result["entries"]
         self.assertEqual((lock["id"], lock["name"]), (1, None))
+
+    def test_raid_finder_keeps_map_loot_locks_separate_from_wing_rewards(self):
+        client = lfg.LfgEligibility()
+        catalog = SimpleNamespace(
+            lookup=Mock(side_effect=[
+                {"name": "Guardians of Mogu'shan", "map_id": 1008, "difficulty_id": 7},
+                {"name": "Mogu'shan Vaults"},
+            ]),
+            dungeon_encounter_names=Mock(return_value={
+                1: (1395, "The Stone Guard"),
+                2: (1407, "Will of the Emperor"),
+            }),
+        )
+        world = SimpleNamespace(
+            lfg_eligibility=client, char_guid=0x1234, send_packet=Mock(), emit=Mock(),
+            client_catalog=catalog,
+        )
+
+        def wait(condition, timeout):
+            client.receive(lfg.PLAYER_INFO, ByteReader(player_reply(0x0200020F)))
+            return condition()
+
+        world.play = SimpleNamespace(_wait=wait)
+        run_verb(world, None, "lfr-progress 527", strict=True)
+        self.assertEqual(world.emit.call_args.args, ("lfr_progress",))
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(result["status"], "confirmed")
+        row, = result["entries"]
+        self.assertEqual((row["id"], row["map_id"], row["difficulty_id"]), (527, 1008, 7))
+        self.assertEqual(row["personal_loot"], {
+            "scope": "map", "encounter_mask": 14,
+            "locked_encounters": [
+                {"index": 1, "encounter_id": 1395, "name": "The Stone Guard"},
+                {"index": 2, "encounter_id": 1407, "name": "Will of the Emperor"},
+                {"index": 3, "encounter_id": None, "name": None},
+            ],
+        })
+        self.assertEqual(row["reward_preview"]["experience"], 800)
+        self.assertIsNone(row["lock"])
+        catalog.dungeon_encounter_names.assert_called_once_with(1008, 7)
+
+    def test_missing_finder_metadata_is_reported_for_name_searches(self):
+        _, options, _ = lfg.decode_player_info(ByteReader(player_reply(0x0100020F)))
+        catalog = SimpleNamespace(lookup=Mock(side_effect=FileNotFoundError))
+        result = lfg._raid_progress(catalog, options, [], "guardians of mogu'shan")
+        self.assertEqual(result, {"status": "partial", "entries": [], "unresolved_entry_ids": [527]})

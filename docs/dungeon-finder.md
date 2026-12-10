@@ -84,6 +84,25 @@ accepted a Wailing Caverns proposal and loaded map 43. The same session
 confirmed teleporting out and back in, plus the rejection received when
 requesting a transfer while solo.
 
+## Raid Finder progress
+
+Run `lfr-progress` to list the Raid Finder wings available to the current
+character. Select a single wing with its Finder ID, such as `lfr-progress 527`,
+or enter its full name. Each result includes any queue restriction and the
+realm's reward preview for that entry, including its first-reward flag.
+
+The realm reports personal loot lockouts for the whole raid map. Wings on the
+same map can therefore show the same encounter mask. The client resolves set
+bits to boss names using `DungeonEncounter.dbc`. Bits with no local name retain
+their numeric index so they can still be identified. Without the local Finder
+catalog, the command reports `partial` and lists the unresolved Finder IDs.
+Actual Dungeon Finder payouts are recorded separately in `lfg-status`.
+
+On an isolated 5.4.8 realm, two ordinary characters returned different records
+for Guardians of Mogu'shan. The character with seeded personal loot locks saw
+Feng the Accursed and The Stone Guard on both Mogu'shan wings. The other
+character had an empty lock list.
+
 ## Boss frames and completion
 
 Run `instance-encounters` to see the realm's active boss frames on the current

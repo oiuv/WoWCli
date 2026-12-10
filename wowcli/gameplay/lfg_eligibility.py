@@ -2,6 +2,7 @@
 
 import struct
 
+from wowcli.gameplay.instance_activity import describe_encounter_mask
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -9,7 +10,8 @@ from wowcli.session import emit_data
 REQUEST = 0x006B
 PLAYER_INFO, PARTY_INFO = 0x1861, 0x168E
 REPLIES = {PLAYER_INFO, PARTY_INFO}
-COMMANDS = {"lfg-list", "lfg-locks", "lfg-party-locks"}
+COMMANDS = {"lfg-list", "lfg-locks", "lfg-party-locks", "lfr-progress"}
+RAID_FINDER_DIFFICULTY = 7
 
 LOCK_REASONS = {
     1: "insufficient_expansion", 2: "level_too_low", 3: "level_too_high",
@@ -126,18 +128,56 @@ def decode_party_info(reader):
     return members
 
 
+def _lookup(catalog, kind, record_id):
+    try:
+        return catalog.lookup(kind, record_id) or {}
+    except (OSError, ValueError, struct.error):
+        return {}
+
+
 def _matching_rows(catalog, rows, query):
     for row in rows:
         if query.isdecimal() and int(query) != row["id"]:
             continue
-        try:
-            metadata = catalog.lookup("lfg-dungeon", row["id"]) or {}
-        except (OSError, ValueError, struct.error):
-            metadata = {}
+        metadata = _lookup(catalog, "lfg-dungeon", row["id"])
         name = metadata.get("name")
         if query and not query.isdecimal() and query not in (name or "").casefold():
             continue
-        yield dict(row, name=name, category=metadata.get("category"), difficulty_id=metadata.get("difficulty_id"))
+        yield dict(row, name=name, category=metadata.get("category"), difficulty_id=metadata.get("difficulty_id"),
+                   map_id=metadata.get("map_id"))
+
+
+def _raid_progress(catalog, options, locks, query):
+    locks_by_id = {lock["id"]: lock for lock in locks}
+    entries = []
+    missing_metadata = []
+    name_query = query if not query.isdecimal() else ""
+    for option in _matching_rows(catalog, options, "" if name_query else query):
+        if option["difficulty_id"] is None:
+            missing_metadata.append(option["id"])
+            continue
+        if option["difficulty_id"] != RAID_FINDER_DIFFICULTY:
+            continue
+        if name_query and name_query not in (option["name"] or "").casefold():
+            continue
+        map_id = option["map_id"]
+        mask = option["encounter_mask"]
+        entries.append({
+            "id": option["id"], "name": option["name"], "map_id": map_id,
+            "map_name": _lookup(catalog, "map", map_id).get("name"),
+            "difficulty_id": RAID_FINDER_DIFFICULTY, "lock": locks_by_id.get(option["id"]),
+            "personal_loot": {
+                "scope": "map", "encounter_mask": mask,
+                "locked_encounters": describe_encounter_mask(catalog, map_id, RAID_FINDER_DIFFICULTY, mask),
+            },
+            "reward_preview": {field: option[field] for field in (
+                "first_reward", "copper", "experience", "items", "currencies", "shortage_eligible", "shortages",
+            )},
+        })
+    return {
+        "status": "partial" if missing_metadata else "confirmed", "entries": entries,
+        "unresolved_entry_ids": missing_metadata,
+    }
 
 
 class LfgEligibility:
@@ -166,6 +206,11 @@ class LfgEligibility:
         options = locks = None
         if confirmed:
             _, options, locks = self.player_info
+        if verb == "lfr-progress":
+            result = (_raid_progress(world.client_catalog, options, locks, query) if confirmed else
+                      {"status": "unconfirmed", "entries": None, "unresolved_entry_ids": []})
+            emit_data(world, event, result)
+            return
         if verb == "lfg-list":
             by_id = {lock["id"]: lock for lock in locks or []}
             rows = None if options is None else [
