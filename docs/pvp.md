@@ -30,10 +30,15 @@ Each visible flag has its owner, GUID, entry, position `[x, y, z]`, distance
 in yards and a status of `at_base` or `dropped`. On Eye of the Storm the
 owner is `neutral` and `at_base` means the central stand.
 
-Use `gameobject-use GUID` within interaction range to pick up an enemy or
-neutral flag, or to return your own team's dropped flag. Run `pvp-status`
-again to confirm the flag changed state. An empty list means there are no
-flag objects in the character's current view.
+Use `pvp-ctf take` to pick up the opposing flag or the central Eye of the
+Storm flag. Use `pvp-ctf return` to walk to and return your own visible
+dropped flag in Warsong Gulch or Twin Peaks. In both maps,
+`pvp-ctf deliver` carries the opposing flag into your own flag room once
+your own flag is home. In Eye of the Storm, `pvp-ctf deliver` goes to the
+nearest team-controlled tower. You can also name a tower, for example
+`pvp-ctf deliver fel_reaver_ruins`. The command checks the personal capture
+or return counter. A flag dropped underfoot can be picked up again with
+`pvp-ctf take` when the realm allows it.
 
 Arena objectives report the number of players alive on each side.
 The `world_states` field preserves the realm's numeric IDs and values.
@@ -384,6 +389,17 @@ test GM shortened the approach. On each map, Alliance walked into range,
 assaulted the neutral point, and waited for the realm to grant control.
 Horde then contested it and Alliance took it back. The scoreboard
 credited both Alliance players with one assault and one defense.
+
+Six ordinary characters used `pvp-ctf` on an isolated 5.4.8 realm. Test
+GM positioning set up the initial flag pickups and drops. In Warsong
+Gulch and Twin Peaks, a carrier could deliver only after the team's own
+flag had been returned. On each map, the carrier returned the dropped
+friendly flag, then walked the full route from the opposing base into
+the team's capture area. The realm credited one return and one capture
+to each carrier. In Eye of the Storm, Alliance retook the neutral flag
+from the ground and delivered it to the nearest Alliance-controlled
+tower, Fel Reaver Ruins. The realm credited one capture. The named Mage
+Tower was unavailable to Alliance while Horde controlled it.
 
 Six ordinary players used the GUIDs from `flag_objects` on an isolated
 5.4.8 realm. A test GM shortened travel to the flag rooms and the center

@@ -20,7 +20,7 @@ ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
 RING_OF_VALOR_FIELDS = {0xE10: "alliance_alive", 0xE11: "horde_alive"}
 TEAM_FLAG_MAPS = {489, 726}  # Warsong Gulch and Twin Peaks
 FLAG_CARRIER_MAPS = TEAM_FLAG_MAPS | {pvp_eye.MAP_ID}
-TEAM_FLAG_OWNERS = {1545: "alliance", 1546: "horde"}
+TEAM_FLAG_OWNERS = {field: owner for owner, field in pvp_flags.TEAM_FLAG_FIELDS.items()}
 TEAM_FLAG_FIELDS = {field: f"{owner}_flag_position" for field, owner in TEAM_FLAG_OWNERS.items()}
 FLAG_OWNER_BY_CARRIER = {"alliance": "horde", "horde": "alliance"}
 # In live updates, these slots identify the carrier's team, opposite the flag's owner.

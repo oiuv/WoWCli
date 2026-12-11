@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from wowcli.cli import BitWriter, ByteReader, _session_budget
-from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_deepwind, pvp_eye, pvp_mine_actions, pvp_mines, pvp_orb, pvp_scoreboard, pvp_temple
+from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_ctf, pvp_deepwind, pvp_eye, pvp_mine_actions, pvp_mines, pvp_orb, pvp_scoreboard, pvp_temple
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -517,6 +517,63 @@ class PvpMatchTests(unittest.TestCase):
         with patch.object(self.match, "refresh_scoreboard", return_value=True):
             pvp_orb.execute(self.world, ["blue_orb"])
         self.assertEqual(self.emitted[-1][1]["status"], "orb_taken")
+
+    def test_ctf_return_requires_the_personal_flag_return_counter(self):
+        self.world.map_id = 489
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.match.flag_positions = {1545: -1}
+        flag = SimpleNamespace(kind="go", entry=179785, guid=11, position=lambda: self.world.pos)
+        self.world.play = SimpleNamespace(objs={11: flag}, is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          combat=SimpleNamespace(auras={}), walk_to=lambda *a, **kw: "ok",
+                                          _wait=lambda check, _: check())
+        baseline = {"guid": "1", "team": "alliance", "objectives": {"flag_returns": 0}}
+
+        def respawn_without_personal_credit(guid):
+            self.assertEqual(guid, 11)
+            self.world.play.objs.clear()
+            self.match.flag_positions[1545] = 0
+
+        self.world.gameobject_use = respawn_without_personal_credit
+        with patch.object(pvp_scoreboard, "refresh_player", side_effect=(baseline, baseline)):
+            pvp_ctf.execute(self.world, ["return"])
+        self.assertEqual(self.emitted[-1][1]["status"], "score_unconfirmed")
+
+    def test_ctf_deliver_from_inside_checks_own_flag_before_the_normal_trigger(self):
+        from wowcli.gameplay.area_triggers import AreaTrigger
+
+        self.world.map_id = 489
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.match.flag_positions = {1545: 1}
+        holding = {1: {0: (0, {"spell_id": 23333})}}
+        self.world.client_catalog = SimpleNamespace(area_triggers=lambda: [
+            AreaTrigger(3646, 489, self.world.pos, 0, 5, (0, 0, 0), 0),
+        ])
+        self.world.play = SimpleNamespace(is_dead=lambda: False, vehicle=False,
+                                          flight=SimpleNamespace(airborne=False),
+                                          combat=SimpleNamespace(auras=holding), walk_to=lambda *a, **kw: "ok",
+                                          _wait=lambda check, _: check())
+        baseline = {"guid": "1", "team": "alliance", "objectives": {"flag_captures": 0}}
+        credited = dict(baseline, objectives={"flag_captures": 1})
+
+        def enter(id_, entered):
+            self.assertEqual((id_, entered), (3646, 1))
+            holding.clear()
+
+        self.world.areatrigger = enter
+        with patch.object(pvp_scoreboard, "refresh_player", side_effect=(baseline, baseline, credited)):
+            pvp_ctf.execute(self.world, ["deliver"])
+            self.assertEqual(self.emitted[-1][1]["status"], "own_flag_away")
+            self.match.flag_positions[1545] = 0
+            pvp_ctf.execute(self.world, ["deliver"])
+        self.assertEqual(self.emitted[-1], ("pvp_ctf_result", {
+            "status": "captured", "action": "deliver", "flag_owner": "horde", "team": "alliance",
+            "destination": "alliance", "flag_captures": 1, "map_id": 489,
+        }))
 
     def test_eye_capture_bar_is_tied_to_the_point_where_the_update_arrived(self):
         self.world.map_id = pvp_eye.MAP_ID
