@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import chess, culling, joust, pvp_strand_siege, violet_hold, world_states
+from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
@@ -1246,6 +1246,7 @@ class WorldClient:
         self.culling = culling.CrateProgress()
         self.violet_hold = violet_hold.Progress()
         self.chess_progress = chess.Progress()
+        self.joust_duel = joust_duel.Duel(UF_UNIT_FACTION)
         self.scenario = scenario.Scenario()
         self.pvp_match = pvp.PvpMatch()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
@@ -2088,6 +2089,7 @@ class WorldClient:
             self.culling.reset()
             self.violet_hold.reset()
             self.chess_progress.reset()
+            self.joust_duel.reset()
             self.loot_rolls.leave_map()
             self.loot_state.leave_map()
             self.archaeology.leave_map()

@@ -4,7 +4,7 @@ import math
 import time
 
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import inventory, vehicles
+from wowcli.gameplay import inventory, joust_duel, vehicles
 from wowcli.session import emit_data
 
 
@@ -68,6 +68,7 @@ def _status(world, entry, inventory_field):
     play = world.play
     return {"status": "inside", "lance_equipped": _equipped(world, inventory_field),
             "vehicle": vehicles.snapshot(world),
+            "duel": world.joust_duel.snapshot(world), "rivals": joust_duel.rivals(world, _shields),
             "mounts": [dict(_describe(world, unit), clickable=_clickable(unit)) for unit in _nearby(world, entry)],
             "targets": [dict(_describe(world, unit), target=kind, shields=_shields(play, unit.guid))
                         for kind, entry in _DUMMIES.items() for unit in _nearby(world, entry)],
@@ -159,18 +160,26 @@ def _mount(world, entry, ridden_entry, requested, remaining, inventory_field):
 def _strike(world, entry, verb, kind, remaining):
     play = world.play
     state = vehicles.snapshot(world)
-    if state["status"] != "driver" or state["entry"] != entry:
-        return {"status": "not_on_training_mount"}
+    dueling = kind == "duel"
+    if state["status"] != "driver" or (state["entry"] != entry and
+            not ((dueling or verb == "defend") and joust_duel.tournament_driver(world))):
+        return {"status": "not_on_tournament_mount" if dueling else "not_on_training_mount"}
     vehicle = int(state["vehicle_guid"])
     action = next((button for button in state["actions"] if button["spell_id"] == _SPELLS[verb]), None)
     if action is None:
         return {"status": "action_unavailable"}
-    target = next(iter(_nearby(world, _DUMMIES[kind])), None) if kind else play.objs.get(vehicle)
+    if dueling:
+        target = world.joust_duel.target(world)
+        if target is None:
+            return {"status": "no_active_duel", "duel": world.joust_duel.snapshot(world)}
+    else:
+        target = next(iter(_nearby(world, _DUMMIES[kind])), None) if kind else play.objs.get(vehicle)
     if target is None or target.position() is None:
         return {"status": "target_unavailable"}
 
     def blocked():
-        return world.map_id != MAP_ID or play.is_dead() or play.vehicle_control_guid != vehicle
+        return (world.map_id != MAP_ID or play.is_dead() or play.vehicle_control_guid != vehicle
+                or dueling and world.joust_duel.target(world) is None)
 
     attack_range = 4 if verb == "thrust" else 18
     if kind and math.dist(world.pos, target.position()) > attack_range:
@@ -187,11 +196,11 @@ def _strike(world, entry, verb, kind, remaining):
         return {"status": "timed_out"}
 
     before_shields = _shields(play, target.guid)
-    before_credit = {row["quest_id"]: row["count"] for row in _progress(play, kind)} if kind else {}
+    before_credit = {row["quest_id"]: row["count"] for row in _progress(play, kind)} if kind in _DUMMIES else {}
 
     def gained_credit():
         return any(row["count"] > before_credit.get(row["quest_id"], row["count"])
-                   for row in _progress(play, kind)) if kind else False
+                   for row in _progress(play, kind)) if before_credit else False
 
     if kind:
         play.face(point)
@@ -211,7 +220,11 @@ def _strike(world, entry, verb, kind, remaining):
         play._wait(lambda: blocked() or time.monotonic() >= ready_at,
                    min(remaining(), max(0.0, ready_at - time.monotonic())), step=0.05)
     shields = _shields(play, target.guid)
-    if gained_credit():
+    duel = world.joust_duel.snapshot(world) if dueling else None
+    if duel is not None and duel["status"] in ("won", "ended"):
+        result = duel["status"]
+        details["duel"] = duel
+    elif gained_credit():
         result = "credit_earned"
     elif shields < before_shields:
         result = "shield_removed"
@@ -220,12 +233,12 @@ def _strike(world, entry, verb, kind, remaining):
     else:
         result = "executed"
     return dict(details, status=result, previous_shields=before_shields, shields=shields,
-                training=_progress(play, kind) if kind else [])
+                training=_progress(play, kind) if kind in _DUMMIES else [])
 
 
 def execute(world, args, inventory_field):
-    usage = ("usage: joust status | lance | mount [GUID] | defend | strike "
-             "thrust|shield-breaker|charge [charge] [timeout=SECONDS]")
+    usage = ("usage: joust status | lance | mount [GUID] | challenge ENTRY_OR_GUID | defend | strike "
+             "thrust|shield-breaker|charge [duel|charge] [timeout=SECONDS]")
     if not args:
         raise ValueError(usage)
     command, *options = args
@@ -233,10 +246,12 @@ def execute(world, args, inventory_field):
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be positive and finite")
     if command == "strike" and options and options[0] in _DEFAULT_TARGET:
-        if len(options) != 1 and options != ["shield-breaker", "charge"]:
+        if not (len(options) == 1 or options[1:] == ["duel"] or options == ["shield-breaker", "charge"]):
             raise ValueError(usage)
-    elif command == "mount" and (not options or len(options) == 1 and options[0].isascii() and options[0].isdecimal()):
-        pass
+    elif command in ("mount", "challenge"):
+        if not (command == "mount" and not options or len(options) == 1 and
+                options[0].isascii() and options[0].isdecimal()):
+            raise ValueError(usage)
     elif command not in ("status", "lance", "defend") or options:
         raise ValueError(usage)
 
@@ -254,6 +269,8 @@ def execute(world, args, inventory_field):
         result = _lance(world, remaining, inventory_field)
     elif command == "mount":
         result = _mount(world, entry, ridden_entry, int(options[0]) if options else None, remaining, inventory_field)
+    elif command == "challenge":
+        result = world.joust_duel.challenge(world, int(options[0]), remaining)
     elif command == "defend":
         result = _strike(world, ridden_entry, "defend", None, remaining)
     else:

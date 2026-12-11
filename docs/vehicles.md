@@ -127,6 +127,34 @@ away between strikes. The driver's settled positions matched both
 an independent observer and the realm's position command. The final
 retreat ended within 0.001 yard of the realm's reported position.
 
+## Argent Tournament rival duels
+
+With an eligible tournament quest active, equip a lance and ride a
+tournament mount to the Valiant or Champion ring. The `rivals` list in
+`joust status` shows each visible opponent's entry, GUID, rank, shields,
+and whether your character has already bested that city.
+
+Run `joust challenge ENTRY_OR_GUID` to use the opponent's native
+challenge dialogue. Once the status is `active`, use `joust defend`
+and choose attacks with `joust strike shield-breaker duel`,
+`joust strike charge duel`, or `joust strike thrust duel`. The
+`duel` argument keeps the attack focused on the selected opponent.
+
+The `duel` section of `joust status` reports victory when the realm
+applies that city's Bested aura. `reward_received` counts new Marks of
+the Valiant or Marks of the Champion observed in your bags.
+When the opponent returns to neutral without a victory receipt, the
+duel reports `ended` and you can challenge again when the NPC offers it.
+
+On an isolated build 18414 realm, two ordinary Alliance characters
+used the native challenges and mounted attacks to defeat a Stormwind
+Valiant (33561) and the northern Stormwind Champion (33747). Each won
+one Mark of the appropriate rank, confirmed in the character's bags.
+The fixture placed the characters at the tournament, seeded their duel
+quests, and reduced the opponents' health. In a separate Horde test,
+the southern Stormwind Champion repeatedly returned to neutral and
+full health after the first confirmed hit.
+
 ## Live check
 
 The fixture spawned native vehicles in an isolated build 18414 realm.
