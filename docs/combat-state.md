@@ -135,6 +135,27 @@ if the ensuing request times out. When a cooldown for the requested spell
 or item is confirmed by the realm, `cast-confirm` and `use-item-confirm`
 return `cooldown` with the observed timer and an empty cast sequence.
 
+## Bound an automatic fight
+
+Use `kill ENTRY count=1 timeout=SECONDS` to give the whole operation a time
+budget, including pursuit, waiting, corpse recovery and optional looting.
+`collect ITEM count=N from=ENTRY timeout=SECONDS` uses the same budget.
+`stuck=SECONDS` separately controls how long to wait without local progress.
+
+At the deadline the client stops its active swing and ranged auto-repeat,
+emits `combat_timeout` with the command, target entry, confirmed kill count
+and time budget, and returns to the interactive session. The character can
+still be in combat or need resurrection. Use `state`, `combat-state` or
+`pvp-status` to check the current situation before choosing the next action.
+
+In an isolated 5.4.8 Alterac Valley match, both factions used `kill` to
+defeat the opposing captain. A four-second attempt against Drek'Thar
+returned in 4.12 seconds while the character was releasing its spirit.
+The client stopped attacking and accepted another command. A one-second
+`collect from=` on the same ghost returned in 1.12 seconds. The test GM
+positioned and equipped the ordinary player characters. The realm reduced
+captain health and retained Drek'Thar's original health.
+
 ## Check skill charges
 
 Run `spell-charges` to see recovering charges. Filter a skill with

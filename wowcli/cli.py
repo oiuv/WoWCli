@@ -49,7 +49,7 @@ import time
 import threading
 import zlib
 import faulthandler
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 
 from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
@@ -1139,10 +1139,15 @@ def decode_attackerstateupdate(body):
                 subs=subs, absorb=absorb, resist=resist, blocked=blocked, state=state)
 
 
+class _ActionDeadlineExceeded(Exception):
+    """The active gameplay action has exhausted its budget."""
+
+
 class WorldClient:
     def __init__(self, host, port, session_key, account, timeout=20.0):
         self.s = socket.create_connection((host, port), timeout=timeout)
         self.s.settimeout(timeout)
+        self._action_deadline = None
         self.crypt = WorldCrypt(session_key)
         # The real client normalizes the account name to uppercase for both the CMSG_AUTH_SESSION packet and its digest; the server signs the name it receives, so keep them identical.
         self.account = account.upper()
@@ -2285,11 +2290,30 @@ class WorldClient:
         log("logout: no SMSG_LOGOUT_COMPLETE within %.0fs" % timeout)
         return False
 
+    @contextmanager
+    def action_budget(self, timeout):
+        if not math.isfinite(timeout) or timeout < 0:
+            raise ValueError("action timeout must be finite and nonnegative")
+        previous = self._action_deadline
+        deadline = time.monotonic() + timeout
+        self._action_deadline = deadline if previous is None else min(deadline, previous)
+        try:
+            yield
+        finally:
+            self._action_deadline = previous
+
+    def check_action_budget(self):
+        if self._action_deadline is not None and time.monotonic() >= self._action_deadline:
+            raise _ActionDeadlineExceeded
+
     def pump(self, seconds, stop_on=(), stop_map=None):
         _stall_watchdog_touch()
-        deadline = time.time() + seconds
+        self.check_action_budget()
+        deadline = time.monotonic() + seconds
+        if self._action_deadline is not None:
+            deadline = min(deadline, self._action_deadline)
         events = []
-        while time.time() < deadline:
+        while time.monotonic() < deadline:
             self.play.roll.tick()
             # #209 w14: never block past the deadline waiting for the NEXT packet. read_packet() runs on
             # the 20 s socket timeout, so on a quiet map (the Deeprun Tram) pump(1) between two steps took
@@ -2297,7 +2321,7 @@ class WorldClient:
             # first byte with select() bounded by the deadline (no byte consumed, so the crypt stream stays
             # aligned), then read the whole packet as before. Same bound headless335.py's pump() has.
             try:
-                wait = deadline - time.time()
+                wait = deadline - time.monotonic()
                 if self.play.roll.active:
                     wait = min(wait, self.play.roll.next_at - time.monotonic())
                 ready, _, _ = select.select([self.s], [], [], max(0.0, wait))
@@ -2323,6 +2347,7 @@ class WorldClient:
             if stop_map is not None and self.map_id == stop_map and op == SMSG_LOGIN_VERIFY_WORLD:
                 events.append(op)
                 break
+        self.check_action_budget()
         self.play.roll.tick()
         self.play.tick()
         return events
@@ -8425,7 +8450,14 @@ class PlayState:
             return 0
         self.w.loot_state.clear_windows()
         self.w.loot_open(guid)
-        return self.w.loot_all(3.0)
+        try:
+            return self.w.loot_all(3.0)
+        except _ActionDeadlineExceeded:
+            try:
+                self.w.loot_release(guid)
+            except OSError:
+                pass
+            raise
 
     def _quest_count_sum(self, quest):
         if not quest:
@@ -8543,151 +8575,195 @@ class PlayState:
             % (verb, best.short(), crowd(best), radius, path_crowd(best)))
         return best
 
-    def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None):
+    def _ensure_hunter_pet(self, verb):
+        if (self.char_class != 3 or self.is_dead() or self.vehicle or os.environ.get("HEADLESS_PET", "1") != "1"
+                or 883 not in self.known_spells or self.controlled_guid()):
+            return
+        w = self.w
+        try:
+            for _ in range(2):
+                t_cast = time.time()
+                w.cast(883)
+                result = self._cast_result(883, t_cast, 6.0)
+                w.pump(1.0)
+                if self.controlled_guid():
+                    log("%s: hunter pet called (Call Pet 883)" % verb)
+                    return
+                if 982 in self.known_spells:
+                    t_cast = time.time()
+                    w.cast(982)
+                    self._cast_result(982, t_cast, 12.0)
+                    w.pump(1.0)
+                    log("%s: Call Pet failed (result=%s) - cast Revive Pet 982" % (verb, result))
+        except OSError:
+            pass
+
+    def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None,
+                  *, leave_vehicle=False):
         """Kill units of `entry` until done_fn(). Fights back when attacked; runs back to the corpse after a death."""
         w = self.w
-        t0 = time.time()
         kills = 0
         deaths = 0
         last_prog = time.time()
         black = {}
         prog_val = progress_fn() if progress_fn else None
         kills_at_prog = 0
-        while not done_fn(kills):
-            now = time.time()
-            if now - t0 > timeout:
-                self.stuck(verb, args, "timeout kills=%d" % kills, quest)
-            if progress_fn:
-                v = progress_fn()
-                if v != prog_val:
-                    prog_val, last_prog, kills_at_prog = v, now, kills
-                elif kills - kills_at_prog >= self.max_dry_kills:
-                    self.stuck(verb, args, "no-item-progress after %d kills have=%s" % (kills - kills_at_prog, v), quest)
-            if self.is_dead():
-                deaths += 1
-                if deaths > self.max_deaths:
-                    self.stuck(verb, args, "died-%d-times kills=%d" % (deaths, kills), quest)
-                self.corpse_run(verb, args, quest)
-                if getattr(self, "careful", False):
-                    self._careful_rest(verb)   # careful pull: back to full before walking into the camp again
-                last_prog = time.time()
-                continue
-            black = {g: t for g, t in black.items() if t > now}
-            # a blacklisted unit that is hitting the character is fought anyway (a target let go at the leash kept
-            # hitting, was skipped as blacklisted, and the character stood still for two minutes until it died)
-            att = [a for a in self.attackers() if (a.guid not in black or self.hit_by(a.guid)) and not self.too_strong(a)]
-            strong = [a for a in self.attackers() if self.too_strong(a)]
-            if strong and not att:
-                # careful: only a far stronger unit is on the character - run 35 yd straight away from it like a
-                # player (the kill loop used to spin here without pumping the socket until the client stalled)
-                big = min(strong, key=lambda a: _d3(a.position(), w.pos))
-                bp = big.position()
-                vx, vy = w.pos[0] - bp[0], w.pos[1] - bp[1]
-                vl = math.hypot(vx, vy) or 1.0
-                away = (w.pos[0] + 35.0 * vx / vl, w.pos[1] + 35.0 * vy / vl, w.pos[2])
-                log("%s: careful - %s is far too strong, running away to (%.1f, %.1f)" % (verb, big.short(), away[0], away[1]))
-                try:
-                    w.attack_stop()
-                except OSError:
-                    pass
-                self.walk_to(lambda: away, 4.0, verb, args, timeout=20.0, stuck_s=8.0, quest=quest,
-                             abort_fn=lambda: self.is_dead(), fail="return")
-                w.pump(0.5)
-                continue
-            if att and getattr(self, "careful", False) and len(att) >= 3 and getattr(self, "_careful_anchor", None):
-                # careful pull: two or more adds joined - back off along the way we came, so the fight moves
-                # away from the camp and no further adds join; then fight what followed, nearest first
-                anchor = self._careful_anchor
-                self._careful_anchor = None
-                if _d3(anchor, w.pos) > 8.0:
-                    log("%s: careful - %d attackers, backing off to (%.1f, %.1f, %.1f)" % (verb, len(att), anchor[0], anchor[1], anchor[2]))
-                    try:
-                        w.attack_stop()
-                    except OSError:
-                        pass
-                    self.walk_to(lambda: anchor, 3.0, verb, args, timeout=25.0, stuck_s=10.0, quest=quest,
-                                 abort_fn=lambda: self.is_dead(), fail="return")
-                continue
-            if att:
-                tgt = self.pick_attacker(att)
-            elif getattr(self, "careful", False):
-                tgt = self._careful_pick(verb, entry, black, radius=getattr(self, "careful_radius", 12.0))
-                if tgt is not None:
-                    self._careful_anchor = tuple(w.pos)
-                if self.attackers() or self.is_dead():
-                    w.pump(0.2)                  # never spin without reading the socket
-                    continue
-            else:
-                # like a player: rest out of combat before the next pull when health is low (crowded camps killed
-                # a low-level character pull after pull, then again right after each corpse run)
-                me_ = self.me()
-                if me_ is not None and me_.max_health > 0 and me_.health * 10 < me_.max_health * 6 and self.rest_s > 0:
-                    log("%s: resting (hp=%d/%d)" % (verb, me_.health, me_.max_health))
-                    t_rest = time.time()
-                    while time.time() - t_rest < self.rest_s and not self.attackers() and not self.is_dead():
-                        m2 = self.me()
-                        if m2 is None or m2.health * 10 >= m2.max_health * 9:
-                            break
-                        w.pump(1.0)
-                    last_prog = time.time()
-                    if self.attackers() or self.is_dead():
+        try:
+            with w.action_budget(timeout):
+                w.check_action_budget()
+                if leave_vehicle and not self.is_dead() and self.vehicle and self.vehicle_guid:
+                    log("%s: seated in vehicle %d - stepping out first" % (verb, self.vehicle_guid))
+                    w.send_packet(CMSG_REQUEST_VEHICLE_EXIT, b"")
+                    if not self._wait(lambda: not self.vehicle, 8.0):
+                        self.stuck(verb, args, "in-vehicle guid=%d" % (self.vehicle_guid or 0), quest)
+                    w.move_guid = None
+                self._ensure_hunter_pet(verb)
+                while not done_fn(kills):
+                    w.check_action_budget()
+                    now = time.time()
+                    if progress_fn:
+                        v = progress_fn()
+                        if v != prog_val:
+                            prog_val, last_prog, kills_at_prog = v, now, kills
+                        elif kills - kills_at_prog >= self.max_dry_kills:
+                            self.stuck(verb, args, "no-item-progress after %d kills have=%s" % (kills - kills_at_prog, v), quest)
+                    if self.is_dead():
+                        deaths += 1
+                        if deaths > self.max_deaths:
+                            self.stuck(verb, args, "died-%d-times kills=%d" % (deaths, kills), quest)
+                        self.corpse_run(verb, args, quest)
+                        self._ensure_hunter_pet(verb)
+                        if getattr(self, "careful", False):
+                            self._careful_rest(verb)   # careful pull: back to full before walking into the camp again
+                        last_prog = time.time()
                         continue
-                tgt = self.nearest(entry, ("unit",), lambda o: o.alive() and o.attackable() and not o.tapped_by_other(),
-                                   exclude=black)
-            if tgt is None:
-                if now - last_prog > stuck_s * 2:
-                    self.stuck(verb, args, "no-target entry=%d visible=%d kills=%d"
-                               % (entry, len(self.objects_of(entry, ("unit",))), kills), quest)
-                if not self.objects_of(entry, ("unit",)):
-                    sp = ([self.cur_near] if self.cur_near else []) or self.remembered(entry, ("unit",))                         or db_spawns("unit", entry, w.map_id)
-                    if sp:
-                        h = min(sp, key=lambda p: _d3(p, w.pos))
-                        if _d3(h, w.pos) > 20:
-                            self.walk_to(lambda: h, 10.0, verb, args, timeout=stuck_s * 4, stuck_s=stuck_s, quest=quest,
-                                         abort_fn=lambda: bool(self.objects_of(entry, ("unit",))), fail="return")
-                w.pump(1.0)
-                continue
-            log("%s: engaging %s" % (verb, tgt.short()))
-            qsum0 = self._quest_count_sum(quest)
-            res = self.fight(verb, args, tgt.guid, stuck_s, quest)
-            if res in ("yielded", "gone") and quest:
-                # sparring/duel NPCs give credit and despawn instead of dying: give the quest update a moment
-                self._wait(lambda: self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"), 3.0)
-                if self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"):
-                    kills += 1
-                    last_prog = time.time()
-                    log("[KILL] entry=%d guid=%d kills=%d (%s, quest credit)" % (tgt.entry, tgt.guid, kills, res))
-                else:
-                    log("[KILL] entry=%d guid=%d %s with NO quest credit" % (tgt.entry, tgt.guid, res))
-                black[tgt.guid] = time.time() + 120
-                continue
-            if res == "yielded":
-                black[tgt.guid] = time.time() + 120
-                continue
-            if res == "dead":
-                o = self.objs.get(tgt.guid)
-                if o is not None and o.entry == int(entry):
-                    kills += 1
-                    last_prog = time.time()
-                    log("[KILL] entry=%d guid=%d kills=%d" % (o.entry, o.guid, kills))
-                    self.last_kill_t = time.time()
-                elif o is not None:
-                    log("[KILL] entry=%d guid=%d (attacker, not counted)" % (o.entry, o.guid))
-                try:
-                    w.attack_stop()
-                except OSError:
-                    pass
-                if loot:
-                    self.loot_unit(verb, args, tgt.guid)
-            elif res in ("evade", "tapped"):
-                log("%s: giving up on guid=%d (%s)" % (verb, tgt.guid, res))
-                black[tgt.guid] = time.time() + 120
+                    black = {g: t for g, t in black.items() if t > now}
+                    # a blacklisted unit that is hitting the character is fought anyway (a target let go at the leash kept
+                    # hitting, was skipped as blacklisted, and the character stood still for two minutes until it died)
+                    att = [a for a in self.attackers() if (a.guid not in black or self.hit_by(a.guid)) and not self.too_strong(a)]
+                    strong = [a for a in self.attackers() if self.too_strong(a)]
+                    if strong and not att:
+                        # careful: only a far stronger unit is on the character - run 35 yd straight away from it like a
+                        # player (the kill loop used to spin here without pumping the socket until the client stalled)
+                        big = min(strong, key=lambda a: _d3(a.position(), w.pos))
+                        bp = big.position()
+                        vx, vy = w.pos[0] - bp[0], w.pos[1] - bp[1]
+                        vl = math.hypot(vx, vy) or 1.0
+                        away = (w.pos[0] + 35.0 * vx / vl, w.pos[1] + 35.0 * vy / vl, w.pos[2])
+                        log("%s: careful - %s is far too strong, running away to (%.1f, %.1f)" % (verb, big.short(), away[0], away[1]))
+                        try:
+                            w.attack_stop()
+                        except OSError:
+                            pass
+                        self.walk_to(lambda: away, 4.0, verb, args, timeout=20.0, stuck_s=8.0, quest=quest,
+                                     abort_fn=lambda: self.is_dead(), fail="return")
+                        w.pump(0.5)
+                        continue
+                    if att and getattr(self, "careful", False) and len(att) >= 3 and getattr(self, "_careful_anchor", None):
+                        # careful pull: two or more adds joined - back off along the way we came, so the fight moves
+                        # away from the camp and no further adds join; then fight what followed, nearest first
+                        anchor = self._careful_anchor
+                        self._careful_anchor = None
+                        if _d3(anchor, w.pos) > 8.0:
+                            log("%s: careful - %d attackers, backing off to (%.1f, %.1f, %.1f)" % (verb, len(att), anchor[0], anchor[1], anchor[2]))
+                            try:
+                                w.attack_stop()
+                            except OSError:
+                                pass
+                            self.walk_to(lambda: anchor, 3.0, verb, args, timeout=25.0, stuck_s=10.0, quest=quest,
+                                         abort_fn=lambda: self.is_dead(), fail="return")
+                        continue
+                    if att:
+                        tgt = self.pick_attacker(att)
+                    elif getattr(self, "careful", False):
+                        tgt = self._careful_pick(verb, entry, black, radius=getattr(self, "careful_radius", 12.0))
+                        if tgt is not None:
+                            self._careful_anchor = tuple(w.pos)
+                        if self.attackers() or self.is_dead():
+                            w.pump(0.2)                  # never spin without reading the socket
+                            continue
+                    else:
+                        # like a player: rest out of combat before the next pull when health is low (crowded camps killed
+                        # a low-level character pull after pull, then again right after each corpse run)
+                        me_ = self.me()
+                        if me_ is not None and me_.max_health > 0 and me_.health * 10 < me_.max_health * 6 and self.rest_s > 0:
+                            log("%s: resting (hp=%d/%d)" % (verb, me_.health, me_.max_health))
+                            t_rest = time.time()
+                            while time.time() - t_rest < self.rest_s and not self.attackers() and not self.is_dead():
+                                m2 = self.me()
+                                if m2 is None or m2.health * 10 >= m2.max_health * 9:
+                                    break
+                                w.pump(1.0)
+                            last_prog = time.time()
+                            if self.attackers() or self.is_dead():
+                                continue
+                        tgt = self.nearest(entry, ("unit",), lambda o: o.alive() and o.attackable() and not o.tapped_by_other(),
+                                           exclude=black)
+                    if tgt is None:
+                        if now - last_prog > stuck_s * 2:
+                            self.stuck(verb, args, "no-target entry=%d visible=%d kills=%d"
+                                       % (entry, len(self.objects_of(entry, ("unit",))), kills), quest)
+                        if not self.objects_of(entry, ("unit",)):
+                            sp = ([self.cur_near] if self.cur_near else []) or self.remembered(entry, ("unit",))                         or db_spawns("unit", entry, w.map_id)
+                            if sp:
+                                h = min(sp, key=lambda p: _d3(p, w.pos))
+                                if _d3(h, w.pos) > 20:
+                                    self.walk_to(lambda: h, 10.0, verb, args, timeout=stuck_s * 4, stuck_s=stuck_s, quest=quest,
+                                                 abort_fn=lambda: bool(self.objects_of(entry, ("unit",))), fail="return")
+                        w.pump(1.0)
+                        continue
+                    log("%s: engaging %s" % (verb, tgt.short()))
+                    qsum0 = self._quest_count_sum(quest)
+                    res = self.fight(verb, args, tgt.guid, stuck_s, quest)
+                    if res in ("yielded", "gone") and quest:
+                        # sparring/duel NPCs give credit and despawn instead of dying: give the quest update a moment
+                        self._wait(lambda: self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"), 3.0)
+                        if self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"):
+                            kills += 1
+                            last_prog = time.time()
+                            log("[KILL] entry=%d guid=%d kills=%d (%s, quest credit)" % (tgt.entry, tgt.guid, kills, res))
+                        else:
+                            log("[KILL] entry=%d guid=%d %s with NO quest credit" % (tgt.entry, tgt.guid, res))
+                        black[tgt.guid] = time.time() + 120
+                        continue
+                    if res == "yielded":
+                        black[tgt.guid] = time.time() + 120
+                        continue
+                    if res == "dead":
+                        o = self.objs.get(tgt.guid)
+                        if o is not None and o.entry == int(entry):
+                            kills += 1
+                            last_prog = time.time()
+                            log("[KILL] entry=%d guid=%d kills=%d" % (o.entry, o.guid, kills))
+                            self.last_kill_t = time.time()
+                        elif o is not None:
+                            log("[KILL] entry=%d guid=%d (attacker, not counted)" % (o.entry, o.guid))
+                        try:
+                            w.attack_stop()
+                        except OSError:
+                            pass
+                        if loot:
+                            self.loot_unit(verb, args, tgt.guid)
+                    elif res in ("evade", "tapped"):
+                        log("%s: giving up on guid=%d (%s)" % (verb, tgt.guid, res))
+                        black[tgt.guid] = time.time() + 120
+                        w.attack_stop()
+                        if time.time() - last_prog > stuck_s * 3:
+                            self.stuck(verb, args, "no-damage entry=%d kills=%d" % (entry, kills), quest)
+                    elif res == "died":
+                        continue
+        except _ActionDeadlineExceeded:
+            try:
                 w.attack_stop()
-                if time.time() - last_prog > stuck_s * 3:
-                    self.stuck(verb, args, "no-damage entry=%d kills=%d" % (entry, kills), quest)
-            elif res == "died":
-                continue
+                if self.auto_shot:
+                    w.cancel_auto_repeat()
+            except OSError:
+                pass
+            self.auto_shot.clear()
+            session.emit_data(w, "combat_timeout", {"verb": verb, "entry": entry, "kills": kills, "timeout": timeout})
+            self.stuck(verb, args, "timeout kills=%d" % kills, quest)
         return kills
+
 
     def corpse_run(self, verb, args, quest=None, timeout=420.0):
         """Death: CMSG_REPOP_REQUEST, walk back to the corpse as a ghost (CMSG_CORPSE_QUERY position), and
@@ -9128,9 +9204,11 @@ def run_play_verb(w, args_cli, verb, rest):
                 return True
         except ValueError:
             pass
-    # dead (or a ghost from an earlier session): do what a player does first - run back and take the body
-    if ps.is_dead() and verb not in ("spirit-healer", "quest-log", "inventory", "objects", "relog", "wait-quest",
-                                     "wait-map", "wait-level", "vehicle-wait"):
+    # Automatic combat handles initial death recovery inside its own deadline.
+    automatic_combat = verb == "kill" or (verb == "collect" and "from" in kv)
+    if ps.is_dead() and not automatic_combat and verb not in (
+            "spirit-healer", "quest-log", "inventory", "objects", "relog", "wait-quest",
+            "wait-map", "wait-level", "vehicle-wait"):
         ps.corpse_run(verb, args, quest=int(kv["quest"]) if "quest" in kv else None)
     # HEADLESS_AUTOFIGHT=1 (opt-in): like a player, fight off what is attacking before a non-combat step (walking, talking,
     # equipping, using). Without it, mobs that followed the character into a quest camp killed it during turn-ins and equips.
@@ -9144,28 +9222,9 @@ def run_play_verb(w, args_cli, verb, rest):
             a0 = ps.pick_attacker(att)
             log("%s: autofight - %s attacks first" % (verb, a0.short()))
             ps.fight(verb, list(rest), a0.guid, 30.0, None)
-    if (ps.char_class == 3 and not ps.is_dead() and not ps.vehicle and os.environ.get("HEADLESS_PET", "1") == "1"
-            and verb in ("goto-path", "goto-npc", "goto-go", "kill", "collect", "follow", "hold", "accept", "turnin", "talk")
-            and not ps.controlled_guid() and 883 in ps.known_spells):
-        # a hunter's pet is a tank: after a login, a death or a vehicle ride there is none out. Call Pet (883); a dead pet
-        # fails the cast, then Revive Pet (982) (the pet then needs 883 again)
-        try:
-            for _try in range(2):
-                t_p = time.time()
-                w.cast(883)
-                res_p = ps._cast_result(883, t_p, 6.0)
-                w.pump(1.0)
-                if ps.controlled_guid():
-                    log("%s: hunter pet called (Call Pet 883)" % verb)
-                    break
-                if 982 in ps.known_spells:
-                    t_p = time.time()
-                    w.cast(982)
-                    ps._cast_result(982, t_p, 12.0)
-                    w.pump(1.0)
-                    log("%s: Call Pet failed (result=%s) - cast Revive Pet 982" % (verb, res_p))
-        except OSError:
-            pass
+    if not automatic_combat and verb in ("goto-path", "goto-npc", "goto-go", "collect", "follow", "hold",
+                                          "accept", "turnin", "talk"):
+        ps._ensure_hunter_pet(verb)
     if (ps.char_class == 3 and not ps.is_dead() and verb in ("use-item", "use-go", "talk", "accept", "accept-go", "turnin",
             "turnin-go", "equip", "spellclick", "collect", "goto-path", "goto-npc", "goto-go")):
         # a hunter's Auto Shot keeps repeating at a dead target: every tick fails BAD_TARGETS (13) and the flood both
@@ -9219,19 +9278,13 @@ def run_play_verb(w, args_cli, verb, rest):
                 if c and c[0] >= c[1] > 0:
                     return True
             return False
-        # seated in a vehicle: the server drops melee from a passenger (ATTACKSTOP after each swing). Step out first, or
-        # STUCK in-vehicle; vehicle=1 keeps the seat (a vehicle form that kills by itself, e.g. the Weed Whacker).
-        if ps.vehicle and ps.vehicle_guid and kv.get("vehicle", "0") != "1":
-            log("%s: seated in vehicle %d - stepping out first" % (verb, ps.vehicle_guid))
-            w.send_packet(CMSG_REQUEST_VEHICLE_EXIT, b"")
-            if not ps._wait(lambda: not ps.vehicle, 8.0):
-                ps.stuck(verb, args, "in-vehicle guid=%d" % (ps.vehicle_guid or 0), quest)
-            w.move_guid = None
         # nopet=1: do not send the pet in (fight alone while the pet stays back, e.g. after pet-stay)
         ps.no_pet_attack = kv.get("nopet", "0") == "1"
         ps.brave = kv.get("brave", "0") == "1"
         try:
-            n = ps.kill_loop(verb, args, entry, done, loot, float(kv.get("timeout", 900)), stuck_s, quest)
+            # The server ignores melee from a passenger. vehicle=1 opts into staying aboard.
+            n = ps.kill_loop(verb, args, entry, done, loot, float(kv.get("timeout", 900)), stuck_s, quest,
+                             leave_vehicle=kv.get("vehicle", "0") != "1")
         except SystemExit as e_:
             # optional=1: no target in reach / a STUCK is not fatal (e.g. clearing the tigers on a road: none may be left)
             if kv.get("optional", "0") != "1" or e_.code != 3:
