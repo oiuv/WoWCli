@@ -86,6 +86,37 @@ a model, the client reports `terrain_clearance` or `model_clearance`.
 A passenger gets `not_driver`. A ground vehicle gets `flight_unavailable`.
 After approaching a landing surface, use `vehicle-exit` to dismount.
 
+## Argent Tournament training
+
+Enroll at the Argent Tournament Grounds in Icecrown and accept the
+Mastery training quests from your faction's trainers. Near a lance rack,
+run `joust lance` and equip the returned item with `equip ITEM_ENTRY`.
+Then use `joust mount` near your faction's stabled training mount.
+`joust status` lists the mounts, training targets, shield layers, and
+the live strike counter for each accepted training quest.
+
+| Action | Command |
+| --- | --- |
+| Add a shield layer to your mount | `joust defend` |
+| Strike a Melee Target | `joust strike thrust` |
+| Strip shields and hit an exposed Ranged Target | `joust strike shield-breaker` |
+| Strip a Charge Target's shield | `joust strike shield-breaker charge` |
+| Charge the exposed Charge Target | `joust strike charge` |
+
+Shield-Breaker and Charge need room between the mount and the target.
+A `shield_removed` result reports a drop in the target's shield layers.
+`credit_earned` requires an increase in the appropriate quest counter.
+If a strike returns `target_too_close`, back away with `goto-path`
+before trying again. Charge closes the distance to the target.
+Use `vehicle-exit` to dismount before speaking to a trainer.
+
+On an isolated 5.4.8 realm, ordinary Alliance and Horde characters
+enrolled, took their faction's lance from the rack, and boarded their
+training mounts. Both applied Defend. The Alliance character earned
+credit for Thrust, Shield-Breaker, and a Charge against an exposed
+dummy. The test placed the characters near the tournament and skipped
+their character creation cinematics.
+
 ## Live check
 
 The fixture spawned native vehicles in an isolated build 18414 realm.

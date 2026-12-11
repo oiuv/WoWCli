@@ -71,6 +71,24 @@ class VehicleTests(unittest.TestCase):
         self.assertIsNone(self.play.control_bar)
         self.assertIsNone(self.world.move_guid)
 
+    def test_vehicle_action_can_confirm_a_spell_cast_by_the_rider(self):
+        self.play.vehicle = True
+        self.play.vehicle_guid = GUID
+        self.world.casts = casting.CastConfirmation()
+
+        def cast(spell, target, *, sequence, **kwargs):
+            packet = {"spell_id": spell, "cast_sequence": sequence}
+            self.world.casts.match_success(self.world.char_guid, dict(packet, caster_guid=str(GUID)))
+            self.assertIsNone(self.world.casts.result)
+            self.world.casts.match_success(self.world.char_guid, dict(packet, caster_guid=str(self.world.char_guid)))
+
+        self.world.cast = cast
+        self.play._wait = lambda check, _: check()
+        result = vehicles.cast(self.world, 62544, 1, GUID, TEAMMATE, destination=None,
+                               elevation=None, speed=None, timeout=3, caster_guid=self.world.char_guid)
+        self.assertEqual((result["status"], result["vehicle_guid"], result["caster_guid"]),
+                         ("executed", str(GUID), str(self.world.char_guid)))
+
     def test_a_non_seated_transport_spline_is_not_a_vehicle(self):
         self.play._own_spline({"flags": 0, "transport": GUID, "seat": None, "pts": []})
         self.assertEqual(vehicles.snapshot(self.world)["status"], "off")

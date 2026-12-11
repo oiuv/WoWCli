@@ -288,10 +288,10 @@ def resolve_spell(play, token):
     return spell, number
 
 
-def cast(world, spell, slot, vehicle_guid, target, *, destination, elevation, speed, timeout):
+def cast(world, spell, slot, vehicle_guid, target, *, destination, elevation, speed, timeout, caster_guid=None):
     if not world.play.vehicle or world.play.vehicle_guid != vehicle_guid:
         raise ValueError("the vehicle changed before the cast")
-    with world.casts.expect(spell=spell, caster_guid=vehicle_guid) as sequence:
+    with world.casts.expect(spell=spell, caster_guid=caster_guid or vehicle_guid) as sequence:
         world.cast(spell, target, dest=destination, elevation=elevation, speed=speed, sequence=sequence)
         world.play._wait(lambda: world.casts.result is not None, timeout)
         result = world.casts.result or {"spell_id": spell, "cast_sequence": sequence, "status": "timed_out"}
