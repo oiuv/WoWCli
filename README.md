@@ -19,7 +19,7 @@ and clean logout have been verified on a live realm. Route generation has been v
 | --- | --- |
 | Game client | Log in as a player and run game commands. Expand the commands people and AI agents can use for movement, interaction, combat, and other gameplay. |
 | Client data | Inspect extracted spell, item, battle pet, and flight node tables offline. The map extraction workflow reuses the server's extractors. |
-| AI evaluation and gameplay QA | The client runs scripted gameplay today. Add repeatable scenarios to measure agent performance, reproduce gameplay bugs, and collect in-game evidence. |
+| AI evaluation and gameplay QA | Use the client to repeat gameplay scenarios, measure agent performance, reproduce gameplay bugs, and collect in-game evidence. |
 | Mobile client development | Collect versioned protocol fields, state transitions, interaction sequences, and asset metadata to support development of a compatible mobile client. |
 
 Core gameplay priorities are the actions and observations AI agents need for
