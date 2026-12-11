@@ -291,6 +291,40 @@ objects and applied its protection aura to both tanks. The fixture
 preset the Stone Guard and the lead-in event, scaled Feng’s health and
 damage, and increased test character health.
 
+## Gara'jal's Spirit Realm
+
+In Mogu'shan Vaults, `garajal status` shows your realm, the remaining
+Spirit Realm or Banishment time, visible Spirit Totems and enemies, and
+whether the temporary return action is ready.
+
+```text
+garajal status
+garajal enter SPELL_ID [TOTEM_GUID]
+garajal return
+garajal sever SPELL_ID [SEVERER_GUID]
+```
+
+`garajal enter` moves into the totem's crossing range and casts a known
+damage spell once. It confirms arrival from the Crossed Over and Life's
+Fragile Thread auras. If the totem survives, use another damage cast.
+The command reports Voodoo Doll or Frail Soul while either condition
+prevents a normal crossing.
+
+In the Spirit Realm, heal to full with normal healing spells and wait for
+`return_ready` to become true. `garajal return` uses the server-granted
+Soul Back ability and waits for the crossing auras to clear. A banished
+tank uses `garajal sever` against a visible Severer of Souls. The result
+reports whether the tank's Banishment aura actually cleared.
+
+Two ordinary player accounts verified the flow on an isolated 5.4.8
+realm in 10-player Normal. The paladin walked into range of a normally
+spawned totem, crossed at 10% health, healed to unlock Soul Back, and
+returned to the physical realm. Voodoo Doll blocked totem entry for the
+warrior, who later killed the Severer with Heroic Throw and received
+confirmation that Banishment had ended. The fixture preset the earlier
+encounters, adjusted the boss's starting position, and scaled creature
+combat stats and player health.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
