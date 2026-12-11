@@ -344,6 +344,18 @@ walk to a visible friendly portal and board the moving gunship.
 and includes its GUID and the observed deck position. Calling the
 command again reports `already_aboard`.
 
+Once aboard, use `pvp-gunship cannon` to walk to the nearest reachable,
+available cannon on the same ship. The walk uses the ship's collision
+model from the extracted VMAP data and the cannon's observed deck
+coordinates. `pvp_gunship_result` reports `seated` after the realm
+confirms the cannon seat and action bar. It also includes the starting
+and final deck positions for the approach.
+
+Run `vehicle-state` to see the cannon's action slot, then
+`vehicle-cast 1 at=X,Y,Z` to fire at a world position. The
+`vehicle_cast_result` event reports `executed` when the realm confirms
+the shot. Use `vehicle-exit` to leave the cannon seat.
+
 ## Strand of the Ancients
 
 Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
@@ -439,6 +451,13 @@ its own portal and boarded its own ship. The realm sent two different
 transport GUIDs and the corresponding ships were visible. A repeated
 command on each deck reported `already_aboard`. Each player saw five
 cannons belonging to their own ship.
+
+In separate runs on an isolated 5.4.8 realm, an ordinary player on
+each side used `pvp-gunship cannon` to walk about 28 to 30 yards from the
+portal arrival point, then received seat 0 and the Airship Cannon
+action. The realm confirmed a shot from each cannon GUID
+(66518 for Alliance and 66529 for Horde). The shots used test coordinates.
+Horde also used `vehicle-exit` and confirmed the release of its seat.
 
 Two ordinary players used `pvp-seaforium` in Isle of Conquest on an
 isolated 5.4.8 realm. They walked to visible stockpiles and approached

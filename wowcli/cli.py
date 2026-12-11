@@ -4154,7 +4154,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         pvp_strand_relic.execute(w, rest, nav_module())
         return
     if verb == "pvp-gunship":
-        pvp_gunship.execute(w, rest)
+        terrain = nav_module() if rest[:1] == ["cannon"] else None
+        pvp_gunship.execute(w, rest, terrain, UF_UNIT_NPC_FLAGS)
         return
     if verb == "pvp-seaforium":
         if w.map_id == pvp_conquest.MAP_ID:
@@ -6698,6 +6699,7 @@ class TrackedObject:
         self.fields = {}
         self.dynamic_fields = {}
         self.transport_progress = None
+        self.deck_attachment = None
         self.vehicle_id = None
         self.seated_transport = None
         self.pos = None
@@ -7598,6 +7600,8 @@ class PlayState:
         self.objs[g] = o
         o.vehicle_id = mv.get("vehicle_id")
         o.observe_seat(mv.get("transport"), mv.get("transport_seat"))
+        if mv.get("transport") and transports.is_world_transport(mv["transport"]) and "transport_local" in mv:
+            o.deck_attachment = (mv["transport"], mv["transport_local"])
         if tid == 5 and transports.is_world_transport(g) and "transport_progress" in mv:
             o.transport_progress = (mv["transport_progress"], time.monotonic())
         if mv.get("pos") is not None:
@@ -9427,7 +9431,11 @@ def run_play_verb(w, args_cli, verb, rest):
         # (e.g. the Gilneas Rebel Cannon 67279/67278, SpellTargetRestrictions ConeAngle 60) never hit anything
         # outside the vehicle's facing. Only when this client drives the vehicle (w.move_guid), so a passenger seat
         # or a plain character cast is untouched; face=0 turns it off.
-        if kv.get("face", "1") not in ("0", "") and getattr(w, "move_guid", None):
+        # A deck-mounted turret keeps its own transport offset. A player
+        # facing packet would use the character's offset rather than the turret's.
+        unit = ps.objs.get(vehicle_guid)
+        mounted_on_deck = unit is not None and unit.deck_attachment is not None
+        if not mounted_on_deck and kv.get("face", "1") not in ("0", "") and w.move_guid:
             aim_p = None
             if "at" in kv:
                 aim_p = _xyz(kv["at"])
