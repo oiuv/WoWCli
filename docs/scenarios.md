@@ -28,6 +28,32 @@ The client data lookups use `Scenario.dbc`, `ScenarioStep.dbc`, and
 `CriteriaTree.dbc` for names and objectives, and `LfgDungeons.dbc` to match
 the settlement to the current map.
 
+### Proving Grounds
+
+Queue for the solo instance, accept the proposal, and select an available
+trial from Trial Master Rotun inside the instance. The queue accepts the
+`dps` role. Rotun's menu determines the role and tier of the actual trial.
+
+```text
+lfg-join 658 roles=dps
+lfg-accept auto
+gossip-open 61636
+gossip-choose text="Start Basic Damage (Bronze)"
+scenario-state
+```
+
+In Proving Grounds, `scenario-state` adds a `proving_grounds` section.
+`preparation` contains the total and estimated remaining milliseconds
+before the first wave. `wave` contains the server's wave number, maximum,
+medal tier, and timer. Endless trials use `null` for the maximum.
+
+When Rotun offers another trial, `last_attempt` records the last observed
+wave and any new Proving Grounds achievement IDs. A new achievement
+confirms `completed`. An attempt that returns to trial selection without
+a new achievement is recorded as `ended`. Use `achievement-info ID` to
+inspect the server's persistent achievement record.
+Use `leave` to leave the trial group and return to the entry map.
+
 ### Optional objectives and map markers
 
 The `bonus_steps` list identifies optional steps from `ScenarioStep.dbc`.
@@ -59,6 +85,19 @@ root. If you override that root with `WOWCLI_DATA`, use the same directory for
 the bundle. The export reads the dump and writes only marker metadata.
 
 ## Live check
+
+An ordinary level 90 character entered Proving Grounds through the solo
+queue on an isolated build 18414 realm. The character chose Bronze Damage,
+observed the 10-second preparation and all five wave timers, and earned
+achievement 8486 after defeating the illusions. The same character retried
+and let the first wave expire. The trial reported `ended` with no new
+achievement. A separate ordinary character left during preparation with
+`leave`, and the trial state cleared on return to the entry map. The
+fixture reduced the illusions' health and damage.
+
+The outdoor Trial Master Rotun (72536) attacked a fresh Alliance test
+character, preventing the entry conversation. The solo queue worked for
+that faction from outside the instance.
 
 Three ordinary level 90 characters queued for Arena of Annihilation on an
 isolated 5.4.8 realm. The test lowered the entry item-level requirement and

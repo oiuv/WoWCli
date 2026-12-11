@@ -2,7 +2,7 @@
 
 import struct
 
-from wowcli.gameplay import scenario_poi
+from wowcli.gameplay import proving_grounds, scenario_poi
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -167,13 +167,16 @@ class Scenario:
             return {"status": "unobserved", "map_id": world.map_id, "last_completion": self.last_completion}
         stage = self.state["stage"]
         status = "completed" if self.completion else "active" if stage >= 0 else "waiting"
-        return {
+        result = {
             **self.state, "status": status, "map_id": self.map_id, "name": self.details.get("name"),
             "stage_details": self._stage_details(stage) if stage >= 0 else None,
             "previous_stages": [self._stage_details(number) for number in sorted(self.progress)
                                 if 0 <= number < stage],
             "bonus_steps": self._bonus_details(), "completion": self.completion,
         }
+        if self.map_id == proving_grounds.MAP_ID:
+            result["proving_grounds"] = world.proving_grounds.snapshot(world)
+        return result
 
     def receive(self, world, opcode, reader):
         if opcode == scenario_poi.REPLY:
@@ -194,6 +197,8 @@ class Scenario:
             self.state = state
             for record in records:
                 self._apply_progress(record)
+            if world.map_id == proving_grounds.MAP_ID:
+                world.proving_grounds.observe_state(world, state)
             emit_data(world, "scenario_update", self.snapshot(world))
             return
 

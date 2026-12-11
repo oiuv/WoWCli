@@ -1,5 +1,8 @@
 """Dispatch the build 18414 countdown shared by PvP and challenge mode."""
 
+from wowcli.gameplay import proving_grounds
+
+
 OPCODE = 0x0E3F
 PVP, CHALLENGE = 0, 1
 
@@ -12,4 +15,7 @@ def receive(world, reader):
     if kind == PVP:
         world.pvp_match.observe_start_countdown(world, timer)
     elif kind == CHALLENGE:
-        world.challenge_mode.observe_timer(world, dict(timer, phase="countdown"))
+        if world.map_id == proving_grounds.MAP_ID:
+            world.proving_grounds.observe_preparation(world, timer)
+        else:
+            world.challenge_mode.observe_timer(world, dict(timer, phase="countdown"))
