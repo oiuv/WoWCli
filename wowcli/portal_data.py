@@ -57,7 +57,7 @@ class Portal:
 class GameObjectPortal:
     spawn_id: int
     entry: int
-    spell_id: int
+    spell_id: int | None
     name: str
     source_map: int
     entrance: tuple[float, float, float]

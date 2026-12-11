@@ -318,6 +318,32 @@ placed characters near a few starting portals, and disabled creature aggro
 to isolate travel. The route from the instance entrance to Wyrmrest Base took
 about nine seconds. The return from Zon'ozz took about six seconds.
 
+### Gate of the Setting Sun signal
+
+Defeat Striker Ga'dok in the Gate of the Setting Sun (map 962) to unlock
+Signal Flame. The `gate-signal` command walks to the flame and uses it.
+
+```text
+gate-signal status
+gate-signal light
+quest-journal 31363
+```
+
+`gate_signal_result` reports `lit` after the realm confirms the same-map
+arrival at `1370.0,2283.6,402.328`. When Lighting the Way (31363) is
+active, `quest.new_credit` records the increase observed for the flame
+objective. The command reports `portal_unconfirmed` when the realm has
+yet to confirm a transfer and `already_lit` if the flame is unavailable
+for reuse. Add `timeout=SECONDS` to bound the point-to-point action.
+
+On an isolated build 18414 realm, two ordinary characters approached the
+flame from the same walkway. The fixture loaded separate saves from
+before and after Ga'dok's defeat and gave both characters the active
+quest. The first received no transfer or credit. The second received
+the expected landing and changed the quest counter from 0/1 to 1/1.
+The flame then reported `already_lit`, and the character walked away
+from the landing with `goto-path`.
+
 ### Culling of Stratholme crate investigation
 
 Enter map 595 and follow the road to Chromie at `1550.08,574.412,92.7899`.
