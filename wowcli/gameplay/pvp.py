@@ -111,6 +111,27 @@ class PvpMatch:
         self.outdoor_zone = None
         self.outdoor_state_pending = {}
         self.sewers_waterfall = None
+        self.start_countdown = None
+
+    def observe_start_countdown(self, world, timer):
+        if _mode(world.map_id) not in ("battleground", "arena") or (self.scoreboard and self.scoreboard["finished"]):
+            return
+        duration, remaining = timer["duration_ms"], timer["remaining_ms"]
+        if duration <= 0 or remaining > duration:
+            return
+        self.start_countdown = (world.map_id, duration, time.monotonic() + remaining / 1000)
+        observation = dict(timer, map_id=world.map_id)
+        world.events.append(("pvp_start_countdown", observation))
+        emit_data(world, "pvp_start_countdown", observation)
+
+    def _estimated_start_countdown(self, map_id):
+        if self.start_countdown is None:
+            return None
+        observed_map, duration, deadline = self.start_countdown
+        remaining = round((deadline - time.monotonic()) * 1000)
+        if observed_map == map_id and remaining > 0:
+            return {"duration_ms": duration, "remaining_ms": remaining}
+        return None
 
     def observe_arena_objects(self, world, bytes_field):
         if world.map_id != pvp_sewers.MAP_ID:
@@ -230,6 +251,8 @@ class PvpMatch:
         previous = self.world_states.get(field)
         self.world_states[field] = value
         name = _fields(world.map_id).get(field)
+        if world.map_id == pvp_strand.MAP_ID and field == pvp_strand.TIMER_VISIBLE_FIELD and value == 1:
+            self.start_countdown = None
         if world.map_id == pvp_eye.MAP_ID:
             if field == pvp_eye.CAPTURE_BAR_PROGRESS:
                 self.eye_capture_point = pvp_eye.point_at(world.pos)
@@ -378,6 +401,7 @@ class PvpMatch:
         self.scoreboard = dict(score, map_id=world.map_id, mode=mode)
         emit_data(world, "pvp_scoreboard", self.scoreboard)
         if score["finished"]:
+            self.start_countdown = None
             self.last_result = dict(self.scoreboard, objectives=self._objectives(world.map_id))
         if first_finish:
             if world.map_id in FLAG_CARRIER_MAPS:
@@ -403,6 +427,7 @@ class PvpMatch:
             "status": status, "map_id": world.map_id, "mode": mode,
             "objectives": objectives, "world_states": self.world_states,
             "scoreboard": self.scoreboard, "last_result": self.last_result,
+            "start_countdown": self._estimated_start_countdown(world.map_id),
         }
         if world.map_id in OUTDOOR_MAPS:
             result["zone_id"] = self.outdoor_zone

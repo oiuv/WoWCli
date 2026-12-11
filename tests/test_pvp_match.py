@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader, _session_budget
-from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_ctf, pvp_deepwind, pvp_eye, pvp_mine_actions, pvp_mines, pvp_orb, pvp_scoreboard, pvp_temple
+from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_ctf, pvp_deepwind, pvp_eye, pvp_mine_actions, pvp_mines, pvp_orb, pvp_scoreboard, pvp_temple, start_timer
 
 
 BG_SCOREBOARD = bytes.fromhex("01010000075580000580780000000401000000020000000d00000005100400000300000003060900020100000300000007000000")
@@ -55,6 +55,22 @@ class PvpMatchTests(unittest.TestCase):
             send_packet=lambda opcode, body: self.sent.append((opcode, body)),
         )
         self.match = pvp.PvpMatch()
+
+    def test_start_countdown_tracks_realm_updates_and_expires(self):
+        self.world.pvp_match = self.match
+        with patch.object(pvp.time, "monotonic", return_value=100):
+            start_timer.receive(self.world, ByteReader(struct.pack("<III", 120, 110, start_timer.PVP)))
+        self.assertEqual(self.emitted[-1], ("pvp_start_countdown", {
+            "map_id": 489, "duration_ms": 120000, "remaining_ms": 110000,
+        }))
+        self.assertEqual(self.world.events[-1][0], "pvp_start_countdown")
+        with patch.object(pvp.time, "monotonic", return_value=102.5):
+            self.assertEqual(self.match.snapshot(self.world)["start_countdown"]["remaining_ms"], 107500)
+            start_timer.receive(self.world, ByteReader(struct.pack("<III", 60, 59, start_timer.PVP)))
+        with patch.object(pvp.time, "monotonic", return_value=161.5):
+            self.assertIsNone(self.match.snapshot(self.world)["start_countdown"])
+        self.match.reset()
+        self.assertIsNone(self.match.start_countdown)
 
     def test_world_state_changes_do_not_claim_completion(self):
         self.match.receive_initial(self.world, ByteReader(WS_INITIAL))

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import challenge_mode as challenge
+from wowcli.gameplay import challenge_mode as challenge, pvp, start_timer
 
 
 class ChallengeModeTests(unittest.TestCase):
@@ -12,6 +12,7 @@ class ChallengeModeTests(unittest.TestCase):
         self.mode = challenge.ChallengeMode()
         self.world = SimpleNamespace(
             map_id=1001, dungeon_difficulty=challenge.DIFFICULTY, emit=Mock(),
+            challenge_mode=self.mode, pvp_match=pvp.PvpMatch(),
             client_catalog=SimpleNamespace(lookup=lambda kind, number: {"name": "Scarlet Halls"},
                                            challenge_medal_times={1001: {"gold": 780000}}),
             scenario=SimpleNamespace(snapshot=lambda world: {"status": "active", "map_id": 1001, "scenario_id": 52}),
@@ -20,9 +21,10 @@ class ChallengeModeTests(unittest.TestCase):
     def test_countdown_timing_stop_and_settlement(self):
         self.assertEqual(self.mode.snapshot(self.world)["status"], "ready")
         with patch.object(challenge, "monotonic", return_value=100):
-            self.mode.receive(self.world, challenge.COUNTDOWN, ByteReader(struct.pack("<III", 30, 30, 0)))
+            start_timer.receive(self.world, ByteReader(struct.pack("<III", 30, 30, 0)))
             self.assertEqual(self.mode.snapshot(self.world)["status"], "ready")
-            self.mode.receive(self.world, challenge.COUNTDOWN, ByteReader(struct.pack("<III", 5, 5, 1)))
+            self.assertIsNone(self.world.pvp_match.start_countdown)
+            start_timer.receive(self.world, ByteReader(struct.pack("<III", 5, 5, 1)))
         with patch.object(challenge, "monotonic", return_value=101):
             self.assertEqual(self.mode.snapshot(self.world)["timer"]["remaining_ms"], 4000)
             self.mode.receive(self.world, challenge.START, ByteReader(struct.pack("<II", 123, 1)))

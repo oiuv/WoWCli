@@ -12,6 +12,16 @@ pvp-status
 pvp-status refresh
 ```
 
+During preparation, `start_countdown` reports `duration_ms` from the
+realm and the locally estimated `remaining_ms`. It becomes `null` when
+preparation expires or the player leaves the match. Each server update
+emits `pvp_start_countdown`. A play script can wait for the next update
+with `wait-for evt=pvp_start_countdown`.
+
+Strand of the Ancients also reports a preparation countdown after the
+teams switch sides. The existing `round_seconds_remaining` objective
+reports the time left once the attack begins.
+
 Warsong Gulch (`bg-join 2`) and Twin Peaks (`bg-join 108`) report each team's
 captures, the capture limit, and their flag observations. A value of `1`
 means carried, `-1` records a drop, and `0` clears the carrier or drop.
@@ -532,6 +542,18 @@ realm updates the waterfall objects.
 | `MSG_MOVE_JUMP` | `0x1153` | Start the character's jump, with a transport offset while above the ship deck |
 
 ## Live checks
+
+Four ordinary characters joined a 2v2 Dalaran Sewers match on an isolated
+build 18414 realm. All four received the 60-second preparation timer.
+The remaining time decreased between requests and cleared on leaving
+while the countdown was still active.
+
+On a separate isolated realm, two ordinary players entered Strand of the
+Ancients and received the 120-second preparation timer. The attackers
+breached the gates and used the Titan Relic. Both sides received the
+60-second preparation timer after the swap. Preparation cleared when
+each round's battle clock started. The fixture reduced the minimum team
+size and gate durability and placed characters near the objectives.
 
 Three ordinary characters on the isolated 5.4.8 realm walked to the Goblin,
 Central and Pandaren mine targets and contested them with `pvp-capture`.

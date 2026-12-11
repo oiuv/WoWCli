@@ -10,10 +10,10 @@ from wowcli.session import emit_data
 COMMANDS = {"challenge-status", "challenge-records", "challenge-leaders", "challenge-rewards", "challenge-reset"}
 DIFFICULTY = 8
 TIMER_TYPE = 1
-COUNTDOWN, START, STOP = 0x0E3F, 0x0E1A, 0x101E
+START, STOP = 0x0E1A, 0x101E
 REQUEST_RECORDS, RECORDS, RECORD_UPDATE = 0x1C5A, 0x11C2, 0x083E
 COMPLETE, NEW_BEST = 0x14E0, 0x10C3
-REPLIES = {COUNTDOWN, START, STOP, RECORDS, RECORD_UPDATE, COMPLETE, NEW_BEST} | journal.REPLIES
+REPLIES = {START, STOP, RECORDS, RECORD_UPDATE, COMPLETE, NEW_BEST} | journal.REPLIES
 RESET, GAME_ERROR = 0x1D61, 0x181F
 RESET_ERRORS = {88: "not_leader", 490: "in_combat"}
 UNIT_FLAG_IN_COMBAT = 0x00080000
@@ -35,10 +35,7 @@ CHALLENGE_OBJECTIVES = {
 
 
 def decode_timer(opcode, reader):
-    if opcode == COUNTDOWN:
-        total, remaining, kind = (reader.read_u32() for _ in range(3))
-        timer = {"phase": "countdown", "duration_ms": total * 1000, "remaining_ms": remaining * 1000}
-    elif opcode == START:
+    if opcode == START:
         elapsed, kind = reader.read_u32(), reader.read_u32()
         # The realm sends GetChallengeTime() / 100 when a player re-enters an active run.
         timer = {"phase": "running", "elapsed_ms": elapsed * 100}
@@ -180,6 +177,10 @@ class ChallengeMode:
                 "medal_limits_ms": limits, "timer": timer, "objectives": objectives,
                 "completion": self.completion, "last_completion": self.last_completion}
 
+    def observe_timer(self, world, timer):
+        self.timer, self.timer_observed_at = timer, monotonic()
+        emit_data(world, "challenge_timer", dict(timer, map_id=world.map_id))
+
     def receive(self, world, opcode, reader):
         if opcode == GAME_ERROR:
             error = reader.read_u32()
@@ -189,15 +190,14 @@ class ChallengeMode:
             self.journal_reply = (opcode, journal.decode_leaders(reader))
         elif opcode == journal.REWARDS:
             self.journal_reply = (opcode, journal.decode_rewards(reader))
-        elif opcode in {COUNTDOWN, START, STOP}:
+        elif opcode in (START, STOP):
             timer = decode_timer(opcode, reader)
             # Scripted scenarios can also stop this timer when they finish.
             if timer is None or (opcode == STOP and self.timer is None):
                 return
             if opcode == STOP:
                 timer["elapsed_ms"] = self._estimated_timer().get("elapsed_ms")
-            self.timer, self.timer_observed_at = timer, monotonic()
-            emit_data(world, "challenge_timer", dict(timer, map_id=world.map_id))
+            self.observe_timer(world, timer)
         elif opcode in {RECORDS, RECORD_UPDATE}:
             rows = decode_records(opcode, reader)
             if opcode == RECORDS:
