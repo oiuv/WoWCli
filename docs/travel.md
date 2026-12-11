@@ -263,6 +263,22 @@ placed characters near a few starting portals, and disabled creature aggro
 to isolate travel. The route from the instance entrance to Wyrmrest Base took
 about nine seconds. The return from Zon'ozz took about six seconds.
 
+### Black Temple checkpoint
+
+Re-export `travel-portals.json` for Black Temple (map 564). Use
+`travel-route 564 702.22,200.3,125.01` to preview the route and
+`travel-to 564 702.22,200.3,125.01` to reach the Ashtongue Deathsworn.
+
+The Spirit of Olum near the entrance offers the destination after High
+Warlord Naj'entus and Supremus have both died. A locked shortcut reports
+`gossip_option_unavailable` on the leg. The realm confirms an unlocked
+trip with a same-map teleport packet.
+
+An ordinary player account used the native raid entrance, checked the menu
+before and between boss kills, and walked from the raid entrance to Olum
+before taking the shortcut. The isolated realm reduced boss health and
+disabled unrelated creatures. Seer Kanai was visible at the confirmed landing.
+
 ### Vortex Pinnacle slipstreams
 
 Re-export `travel-portals.json` to include the slipstreams in The Vortex

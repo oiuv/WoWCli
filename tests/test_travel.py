@@ -742,6 +742,27 @@ class GossipPortalTests(unittest.TestCase):
         self.assertEqual([leg["status"] for leg in report["legs"]], ["gossip_option_unavailable"])
 
 
+    def test_black_temple_checkpoint_uses_the_native_option_and_same_map_spell_destination(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 82
+        template[0], template[8], template[80] = 23411, "Spirit of Olum", "npc_spirit_of_olum"
+        spawn = [0] * 32
+        spawn[:6] = [85768, 23411, 564, 3959, 3959, 16]
+        spawn[11:14], spawn[27] = [203.966, 999.811, -64.22], ""
+        rows = export_gossip_portals([
+            sql("creature_template", template), sql("creature", spawn),
+            sql("spell_target_position", [41566, 0, 564, 702.22, 200.3, 125.01, 4.73]),
+            sql("spell_target_position", [41566, 1, 564, 0, 0, 50, 0]),
+            sql("spell_target_position", [41566, 0, 530, 0, 0, 50, 0]),
+        ])
+        checkpoint, = load_gossip_portals(rows, ())
+        self.assertEqual((checkpoint.source_kind, checkpoint.spawn_id, checkpoint.entry), ("unit", 85768, 23411))
+        self.assertEqual(checkpoint.choices, ((None, 0),))
+        self.assertEqual(checkpoint.destination, (702.22, 200.3, 125.01))
+        self.assertEqual(checkpoint.source_map, checkpoint.target_map)
+
     def test_icecrown_checkpoints_skip_the_current_pad_and_gm_destination(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()

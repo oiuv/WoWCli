@@ -29,6 +29,8 @@ SCRIPTED_SPELL_CHOICES = {
 # These scripts share a progress-dependent menu across their instance checkpoints.
 # Ulduar's database destinations follow the 18414 server spell corrections.
 INSTANCE_CHECKPOINTS = {
+    # Spirit of Olum offers one database option once Naj'entus and Supremus are defeated.
+    ("unit", "npc_spirit_of_olum", 564): {41566: 0},
     ("go", "go_ulduar_teleporter", 603): {
         64014: "Teleport to the Expedition Base Camp.",
         64032: "Teleport to the Formation Grounds.",
