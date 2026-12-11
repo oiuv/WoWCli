@@ -175,6 +175,31 @@ sapper drops and threw them with `pavalak throw` and a ground-targeted
 Bulwark. The fixture assigned the drop spells a walkable destination
 and raised the test character's health.
 
+## Echo of Baine's totems
+
+In End Time, `baine status` shows Baine's position and health, visible
+clickable totems, and whether the character is carrying one. During the
+encounter, use these commands to send a totem back at Baine:
+
+```text
+baine status
+baine pickup timeout=35
+baine throw
+```
+
+`baine pickup` waits for the nearest clickable totem, walks within reach,
+and confirms the carrying aura. Add a totem GUID to choose a specific
+visible totem. `baine throw` targets Baine's observed position and reports
+`hit` when the combat log records the character's returned totem damaging
+Baine. If the server executes the cast without a matching damage event,
+the command reports `impact_unconfirmed`.
+
+An ordinary mage on an isolated 5.4.8 realm pulled Baine, picked up the
+totem that his encounter spawned, and threw it back. The server removed
+the carrying aura and logged 271,570 damage to Baine from spell 101602.
+The fixture placed the test character on the platform and increased the
+character’s health for the solo run.
+
 ## Check spell and item cooldowns
 
 Use `cooldowns` to see active cooldowns for the current character. Use
