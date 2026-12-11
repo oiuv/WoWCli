@@ -6820,6 +6820,10 @@ class TrackedObject:
     def unit_flags(self):
         return self.fields.get(UF_UNIT_FLAGS, 0)
 
+    @property
+    def npc_flags(self):
+        return self.u32(UF_UNIT_NPC_FLAGS)
+
     def alive(self):
         return self.health > 0 and not (self.dynflags & UNIT_DYNFLAG_DEAD)
 

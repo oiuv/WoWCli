@@ -6,11 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import PlayState
+from wowcli.creature_portals import CreaturePortal, export_creature_portals
 from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
-from wowcli.spellclick_portals import SpellClickPortal
 from wowcli.transport_data import Dock, PathNode, Route
 
 
@@ -86,7 +86,7 @@ class TravelPlannerTests(unittest.TestCase):
         self.assertEqual(travel._cross(world, portal, lambda: 10)["status"], "arrived")
 
 
-class SpellClickPortalTests(unittest.TestCase):
+class CreaturePortalTests(unittest.TestCase):
     def test_exports_physical_spell_click_spawns_and_loads_both_directions(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});"
@@ -115,14 +115,14 @@ class SpellClickPortalTests(unittest.TestCase):
             result = read_dump(dump)
             (folder / FILENAME).write_text(json.dumps(result), encoding="utf-8")
             portals = load_portals(folder, ())
-        self.assertEqual(portals, [SpellClickPortal(spawn, entry, "Throne of Tides Teleporter", 643, position, landing)
+        self.assertEqual(portals, [CreaturePortal(spawn, entry, "Throne of Tides Teleporter", 643, position, landing, "spellclick")
                                   for spawn, entry, position, landing in layout])
         for portal in portals:
             self.assertEqual(travel.plan_route(portals, 643, portal.entrance, 643, portal.destination), [portal])
 
     def test_clicks_the_nearby_unit_and_requires_a_fresh_same_map_landing(self):
         entrance, destination = (-560.247, 819.2, 245.397), (-14.72, 796.57, 808.12)
-        portal = SpellClickPortal(331778, 51391, "Teleporter", 643, entrance, destination)
+        portal = CreaturePortal(331778, 51391, "Teleporter", 643, entrance, destination, "spellclick")
         unit = SimpleNamespace(guid=123, position=lambda: entrance)
         arrival = {"map_id": 643, "kind": "same_map", "position": destination}
         play = SimpleNamespace(nearest=Mock(return_value=unit), pending_worldport=None, transfer_aborts={},
@@ -134,6 +134,59 @@ class SpellClickPortalTests(unittest.TestCase):
 
         world.spellclick.side_effect = lambda _: setattr(play, "teleport_arrival", dict(arrival))
         self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "arrived", "arrival": arrival})
+
+
+    def test_dragon_soul_selects_the_landing_by_native_entry_and_source_elevation(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        layout = (
+            (570899, 57882, (-2275.57, -2441.76, 89.8645), (-1810.5516, -2396.0664, 45.6659)),
+            (343211, 57882, (-1817.64, -2383.53, 343.879), (-1768.1762, -2391.7094, 45.6463)),
+            (344315, 57882, (13496.4, -12130.4, 158.573), (-1768.1762, -2391.7094, 45.6463)),
+            (344317, 57882, (-12128.2, 12181.2, 0.317583), (-1768.1762, -2391.7094, 45.6463)),
+            (343210, 57328, (-1733.02, -1810.59, -213.36), (-1788.1086, -2374.2214, 45.6464)),
+            (343212, 57328, (-1878.42, -3081.37, -169.203), (-1784.1575, -2413.6674, 45.6492)),
+        )
+        rows = []
+        for entry in {entry for _, entry, _, _ in layout}:
+            template = [0] * 82
+            template[0], template[8], template[80] = entry, "Wyrmrest teleporter", "npc_dragon_soul_teleport"
+            rows.append(sql("creature_template", template))
+        for spawn, entry, entrance, _ in layout:
+            row = [0] * 30
+            row[:6] = [spawn, entry, 967, 5892, 5892, 120]
+            row[11:14], row[27] = entrance, ""
+            rows.append(sql("creature", row))
+        routes = export_creature_portals(rows)
+        self.assertEqual(routes["spellclick"], [])
+        self.assertEqual([(row["spawn_id"], row["entry"], row["entrance"], row["destination"])
+                          for row in routes["gossip_hello"]], list(layout))
+
+    def test_immediate_npc_teleport_uses_the_live_gossip_flag_before_opening(self):
+        entrance, landing = (0, 0, 0), (20, 0, 0)
+        portal = CreaturePortal(12, 57882, "Teleporter", 967, entrance, landing, "gossip_hello")
+        unit = SimpleNamespace(guid=123, position=lambda: entrance, npc_flags=0x1000000)
+        play = SimpleNamespace(nearest=lambda *args, **opts: unit, pending_worldport=None, transfer_aborts={},
+                               teleport_arrival=None, is_dead=lambda: False, _wait=Mock())
+        world = SimpleNamespace(pos=entrance, map_id=967, play=play, gossip_hello=Mock(), gossip_select=Mock())
+        self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "portal_locked"})
+        world.gossip_hello.assert_not_called()
+
+        arrival = {"map_id": 967, "position": landing, "kind": "same_map"}
+        def approach(_goal, _stop_range, *args, abort_fn, **kwargs):
+            self.assertFalse(abort_fn())
+            world.pos = (0, 0, -4.75)  # The mesh ends below the hovering NPC.
+            self.assertTrue(abort_fn())
+            return "abort"
+
+        unit.npc_flags |= 1
+        world.pos = (10, 0, -4.75)
+        play.walk_to = approach
+        world.gossip_hello.side_effect = lambda _: setattr(play, "teleport_arrival", arrival)
+        self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "arrived", "arrival": arrival})
+        world.gossip_hello.assert_called_once_with(unit.guid)
+        world.gossip_select.assert_not_called()
 
 
 class PortalExportTests(unittest.TestCase):

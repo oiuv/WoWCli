@@ -5,10 +5,10 @@ import json
 import math
 import re
 
+from wowcli.creature_portals import export_creature_portals, load_creature_portals
 from wowcli.gameobject_portals import export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
-from wowcli.spellclick_portals import export_spellclick_portals, load_spellclick_portals
 from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
@@ -107,7 +107,7 @@ def read_dump(path):
     _export_spire_transfers(result["portals"], read_world_dump(path, _spire_trigger_scripts))
     result["gameobjects"] = read_world_dump(path, export_objects)
     result["gossip"] = read_world_dump(path, export_gossip_portals)
-    result["spellclick"] = read_world_dump(path, export_spellclick_portals)
+    result.update(read_world_dump(path, export_creature_portals))
     return result
 
 
@@ -158,7 +158,8 @@ def load_portals(directory, triggers, teleport_effects=()):
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid gossip portal row in {FILENAME}") from exc
     try:
-        portals.extend(load_spellclick_portals(data.get("spellclick", ())))
+        for interaction in ("spellclick", "gossip_hello"):
+            portals.extend(load_creature_portals(data.get(interaction, ()), interaction))
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError(f"invalid spell-click portal row in {FILENAME}") from exc
+        raise ValueError(f"invalid creature portal row in {FILENAME}") from exc
     return portals

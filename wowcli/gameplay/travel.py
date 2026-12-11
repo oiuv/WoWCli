@@ -7,11 +7,11 @@ import math
 import struct
 import time
 
+from wowcli.creature_portals import CreaturePortal
 from wowcli.gameplay import gossip, transport_ride, transports
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
-from wowcli.spellclick_portals import SpellClickPortal
 
 
 COMMANDS = {"travel-route", "travel-to"}
@@ -20,6 +20,8 @@ GROUND_SPEED_ESTIMATE = 7.0
 GROUND_ALLOWANCE = 60.0
 CHECKPOINT_ARRIVAL_RADIUS = 3.0
 CHECKPOINT_INTERACTION_SECONDS = 2.0
+NPC_GOSSIP_FLAG = 0x01
+INTERACTION_RANGE = 5.0
 
 
 class TravelDeadline:
@@ -103,7 +105,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             interaction = 0.0
             if isinstance(edge, transport_ride.TransportLeg):
                 interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
-            elif isinstance(edge, (GossipPortal, SpellClickPortal)) and not changes_map:
+            elif isinstance(edge, (GossipPortal, CreaturePortal)) and not changes_map:
                 interaction = CHECKPOINT_INTERACTION_SECONDS
             enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
     return None
@@ -167,7 +169,7 @@ def describe_leg(portal):
                     schedule_budget_seconds=portal.schedule_budget)
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
-    if isinstance(portal, SpellClickPortal):
+    if isinstance(portal, CreaturePortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id)
     if isinstance(portal, GossipPortal):
         choices = []
@@ -267,7 +269,7 @@ def _cross(world, portal, remaining):
     return _wait_arrival(world, portal, previous, remaining)
 
 
-def _approach_interactive(world, portal, kind, remaining):
+def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=False):
     play = world.play
 
     def visible():
@@ -281,18 +283,24 @@ def _approach_interactive(world, portal, kind, remaining):
     def changed_maps():
         return world.map_id != portal.source_map or play.pending_worldport is not None
 
-    if math.dist(world.pos, goal()) > 3.0:
+    def in_contact():
+        if not stop_at_contact:
+            return False
+        obj = visible()
+        return obj is not None and math.dist(world.pos, obj.position()) <= INTERACTION_RANGE
+
+    if math.dist(world.pos, goal()) > 3.0 and not in_contact():
         outcome = play.walk_to(goal, 3.0, "travel-to", [], timeout=remaining(), fail="return",
-                               abort_fn=lambda: changed_maps() or play.is_dead() or not remaining(),
+                               abort_fn=lambda: changed_maps() or play.is_dead() or not remaining() or in_contact(),
                                require_path=True)
         if changed_maps():
             return None, {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
         if play.is_dead():
             return None, {"status": "character_unavailable"}
-        if outcome != "ok" and math.dist(world.pos, goal()) > 5.0:
+        if outcome != "ok" and math.dist(world.pos, goal()) > INTERACTION_RANGE:
             return None, {"status": "entrance_unreachable"}
     obj = visible()
-    if obj is None or math.dist(world.pos, obj.position()) > 5.0:
+    if obj is None or math.dist(world.pos, obj.position()) > INTERACTION_RANGE:
         return None, {"status": "portal_unavailable"}
     if not remaining():
         return None, {"status": "timed_out"}
@@ -300,14 +308,20 @@ def _approach_interactive(world, portal, kind, remaining):
 
 
 def _cross_click(world, portal, remaining):
-    spellclick = isinstance(portal, SpellClickPortal)
-    kind = "unit" if spellclick else "go"
-    obj, failure = _approach_interactive(world, portal, kind, remaining)
+    creature = isinstance(portal, CreaturePortal)
+    obj, failure = _approach_interactive(world, portal, "unit" if creature else "go", remaining,
+                                         stop_at_contact=creature and portal.interaction == "gossip_hello")
     if failure is not None:
         return failure
     previous = _portal_snapshot(world.play, portal)
-    click = world.spellclick if spellclick else world.gameobject_use
-    click(obj.guid)
+    if not creature:
+        world.gameobject_use(obj.guid)
+    elif portal.interaction == "spellclick":
+        world.spellclick(obj.guid)
+    elif not obj.npc_flags & NPC_GOSSIP_FLAG:
+        return {"status": "portal_locked"}
+    else:
+        world.gossip_hello(obj.guid)
     return _wait_arrival(world, portal, previous, remaining)
 
 
@@ -399,7 +413,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 return dict(report, status="timed_out")
         if isinstance(edge, transport_ride.TransportLeg):
             outcome = _cross_transport(world, edge, budget.expires)
-        elif isinstance(edge, (GameObjectPortal, SpellClickPortal)):
+        elif isinstance(edge, (GameObjectPortal, CreaturePortal)):
             outcome = _cross_click(world, edge, remaining)
         elif isinstance(edge, GossipPortal):
             outcome = _cross_gossip(world, edge, remaining)
@@ -407,9 +421,9 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
             outcome = _cross(world, edge, remaining)
         report["legs"].append(dict(leg, **outcome))
         status = outcome["status"]
-        if status in {"entrance_unreachable", "portal_unavailable", "gossip_option_unavailable"}:
+        if status in {"entrance_unreachable", "portal_unavailable", "portal_locked", "gossip_option_unavailable"}:
             excluded.add(edge.key)
-            if isinstance(edge, (GameObjectPortal, SpellClickPortal)):
+            if isinstance(edge, (GameObjectPortal, CreaturePortal)):
                 report["unavailable_portal_spawns"].append(edge.spawn_id)
             elif isinstance(edge, GossipPortal):
                 report["unavailable_gossip_spawns"].append(edge.spawn_id)

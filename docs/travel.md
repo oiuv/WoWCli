@@ -225,6 +225,36 @@ to the lower teleporter. A fresh copy confirmed the locked interaction.
 Prepared Lady Naz'jar saves confirmed both landings on normal and heroic.
 Creature aggro was disabled to isolate the travel check.
 
+### Dragon Soul teleporters
+
+Re-export `travel-portals.json` for Dragon Soul (map 967). Use
+`travel-route 967 X,Y,Z` to preview a route and `travel-to 967 X,Y,Z` to
+follow it. A `gossip_hello` leg speaks to the named NPC and waits for the
+server to confirm the immediate teleport. A visible portal whose gossip flag
+is disabled reports `portal_locked` on its leg. The planner can then try a
+different route. The realm controls which portals are available as bosses
+and instance events are completed.
+
+| Destination | Coordinates |
+| --- | --- |
+| Wyrmrest Base from the entrance | `-1810.5516,-2396.0664,45.6659` |
+| Warlord Zon'ozz | `-1743.6478,-1835.1325,-220.509` |
+| Wyrmrest Temple from Zon'ozz | `-1788.1086,-2374.2214,45.6464` |
+| Yor'sahj the Unsleeping | `-1854.2331,-3068.6586,-178.339` |
+| Wyrmrest Temple from Yor'sahj | `-1784.1575,-2413.6674,45.6492` |
+| Wyrmrest Summit from Nethestrasz | `-1781.1884,-2375.1225,341.35` |
+| Eye of Eternity | `13629.356,13612.099,123.485` |
+| Wyrmrest Summit from the Eye | `-1811.4489,-2406.3552,340.79` |
+| Wyrmrest Temple from the Summit, Skyfire, or Maelstrom | `-1768.1762,-2391.7094,45.6463` |
+| Maelstrom | `-12109.2,12165.965,-2.7349` |
+| Skyfire deck | `13444.9,-12133.299,151.136` |
+
+Ordinary characters verified the locked entrance and all 13 portal spawns
+on an isolated 10-player normal realm. The test used prepared raid saves,
+placed characters near a few starting portals, and disabled creature aggro
+to isolate travel. The route from the instance entrance to Wyrmrest Base took
+about nine seconds. The return from Zon'ozz took about six seconds.
+
 ### Icecrown Citadel checkpoints
 
 Re-export `travel-portals.json` to include the Scourge Transporters in
