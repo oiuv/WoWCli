@@ -325,6 +325,35 @@ confirmation that Banishment had ended. The fixture preset the earlier
 encounters, adjusted the boss's starting position, and scaled creature
 combat stats and player health.
 
+## Spirit Kings party rescues
+
+In Mogu'shan Vaults, `spirit-kings status` shows the visible kings,
+attackable arrows, and nearby party members affected by Pinned Down or
+Maddening Shout.
+
+```text
+spirit-kings status
+spirit-kings free SPELL_ID [ALLY]
+spirit-kings break-shout SPELL_ID ALLY
+```
+
+Supply a known damage spell and the affected ally's name or GUID.
+`free` directs the spell at the ally's Pinning Arrow. Omit the ally
+when only one other visible party member has a targetable arrow.
+`break-shout` directs the spell at a party member currently affected
+by Maddening Shout. If one hit leaves the aura active, use another
+damage spell within range. A successful rescue requires the affected
+ally to remain visible and the corresponding aura to clear.
+
+Two ordinary party members verified both rescues on an isolated
+5.4.8 realm in 10-player Normal. The test administrator triggered the
+native Pinning Arrow and Maddening Shout effects. The paladin aimed
+Judgment at the arrow and then at the affected warrior in the shout
+test. The server cleared the corresponding aura in both cases.
+The fixture preset earlier encounters and adjusted combat stats and
+the shout's absorb amount. In a separate encounter run, Subetai
+entered combat after Qiang and evaded before the first Rain of Arrows.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
