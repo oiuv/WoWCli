@@ -255,6 +255,32 @@ placed characters near a few starting portals, and disabled creature aggro
 to isolate travel. The route from the instance entrance to Wyrmrest Base took
 about nine seconds. The return from Zon'ozz took about six seconds.
 
+### Shadowfang Keep checkpoints
+
+Re-export `travel-portals.json` to include the Haunted Stable Hand in
+Shadowfang Keep (map 33). Use `travel-route 33 X,Y,Z` to preview a route
+and `travel-to 33 X,Y,Z` to follow it. Speak to the Stable Hand out of
+combat. The menu offers a single checkpoint based on the deepest boss
+progress.
+
+| Menu destination | Unlock | Coordinates |
+| --- | --- | --- |
+| The Courtyard, lower landing | Baron Ashbury | `-224.482,2199.782,79.761` |
+| Dining Hall | Baron Silverlaine | `-254.083,2283.067,74.9995` |
+| The Courtyard, upper landing | Commander Springvale | `-249.633,2261.914,100.89` |
+| Lower Observatory | Lord Walden | `-166.63,2180.783,129.255` |
+
+Both Courtyard menus use the same text and option number. The plan includes
+both coordinates in `possible_arrivals`. If the server sends the player to
+the other Courtyard landing, `alternate_landing` identifies that leg and the
+client plans the remainder from the confirmed position.
+
+On an isolated realm, ordinary characters verified the locked menu and all
+four landings using normal and heroic instance saves. A separate test
+disabled other creature spawns in map 33 to isolate movement. Both Courtyard
+alternates reached the requested coordinates after a single teleport and
+about 40 seconds of travel, including the final walk.
+
 ### Icecrown Citadel checkpoints
 
 Re-export `travel-portals.json` to include the Scourge Transporters in

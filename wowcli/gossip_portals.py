@@ -56,14 +56,20 @@ INSTANCE_CHECKPOINTS = {
 }
 
 
-# Deadmines uses explicit NearTeleportTo coordinates instead of spell targets.
+# Native NearTeleportTo landings are defined by the corresponding instance scripts.
 DIRECT_INSTANCE_CHECKPOINTS = {
-    ("go", "go_deadmines_teleport", 36): (
-        ("Teleport to entrance.", (-64.1528, -385.99, 53.192)),
-        ("Teleport to The Mast Room.", (-305.321, -491.292, 49.232)),
-        ("Teleport to The Foundry.", (-201.096, -606.05, 19.3022)),
-        ("Teleport to Ironclad Cove.", (-129.915, -788.898, 17.3409)),
-    ),
+    ("go", "go_deadmines_teleport", 36): {
+        "Teleport to entrance.": ((-64.1528, -385.99, 53.192),),
+        "Teleport to The Mast Room.": ((-305.321, -491.292, 49.232),),
+        "Teleport to The Foundry.": ((-201.096, -606.05, 19.3022),),
+        "Teleport to Ironclad Cove.": ((-129.915, -788.898, 17.3409),),
+    },
+    ("unit", "npc_haunted_stable_hand_portal", 33): {
+        # Ashbury and Springvale unlock different landings with identical menu text.
+        "Teleport to The Courtyard.": ((-224.482, 2199.782, 79.761), (-249.633, 2261.914, 100.890)),
+        "Teleport to Dining Hall.": ((-254.083, 2283.067, 74.9995),),
+        "Teleport to Lower Observatory.": ((-166.63, 2180.783, 129.255),),
+    },
 }
 
 
@@ -93,10 +99,12 @@ class GossipPortal:
 
     required_race: int | None = None
     checkpoint_network: str | None = None
+    possible_arrivals: tuple[tuple[float, float, float], ...] = ()
 
     @property
     def key(self):
-        return "gossip", self.source_kind, self.spawn_id, self.choices
+        base = "gossip", self.source_kind, self.spawn_id, self.choices
+        return (*base, self.destination) if self.possible_arrivals else base
 
 
 def _coordinates(values):
@@ -168,9 +176,9 @@ def _checkpoint_destinations(script_key, entry, targets):
         spells = INSTANCE_CHECKPOINTS.get(script_key, {}).items()
     for spell, option in spells:
         positions = [position for target, position, effect in targets.get(spell, ()) if target == source and effect == 0]
-        yield option, positions
-    for option, position in DIRECT_INSTANCE_CHECKPOINTS.get(script_key, ()):
-        yield option, (position,)
+        yield option, positions, False
+    for option, positions in DIRECT_INSTANCE_CHECKPOINTS.get(script_key, {}).items():
+        yield option, positions, len(positions) > 1
 
 
 def export_gossip_portals(lines):
@@ -233,11 +241,11 @@ def export_gossip_portals(lines):
         if scripted is not None and spawn_mask:
             name, template_script = scripted
             script_key = kind, spawn_script or template_script, source
-            for option, positions in _checkpoint_destinations(script_key, entry, targets):
+            for option, positions, alternative_landings in _checkpoint_destinations(script_key, entry, targets):
                 entrance = _coordinates(coordinates)
                 destinations = [
                     {"target_map": source, "destination": position, "spell_effect": None}
-                    for position in positions if math.dist(entrance, position) > 2.0
+                    for position in positions if alternative_landings or math.dist(entrance, position) > 2.0
                 ]
                 if destinations:
                     checkpoint = dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
@@ -245,6 +253,8 @@ def export_gossip_portals(lines):
                                       instance_checkpoint=True)
                     if script_key in INSTANCE_CHECKPOINTS or script_key in DIRECT_INSTANCE_CHECKPOINTS:
                         checkpoint["checkpoint_network"] = script_key[1]
+                    if alternative_landings:
+                        checkpoint["alternative_landings"] = True
                     result.append(checkpoint)
         if scripted is not None and spawn_mask & 1:
             for race, option, target, position in SCRIPTED_CHOICES.get(script_key, ()):
@@ -304,9 +314,16 @@ def load_gossip_portals(rows, teleport_effects):
             (int(target["target_map"]), _coordinates(target["destination"])) for target in row["targets"]
             if target["spell_effect"] is None or tuple(target["spell_effect"]) in teleport_effects
         }
-        if len(destinations) != 1:
+        possible_arrivals = ()
+        if checkpoint and row.get("alternative_landings") is True:
+            if len(destinations) > 1 and all(map_id == source for map_id, _ in destinations):
+                possible_arrivals = tuple(sorted(position for _, position in destinations))
+        if len(destinations) != 1 and not possible_arrivals:
             continue
-        map_id, position = destinations.pop()
-        if map_id >= 0 and (map_id == source) == checkpoint:
-            yield GossipPortal(kind, spawn, entry, str(row["name"]), source, _coordinates(row["entrance"]),
-                               choices, map_id, position, race, network)
+        entrance = _coordinates(row["entrance"])
+        for map_id, position in sorted(destinations):
+            if possible_arrivals and math.dist(entrance, position) <= 2.0:
+                continue
+            if map_id >= 0 and (map_id == source) == checkpoint:
+                yield GossipPortal(kind, spawn, entry, str(row["name"]), source, entrance,
+                                   choices, map_id, position, race, network, possible_arrivals)

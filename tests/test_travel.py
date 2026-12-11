@@ -407,6 +407,62 @@ class GossipPortalTests(unittest.TestCase):
         ))
         self.assertEqual(travel.plan_route([portal], 603, portal.entrance, 603, portal.destination), [portal])
 
+    def test_shadowfang_exports_both_native_landings_for_the_same_courtyard_menu(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 82
+        template[0], template[8], template[80] = 51400, "Haunted Stable Hand", "npc_haunted_stable_hand_portal"
+        spawn = [0] * 30
+        spawn[:6] = [325951, 51400, 33, 209, 209, 6]
+        spawn[11:14], spawn[27] = (-205.156, 2103.66, 76.979), ""
+        rows = export_gossip_portals([sql("creature_template", template), sql("creature", spawn)])
+        portals = list(load_gossip_portals(rows, ()))
+        lower, upper = (-224.482, 2199.782, 79.761), (-249.633, 2261.914, 100.890)
+        courtyard = [route for route in portals if route.possible_arrivals]
+        self.assertEqual(len(portals), 4)
+        self.assertEqual({route.destination for route in courtyard}, {lower, upper})
+        self.assertEqual({route.choices for route in courtyard}, {((None, "Teleport to The Courtyard."),)})
+        self.assertEqual(len({route.key for route in courtyard}), 2)
+        for route in courtyard:
+            self.assertEqual(set(travel.describe_leg(route)["possible_arrivals"]), {lower, upper})
+
+    def test_replans_after_a_known_alternate_landing_without_opening_the_same_portal_again(self):
+        entrance, expected, actual = (0, 0, 0), (100, 0, 0), (30, 0, 0)
+        label = "Teleport to The Courtyard."
+        candidates = (expected, actual)
+        edges = [GossipPortal("unit", 325951, 51400, "Stable Hand", 33, entrance, ((None, label),), 33,
+                              point, checkpoint_network="npc_haunted_stable_hand_portal", possible_arrivals=candidates)
+                 for point in candidates]
+        npc = SimpleNamespace(guid=19, position=lambda: entrance)
+        play = SimpleNamespace(nearest=Mock(return_value=npc), teleport_arrival=None, transfer_aborts={},
+                               pending_worldport=None, face=Mock(), is_dead=lambda: False)
+        world = SimpleNamespace(map_id=33, pos=entrance, play=play, gossip=None)
+        world.gossip_hello = Mock(side_effect=lambda guid: setattr(world, "gossip", {
+            "guid": guid, "menu": 0, "options": [{"id": 0, "text": label, "money": 0, "coded": False}],
+        }))
+
+        def teleport(*_):
+            world.pos = actual
+            play.teleport_arrival = {"map_id": 33, "kind": "same_map", "position": actual}
+
+        def walk(goal, *args, **kwargs):
+            self.assertEqual(world.pos, actual)
+            self.assertEqual(goal(), expected)
+            world.pos = expected
+            return "ok"
+
+        world.gossip_select = Mock(side_effect=teleport)
+        play.walk_to = Mock(side_effect=walk)
+        result = travel.follow_route(world, edges, 33, expected, travel.TravelDeadline(20))
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(len(result["legs"]), 1)
+        self.assertTrue(result["legs"][0]["alternate_landing"])
+        self.assertEqual(result["legs"][0]["arrival"]["position"], actual)
+        world.gossip_hello.assert_called_once_with(19)
+        world.gossip_select.assert_called_once_with(0, 19, 0)
+        play.walk_to.assert_called_once()
+
     def test_deadmines_exports_native_coordinates_and_skips_the_current_pad(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()

@@ -181,6 +181,8 @@ def describe_leg(portal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, source_kind=portal.source_kind, choices=choices)
         if portal.required_race is not None:
             result["required_race"] = portal.required_race
+        if portal.possible_arrivals:
+            result["possible_arrivals"] = portal.possible_arrivals
         return result
     return dict(result, trigger_id=portal.trigger.id)
 
@@ -244,6 +246,9 @@ def _wait_arrival(world, portal, previous, remaining):
         if same_map and blocked is not None and math.dist(arrival["position"], blocked) <= CHECKPOINT_ARRIVAL_RADIUS:
             return {"status": "destination_locked", "arrival": arrival}
         expected = same_map and math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS
+        if same_map and not expected and isinstance(portal, GossipPortal):
+            if any(math.dist(arrival["position"], point) <= CHECKPOINT_ARRIVAL_RADIUS for point in portal.possible_arrivals):
+                return {"status": "arrived", "arrival": arrival, "alternate_landing": True}
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
 
@@ -421,6 +426,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
             outcome = _cross(world, edge, remaining)
         report["legs"].append(dict(leg, **outcome))
         status = outcome["status"]
+        if outcome.get("alternate_landing"):
+            excluded.add(edge.key)
         if status in {"entrance_unreachable", "portal_unavailable", "portal_locked", "gossip_option_unavailable"}:
             excluded.add(edge.key)
             if isinstance(edge, (GameObjectPortal, CreaturePortal)):
