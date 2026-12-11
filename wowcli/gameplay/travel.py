@@ -209,18 +209,29 @@ def _portal_arrival(play, portal):
     return play.cross_map_arrival
 
 
+def _portal_snapshot(play, portal):
+    return _portal_arrival(play, portal), play.transfer_aborts.get(portal.target_map)
+
+
+def _portal_response(play, portal, previous):
+    arrival, abort = _portal_snapshot(play, portal)
+    previous_arrival, previous_abort = previous
+    return arrival if arrival is not previous_arrival else None, abort if abort is not previous_abort else None
+
+
 def _wait_arrival(world, portal, previous, remaining):
     play = world.play
 
-    def arrived():
-        record = _portal_arrival(play, portal)
-        return record is not None and record is not previous
+    def resolved():
+        return any(_portal_response(play, portal, previous))
 
-    if not arrived() and remaining() > 0:
-        play._wait(arrived, min(12.0, remaining()))
-    if not arrived():
+    if not resolved() and remaining() > 0:
+        play._wait(resolved, min(12.0, remaining()))
+    arrival, abort = _portal_response(play, portal, previous)
+    if arrival is None:
+        if abort is not None:
+            return {"status": "transfer_aborted", "transfer_abort": abort}
         return {"status": "portal_unconfirmed"}
-    arrival = _portal_arrival(play, portal)
     expected = arrival["map_id"] == world.map_id == portal.target_map
     if portal.source_map == portal.target_map:
         same_map = expected and arrival["kind"] == "same_map"
@@ -233,23 +244,22 @@ def _wait_arrival(world, portal, previous, remaining):
 
 def _cross(world, portal, remaining):
     play = world.play
-    previous = _portal_arrival(play, portal)
+    previous = _portal_snapshot(play, portal)
     trigger = portal.trigger
 
-    def arrived():
-        record = _portal_arrival(play, portal)
-        return record is not None and record is not previous
+    def resolved():
+        return any(_portal_response(play, portal, previous))
 
     if not trigger.contains(world.pos):
         goal = reachable_trigger(world, trigger, world.pos)
         if goal is None:
             return {"status": "entrance_unreachable"}
         play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
-                     abort_fn=lambda: arrived() or play.is_dead() or play.pending_worldport is not None or not remaining(),
+                     abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
                      fail="return", require_path=True)
     if play.is_dead():
         return {"status": "character_unavailable"}
-    if world.map_id == trigger.map_id and not arrived() and play.pending_worldport is None:
+    if world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
         world._observe_walk_area_triggers()
     return _wait_arrival(world, portal, previous, remaining)
 
@@ -287,10 +297,10 @@ def _approach_interactive(world, portal, kind, remaining):
 
 
 def _cross_object(world, portal, remaining):
-    previous = world.play.cross_map_arrival
     obj, failure = _approach_interactive(world, portal, "go", remaining)
     if failure is not None:
         return failure
+    previous = _portal_snapshot(world.play, portal)
     world.gameobject_use(obj.guid)
     return _wait_arrival(world, portal, previous, remaining)
 
@@ -336,9 +346,9 @@ def _cross_gossip(world, portal, remaining):
                 offered_key = "offered_options" if field == "text" else "offered_option_ids"
                 outcome[offered_key] = [item[field] for item in menu["options"] if not item["coded"] and not item["money"]]
             return outcome
-        previous, last_arrival = menu, _portal_arrival(play, portal)
+        previous, last_transfer = menu, _portal_snapshot(play, portal)
         world.gossip_select(option["id"], source.guid, menu["menu"])
-    return _wait_arrival(world, portal, last_arrival, remaining)
+    return _wait_arrival(world, portal, last_transfer, remaining)
 
 
 def _cross_transport(world, leg, deadline):

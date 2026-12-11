@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import transport_ride, travel
+from wowcli.cli import PlayState
+from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
@@ -34,18 +35,42 @@ class TravelPlannerTests(unittest.TestCase):
 
     def test_entering_trigger_without_realm_arrival_is_unconfirmed(self):
         portal = edge(3, 0, 0, 2, 0)
-        play = SimpleNamespace(cross_map_arrival=None, pending_worldport=None,
+        play = SimpleNamespace(cross_map_arrival=None, pending_worldport=None, transfer_aborts={},
                                is_dead=lambda: False, _wait=Mock())
         world = SimpleNamespace(pos=(0, 0, 0), map_id=0, play=play,
                                 _observe_walk_area_triggers=Mock())
         self.assertEqual(travel._cross(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
         world._observe_walk_area_triggers.assert_called_once_with()
 
+    def test_only_a_fresh_abort_for_the_attempted_map_ends_the_route_wait(self):
+        portal = edge(3, 0, 0, 939, 0)
+        world = SimpleNamespace(pos=(0, 0, 0), map_id=0, emit=Mock(), _observe_walk_area_triggers=Mock())
+        play = world.play = PlayState(world)
+        play.is_dead = Mock(return_value=False)
+        play.on_packet(transfer_abort.OPCODE, bytes.fromhex("B4 AB 03 00 00"))
+        stale = {"map_id": 939, "reason_code": 13, "reason": "map_not_allowed", "argument": None}
+        self.assertEqual(play.transfer_aborts[939], stale)
+
+        def wait(resolved, _timeout):
+            self.assertFalse(resolved())
+            play.on_packet(transfer_abort.OPCODE, bytes.fromhex("B4 AA 03 00 00"))
+            self.assertFalse(resolved())
+            play.on_packet(transfer_abort.OPCODE, bytes.fromhex("64 03 AB 03 00 00"))
+            self.assertTrue(resolved())
+
+        play._wait = wait
+        expected = {"map_id": 939, "reason_code": 25, "reason": "expansion_required", "argument": 3}
+        self.assertEqual(travel._cross(world, portal, lambda: 10), {
+            "status": "transfer_aborted", "transfer_abort": expected,
+        })
+        self.assertEqual(world.emit.call_args.args, ("transfer_aborted",))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), expected)
+
     def test_same_map_portal_reports_the_server_lock_and_accepts_a_fresh_arrival(self):
         trigger = AreaTrigger(5698, 631, (0, 0, 0), 0, 2, (0, 0, 0), 0)
         portal = Portal(trigger, "Spire", 631, (100, 0, 0), (-30, 0, 0))
         previous = {"map_id": 631, "position": portal.destination, "kind": "same_map"}
-        play = SimpleNamespace(teleport_arrival=previous, pending_worldport=None,
+        play = SimpleNamespace(teleport_arrival=previous, pending_worldport=None, transfer_aborts={},
                                is_dead=lambda: False, _wait=Mock())
         world = SimpleNamespace(pos=trigger.center, map_id=631, play=play)
         world._observe_walk_area_triggers = Mock()
@@ -110,7 +135,7 @@ class ClickablePortalTests(unittest.TestCase):
 
     def test_walks_to_visible_object_before_click_and_confirms_arrival(self):
         item = SimpleNamespace(guid=123, position=lambda: self.portal.entrance)
-        play = SimpleNamespace(nearest=Mock(return_value=item), cross_map_arrival=None,
+        play = SimpleNamespace(nearest=Mock(return_value=item), cross_map_arrival=None, transfer_aborts={},
                                pending_worldport=None, is_dead=lambda: False)
         world = SimpleNamespace(pos=(0, 0, 0), map_id=1, play=play)
 
@@ -152,7 +177,7 @@ class GossipPortalTests(unittest.TestCase):
     def setUp(self):
         self.portal = GossipPortal("unit", 10, 14387, "NPC", 0, (5, 0, 0), ((80, 1), (82, 0)), 409, (3, 4, 5))
         source = SimpleNamespace(guid=19, position=lambda: self.portal.entrance)
-        play = SimpleNamespace(nearest=Mock(return_value=source), cross_map_arrival=None, face=Mock(),
+        play = SimpleNamespace(nearest=Mock(return_value=source), cross_map_arrival=None, face=Mock(), transfer_aborts={},
                                pending_worldport=None, is_dead=lambda: False, _wait=Mock())
         self.world = SimpleNamespace(pos=self.portal.entrance, map_id=0, play=play, gossip=None,
                                      gossip_select=Mock(), gossip_hello=Mock())

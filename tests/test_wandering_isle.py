@@ -11,7 +11,7 @@ class WanderingIsleTests(unittest.TestCase):
     def setUp(self):
         self.selection = pandaren.FactionSelection()
         self.master = SimpleNamespace(guid=17, position=lambda: (0.0, 0.0, 0.0))
-        play = SimpleNamespace(cross_map_arrival=None, pending_worldport=None, rooted=False,
+        play = SimpleNamespace(cross_map_arrival=None, transfer_aborts={}, pending_worldport=None, rooted=False,
                                is_dead=lambda: False, on_taxi=lambda: False, vehicle=False,
                                flight=SimpleNamespace(airborne=False), quest_status=Mock(return_value="incomplete"),
                                nearest=Mock(return_value=self.master), face=Mock(), _wait=lambda ready, _: ready())

@@ -42,6 +42,18 @@ and position. A clickable leg has `kind=gameobject` and includes the object
 entry and spawn ID. The realm applies its usual level, quest, group and
 instance-entry rules.
 
+If the server returns a transfer abort for the attempted destination,
+`travel-to` ends that leg with `transfer_aborted`. The leg's `transfer_abort`
+includes `map_id`, `reason`, `reason_code`, and the optional server `argument`
+(`null` if absent). The session also emits a `transfer_aborted` event. A request
+that receives neither a matching abort nor a confirmed arrival still reports
+`portal_unconfirmed`.
+
+Ordinary characters on an isolated realm confirmed `expansion_required`
+with argument `3` at Well of Eternity and `map_not_allowed` at End Time
+with the heroic entrance temporarily disabled. A permitted character then
+entered Well of Eternity successfully.
+
 ## Dialogue teleports
 
 A leg with `kind=gossip` identifies its NPC or object, spawn ID and the
@@ -52,8 +64,8 @@ the usual quest, faction and instance requirements.
 
 If the option is missing, the leg reports `gossip_option_unavailable` and the
 planner can try another route. After the final choice, the client waits for
-the realm's map transfer and returns the observed position. When the realm
-sends no matching transfer, the leg reports `portal_unconfirmed`.
+the realm's map transfer or an explicit abort for the attempted map. A
+confirmed transfer returns the observed position.
 Use [NPC conversations](gossip.md) to choose a paid or coded option manually.
 
 The exporter recognises SmartAI actions that teleport the player directly
