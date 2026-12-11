@@ -48,6 +48,35 @@ class TravelPlannerTests(unittest.TestCase):
         route = travel.plan_route(portals, 0, (0, 0, 0), 2, destination=(101, 0, 0))
         self.assertEqual(route, [portals[1]])
 
+    def test_shallow_trigger_reuses_the_lower_lift_during_approach(self):
+        start = (0, -10, 125.146)
+        trigger = AreaTrigger(4560, 530, (0, 0, 125.240), 1, 0, (8.333, 9.583, 0.4444), 0)
+        portal = Portal(trigger, "Legion Teleporter", 530, (-100, 100, 201.25), spell_id=37387)
+        events = []
+
+        def nav_path(origin, goal, *, allow_partial=False, z_lift=0.5):
+            return [origin, (*goal[:2], 125.141 + z_lift)], "ok"
+
+        def walk(goal, _range, _verb, _args, *, pathfinder, allow_ground_links, defer_area_trigger, **kwargs):
+            self.assertFalse(allow_ground_links)
+            self.assertEqual(defer_area_trigger, trigger.id)
+            path, _ = pathfinder(start, goal())
+            self.assertTrue(trigger.contains(path[-1]))
+            world.pos = path[-1]
+            events.append("stopped")
+            return "ok"
+
+        def observe():
+            self.assertEqual(events, ["stopped", 0.25])
+            self.assertTrue(trigger.contains(world.pos))
+            play.teleport_arrival = {"map_id": 530, "kind": "same_map", "position": portal.destination}
+
+        play = SimpleNamespace(nav_path=Mock(side_effect=nav_path), walk_to=walk, is_dead=lambda: False,
+                               teleport_arrival=None, transfer_aborts={}, pending_worldport=None)
+        world = SimpleNamespace(pos=start, map_id=530, play=play, pump=events.append, _observe_walk_area_triggers=observe)
+        self.assertEqual(travel._cross(world, portal, lambda: 10)["status"], "arrived")
+        self.assertEqual([call.kwargs["z_lift"] for call in play.nav_path.call_args_list], [0.1111, 0.1111])
+
     def test_entering_trigger_without_realm_arrival_is_unconfirmed(self):
         portal = edge(3, 0, 0, 2, 0)
         play = SimpleNamespace(cross_map_arrival=None, pending_worldport=None, transfer_aborts={},
@@ -410,6 +439,48 @@ INSERT INTO areatrigger_scripts VALUES
         self.assertEqual(exit_portal.trigger.id, 5700)
         self.assertEqual(exit_portal.destination, (-482.01, 2211.44, 541.2))
         self.assertIsNone(exit_portal.blocked_destination)
+
+
+    def test_legion_teleporter_joins_native_spells_and_filters_by_faction(self):
+        dump = """INSERT INTO areatrigger_teleport VALUES (99,'Other',1,1,2,3,0);
+INSERT INTO areatrigger_scripts VALUES (4560,'at_legion_teleporter');
+INSERT INTO spell_target_position VALUES
+(37387,0,530,-2832.71,1950.02,201.25,4.06),
+(37389,0,530,-2742.77,2727,124.81,5.29);
+"""
+        trigger = edge(4560, 530, 0, 530, 1).trigger
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            source = directory / "world.sql"
+            source.write_text(dump, encoding="utf-8")
+            output = directory / FILENAME
+            output.write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            self.assertEqual(load_portals(directory, (trigger,)), [])
+            portals = load_portals(directory, (trigger,), {(37387, 0), (37389, 0)})
+            source.write_text(dump.replace("at_legion_teleporter", "another_script"), encoding="utf-8")
+            output.write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            self.assertEqual(load_portals(directory, (trigger,), {(37387, 0), (37389, 0)}), [])
+
+        alliance, horde = portals
+        self.assertNotEqual(alliance.key, horde.key)
+        self.assertEqual(alliance.destination, (-2832.71, 1950.02, 201.25))
+        self.assertEqual(horde.destination, (-2742.77, 2727, 124.81))
+        self.assertEqual(travel.describe_leg(alliance)["required_quest_id"], 10589)
+        self.assertEqual(travel.describe_leg(horde)["required_quest_id"], 10604)
+        catalog = SimpleNamespace(travel_portals=portals, transport_routes=())
+        self.assertEqual(travel.available_edges(catalog, 1, include_same_map=True), [alliance])
+        self.assertEqual(travel.available_edges(catalog, 10, include_same_map=True), [horde])
+        self.assertEqual(travel.available_edges(catalog, 24, include_same_map=True), [])
+
+    def test_a_known_missing_portal_quest_is_reported_before_movement(self):
+        trigger = edge(4560, 530, 0, 530, 1).trigger
+        portal = Portal(trigger, "Legion Teleporter", 530, (100, 0, 0), required_quest=10589)
+        progress = SimpleNamespace(completed=Mock(return_value=False))
+        player = SimpleNamespace(walk_to=Mock())
+        world = SimpleNamespace(pos=(0, 0, 0), map_id=530, quest_progress=progress, play=player)
+        self.assertEqual(travel._cross(world, portal, lambda: 15), {"status": "quest_required"})
+        progress.completed.assert_called_once_with(10589)
+        player.walk_to.assert_not_called()
 
 
 class ClickablePortalTests(unittest.TestCase):

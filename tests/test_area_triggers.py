@@ -60,6 +60,18 @@ class AreaTriggerTests(unittest.TestCase):
         self.assertEqual(tracker.observe(1, (10, 0, 0)), [])
         self.assertEqual(tracker.observe(1, (8, 0, 0)), [(198, True)])
 
+    def test_deferring_one_enter_preserves_other_crossings(self):
+        start, inside = (10, 0, 0), (2, 0, 0)
+        tracker = AreaTriggerTracker([
+            AreaTrigger(4560, 530, (0, 0, 0), 0, 5, (0, 0, 0), 0),
+            AreaTrigger(9, 530, (0, 0, 0), 0, 4, (0, 0, 0), 0),
+        ])
+        self.assertEqual(tracker.observe(530, start), [])
+        self.assertEqual(tracker.observe(530, inside, defer_enter=4560), [(9, True)])
+        self.assertEqual(tracker.observe(530, inside), [(4560, True)])
+        self.assertEqual(tracker.observe(530, inside), [])
+        self.assertEqual(tracker.observe(530, start, defer_enter=4560), [(9, False), (4560, False)])
+
     def test_explicit_walk_uses_shared_trigger_tracking_during_and_after_movement(self):
         depot = AreaTrigger(9012, 1105, (0.0, 0.0, 0.0), 0, 5.0, (0, 0, 0), 0)
         events = []

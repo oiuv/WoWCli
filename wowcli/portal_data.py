@@ -6,6 +6,7 @@ import math
 import re
 
 from wowcli.creature_portals import export_creature_portals, load_creature_portals
+from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameobject_portals import export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
@@ -16,6 +17,9 @@ FILENAME = "travel-portals.json"
 BUILD = 18414
 ICECROWN_SPIRE_ENTRANCE = 5698
 ICECROWN_SPIRE_EXIT = 5700
+LEGION_TELEPORTER = 4560
+# AreaTrigger_at_legion_teleporter checks these quest and spell IDs.
+LEGION_RETURNS = {"alliance": (10589, 37387), "horde": (10604, 37389)}
 INSERT = re.compile(rb"^\s*INSERT\s+INTO\s+\x60?areatrigger_teleport\x60?\s+VALUES\b", re.I)
 NUMBER = rb"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
 ROW = re.compile(
@@ -31,10 +35,14 @@ class Portal:
     target_map: int
     destination: tuple[float, float, float]
     blocked_destination: tuple[float, float, float] | None = None
+    required_faction: str | None = None
+    required_quest: int | None = None
+    spell_id: int | None = None
 
     @property
     def key(self):
-        return "area_trigger", self.trigger.id
+        base = "area_trigger", self.trigger.id
+        return (*base, self.required_faction) if self.required_faction is not None else base
 
     @property
     def source_map(self):
@@ -84,9 +92,21 @@ def export_portals(lines):
     return {"build": BUILD, "portals": portals}
 
 
-def _spire_trigger_scripts(lines):
-    return {int(trigger): script for _, (trigger, script) in iter_insert_rows(lines, {b"areatrigger_scripts"})
-            if int(trigger) in (ICECROWN_SPIRE_ENTRANCE, ICECROWN_SPIRE_EXIT)}
+def _scripted_trigger_data(lines):
+    scripts, positions = {}, {}
+    spell_ids = {spell for _, spell in LEGION_RETURNS.values()}
+    for table, fields in iter_insert_rows(lines, {b"areatrigger_scripts", b"spell_target_position"}):
+        if table == b"areatrigger_scripts":
+            trigger = int(fields[0])
+            if trigger in {ICECROWN_SPIRE_ENTRANCE, ICECROWN_SPIRE_EXIT, LEGION_TELEPORTER}:
+                scripts[trigger] = fields[1]
+        else:
+            spell = int(fields[0])
+            if spell in spell_ids and fields[1] == "0":
+                point = list(map(float, fields[3:6]))
+                if len(point) == 3 and all(map(math.isfinite, point)) and any(point):
+                    positions[spell] = (int(fields[2]), point)
+    return scripts, positions
 
 
 def _export_spire_transfers(portals, scripts):
@@ -102,9 +122,24 @@ def _export_spire_transfers(portals, scripts):
             portal["same_map"] = True
 
 
+def _export_legion_returns(portals, scripts, positions):
+    if scripts.get(LEGION_TELEPORTER) != "at_legion_teleporter":
+        return
+    if any(portal["trigger_id"] == LEGION_TELEPORTER for portal in portals):
+        return  # A realm with a static fallback needs to retain that route.
+    for faction, (quest, spell) in LEGION_RETURNS.items():
+        if spell in positions:
+            target_map, destination = positions[spell]
+            portals.append({"trigger_id": LEGION_TELEPORTER, "name": "Legion Teleporter",
+                            "target_map": target_map, "destination": destination, "same_map": True,
+                            "required_faction": faction, "required_quest": quest, "spell_id": spell})
+
+
 def read_dump(path):
     result = read_world_dump(path, export_portals)
-    _export_spire_transfers(result["portals"], read_world_dump(path, _spire_trigger_scripts))
+    scripts, positions = read_world_dump(path, _scripted_trigger_data)
+    _export_spire_transfers(result["portals"], scripts)
+    _export_legion_returns(result["portals"], scripts, positions)
     result["gameobjects"] = read_world_dump(path, export_objects)
     result["gossip"] = read_world_dump(path, export_gossip_portals)
     result.update(read_world_dump(path, export_creature_portals))
@@ -146,9 +181,19 @@ def load_portals(directory, triggers, teleport_effects=()):
         points = (coordinates,) if blocked is None else (coordinates, blocked)
         if map_id < 0 or any(len(point) != 3 or not all(map(math.isfinite, point)) for point in points):
             raise ValueError(f"invalid portal destination in {FILENAME}")
+        faction, quest, spell = (row.get(key) for key in ("required_faction", "required_quest", "spell_id"))
+        if faction is not None and faction not in FACTION_BY_RACE.values():
+            raise ValueError(f"invalid portal faction in {FILENAME}")
+        if quest is not None and (type(quest) is not int or quest <= 0):
+            raise ValueError(f"invalid portal quest in {FILENAME}")
+        if spell is not None:
+            if type(spell) is not int or spell <= 0:
+                raise ValueError(f"invalid area-trigger teleport spell in {FILENAME}")
+            if (spell, 0) not in teleport_effects:
+                continue
         trigger = by_id.get(trigger_id)
         if trigger_id > 0 and trigger is not None and (trigger.map_id != map_id or row.get("same_map") is True):
-            portals.append(Portal(trigger, name, map_id, coordinates, blocked))
+            portals.append(Portal(trigger, name, map_id, coordinates, blocked, faction, quest, spell))
     try:
         portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects))
     except (KeyError, TypeError, ValueError) as exc:

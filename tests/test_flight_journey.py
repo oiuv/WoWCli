@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from wowcli.gameplay import flight_journey, travel
+from wowcli.gameplay.area_triggers import AreaTrigger
+from wowcli.portal_data import Portal
 
 
 class FlightJourneyTests(unittest.TestCase):
@@ -17,9 +19,8 @@ class FlightJourneyTests(unittest.TestCase):
 
     def test_cross_map_preview_ranks_exit_using_xy_and_moves_no_character(self):
         def crossing(id_, exit_x):
-            return SimpleNamespace(key=("area_trigger", id_), name="Portal", source_map=0, target_map=530,
-                                   entrance=(0.0, 0.0, 0.0), destination=(exit_x, 0.0, 125.0),
-                                   trigger=SimpleNamespace(id=id_))
+            trigger = AreaTrigger(id_, 0, (0.0, 0.0, 0.0), 0, 2.0, (0.0, 0.0, 0.0), 0.0)
+            return Portal(trigger, "Portal", 530, (exit_x, 0.0, 125.0))
         farther, nearer = crossing(1, 300.0), crossing(2, 100.0)
         world = SimpleNamespace(map_id=0, pos=(0.0, 0.0, 0.0), client_catalog=Mock(), char_race=1,
                                 play=SimpleNamespace(pending_worldport=None, walk_to=Mock()))

@@ -90,6 +90,33 @@ returned to Blackrock Mountain through the native exit with
 reward state. After returning, the attuned character logged out. The
 unattuned character was in combat when the realm refused logout.
 
+## Shadowmoon Valley Legion Teleporter
+
+Re-export `travel-portals.json` to include the Legion Teleporter. Near
+the teleporter, use the command for your faction after claiming the
+reward for Gaining Access.
+
+| Faction | Quest ID | Command |
+| --- | --- | --- |
+| Alliance | 10589 | `travel-to 530 -2832.71,1950.02,201.25` |
+| Horde | 10604 | `travel-to 530 -2742.77,2727,124.81` |
+
+Use `travel-route` with the same destination to preview the trigger,
+the required quest, and the expected landing. When `quest-journal`
+shows `rewarded_bit=false` for that quest, the leg returns
+`quest_required`. If the quest bit is unavailable, the client waits
+for the realm's decision at the trigger. The client stops in the
+trigger before the realm casts the spell, then confirms the landing
+from the realm's same-map position update.
+
+On an isolated 5.4.8 realm, ordinary Alliance and Horde characters
+walked into the same trigger and arrived at their respective
+destinations. The fixture placed the characters near the trigger,
+disabled nearby creature spawns, and set the two quest reward states.
+An unrewarded character received `quest_required` before moving.
+Another unrewarded character with no local quest mapping reached
+the trigger and stayed there without a teleport.
+
 ## Dialogue teleports
 
 A leg with `kind=gossip` identifies its NPC or object, spawn ID and the

@@ -52,6 +52,7 @@ import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
 from wowcli import characters, session
+from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import culling, world_states
@@ -288,10 +289,8 @@ GROUP_UPDATE_FIELDS = [
 LANG_UNIVERSAL = 0
 LANG_ORCISH = 1
 LANG_COMMON = 7
-HORDE_RACES = {2, 5, 6, 8, 9, 10, 26}     # orc, undead, tauren, troll, goblin, blood elf, pandaren(h)
-RACE_LANGUAGE = {race: LANG_ORCISH for race in HORDE_RACES}
-for _r in (1, 3, 4, 7, 11, 22, 25):        # human, dwarf, night elf, gnome, draenei, worgen, pandaren(a)
-    RACE_LANGUAGE[_r] = LANG_COMMON
+RACE_LANGUAGE = {race: LANG_ORCISH if faction == "horde" else LANG_COMMON
+                 for race, faction in FACTION_BY_RACE.items()}
 
 # Battleground objective world states. These are what the client's scoreboard reads, so
 # watching them is end-to-end proof that an objective actually changed hands - no server-side
@@ -3445,7 +3444,7 @@ class WorldClient:
         log("walk complete at (%.1f, %.1f, %.1f)" % (cx, cy, cz))
         self._observe_walk_area_triggers()
 
-    def _observe_walk_area_triggers(self):
+    def _observe_walk_area_triggers(self, *, defer_enter=None):
         if self.pos is None or self.map_id is None or self.move_guid not in (None, self.char_guid):
             return
         if self.on_transport or self.play.on_taxi() or self.play.is_dead():
@@ -3460,7 +3459,7 @@ class WorldClient:
                     for trigger_id, info in KNOWN_AREATRIGGERS.items()
                 ]
             self._walk_trigger_tracker = AreaTriggerTracker(triggers)
-        for trigger_id, entered in self._walk_trigger_tracker.observe(self.map_id, self.pos):
+        for trigger_id, entered in self._walk_trigger_tracker.observe(self.map_id, self.pos, defer_enter=defer_enter):
             self.areatrigger(trigger_id, entered=entered)
 
     # --- S2 (issue #191): area triggers --------------------------------------
@@ -7965,7 +7964,7 @@ class PlayState:
             self.w.move_face(o)
 
     # ------------------------------------------------------------------ movement
-    def nav_path(self, start, end, *, step=None, allow_partial=True):
+    def nav_path(self, start, end, *, step=None, allow_partial=True, z_lift=NAV_Z_LIFT):
         nav = nav_module()
         if nav is None:
             return None, "nonav"
@@ -7981,15 +7980,16 @@ class PlayState:
             return None, "error"
         if not pts:
             return None, "nopath"
-        # the mesh z is the raw ground surface: send positions NAV_Z_LIFT above it like the server's own paths
-        out = [(float(p[0]), float(p[1]), float(p[2]) + NAV_Z_LIFT) for p in pts]
+        # The mesh z is the raw ground surface. The default lift follows the server's own paths.
+        out = [(float(p[0]), float(p[1]), float(p[2]) + z_lift) for p in pts]
         if status == "partial":
             log("NAV partial path (%d points) toward (%.1f, %.1f, %.1f); the rest is a straight line"
                 % (len(out), end[0], end[1], end[2]))
         return out, status
 
     def walk_to(self, goal_fn, stop_range, verb, args, timeout=300.0, stuck_s=30.0, abort_fn=None, quest=None,
-                repath=4.0, fail="stuck", require_path=False, allow_ground_links=True, pathfinder=None):
+                repath=4.0, fail="stuck", require_path=False, allow_ground_links=True, pathfinder=None,
+                defer_area_trigger=None):
         """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the run speed,
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
         more than `repath` yd or the server moves this character. Returns ok | gone | abort; on no progress it
@@ -8158,7 +8158,10 @@ class PlayState:
                 w.move_forward((x, y, z), o)
                 w.pump(dt)
                 if w.map_id == map_id:
-                    w._observe_walk_area_triggers()
+                    if defer_area_trigger is None:
+                        w._observe_walk_area_triggers()
+                    else:
+                        w._observe_walk_area_triggers(defer_enter=defer_area_trigger)
         finally:
             if moving and w.map_id == map_id:
                 w.move_stop()

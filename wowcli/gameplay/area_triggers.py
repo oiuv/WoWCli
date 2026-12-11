@@ -58,12 +58,14 @@ class AreaTriggerTracker:
         self.map_id = None
         self.inside.clear()
 
-    def observe(self, map_id, position):
+    def observe(self, map_id, position, *, defer_enter=None):
         previous = self.inside if map_id == self.map_id else set()
         current = {
             trigger.id for trigger in self.by_map.get(map_id, ())
             if trigger.contains(position)
         }
+        if defer_enter is not None and defer_enter not in previous:
+            current.discard(defer_enter)
         self.map_id, self.inside = map_id, current
         return [(trigger_id, False) for trigger_id in sorted(previous - current)] + [
             (trigger_id, True) for trigger_id in sorted(current - previous)

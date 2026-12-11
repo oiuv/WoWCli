@@ -8,6 +8,7 @@ import struct
 import time
 
 from wowcli.creature_portals import CreaturePortal
+from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import gossip, transport_ride, transports, vehicle_ride
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
@@ -208,7 +209,14 @@ def describe_leg(portal):
         if portal.possible_arrivals:
             result["possible_arrivals"] = portal.possible_arrivals
         return result
-    return dict(result, trigger_id=portal.trigger.id)
+    result["trigger_id"] = portal.trigger.id
+    if portal.spell_id is not None:
+        result["spell_id"] = portal.spell_id
+    if portal.required_faction is not None:
+        result["required_faction"] = portal.required_faction
+    if portal.required_quest is not None:
+        result["required_quest_id"] = portal.required_quest
+    return result
 
 
 def _near_side(trigger, position):
@@ -225,10 +233,21 @@ def _near_side(trigger, position):
     return x + dx * ratio, y + dy * ratio
 
 
+def _trigger_pathfinder(play, trigger):
+    if trigger.shape != 1 or not 0 < trigger.box[2] < 1.0:
+        return None
+    # A regular navigation lift can place the character above a shallow trigger.
+    lift = trigger.box[2] / 4
+    return lambda start, end: play.nav_path(start, end, allow_partial=False, z_lift=lift)
+
+
 def reachable_trigger(world, trigger, position):
+    pathfinder = _trigger_pathfinder(world.play, trigger)
     for x, y in dict.fromkeys((_near_side(trigger, position), trigger.center[:2])):
         for height in dict.fromkeys((position[2], trigger.center[2])):
-            path, _ = world.play.nav_path(position, (x, y, height), allow_partial=False)
+            goal = (x, y, height)
+            path, _ = (pathfinder(position, goal) if pathfinder else
+                       world.play.nav_path(position, goal, allow_partial=False))
             if path and trigger.contains(path[-1]):
                 return path[-1]
     return None
@@ -277,6 +296,8 @@ def _wait_arrival(world, portal, previous, remaining):
 
 
 def _cross(world, portal, remaining):
+    if portal.required_quest is not None and world.quest_progress.completed(portal.required_quest) is False:
+        return {"status": "quest_required"}
     play = world.play
     previous = _portal_snapshot(play, portal)
     trigger = portal.trigger
@@ -290,9 +311,16 @@ def _cross(world, portal, remaining):
             return {"status": "timed_out"}
         if goal is None:
             return {"status": "entrance_unreachable"}
+        pathfinder = _trigger_pathfinder(play, trigger)
+        options = {"pathfinder": pathfinder, "allow_ground_links": False} if pathfinder else {}
+        if portal.spell_id is not None:
+            options["defer_area_trigger"] = trigger.id
         play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
                      abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
-                     fail="return", require_path=True)
+                     fail="return", require_path=True, **options)
+        if portal.spell_id is not None and remaining() and world.map_id == trigger.map_id and trigger.contains(world.pos):
+            # Movement and area triggers run on separate update queues. Let the stop reach the map thread first.
+            world.pump(min(0.25, remaining()))
     if play.is_dead():
         return {"status": "character_unavailable"}
     if remaining() and world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
@@ -541,10 +569,12 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
 
 
 def available_edges(catalog, race=None, *, include_same_map=False):
+    faction = FACTION_BY_RACE.get(race)
     try:
         portals = [portal for portal in catalog.travel_portals
                    if (include_same_map or portal.source_map != portal.target_map)
-                   and (not isinstance(portal, GossipPortal) or portal.required_race in (None, race))]
+                   and getattr(portal, "required_race", None) in (None, race)
+                   and getattr(portal, "required_faction", None) in (None, faction)]
     except (OSError, ValueError, struct.error):
         portals = []
     legs = transport_ride.ride_legs if include_same_map else transport_ride.cross_map_legs
