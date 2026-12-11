@@ -424,8 +424,19 @@ from `pvp-status`. An assault or defense is confirmed by the matching
 realm ownership change and personal graveyard or tower counter. Enemy
 attacks can interrupt Opening. Clear the guards or have a teammate draw
 their attention before trying again. A burned tower reports
-`objective_destroyed`. The mines are captured by defeating
-their foremen. Use `pvp-status refresh` for the individual objective counters.
+`objective_destroyed`. Use `pvp-status refresh` for the individual flag counters.
+
+The `alterac_mines` list gives each mine's owner, position and current
+foreman's entry. It includes the GUID when that foreman is visible.
+Use `pvp-capture irondeep_mine` or `pvp-capture coldtooth_mine`
+to follow the ground route to the mine and fight its current foreman.
+`pvp_capture_result` reports `captured` when the realm confirms
+control for your team. This build keeps the personal mine counter
+unchanged when the foreman dies.
+The current extracted navmesh has gaps at the Horde start cave exit
+and on the route from the Alliance start to Coldtooth. If the client
+reports `mine_chief_unreachable`, move to a connected route near the
+mine before starting the capture.
 
 ## Protocol
 
@@ -689,6 +700,15 @@ reported `objective_destroyed`. The isolated realm used GM positioning to
 shorten travel and set the guards to passive for the full capture run.
 A separate run with active guards confirmed that an interrupted Opening
 returned `cast_rejected`.
+
+In a separate 5.4.8 match, an Arms warrior from each faction used
+`pvp-capture` to take a neutral mine. Alliance and Horde then retook the
+opposing mines with an Arms warrior and a Protection warrior on each
+side. All four captures confirmed the new owner and replacement
+foreman. The personal mine counter stayed at zero on both teams.
+A test GM provided level-appropriate gear and set the starting
+positions about 25 yards from the foremen. The foremen and their
+guards used the realm's normal health and combat settings.
 
 Four ordinary players entered Alterac Valley on an isolated 5.4.8 realm.
 Alliance captured Snowfall Graveyard and defended Stoneheart Bunker after a

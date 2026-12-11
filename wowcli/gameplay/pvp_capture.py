@@ -22,6 +22,8 @@ _BANNER_LOCKS = {pvp_conquest.MAP_ID: pvp_conquest.banner_locked, pvp_strand.MAP
 
 def default_timeout(point):
     name = point.lower().replace("-", "_")
+    if name in pvp_alterac.MINES:
+        return pvp_alterac.DEFAULT_MINE_TIMEOUT
     return pvp_eye.DEFAULT_CAPTURE_TIMEOUT if name in pvp_eye.POINT_POSITIONS else DEFAULT_TIMEOUT
 
 
@@ -80,6 +82,8 @@ def _capture(world, point, timeout):
         return {"status": "already_held", "state": state, "team": team}
     if starting_map == pvp_eye.MAP_ID:
         return pvp_eye.capture(world, point, team, remaining, availability_error)
+    if starting_map == pvp_alterac.MAP_ID and point in pvp_alterac.MINES:
+        return pvp_alterac.capture_mine(world, point, team, remaining, availability_error)
     if state == "destroyed":
         return {"status": "objective_destroyed", "state": state, "team": team}
     if banner_locked and banner_locked(point, match.objective_icons):
@@ -169,6 +173,8 @@ def execute(world, args):
         points = pvp_deepwind.MINE_POSITIONS
     elif map_id == pvp_eye.MAP_ID:
         points = pvp_eye.POINT_POSITIONS
+    elif map_id == pvp_alterac.MAP_ID:
+        points = (*pvp_alterac.BANNER_POSITIONS, *pvp_alterac.MINES)
     elif map_id in _BANNER_MAPS:
         points = _BANNER_MAPS[map_id][0]
     else:

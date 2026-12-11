@@ -1163,6 +1163,18 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(objectives["dun_baldar_south_bunker"], "destroyed")
         self.assertEqual(objectives["alliance_reinforcements"], 526)
 
+        anchor = pvp_alterac.MINES["irondeep_mine"][0]
+        self.world.pos = anchor
+        self.world.play.objs = {
+            101: SimpleNamespace(guid=101, kind="unit", entry=11657,
+                                 alive=lambda: True, position=lambda: anchor),
+            102: SimpleNamespace(guid=102, kind="unit", entry=13078,
+                                 alive=lambda: True, position=lambda: anchor),
+        }
+        mines = self.match.snapshot(self.world)["alterac_mines"]
+        self.assertEqual([(mine["point"], mine["chief_entry"], mine["chief_guid"]) for mine in mines],
+                         [("irondeep_mine", 13078, "102"), ("coldtooth_mine", None, None)])
+
 
 class OutdoorBattlefieldTests(unittest.TestCase):
     def setUp(self):

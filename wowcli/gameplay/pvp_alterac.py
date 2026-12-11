@@ -1,9 +1,21 @@
-"""Alterac Valley reinforcement counters and named objective icons."""
+"""Alterac Valley objectives, army strength, and mine captures."""
+
+import math
 
 from wowcli.gameplay import pvp_banners
 
 
 MAP_ID = 30
+DEFAULT_MINE_TIMEOUT = 420
+_MINE_ENGAGE_RANGE = 3.0
+_MINE_CONFIRM_WAIT = 6.0
+# The realm spawns the current owner's chief at the same position after each capture.
+MINES = {
+    "irondeep_mine": ((865.554, -438.735, 50.7333),
+                     {"neutral": 11657, "alliance_controlled": 13078, "horde_controlled": 13079}),
+    "coldtooth_mine": ((-848.902, -92.931, 68.6325),
+                      {"neutral": 11677, "alliance_controlled": 13086, "horde_controlled": 13088}),
+}
 WORLD_FIELDS = {
     3127: "alliance_reinforcements", 3128: "horde_reinforcements",
     3134: "alliance_reinforcements_visible", 3133: "horde_reinforcements_visible",
@@ -85,3 +97,111 @@ def visible_banners(world, objectives):
 
 def capture_counter(point):
     return "towers" if point in _TOWERS else "graveyards"
+
+
+def _chief(world, entry, anchor):
+    if entry is None:
+        return None
+    return min((obj for obj in world.play.objs.values()
+                if obj.kind == "unit" and obj.entry == entry and obj.alive() and obj.position() is not None),
+               key=lambda obj: math.dist(obj.position(), anchor), default=None)
+
+
+def mines_snapshot(world, objectives):
+    result = []
+    for point, (anchor, entries) in MINES.items():
+        state = objectives.get(point)
+        entry = entries.get(state)
+        chief = _chief(world, entry, anchor)
+        row = {"point": point, "state": state, "position": anchor,
+               "chief_entry": entry, "chief_guid": str(chief.guid) if chief else None}
+        if chief:
+            row["chief_position"] = chief.position()
+            if world.pos is not None:
+                row["chief_distance"] = round(math.dist(world.pos, chief.position()), 2)
+        result.append(row)
+    return result
+
+
+def capture_mine(world, point, team, remaining, availability_error):
+    play = world.play
+    match = world.pvp_match
+    anchor, entries = MINES[point]
+    held = team + "_controlled"
+
+    def owner():
+        return match.objective_icons.get(point)
+
+    def blocked():
+        if play.is_dead() and world.map_id == MAP_ID:
+            return "character_died"
+        if error := availability_error():
+            return error
+        if play.pending_worldport is not None or world.pos is None:
+            return "character_unavailable"
+        if match.scoreboard and match.scoreboard["finished"]:
+            return "match_finished"
+        if not remaining():
+            return "timed_out"
+        return None
+
+    def current_chief():
+        return _chief(world, entries.get(owner()), anchor)
+
+    def destination():
+        chief = current_chief()
+        return chief.position() if chief else anchor
+
+    if error := blocked():
+        return {"status": error, "team": team}
+    play._wait(lambda: blocked() or owner() in entries, min(3, remaining()))
+    result = {"team": team, "previous_state": owner()}
+    if error := blocked():
+        return dict(result, status=error)
+    if owner() not in entries:
+        return dict(result, status="mine_state_unconfirmed")
+
+    def stop_approach():
+        return blocked() or owner() == held
+
+    walked = play.walk_to(destination, _MINE_ENGAGE_RANGE, "pvp-capture", [point], timeout=remaining(),
+                          abort_fn=stop_approach, fail="return", require_path=True)
+    if error := blocked():
+        return dict(result, status=error, state=owner())
+    if owner() == held:
+        return dict(result, status="already_held", state=held)
+    if walked != "ok":
+        return dict(result, status="mine_chief_unreachable", state=owner())
+
+    play._wait(lambda: stop_approach() or current_chief() is not None, min(3, remaining()))
+    if error := blocked():
+        return dict(result, status=error, state=owner())
+    before = owner()
+    if before == held:
+        return dict(result, status="already_held", state=held)
+    chief = current_chief()
+    if chief is None or not chief.attackable():
+        return dict(result, status="mine_chief_unavailable", state=before)
+    if math.dist(world.pos, chief.position()) > _MINE_ENGAGE_RANGE + 1:
+        return dict(result, status="mine_chief_unreachable", state=before)
+
+    result.update(previous_state=before, chief_guid=str(chief.guid), chief_entry=chief.entry)
+    combat = play.fight("pvp-capture", [point], chief.guid, min(20, remaining()),
+                       abort_fn=lambda: blocked() or owner() != before)
+    if world.map_id == MAP_ID and not play.is_dead():
+        world.attack_stop()
+        if chief.guid in play.auto_shot:
+            world.cancel_auto_repeat()
+            play.auto_shot.discard(chief.guid)
+    play._wait(lambda: blocked() or owner() != before, min(_MINE_CONFIRM_WAIT, remaining()))
+    state = owner()
+    result["state"] = state
+    if state == held and world.map_id == MAP_ID:
+        # HandleKillUnit changes the team world state. The 18414 core does not update MinesCaptured here.
+        return dict(result, status="captured")
+    result["combat_result"] = combat
+    if error := blocked():
+        return dict(result, status=error)
+    if state != before:
+        return dict(result, status="mine_owner_changed")
+    return dict(result, status="objective_unconfirmed")
