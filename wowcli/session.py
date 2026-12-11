@@ -78,6 +78,7 @@ COMMAND_HELP = {
                        "instance-visit VISIT_ID", "scenario-state", "scenario-pois [all]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
+            "pvp-supplies MINE accept|collect|turn-in [timeout=SECONDS]",
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
             "pvp-relic [timeout=SECONDS]",
             "pvp-gunship board|cannon|jump [timeout=SECONDS]",

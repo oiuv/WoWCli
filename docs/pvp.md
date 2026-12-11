@@ -441,6 +441,18 @@ gate to open. The `ground_link_progress` event reports
 `waiting_for_gate` and `crossed`. The same connections are available
 to `travel-to 30 X,Y,Z`.
 
+Use `pvp-supplies irondeep_mine accept` or
+`pvp-supplies coldtooth_mine accept` to take the matching quest from
+your faction's quartermaster. Use `collect` once your faction controls the
+named mine, then `turn-in` after collecting ten supplies. The command
+reports the number in your bags, the boxes looted and the quest reward
+receipt. A partial collection can be resumed with another `collect`.
+
+In this realm revision, two Coldtooth crates spawn in the south and ten
+alongside Irondeep crates in the north. If collection stops after two,
+keep Coldtooth under your faction's control and resume `collect` near the
+remaining crates in Irondeep. Nearby enemies can interrupt opening a crate.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -723,6 +735,16 @@ from the starting cave, crossed both links and captured the mine.
 The isolated navigation realm reduced automatic creature aggro.
 The players started at their native positions, and the gate opened
 through the realm's battleground start.
+
+In separate isolated 5.4.8 matches, ordinary Alliance and Horde characters
+accepted all four mine supply quests. The command refused early turn-ins
+and pickup from neutral mines. Alliance looted ten Irondeep boxes and
+completed quest 5892. Horde looted two Coldtooth boxes in the south, captured
+Irondeep, looted eight more in the north, and completed quest 5893.
+Both characters received a server reward receipt, and all ten quest items
+were removed from each bag. A test GM provided gear and positioned the
+characters near the mines and quartermasters. The fixture reduced automatic
+creature aggro and kept the original crate spawns and loot.
 
 Four ordinary players entered Alterac Valley on an isolated 5.4.8 realm.
 Alliance captured Snowfall Graveyard and defended Stoneheart Bunker after a
