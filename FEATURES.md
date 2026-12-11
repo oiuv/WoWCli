@@ -6,8 +6,8 @@
 
 - 场景战役地图标记与可选目标回执（服务端未调用 `LoadScenarioPOI`；A Brewing Storm 限时目标未上报完成）
 - 更多战场地图的具名实时目标
-- 冬拥湖墓地复活（联盟营地和 Sunken Ring 的幽灵未收到引导者 `31842`）
-- 托尔巴拉德墓地复活（Ironclad Garrison 释放后未找到可用引导者 `45068`）
+- 冬拥湖墓地复活（Sunken Ring 的引导者 `31842` 已刷新，但与幽灵不在同一相位）
+- 托尔巴拉德墓地复活（Baradin Hold、Ironclad Garrison 的引导者服务端判定可见，客户端未收到对象）
 - 赞加沼泽侦察兵发旗（`HandleGossipOption` 把 NPC entry 与槽位 0/1 比较，选旗后未获得光环）
 - 小宠物玩家对战（匹配请求只返回 `queued`，服务端未匹配或创建对战）
 
