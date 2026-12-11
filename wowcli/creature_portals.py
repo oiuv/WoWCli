@@ -29,6 +29,35 @@ VORTEX_SHORTCUTS = (
 )
 
 
+GATE_MAP = 962
+GATE_ROPE = 64710
+GATE_ROPE_SEAT = 64740
+GATE_ROPE_SCRIPT = "npc_gss_rope"
+GATE_WALL_ARTILLERY = 66904
+GATE_WALL_ARTILLERY_SCRIPT = "vehicle_artillery_to_wall"
+GATE_JUMP_LANDING = 59481  # Jump to Wall (131497) targets the nearest landing marker.
+GATE_ROPE_APPROACH_DISTANCE = 4.0
+
+
+def _gate_wall_ride(entry, script, entrance, orientation, jump_landings, clickable):
+    route = {"ride_trigger": "spellclick"}
+    if entry == GATE_ROPE and script == GATE_ROPE_SCRIPT:
+        # npc_gss_rope offsets the seat. npc_gss_rope_seat ejects 10 yards east.
+        x, y, z = entrance
+        orientation = float(orientation)
+        dx, dy = math.cos(orientation), math.sin(orientation)
+        destination = x + 1.85 * dx + 10, y + 1.85 * dy, 296.1
+        # The ropes hover beyond the walkable wall. Approach from the inside lip.
+        route["approach_point"] = x - GATE_ROPE_APPROACH_DISTANCE * dx, y - GATE_ROPE_APPROACH_DISTANCE * dy, z
+        carrier, seconds = GATE_ROPE_SEAT, 10.0
+    elif entry == GATE_WALL_ARTILLERY and script == GATE_WALL_ARTILLERY_SCRIPT and clickable and jump_landings:
+        destination = min(jump_landings, key=lambda point: math.dist(entrance, point))
+        carrier, seconds = GATE_WALL_ARTILLERY, 4.0
+    else:
+        return None
+    return dict(route, destination=destination, ride_seconds=seconds, ride_carrier_entry=carrier)
+
+
 DRAGON_SOUL_SCRIPT = "npc_dragon_soul_teleport"
 # Immediate OnGossipHello landings in dragon_soul.cpp and dragon_soul.h.
 DRAGON_SOUL_LANDINGS = {
@@ -68,6 +97,8 @@ class CreaturePortal:
     ride_seconds: float = 0.0
     possible_arrivals: tuple[tuple[float, float, float], ...] = ()
     approach_point: tuple[float, float, float] | None = None
+    ride_trigger: str = "gossip_hello"
+    ride_carrier_entry: int | None = None
 
     @property
     def target_map(self):
@@ -81,7 +112,8 @@ class CreaturePortal:
 
 
 def export_creature_portals(lines):
-    entries = {entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys() | {57328, 57882, SLIPSTREAM}
+    entries = ({entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys()
+               | {57328, 57882, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING})
     templates, clickable, spawns = {}, set(), []
     vortex_instance = False
     tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template"}
@@ -98,10 +130,12 @@ def export_creature_portals(lines):
         elif table == b"npc_spellclick_spells":
             clickable.add(entry)
         elif int(fields[5]):
-            spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14]))
+            spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14], fields[14]))
 
     routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": []}
-    for spawn, entry, map_id, spawn_script, position in spawns:
+    jump_landings = [_point(position) for _, entry, map_id, _, position, _ in spawns
+                     if map_id == GATE_MAP and entry == GATE_JUMP_LANDING]
+    for spawn, entry, map_id, spawn_script, position, orientation in spawns:
         if entry not in templates:
             continue
         name, template_script = templates[entry]
@@ -114,6 +148,11 @@ def export_creature_portals(lines):
             destination, seconds = VORTEX_RIDES[spawn]
             routes["vehicle_ride"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
                                            "entrance": entrance, "destination": destination, "ride_seconds": seconds})
+            continue
+        elif map_id == GATE_MAP and (ride := _gate_wall_ride(entry, script, entrance, orientation,
+                                                             jump_landings, entry in clickable)):
+            routes["vehicle_ride"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
+                                           "entrance": entrance, **ride})
             continue
         elif entry in clickable:
             interaction = "spellclick"
@@ -151,6 +190,11 @@ def load_creature_portals(rows, interaction):
             raise ValueError("invalid vehicle ride duration")
         possible_arrivals = tuple(_point(point) for point in row.get("possible_arrivals", ()))
         approach = row.get("approach_point")
+        ride_trigger = row.get("ride_trigger", "gossip_hello")
+        carrier_entry = row.get("ride_carrier_entry")
+        carrier_entry = int(carrier_entry) if carrier_entry is not None else None
+        if ride_trigger not in ("gossip_hello", "spellclick") or (carrier_entry is not None and carrier_entry < 1):
+            raise ValueError("invalid vehicle ride interaction")
         yield CreaturePortal(spawn, entry, str(row["name"]), map_id, _point(row["entrance"]),
                              _point(row["destination"]), interaction, seconds, possible_arrivals,
-                             _point(approach) if approach is not None else None)
+                             _point(approach) if approach is not None else None, ride_trigger, carrier_entry)

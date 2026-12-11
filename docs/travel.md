@@ -344,6 +344,33 @@ the expected landing and changed the quest counter from 0/1 to 1/1.
 The flame then reported `already_lit`, and the character walked away
 from the landing with `goto-path`.
 
+### Gate of the Setting Sun wall routes
+
+Commander Ri'mok's defeat unlocks the two ropes down to the courtyard
+in map 962. The courtyard's two return artillery launchers take players
+back to the wall while the Raigonn encounter is idle. Re-export
+`travel-portals.json` from the realm's world dump to include the four rides.
+
+```text
+travel-route 962 866,2316,296.264
+travel-to 962 866,2316,296.264
+travel-route 962 914,2304.87,364.797
+travel-to 962 914,2304.87,364.797
+```
+
+The first destination is on the courtyard floor. The second is on the
+wall near the western artillery landing. The route reports a
+`vehicle_ride` leg with `trigger=spellclick` and a `vehicle_landing`
+receipt once the character is off the vehicle and the forced movement
+ends. The client then walks to the requested coordinates. An unavailable
+ride can report `portal_locked` while the client looks for another route.
+
+On an isolated build 18414 realm, an ordinary character rode both ropes
+and both return launchers and continued walking after each landing.
+A second ordinary character on a save before Ri'mok's defeat received
+`portal_locked` for both ropes. The fixture supplied the encounter saves
+and starting positions.
+
 ### Raigonn artillery
 
 Defeat Ri'mok and engage Raigonn in the Gate of the Setting Sun.

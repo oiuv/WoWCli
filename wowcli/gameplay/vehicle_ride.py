@@ -20,10 +20,15 @@ def wait_for_landing(world, portal, source_guid, remaining):
 
     def carrier():
         guid = play.vehicle_guid
-        if not play.vehicle or play.vehicle_seat is None or guid == source_guid:
+        if not play.vehicle or play.vehicle_seat is None:
+            return None
+        entry = portal.ride_carrier_entry
+        if entry == portal.entry:
+            return guid if guid == source_guid else None
+        if guid == source_guid:
             return None
         unit = play.objs.get(guid)
-        return guid if unit is not None and unit.entry == portal.entry else None
+        return guid if unit is not None and unit.entry == (entry or portal.entry) else None
 
     play._wait(lambda: interruption() or carrier(), min(BOARDING_WINDOW, remaining()))
     if error := interruption():

@@ -403,6 +403,80 @@ class CreaturePortalTests(unittest.TestCase):
         world.gossip_hello.assert_called_once_with(source.guid)
 
 
+    def test_gate_exports_rope_seat_and_cannons_to_their_nearest_markers(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        rows = [sql("npc_spellclick_spells", [66904, 46598, 1, 0])]
+        for entry, name, script in ((64710, "Rope", "npc_gss_rope"),
+                                    (66904, "Artillery", "vehicle_artillery_to_wall")):
+            template = [0] * 82
+            template[0], template[8], template[80] = entry, name, script
+            rows.append(sql("creature_template", template))
+        spawns = ((1, 64710, 962, (100, 0, 382)),
+                  (2, 66904, 962, (0, 0, 311)),
+                  (3, 66904, 962, (90, 0, 311)),
+                  (4, 59481, 962, (70, 27, 364)),
+                  (5, 59481, 962, (20, 27, 364)),
+                  (6, 59481, 1, (0, 0, 311)))
+        for spawn, entry, map_id, position in spawns:
+            row = [0] * 30
+            row[:6] = [spawn, entry, map_id, 5976, 5978, 6]
+            row[11:14], row[27] = position, ""
+            rows.append(sql("creature", row))
+
+        records = export_creature_portals(rows)
+        rides = list(load_creature_portals(records["vehicle_ride"], "vehicle_ride"))
+        self.assertEqual([(r.spawn_id, r.ride_trigger, r.ride_carrier_entry, r.destination) for r in rides], [
+            (1, "spellclick", 64740, (111.85, 0, 296.1)),
+            (2, "spellclick", 66904, (20, 27, 364)),
+            (3, "spellclick", 66904, (70, 27, 364)),
+        ])
+        self.assertEqual(rides[0].approach_point, (96, 0, 382))
+
+    def test_spellclick_rides_wait_for_the_expected_carrier_and_completed_landing(self):
+        entrance, landing = (0, 0, 0), (100, 0, 0)
+        for entry, carrier_entry, carrier_guid in ((64710, 64740, 42), (66904, 66904, 23)):
+            with self.subTest(entry=entry):
+                source = SimpleNamespace(guid=23, entry=entry, npc_flags=0, position=lambda: entrance)
+                carrier = SimpleNamespace(entry=carrier_entry)
+                portal = CreaturePortal(1, entry, "Wall ride", 962, entrance, landing, "vehicle_ride", 10,
+                                        ride_trigger="spellclick", ride_carrier_entry=carrier_entry)
+                play = SimpleNamespace(nearest=Mock(return_value=source), vehicle=False, vehicle_guid=None,
+                                       vehicle_seat=None, pending_worldport=None, own_spline=None,
+                                       teleport_arrival=None, transfer_aborts={}, is_dead=lambda: False,
+                                       objs={23: source, 42: carrier})
+                world = SimpleNamespace(map_id=962, pos=entrance, play=play, spellclick=Mock(), gossip_hello=Mock())
+                self.assertEqual(travel._cross_click(world, portal, lambda: 40), {"status": "portal_locked"})
+                world.spellclick.assert_not_called()
+                source.npc_flags = travel.NPC_SPELLCLICK_FLAG
+
+                def board(predicate, _timeout):
+                    self.assertFalse(predicate())
+                    play.vehicle, play.vehicle_seat = True, 0
+                    play.vehicle_guid = 23 if carrier_guid != 23 else 42
+                    self.assertFalse(predicate())
+                    play.vehicle_guid = carrier_guid
+                    self.assertTrue(predicate())
+
+                def land(predicate, _timeout):
+                    play.vehicle = False
+                    self.assertFalse(predicate())
+                    world.pos, play.own_spline = landing, (10, landing)
+                    self.assertFalse(predicate())
+                    play.own_spline = None
+                    self.assertTrue(predicate())
+
+                observations = iter((board, land))
+                play._wait = lambda *args: next(observations)(*args)
+                self.assertEqual(travel._cross_click(world, portal, lambda: 40), {
+                    "status": "arrived", "vehicle_guid": str(carrier_guid),
+                    "arrival": {"kind": "vehicle_landing", "map_id": 962, "position": landing},
+                })
+                world.spellclick.assert_called_once_with(source.guid)
+                world.gossip_hello.assert_not_called()
+
+
 class PortalExportTests(unittest.TestCase):
     def test_exports_only_teleport_destinations_and_decodes_mysql_labels(self):
         dump = b"""INSERT INTO other_tbl VALUES (5, 'other', 0, 1, 2, 3, 4);

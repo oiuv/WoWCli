@@ -22,6 +22,7 @@ GROUND_ALLOWANCE = 60.0
 CHECKPOINT_ARRIVAL_RADIUS = 3.0
 CHECKPOINT_INTERACTION_SECONDS = 2.0
 NPC_GOSSIP_FLAG = 0x01
+NPC_SPELLCLICK_FLAG = 0x01000000
 INTERACTION_RANGE = 5.0
 
 
@@ -188,6 +189,8 @@ def describe_leg(portal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id)
         if portal.ride_seconds:
             result["estimated_seconds"] = portal.ride_seconds
+            if portal.ride_trigger == "spellclick":
+                result["trigger"] = "spellclick"
         if portal.approach_point is not None:
             result["approach_point"] = portal.approach_point
         if portal.possible_arrivals:
@@ -404,22 +407,25 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
 def _cross_click(world, portal, remaining):
     creature = isinstance(portal, CreaturePortal)
     ride = creature and portal.interaction == "vehicle_ride"
+    click_ride = ride and portal.ride_trigger == "spellclick"
     obj, failure = _approach_interactive(world, portal, "unit" if creature else "go", remaining,
                                          stop_at_contact=creature and portal.interaction != "spellclick",
-                                         npc_flag=NPC_GOSSIP_FLAG if ride else 0)
+                                         npc_flag=NPC_GOSSIP_FLAG if ride and not click_ride else 0)
     if failure is not None:
         return failure
     previous = _portal_snapshot(world.play, portal)
     if not creature:
         world.gameobject_use(obj.guid)
-    elif portal.interaction == "spellclick":
+    elif portal.interaction == "spellclick" or click_ride:
+        if click_ride and not obj.npc_flags & NPC_SPELLCLICK_FLAG:
+            return {"status": "portal_locked"}
         world.spellclick(obj.guid)
     elif not obj.npc_flags & NPC_GOSSIP_FLAG:
         return {"status": "portal_locked"}
     else:
         world.gossip_hello(obj.guid)
-        if ride:
-            return vehicle_ride.wait_for_landing(world, portal, obj.guid, remaining)
+    if ride:
+        return vehicle_ride.wait_for_landing(world, portal, obj.guid, remaining)
     return _wait_arrival(world, portal, previous, remaining)
 
 
