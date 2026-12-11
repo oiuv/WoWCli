@@ -200,6 +200,9 @@ def describe_leg(portal):
                 choice["menu_id"] = menu
             choices.append(choice)
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, source_kind=portal.source_kind, choices=choices)
+        if portal.approach_detour is not None:
+            trigger_id, waypoint = portal.approach_detour
+            result["approach_detour"] = {"avoid_trigger_id": trigger_id, "waypoint": waypoint}
         if portal.required_race is not None:
             result["required_race"] = portal.required_race
         if portal.possible_arrivals:
@@ -297,6 +300,21 @@ def _cross(world, portal, remaining):
     return _wait_arrival(world, portal, previous, remaining)
 
 
+def _path_around_trigger(nav_path, trigger, start, end, waypoint):
+    def clear_path(origin, destination):
+        path, _ = nav_path(origin, destination, allow_partial=False)
+        if path and not trigger.crosses_path([origin, *path]):
+            return path
+        return None
+
+    direct = clear_path(start, end)
+    if direct:
+        return direct, "ok"
+    first = clear_path(start, waypoint)
+    last = clear_path(first[-1], end) if first else None
+    return ([*first, *last], "ok") if last else (None, "nopath")
+
+
 def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=False, npc_flag=0):
     play = world.play
     ground_point = getattr(portal, "approach_point", None)
@@ -328,9 +346,19 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
 
     stop_range = 0.3 if ground_point is not None else 3.0
     if math.dist(world.pos, goal()) > stop_range and not in_contact():
+        path_options = {}
+        detour = getattr(portal, "approach_detour", None)
+        if detour is not None:
+            trigger_id, waypoint = detour
+            trigger = next((area for area in world.client_catalog.area_triggers()
+                            if area.id == trigger_id and area.map_id == portal.source_map), None)
+            if trigger is None:
+                return None, {"status": "entrance_unreachable"}
+            path_options = {"pathfinder": lambda start, end: _path_around_trigger(play.nav_path, trigger, start, end, waypoint),
+                            "allow_ground_links": False}
         outcome = play.walk_to(goal, stop_range, "travel-to", [], timeout=remaining(), fail="return",
                                abort_fn=lambda: changed_maps() or play.is_dead() or not remaining() or in_contact(),
-                               require_path=True)
+                               require_path=True, **path_options)
         if changed_maps():
             return None, {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
         if play.is_dead():

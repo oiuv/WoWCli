@@ -7952,7 +7952,7 @@ class PlayState:
         return out, status
 
     def walk_to(self, goal_fn, stop_range, verb, args, timeout=300.0, stuck_s=30.0, abort_fn=None, quest=None,
-                repath=4.0, fail="stuck", require_path=False, allow_ground_links=True):
+                repath=4.0, fail="stuck", require_path=False, allow_ground_links=True, pathfinder=None):
         """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the run speed,
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
         more than `repath` yd or the server moves this character. Returns ok | gone | abort; on no progress it
@@ -8062,6 +8062,8 @@ class PlayState:
                     # fly=1 (goto-path): a flying mount/vehicle goes straight through the air, no navmesh
                     if self.extra_move_flags & 0x1000000:
                         pts, status = None, "fly"
+                    elif pathfinder is not None:
+                        pts, status = pathfinder(w.pos, goal)
                     elif require_path:
                         pts, status = self.nav_path(w.pos, goal, allow_partial=False)
                     else:

@@ -60,6 +60,12 @@ INSTANCE_CHECKPOINTS = {
 
 # Native NearTeleportTo landings are defined by the corresponding instance scripts.
 DIRECT_INSTANCE_CHECKPOINTS = {
+    ("go", "go_halls_of_origination_transit_device", 644): {
+        "Teleport to Chamber of Prophecy.": ((-536.372, 193.001, 80.238),),
+        # The live C++ menu uses this spelling.
+        "Teleport to Tobm of the Earthrager.": ((-506.194, -337.028, 162.363),),
+        "Teleport to The Vaults of Lights.": ((-276.288, 366.781, 75.8439),),
+    },
     ("go", "go_deadmines_teleport", 36): {
         "Teleport to entrance.": ((-64.1528, -385.99, 53.192),),
         "Teleport to The Mast Room.": ((-305.321, -491.292, 49.232),),
@@ -72,6 +78,12 @@ DIRECT_INSTANCE_CHECKPOINTS = {
         "Teleport to Dining Hall.": ((-254.083, 2283.067, 74.9995),),
         "Teleport to Lower Observatory.": ((-166.63, 2180.783, 129.255),),
     },
+}
+
+
+CHECKPOINT_APPROACH_DETOURS = {
+    # The entrance device's shortest mesh approach crosses the dungeon exit.
+    (644, 542237): (6487, (-942.0, 479.0, 52.682)),
 }
 
 
@@ -102,6 +114,7 @@ class GossipPortal:
     required_race: int | None = None
     checkpoint_network: str | None = None
     possible_arrivals: tuple[tuple[float, float, float], ...] = ()
+    approach_detour: tuple[int, tuple[float, float, float]] | None = None
 
     @property
     def key(self):
@@ -257,6 +270,10 @@ def export_gossip_portals(lines):
                         checkpoint["checkpoint_network"] = script_key[1]
                     if alternative_landings:
                         checkpoint["alternative_landings"] = True
+                    detour = CHECKPOINT_APPROACH_DETOURS.get((source, spawn))
+                    if detour is not None:
+                        trigger_id, waypoint = detour
+                        checkpoint["approach_detour"] = {"avoid_trigger_id": trigger_id, "waypoint": waypoint}
                     result.append(checkpoint)
         if scripted is not None and spawn_mask & 1:
             for race, option, target, position in SCRIPTED_CHOICES.get(script_key, ()):
@@ -323,9 +340,16 @@ def load_gossip_portals(rows, teleport_effects):
         if len(destinations) != 1 and not possible_arrivals:
             continue
         entrance = _coordinates(row["entrance"])
+        detour = row.get("approach_detour")
+        approach_detour = None
+        if detour is not None:
+            trigger_id = int(detour["avoid_trigger_id"])
+            if trigger_id <= 0:
+                raise ValueError("invalid gossip portal approach trigger")
+            approach_detour = trigger_id, _coordinates(detour["waypoint"])
         for map_id, position in sorted(destinations):
             if possible_arrivals and math.dist(entrance, position) <= 2.0:
                 continue
             if map_id >= 0 and (map_id == source) == checkpoint:
                 yield GossipPortal(kind, spawn, entry, str(row["name"]), source, entrance,
-                                   choices, map_id, position, race, network, possible_arrivals)
+                                   choices, map_id, position, race, network, possible_arrivals, approach_detour)

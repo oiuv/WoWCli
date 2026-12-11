@@ -263,6 +263,30 @@ placed characters near a few starting portals, and disabled creature aggro
 to isolate travel. The route from the instance entrance to Wyrmrest Base took
 about nine seconds. The return from Zon'ozz took about six seconds.
 
+### Halls of Origination transit devices
+
+Re-export `travel-portals.json` to include the two transit devices in Halls
+of Origination (map 644). Run `travel-route 644 X,Y,Z` to preview a trip and
+`travel-to 644 X,Y,Z` to follow it. Interact with the device out of combat.
+
+| Destination | Required encounter | Coordinates |
+| --- | --- | --- |
+| Chamber of Prophecy | Temple Guardian Anhuur | `-536.372,193.001,80.238` |
+| Tomb of the Earthrager | Earthrager Ptah | `-506.194,-337.028,162.363` |
+| Vault of Lights | Anraphet | `-276.288,366.781,75.8439` |
+
+The entrance and Chamber of Prophecy devices share the encounter-dependent
+menu. WoWCli matches the live option text and confirms the server's teleport
+position. A locked destination reports `gossip_option_unavailable` on the
+shortcut leg. The entrance approach can detour around the exit trigger when
+the direct mesh path crosses it.
+
+Ordinary accounts verified the progress-dependent menu, both devices, and
+all five available routes on an isolated 5.4.8 realm. The normal run used
+staged boss states and the heroic run used a prepared save. The heroic
+`travel-to` command entered the dungeon, walked to the device around the
+exit trigger, and reached the Vault of Lights in about nine seconds.
+
 ### Black Temple checkpoint
 
 Re-export `travel-portals.json` for Black Temple (map 564). Use

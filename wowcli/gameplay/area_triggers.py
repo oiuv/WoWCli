@@ -35,6 +35,16 @@ class AreaTrigger:
             return 0 <= dz <= self.box[2] and distance_sq < self.radius * self.radius
         return False
 
+    def crosses_path(self, points):
+        for start, end in zip(points, points[1:]):
+            # Check between mesh vertices, which can straddle a small trigger volume.
+            steps = max(1, math.ceil(math.dist(start, end)))
+            for i in range(steps + 1):
+                position = tuple(a + i / steps * (b - a) for a, b in zip(start, end))
+                if self.contains(position):
+                    return True
+        return False
+
 
 class AreaTriggerTracker:
     def __init__(self, triggers):

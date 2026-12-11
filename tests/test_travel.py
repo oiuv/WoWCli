@@ -20,6 +20,20 @@ def edge(trigger_id, source_map, x, target_map, arrival_x):
 
 
 class TravelPlannerTests(unittest.TestCase):
+    def test_portal_approach_detours_around_a_trigger_between_mesh_vertices(self):
+        start, waypoint, end = (0, 0, 0), (5, 5, 0), (10, 0, 0)
+        trigger = AreaTrigger(6487, 644, (5, 0, 0), 1, 0, (2, 4, 4), 0)
+        nav_path = Mock(side_effect=lambda a, b, **_: ([a, b], "ok"))
+        path, status = travel._path_around_trigger(nav_path, trigger, start, end, waypoint)
+        self.assertEqual(status, "ok")
+        self.assertIn(waypoint, path)
+        self.assertFalse(trigger.crosses_path(path))
+
+        nav_path.reset_mock()
+        self.assertEqual(travel._path_around_trigger(nav_path, trigger, waypoint, end, start), ([waypoint, end], "ok"))
+        nav_path.assert_called_once_with(waypoint, end, allow_partial=False)
+        self.assertEqual(travel._path_around_trigger(nav_path, trigger, start, end, (5, 0, 0)), (None, "nopath"))
+
     def test_uses_arrival_position_to_choose_the_shorter_next_approach(self):
         portals = [edge(1, 0, 5, 1, 200), edge(2, 0, 12, 1, 3), edge(3, 1, 4, 2, 0)]
         route = travel.plan_route(portals, 0, (0, 0, 0), 2)
@@ -633,6 +647,38 @@ class GossipPortalTests(unittest.TestCase):
         world.gossip_hello.assert_called_once_with(19)
         world.gossip_select.assert_called_once_with(0, 19, 0)
         play.walk_to.assert_called_once()
+
+    def test_halls_of_origination_exports_live_menu_text_and_usable_departures(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        script = "go_halls_of_origination_transit_device"
+        template = [0] * 50
+        template[0], template[1], template[3], template[48] = 204972, 10, "Transit Device", script
+        rows = [sql("gameobject_template", template)]
+        template[0], template[48] = 204979, script + "_2"
+        rows.append(sql("gameobject_template", template))
+        for spawn_id, entry, point in (
+            (542237, 204972, (-938.634, 472.339, 53.8349)),
+            (189862, 204972, (-536.462, 193.262, 79.839)),
+            (189869, 204979, (-506.194, -337.028, 162.363)),
+        ):
+            spawn = [0] * 23
+            spawn[:6] = [spawn_id, entry, 644, 4945, 4945, 6]
+            spawn[9:12], spawn[20] = point, ""
+            rows.append(sql("gameobject", spawn))
+
+        routes = list(load_gossip_portals(export_gossip_portals(rows), ()))
+        chamber = "Teleport to Chamber of Prophecy."
+        tomb = "Teleport to Tobm of the Earthrager."
+        vault = "Teleport to The Vaults of Lights."
+        self.assertEqual([(route.spawn_id, route.choices[0][1]) for route in routes], [
+            (542237, chamber), (542237, tomb), (542237, vault), (189862, tomb), (189862, vault),
+        ])
+        self.assertTrue(all(route.checkpoint_network == script and route.target_map == 644 for route in routes))
+        self.assertEqual({route.spawn_id: route.approach_detour for route in routes}, {
+            542237: (6487, (-942.0, 479.0, 52.682)), 189862: None,
+        })
 
     def test_deadmines_exports_native_coordinates_and_skips_the_current_pad(self):
         def sql(table, fields):
