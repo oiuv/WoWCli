@@ -7,7 +7,14 @@ import math
 from wowcli.world_dump import iter_insert_rows
 
 
+# go_orb_of_command casts this spell after quest 7761 has been rewarded.
+SCRIPTED_TELEPORT_SPELLS = {(179879, "go_orb_of_command"): 23460}
+
+
 def _spellcaster(template):
+    script = template[48]
+    if script:
+        return SCRIPTED_TELEPORT_SPELLS.get((int(template[0]), script), 0)
     kind = int(template[1])
     if kind == 22 and template[16] == "0":  # A static caster with no party-owner requirement.
         return int(template[14] or 0) if template[14].isdigit() else 0
@@ -23,8 +30,6 @@ def export_objects(lines):
         if table == b"gameobject_template":
             if len(fields) < 50:
                 raise ValueError("expected positional 18414 gameobject_template rows")
-            if fields[48]:  # A custom template script can redirect the player.
-                continue
             spell = _spellcaster(fields)
             if spell:
                 templates[int(fields[0])] = (fields[3], spell)

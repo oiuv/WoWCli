@@ -62,6 +62,34 @@ with argument `3` at Well of Eternity and `map_not_allowed` at End Time
 with the heroic entrance temporarily disabled. A permitted character then
 entered Well of Eternity successfully.
 
+## Blackwing Lair
+
+Re-export `travel-portals.json` to include the Orb of Command in Blackrock
+Mountain. The realm requires the reward for Blackhand's Command (quest
+7761) before the orb teleports a character. Form a group and have its
+leader run `raid` to convert it to a raid.
+
+```text
+travel-route 469
+travel-to 469 timeout=30
+travel-to 0 timeout=30
+```
+
+The first command previews the route. The second approaches the visible
+orb, clicks it, and waits for the realm to confirm arrival in Blackwing Lair.
+From the entrance, the last command walks through the raid's exit.
+If the orb sends no transfer or rejection, the attempt reports
+`portal_unconfirmed` after the confirmation window.
+
+Two ordinary characters formed a raid on an isolated 5.4.8 realm and
+approached the orb through `travel-to 469`. The character without the
+quest reward stayed outside and received `portal_unconfirmed`. The
+other character arrived at the expected Blackwing Lair entrance, then
+returned to Blackrock Mountain through the native exit with
+`travel-to 0`. The fixture set both starting positions and one quest
+reward state. After returning, the attuned character logged out. The
+unattuned character was in combat when the realm refused logout.
+
 ## Dialogue teleports
 
 A leg with `kind=gossip` identifies its NPC or object, spawn ID and the

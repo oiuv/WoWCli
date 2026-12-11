@@ -416,6 +416,44 @@ class ClickablePortalTests(unittest.TestCase):
     def setUp(self):
         self.portal = GameObjectPortal(7, 195141, 65728, "Portal", 1, (8.0, 0.0, 0.0), 2, (3.0, 4.0, 5.0))
 
+    def test_exports_the_orb_only_when_its_native_script_is_bound(self):
+        def insert(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});"
+
+        entry, spawn, spell = 179879, 160436, 23460
+        entrance = (-7662.91, -1218.73, 287.788)
+        destination = (-7672.46, -1107.19, 396.65)
+        template = [0] * 50
+        template[:4] = [entry, 2, 4891, "Orb of Command"]
+        template[48] = "go_orb_of_command"
+        obj = [0] * 22
+        obj[:3], obj[9:12], obj[20] = [spawn, entry, 0], entrance, ""
+        overridden = obj.copy()
+        overridden[0], overridden[20] = spawn + 1, "go_custom_orb"
+        rows = [
+            insert("areatrigger_teleport", [3726, "Blackwing Lair", 469, *destination, 0]),
+            insert("gameobject_template", template),
+            insert("gameobject", obj),
+            insert("gameobject", overridden),
+            insert("spell_target_position", [spell, 0, 469, *destination, 0.59]),
+        ]
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            source = directory / "world.sql"
+            source.write_text("\n".join(rows), encoding="utf-8")
+            output = directory / FILENAME
+            output.write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            self.assertEqual(load_portals(directory, (), {(spell, 0)}), [
+                GameObjectPortal(spawn, entry, spell, "Orb of Command", 0, entrance, 469, destination),
+            ])
+            self.assertEqual(load_portals(directory, ()), [])
+
+            template[48] = "go_custom_orb"
+            rows[1] = insert("gameobject_template", template)
+            source.write_text("\n".join(rows), encoding="utf-8")
+            output.write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            self.assertEqual(load_portals(directory, (), {(spell, 0)}), [])
+
     def test_route_keys_keep_spawn_and_trigger_ids_separate(self):
         crossing = edge(7, 0, 0, 1, 0)
         self.assertEqual(travel.plan_route([crossing, self.portal], 0, (0, 0, 0), 2), [crossing, self.portal])
