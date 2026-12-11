@@ -889,6 +889,55 @@ class PvpMatchTests(unittest.TestCase):
             pvp_capture.execute(self.world, ["central-graveyard"])
             self.assertEqual(self.emitted[-1][1]["status"], "not_attacking_team")
 
+    def test_strand_plant_requires_personal_credit_to_confirm_destroyed_gate(self):
+        from wowcli.gameplay import pvp_seaforium, pvp_strand
+
+        self.world.map_id = pvp_strand.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        gate = SimpleNamespace(kind="go", entry=190722, guid=18, position=lambda: (11, 20, 30),
+                               u32=lambda idx, default: default)
+        auras = {1: {0: (0, {"spell_id": pvp_seaforium.CARRY_AURA})}}
+        self.world.play = SimpleNamespace(
+            is_dead=lambda: False, vehicle=False, flight=SimpleNamespace(airborne=False),
+            combat=SimpleNamespace(auras=auras), objs={18: gate}, face=Mock(),
+            _wait=lambda check, _: check(),
+        )
+        self.match.world_states[pvp_strand.TIMER_VISIBLE_FIELD] = 1
+        self.match.objective_icons["attacking_team"] = "alliance"
+        baseline = {"team": "alliance", "objectives": {"gates_destroyed": 0}}
+
+        def blast(spell, *, dest):
+            self.assertEqual((spell, tuple(dest)), (pvp_seaforium.PLANT_SPELL, gate.position()))
+            self.match.objective_icons["green_gate"] = "destroyed"
+
+        self.world.cast = blast
+        for credit, expected in ((0, "destruction_unconfirmed"), (1, "destroyed")):
+            with self.subTest(credit=credit):
+                self.match.objective_icons["green_gate"] = "intact"
+                after = dict(baseline, objectives={"gates_destroyed": credit})
+                with patch.object(pvp_scoreboard, "refresh_player", side_effect=(baseline, after)):
+                    pvp_seaforium.execute(self.world, ["plant", "green-gate"])
+                kind, result = self.emitted[-1]
+                self.assertEqual(kind, "pvp_seaforium_result")
+                self.assertEqual((result["status"], result["gate_state"]), (expected, "destroyed"))
+                self.assertEqual(result.get("gates_destroyed"), credit or None)
+
+        def chip_gate(spell, *, dest):
+            self.assertEqual(spell, pvp_seaforium.PLANT_SPELL)
+            gate.u32 = lambda idx, default: 31 << 24
+            auras.clear()
+
+        gate.u32 = lambda idx, default: 77 << 24
+        self.match.objective_icons["green_gate"] = "damaged"
+        self.world.cast = chip_gate
+        with patch.object(pvp_scoreboard, "refresh_player", return_value=baseline):
+            pvp_seaforium.execute(self.world, ["plant", "green_gate"])
+        self.assertEqual(self.emitted[-1][1]["status"], "damaged")
+        self.assertEqual(self.emitted[-1][1]["previous_gate_health_pct"], 30.2)
+        self.assertEqual(self.emitted[-1][1]["gate_health_pct"], 12.2)
+
     def test_strand_relic_distinguishes_early_capture_from_natural_round_timeout(self):
         from wowcli.gameplay import pvp_strand, pvp_strand_relic
 

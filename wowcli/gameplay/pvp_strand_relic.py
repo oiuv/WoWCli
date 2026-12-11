@@ -23,22 +23,8 @@ def _capture(world, timeout):
     def remaining():
         return max(0.0, deadline - time.monotonic())
 
-    def unavailable():
-        if (world.map_id != pvp_strand.MAP_ID or world.pos is None or play.is_dead()
-                or play.vehicle or play.flight.airborne or world.on_transport):
-            return "character_unavailable"
-        return None
-
     def blocked():
-        if error := unavailable():
-            return error
-        if match.scoreboard and match.scoreboard["finished"]:
-            return "match_finished"
-        if match.objective_icons.get("attacking_team") != original_attacker:
-            return "round_changed"
-        if match.world_states.get(pvp_strand.TIMER_VISIBLE_FIELD) != 1:
-            return "round_inactive"
-        return None
+        return pvp_strand.round_block(world, original_attacker)
 
     if error := blocked():
         return {"status": error}
@@ -86,7 +72,7 @@ def _capture(world, timeout):
     world.gameobject_use(int(target["guid"]))
 
     def outcome():
-        if error := unavailable():
+        if error := pvp_strand.unavailable(world):
             return dict(details, status=error)
         if match.scoreboard and match.scoreboard["finished"]:
             winner = match.scoreboard["winner"]

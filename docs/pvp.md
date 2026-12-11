@@ -351,9 +351,15 @@ cannot reach the upper floor. `pvp_relic_result` reports the attacking
 team and the side switch or the match winner when confirmed before the
 round's normal expiry.
 
-After using a seaforium pickup, `combat-state` shows the carrying aura
-`52415`. Aim the temporary action at a nearby enemy gate using
-`cast-at 52410 X Y Z`.
+Use `pvp-seaforium take` to walk to the nearest visible pickup, listed
+under `seaforium_piles` in `pvp-status`. `combat-state` shows the carrying
+aura `52415`. Run `pvp-seaforium plant green_gate` near the Green Gate,
+or use `blue_gate`, `red_gate`, `purple_gate`, `yellow_gate` or
+`ancient_gate`. The command approaches the gate from the beach side when
+its approach is on the extracted navigation mesh. It aims the ground
+action at the gate. The `pvp_seaforium_result` event reports damage,
+including a health change while the gate remains damaged. It confirms
+destruction with the player's `gates_destroyed` counter.
 
 Use `pvp-status refresh` for each player's `gates_destroyed` and
 `demolishers_destroyed`. The final result appears in `last_result`.
@@ -402,6 +408,16 @@ test GM shortened the approach. On each map, Alliance walked into range,
 assaulted the neutral point, and waited for the realm to grant control.
 Horde then contested it and Alliance took it back. The scoreboard
 credited both Alliance players with one assault and one defense.
+
+Two ordinary players used `pvp-seaforium` during both Strand rounds on
+an isolated 5.4.8 realm. A test GM shortened travel between objectives.
+On the first approach the attacker walked to pick up the charge and
+again to place it at the Green Gate. The two players destroyed all six
+named gates across the match, including both Ancient Gates. Three
+charges took the Red Gate from 100% health to 65.1%, 30.6% and 0%.
+The realm credited each destroyed gate to its attacker. The defender
+could not pick up seaforium, and the command refused to plant without
+a charge. Both Titan Relic captures resolved the expected round outcomes.
 
 Two ordinary players ran `pvp-relic` on an isolated 5.4.8 realm. The
 command rejected the defender and rejected the attacker while the

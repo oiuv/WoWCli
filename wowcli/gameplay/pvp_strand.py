@@ -8,6 +8,11 @@ from wowcli.gameplay import pvp_banners
 
 MAP_ID = 607
 TITAN_RELIC_ENTRY = 192834
+SEAFORIUM_PILE_ENTRY = 190753
+GATE_ENTRIES = {
+    "green_gate": 190722, "yellow_gate": 190727, "blue_gate": 190724,
+    "red_gate": 190726, "purple_gate": 190723, "ancient_gate": 192549,
+}
 TIMER_VISIBLE_FIELD = 3564
 ROUND_END_FIELD = 3557
 WORLD_FIELDS = {TIMER_VISIBLE_FIELD: "round_timer_visible", ROUND_END_FIELD: "round_ends_at"}
@@ -58,20 +63,47 @@ def visible_banners(world, objectives):
     return pvp_banners.visible(world, objectives, _BANNERS, banner_locked)
 
 
-def visible_relic(world, objectives):
+def unavailable(world):
+    play = world.play
+    if (world.map_id != MAP_ID or world.pos is None or play.is_dead()
+            or play.vehicle or play.flight.airborne or world.on_transport):
+        return "character_unavailable"
+    return None
+
+
+def round_block(world, attacker):
+    if error := unavailable(world):
+        return error
+    match = world.pvp_match
+    if match.scoreboard and match.scoreboard["finished"]:
+        return "match_finished"
+    if match.objective_icons.get("attacking_team") != attacker:
+        return "round_changed"
+    if match.world_states.get(TIMER_VISIBLE_FIELD) != 1:
+        return "round_inactive"
+    return None
+
+
+def visible_objects(world, entries):
     if world.pos is None:
-        return None
+        return []
+    rows = []
     for obj in world.play.objs.values():
-        if obj.kind != "go" or obj.entry != TITAN_RELIC_ENTRY:
+        if obj.kind != "go" or obj.entry not in entries:
             continue
         position = obj.position()
         if position is not None:
-            return {
-                "guid": str(obj.guid), "position": list(position),
-                "distance": round(math.dist(world.pos, position), 2),
-                "locked": objectives.get("ancient_gate") != "destroyed",
-            }
-    return None
+            rows.append({"guid": str(obj.guid), "entry": obj.entry, "position": list(position),
+                         "distance": round(math.dist(world.pos, position), 2)})
+    return sorted(rows, key=lambda row: (row["distance"], row["guid"]))
+
+
+def visible_relic(world, objectives):
+    relic = next(iter(visible_objects(world, {TITAN_RELIC_ENTRY})), None)
+    if relic is not None:
+        del relic["entry"]
+        relic["locked"] = objectives.get("ancient_gate") != "destroyed"
+    return relic
 
 
 def describe_round(objectives):
