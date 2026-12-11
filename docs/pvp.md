@@ -484,6 +484,19 @@ alongside Irondeep crates in the north. If collection stops after two,
 keep Coldtooth under your faction's control and resume `collect` near the
 remaining crates in Irondeep. Nearby enemies can interrupt opening a crate.
 
+## Dalaran Sewers
+
+In a Dalaran Sewers arena, `pvp-status` includes the central waterfall
+under `arena_hazards.waterfall`. Its `warning` phase means the water
+curtain has appeared and collision is still off. In the `active` phase
+the center blocks movement and the arena applies knockback. The
+`clear` phase means the curtain and collision are both off.
+
+`waiting_for_start` means the observed starting gates are closed.
+`awaiting_objects` means the client has insufficient object updates
+to identify the phase. `pvp_arena_hazard` events report changes as the
+realm updates the waterfall objects.
+
 ## Protocol
 
 | Packet | Build 18414 opcode | Purpose |
@@ -620,6 +633,13 @@ draw and the rated scoreboard. The fixture selected the arena map.
 A rated Dalaran Sewers match started with two players alive on each
 side. As one side left one player at a time, WoWCli showed the 2–1
 alive count and then the server's winner and team rating fields.
+
+A separate rated 2v2 match on the isolated realm confirmed the full
+waterfall cycle. Ordinary characters on both sides observed the clear,
+warning, active and clear phases. The collision flag became true only
+during the active phase. Leaving the arena cleared the hazard from
+`pvp-status`. The fixture selected the arena map and used the realm's
+native timers.
 
 On the isolated realm, one player per faction entered Arathi Basin and
 Battle for Gilneas. A test GM shortened travel to the flags. Ordinary

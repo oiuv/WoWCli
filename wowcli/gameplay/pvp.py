@@ -8,7 +8,7 @@ from wowcli.gameplay import (
     pvp_mines, pvp_objects, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad,
     pvp_wintergrasp, pvp_zangarmarsh,
 )
-from wowcli.gameplay import world_states
+from wowcli.gameplay import pvp_sewers, world_states
 from wowcli.session import emit_data
 
 
@@ -109,6 +109,15 @@ class PvpMatch:
         self.scoreboard = None
         self.outdoor_zone = None
         self.outdoor_state_pending = {}
+        self.sewers_waterfall = None
+
+    def observe_arena_objects(self, world, bytes_field):
+        if world.map_id != pvp_sewers.MAP_ID:
+            return
+        current = pvp_sewers.describe(world, bytes_field)
+        if current != self.sewers_waterfall:
+            self.sewers_waterfall = current
+            emit_data(world, "pvp_arena_hazard", dict(current, map_id=world.map_id, hazard="waterfall"))
 
     def _objectives(self, map_id):
         if map_id in OUTDOOR_MAPS:
@@ -402,6 +411,8 @@ class PvpMatch:
                 result["personal_silithyst"] = pvp_silithus.personal_silithyst(world.play.combat, world.char_guid)
             if battlefield is pvp_zangarmarsh and objectives:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
+        elif world.map_id == pvp_sewers.MAP_ID:
+            result["arena_hazards"] = {"waterfall": self.sewers_waterfall}
         elif world.map_id in pvp_bases.BANNER_POSITIONS:
             result["capture_banners"] = pvp_bases.visible_banners(world, objectives)
         elif world.map_id == pvp_alterac.MAP_ID:

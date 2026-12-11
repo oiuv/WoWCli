@@ -1699,6 +1699,7 @@ class WorldClient:
         if op in (SMSG_UPDATE_OBJECT, SMSG_COMPRESSED_UPDATE_OBJECT):
             self.loot_rolls.check_receipts(self)
             self.bonus_rolls.check_receipt(self)
+            self.pvp_match.observe_arena_objects(self, UF_GO_BYTES_1)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
         if self.play.pending_swim_speeds:
