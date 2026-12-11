@@ -260,6 +260,35 @@ Nova had returned server failure 70 before the rewind and succeeded
 immediately afterward. The fixture saved both prior echoes as defeated
 and increased the mage’s health for the solo test.
 
+## Immerseus's split phase
+
+In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
+corruption, and visible puddles. Each puddle includes its entry, health,
+position, distance to the boss, and purification state.
+
+```text
+immerseus status
+immerseus damage SPELL_ID [GUID]
+immerseus heal SPELL_ID [GUID]
+immerseus wait-reform timeout=90
+```
+
+Use a damage spell on Sha Puddles (`71603`) and a healing spell on
+Contaminated Puddles (`71604`). Use spell IDs known by the current character.
+When you omit the GUID, the client selects the nearest eligible puddle of
+that type. Move into spell range using the positions in `immerseus status`.
+Each command faces the target and casts once. The result shows which impact
+the server reported, and `purified` requires the server's
+Purified aura after the heal. The status also shows personal Sha Residue
+and Purified Residue. `wait-reform` reports the corruption change from the
+server when Immerseus reforms.
+
+On an isolated 10-player normal 5.4.8 realm, an ordinary priest triggered
+a split with 20 puddles, purified one with Flash Heal, and destroyed one
+with Smite. The server then reformed Immerseus at 98 corruption, down
+from 100. The fixture saved the defenders as defeated and adjusted boss,
+puddle, and character health for solo testing.
+
 ## Check spell and item cooldowns
 
 Use `cooldowns` to see active cooldowns for the current character. Use
