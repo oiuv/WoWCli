@@ -12,18 +12,19 @@ _WALK_SPEED = 4.0
 _STOP_RANGE = 2.2
 
 
-def approach_path(collision, display_id, scale, start, target):
-    """Find a direct, supported deck approach ending within interaction range."""
+def model_ray(collision, display_id, scale):
+    return lambda a, b: collision.object_surface_hit(display_id, (0, 0, 0), 0, scale, a, b)
+
+
+def supported_path(hit, start, target, stop_range=0.0):
+    """Find a direct deck path with a supported floor and a clear standing corridor."""
     distance = math.dist(start[:2], target[:2])
-    if math.dist(start, target) <= _STOP_RANGE:
+    if math.dist(start, target) <= stop_range:
         return ()
-    if distance <= _STOP_RANGE:
+    if distance <= stop_range:
         return None
 
-    def hit(a, b):
-        return collision.object_surface_hit(display_id, (0, 0, 0), 0, scale, a, b)
-
-    travel = distance - _STOP_RANGE
+    travel = distance - stop_range
     samples = math.ceil(travel / _STEP)
     points = []
     previous = start
@@ -45,6 +46,10 @@ def approach_path(collision, display_id, scale, start, target):
     return points
 
 
+def approach_path(collision, display_id, scale, start, target):
+    return supported_path(model_ray(collision, display_id, scale), start, target, _STOP_RANGE)
+
+
 def world_frame(position, orientation, offset):
     """Derive a transport pose from a passenger's paired world and local sample."""
     heading = (orientation - offset[3]) % math.tau
@@ -53,18 +58,18 @@ def world_frame(position, orientation, offset):
     return origin, heading
 
 
-def walk(world, points, frame, blocked):
+def walk(world, points, frame, blocked, *, speed_limit=_WALK_SPEED):
     """Walk in deck coordinates while encoding the matching realm movement packets."""
     if not points:
         return blocked()
     guid = world.transport_guid
-    speed = min(_WALK_SPEED, world.play.run_speed())
+    speed = min(speed_limit, world.play.run_speed())
     if speed <= 0:
         return "movement_locked"
 
     def send(point, facing, *, start=False):
         world.transport_local = (*point, facing)
-        position, heading = passenger_pose(*frame, world.transport_local)
+        position, heading = passenger_pose(*frame(), world.transport_local)
         world.move_forward(position, heading, start=start)
 
     previous = world.transport_local[:3]

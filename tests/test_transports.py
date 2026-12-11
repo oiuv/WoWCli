@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -7,7 +8,8 @@ from unittest.mock import patch
 
 from wowcli.gameplay import transport_ride, transports
 from wowcli.transport_data import (
-    Dock, PathNode, Route, _local_routes, _orgrimmar_docks, _rest_windows, _schedule, _undercity_docks, load_routes,
+    Dock, PathNode, Route, _local_routes, _orgrimmar_docks, _rest_windows, _schedule, _undercity_docks,
+    build_track, load_routes,
 )
 
 
@@ -16,6 +18,25 @@ def node(index, map_id, x, flags=0, delay=0):
 
 
 class TransportScheduleTests(unittest.TestCase):
+    def test_track_pose_respects_dwell_acceleration_and_cycle(self):
+        nodes = [node(0, 628, -20), node(1, 628, 0, 2, 2), node(2, 628, 20),
+                 node(3, 628, 40, 2, 3), node(4, 628, 60)]
+        track = build_track(nodes, 10, 2)
+        self.assertEqual(track.pose(1_999), ((0.0, 0.0, 0.0), math.pi))
+        position, heading = track.pose(3_000)
+        self.assertAlmostEqual(position[0], 1.0)
+        self.assertAlmostEqual(heading, math.pi)
+        self.assertEqual(track.pose(track.period_ms + 3_000), track.pose(3_000))
+
+    def test_phase_respects_ready_state_and_wraps_while_active(self):
+        period = 100_000
+        sample = (32768, 10)
+        held = transports.phase_from_fields(sample, 1, period, 20)
+        self.assertAlmostEqual(held, 50_000.76, places=2)
+        self.assertAlmostEqual(transports.phase_from_fields(sample, 0, period, 65), held - 45_000)
+        self.assertIsNone(transports.phase_from_fields(sample, 25, period, 65))
+        self.assertIsNone(transports.phase_from_fields(None, 0, period, 65))
+
     def test_route_joins_stop_times_across_splines(self):
         nodes = [
             node(0, 1, -1), node(1, 1, 0, 2, 60), node(2, 1, 10), node(3, 1, 11, 1),

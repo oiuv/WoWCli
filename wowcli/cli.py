@@ -206,6 +206,7 @@ SMSG_CHAR_CREATE = 0x1CAA
 # {Handlers,Server/Packets/MovementPackets.cpp,Server/Protocol/Opcodes.h}
 # on this repo, not from the doc alone.
 MSG_MOVE_START_FORWARD = 0x095A
+MSG_MOVE_JUMP = 0x1153
 MSG_MOVE_HEARTBEAT = 0x01F2
 MSG_MOVE_STOP = 0x08F1
 MSG_MOVE_SET_FACING = 0x1050
@@ -619,6 +620,24 @@ class ByteReader:
 # heartbeats; no MSETransport*/MSEFall*/MSEPitch/MSESplineElevation payload is
 # produced), which is everything the walk/goto/face/stop verbs and T4/T5 need;
 # on-transport relative movement (T6/T7) is out of scope here (see report).
+MSE_JUMP = (
+    "PositionY", "PositionX", "PositionZ", "HasGuidByte1", "HasGuidByte7", "HasMovementFlags2",
+    "HasGuidByte5", "HasSplineElevation", "HasOrientation", "HasGuidByte6", "HasGuidByte4",
+    "ZeroBit", "HasTransportData", "ZeroBit", "ForcesCount", "HasPitch", "HasMovementFlags",
+    "HasTimestamp", "HasCounter", "HasGuidByte3", "ZeroBit", "HasFallData", "HasGuidByte2",
+    "HasGuidByte0", "HasTransportGuidByte2", "HasTransportGuidByte3", "HasTransportGuidByte1",
+    "HasTransportGuidByte4", "HasTransportTime2", "HasTransportGuidByte5", "HasTransportGuidByte6",
+    "HasTransportGuidByte0", "HasTransportGuidByte7", "HasTransportTime3", "MovementFlags",
+    "MovementFlags2", "HasFallDirection", "GuidByte7", "GuidByte1", "GuidByte0", "Forces",
+    "GuidByte2", "GuidByte6", "GuidByte3", "GuidByte4", "GuidByte5", "FallVerticalSpeed",
+    "FallSinAngle", "FallCosAngle", "FallHorizontalSpeed", "FallTime", "TransportGuidByte5",
+    "TransportGuidByte7", "TransportSeat", "TransportGuidByte4", "TransportGuidByte0",
+    "TransportPositionZ", "TransportGuidByte6", "TransportGuidByte2", "TransportPositionY",
+    "TransportTime", "TransportPositionX", "TransportTime2", "TransportGuidByte1",
+    "TransportGuidByte3", "TransportTime3", "TransportOrientation", "SplineElevation",
+    "Orientation", "Pitch", "Counter", "Timestamp",
+)
+
 MSE_HEARTBEAT = [
     "PositionZ", "PositionX", "PositionY", "ForcesCount", "HasMovementFlags",
     "ZeroBit", "HasCounter", "HasGuidByte3", "HasGuidByte6", "HasPitch",
@@ -3276,15 +3295,24 @@ class WorldClient:
             movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags | self.play.flight.flags,
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
-    def move_fall(self, position, orientation, elapsed_ms, speed, *, landed=False):
+    def move_fall(self, position, orientation, elapsed_ms, speed, *,
+                  landed=False, jump=False, slow=False, vertical_speed=0.0):
         self.pos, self.orientation = position, orientation
-        opcode, fields = ((flying_mount.FALL_LAND, flying_mount.packets.FALL_LAND_FIELDS)
-                          if landed else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT))
-        flags = MOVEMENTFLAG_FORWARD | (0 if landed else 0x800)
-        fall = (elapsed_ms, 0.0, math.sin(orientation), math.cos(orientation), speed)
+        if jump:
+            opcode, fields = MSG_MOVE_JUMP, MSE_JUMP
+        elif landed:
+            opcode, fields = flying_mount.FALL_LAND, flying_mount.packets.FALL_LAND_FIELDS
+        else:
+            opcode, fields = MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT
+        flags = MOVEMENTFLAG_FORWARD if speed else 0
+        if not landed:
+            flags |= 0x800  # MOVEMENTFLAG_FALLING
+            if slow:
+                flags |= 0x08000000  # MOVEMENTFLAG_FALLING_SLOW
+        fall = (elapsed_ms, vertical_speed, math.sin(orientation), math.cos(orientation), speed)
         self.send_packet(opcode, build_movement_body(
             fields, self._mguid(), *position, orientation, movement_flags=flags,
-            timestamp_ms=self._move_ts(), fall=fall,
+            timestamp_ms=self._move_ts(), transport=self._transport_tuple(), fall=fall,
         ))
         self._observe_walk_area_triggers()
 
@@ -4154,7 +4182,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         pvp_strand_relic.execute(w, rest, nav_module())
         return
     if verb == "pvp-gunship":
-        terrain = nav_module() if rest[:1] == ["cannon"] else None
+        terrain = nav_module() if rest[:1] in (["cannon"], ["jump"]) else None
         pvp_gunship.execute(w, rest, terrain, UF_UNIT_NPC_FLAGS)
         return
     if verb == "pvp-seaforium":
@@ -6699,6 +6727,7 @@ class TrackedObject:
         self.fields = {}
         self.dynamic_fields = {}
         self.transport_progress = None
+        self.transport_phase = None
         self.deck_attachment = None
         self.vehicle_id = None
         self.seated_transport = None
@@ -7643,6 +7672,10 @@ class PlayState:
             was_dead = self.is_dead() if o.fields else False
             old_lvl = o.u32(UF_UNIT_LEVEL)
         o.fields.update(vals)
+        if transports.is_world_transport(o.guid) and UF_DYNAMIC_FLAGS in vals:
+            fraction = vals[UF_DYNAMIC_FLAGS] >> 16
+            if fraction != 0xFFFF:
+                o.transport_phase = (fraction, time.monotonic())
         o.seen = time.time()
         if me:
             if UF_UNIT_BYTES_0 in vals:

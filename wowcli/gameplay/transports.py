@@ -15,6 +15,15 @@ def is_world_transport(guid):
     return guid >> 52 == MO_TRANSPORT_HIGH_GUID
 
 
+def phase_from_fields(progress, state, period, now):
+    """Resolve a moving transport's sampled progress using its READY/ACTIVE state."""
+    if progress is None or state not in (0, 1):
+        return None
+    fraction, sampled = progress
+    elapsed_ms = max(0, now - sampled) * 1000 if state == 0 else 0
+    return (fraction * period / 65535 + elapsed_ms) % period
+
+
 def matches(route, obj):
     return (obj.kind == "go" and is_world_transport(obj.guid) and obj.entry == route.entry
             and (route.local or obj.guid & 0xFFFFFFFF == route.spawn_id))

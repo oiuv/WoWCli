@@ -356,6 +356,16 @@ Run `vehicle-state` to see the cannon's action slot, then
 `vehicle_cast_result` event reports `executed` when the realm confirms
 the shot. Use `vehicle-exit` to leave the cannon seat.
 
+Use `pvp-gunship jump` while standing on deck to descend to the island.
+The command walks to a launch point and waits for the current flight
+path to offer clear, walkable ground below. It needs the extracted
+flight paths, ship VMAP models and ground navigation data. The
+`pvp_gunship_progress` event reports `waiting_for_landing` and
+`departed`. The final `pvp_gunship_result` includes the landing
+position, the observed parachute aura and health before and after the
+jump. Add `timeout=SECONDS` when you want to wait longer for a landing
+window.
+
 ## Strand of the Ancients
 
 Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
@@ -427,6 +437,7 @@ their foremen. Use `pvp-status refresh` for the individual objective counters.
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
 | `SMSG_PLAY_SOUND` | `0x102A` | Battleground flag delivery and return broadcasts |
 | `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
+| `MSG_MOVE_JUMP` | `0x1153` | Start the character's jump, with a transport offset while above the ship deck |
 
 ## Live checks
 
@@ -458,6 +469,15 @@ portal arrival point, then received seat 0 and the Airship Cannon
 action. The realm confirmed a shot from each cannon GUID
 (66518 for Alliance and 66529 for Horde). The shots used test coordinates.
 Horde also used `vehicle-exit` and confirmed the release of its seat.
+
+Two ordinary players used `pvp-gunship jump` in an isolated 5.4.8 match.
+The Alliance character waited for open ground below before jumping and
+descended about 90 yards. The Horde character descended about 151 yards.
+Both received the realm's Parachute aura (66657) and retained their
+pre-jump health through landing.
+Both then used ordinary ground travel for about 7.5 yards. The test
+realm's saved character positions matched both endpoints and recorded
+no transport attachment after the jump.
 
 Two ordinary players used `pvp-seaforium` in Isle of Conquest on an
 isolated 5.4.8 realm. They walked to visible stockpiles and approached

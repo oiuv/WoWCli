@@ -1,7 +1,7 @@
 """Read selected static tables from the extracted 5.4.8 client data."""
 
 import argparse
-from functools import cached_property
+from functools import cached_property, lru_cache
 import json
 import os
 from pathlib import Path
@@ -482,6 +482,12 @@ class ClientCatalog:
         except (OSError, ValueError, struct.error):
             animation = None
         return transport_data.load_routes(path, table, animation)
+
+    @lru_cache(maxsize=8)
+    def transport_track(self, path_id, speed, acceleration):
+        table, _ = self._table("taxi-path-node")
+        nodes = transport_data.path_nodes(table, {path_id}).get(path_id, ())
+        return transport_data.build_track(nodes, speed, acceleration)
 
     def area_triggers(self):
         table, _ = self._table("area-trigger")

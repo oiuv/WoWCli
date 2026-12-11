@@ -1,5 +1,6 @@
 """Transport spawns and dock schedules for 5.4.8."""
 
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 import json
@@ -164,13 +165,11 @@ def _time_to_stop(from_stop, until_stop, speed, acceleration):
     return until_stop / speed + acceleration_time / 2
 
 
-def _schedule(nodes, speed, acceleration, *, station_names=None):
-    station_names = station_names or {}
-    frames = _frames(nodes)
+def _timing(frames, speed, acceleration):
     count = len(frames)
     stops = [i for i, (node, _, _, _) in enumerate(frames) if node.flags == 2]
     if not stops:
-        return 0, ()
+        return ()
     stop_indices = set(stops)
     acceleration_dist = speed * speed / (2 * acceleration)
     after_stop, before_stop = [0.0] * count, [0.0] * count
@@ -193,17 +192,96 @@ def _schedule(nodes, speed, acceleration, *, station_names=None):
             distance = 0.0
 
     times = [_time_to_stop(a, b, speed, acceleration) for a, b in zip(after_stop, before_stop)]
+    time_from = [0.0] * count
+    segment_time = 0.0
+    for step in range(count):
+        i = (stops[-1] + step) % count
+        if i in stop_indices:
+            segment_time = times[i]
+        elif frames[i - 1][1]:
+            segment_time = times[i] + speed / acceleration
+        time_from[i] = segment_time - times[i]
+
     elapsed = 0.0
-    docks = []
-    for i, (node, _, orientation, _) in enumerate(frames):
+    timing = []
+    for i, (node, _, _, _) in enumerate(frames):
         if i and not frames[i-1][1]:
             elapsed += times[i-1] - (0.0 if i in stop_indices else times[i])
+        arrival = int(elapsed * 1000)
         if i in stop_indices:
-            arrival = int(elapsed * 1000)
             elapsed += node.delay
-            if node.delay:
-                docks.append(Dock(node, arrival, int(elapsed * 1000), orientation, station_names.get(node.index)))
-    return int(elapsed * 1000), tuple(docks)
+        timing.append((arrival, int(elapsed * 1000), after_stop[i], before_stop[i], time_from[i], times[i]))
+    return timing
+
+
+def _schedule(nodes, speed, acceleration, *, station_names=None):
+    station_names = station_names or {}
+    frames = _frames(nodes)
+    timing = _timing(frames, speed, acceleration)
+    if not timing:
+        return 0, ()
+    docks = tuple(Dock(node, arrival, departure, facing, station_names.get(node.index))
+                  for (node, _, facing, _), (arrival, departure, *_) in zip(frames, timing)
+                  if arrival < departure)
+    return timing[-1][1], docks
+
+
+@dataclass(frozen=True)
+class TransportTrack:
+    frames: tuple
+    timing: tuple
+    spans: tuple
+    speed: float
+    acceleration: float
+
+    @property
+    def period_ms(self):
+        return self.timing[-1][1]
+
+    def pose(self, progress_ms):
+        """The 18414 transport's world origin and yaw at a path progress sample."""
+        phase = progress_ms % self.period_ms
+        i = bisect_right(self.timing, (phase, math.inf)) - 1
+        node, _, facing, _ = self.frames[i]
+        _, departure, from_stop, until_stop, time_from, time_to = self.timing[i]
+        if phase <= departure or self.spans[i] is None:
+            return node.position, facing
+
+        elapsed = (phase - departure) / 1000
+        since, until = time_from + elapsed, time_to - elapsed
+        seconds_to_speed = self.speed / self.acceleration
+        distance_to_speed = self.speed * seconds_to_speed / 2
+
+        def distance(seconds):
+            if seconds <= seconds_to_speed:
+                return self.acceleration * seconds**2 / 2
+            return distance_to_speed + self.speed * (seconds - seconds_to_speed)
+
+        travelled = (distance(since) - from_stop if since < until else until_stop - distance(until))
+        length = self.frames[i + 1][3]
+        if not length:
+            return node.position, facing
+        t = max(0.0, min(1.0, travelled / length))
+        points = self.spans[i]
+        dx, dy, _ = (_spline_tangent(axis, t) for axis in zip(*points))
+        return _spline_point(points, t), (math.atan2(dy, dx) + math.pi) % math.tau
+
+
+def _spline_tangent(axis, t):
+    a, b, c, d = axis
+    return 0.5 * (c - a + 2 * (2 * a - 5 * b + 4 * c - d) * t
+                  + 3 * (3 * b - a + 3 * c - d) * t * t)
+
+
+def build_track(nodes, speed, acceleration):
+    frames = _frames(nodes)
+    timing = _timing(frames, speed, acceleration)
+    if not timing or not timing[-1][1]:
+        return None
+    index = {node.index: i for i, node in enumerate(nodes)}
+    spans = tuple(None if ends else tuple(item.position for item in nodes[index[node.index] - 1:index[node.index] + 3])
+                  for node, ends, _, _ in frames)
+    return TransportTrack(tuple(frames), tuple(timing), spans, speed, acceleration)
 
 
 def _rest_windows(sequence, period):
@@ -330,12 +408,9 @@ def _local_routes(rows, table):
                         period, tuple(sorted(docks, key=lambda dock: dock.node.index)), local=True)
 
 
-def load_routes(path, table, animation=None):
+def path_nodes(table, path_ids):
     if table.fields != 11:
         raise ValueError("expected the 11-column TaxiPathNode.dbc from build 18414")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    rows = data["routes"]
-    path_ids = {row["path_id"] for row in rows}
     paths = defaultdict(list)
     for record in table.records.values():
         path_id = table.number(record, 1)
@@ -344,9 +419,16 @@ def load_routes(path, table, animation=None):
             position = tuple(table.float(record, column) for column in (4, 5, 6))
             flags, delay = (table.number(record, column) for column in (7, 8))
             paths[path_id].append(PathNode(index, map_id, position, flags, delay))
+    return {path_id: tuple(sorted(nodes, key=lambda node: node.index)) for path_id, nodes in paths.items()}
+
+
+def load_routes(path, table, animation=None):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data["routes"]
+    paths = path_nodes(table, {row["path_id"] for row in rows})
     routes = []
     for row in rows:
-        nodes = sorted(paths[row["path_id"]], key=lambda node: node.index)
+        nodes = paths.get(row["path_id"], ())
         key = row["entry"], row["path_id"]
         period, docks = _schedule(nodes, row["speed"], row["acceleration"], station_names=ROUTE_STATIONS.get(key))
         if period and len(docks) > 1:

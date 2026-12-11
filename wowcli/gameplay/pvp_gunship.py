@@ -5,7 +5,7 @@ import struct
 import time
 
 from wowcli.gameplay import flight_route, pvp_conquest, pvp_objects, pvp_scoreboard, vehicles
-from wowcli.gameplay import transport_deck, transport_ride, transports
+from wowcli.gameplay import pvp_gunship_exit, transport_deck, transport_ride, transports
 from wowcli.session import emit_data
 
 
@@ -204,7 +204,7 @@ def _cannon(world, timeout, terrain, npc_flags_field):
         return "cannon_unavailable" if current is None or not available(current) else None
 
     frame = transport_deck.world_frame(target.pos, target.o, offset)
-    if error := transport_deck.walk(world, points, frame, approach_blocked):
+    if error := transport_deck.walk(world, points, lambda: frame, approach_blocked):
         return dict(details, status=error)
     details["deck_position"] = list(world.transport_local[:3])
     world.spellclick(target.guid)
@@ -220,13 +220,18 @@ def _cannon(world, timeout, terrain, npc_flags_field):
 
 
 def execute(world, args, terrain=None, npc_flags_field=None):
-    if (not args or args[0] not in ("board", "cannon") or len(args) > 2 or
+    if (not args or args[0] not in ("board", "cannon", "jump") or len(args) > 2 or
             (len(args) == 2 and not args[1].startswith("timeout="))):
-        raise ValueError("usage: pvp-gunship board|cannon [timeout=SECONDS]")
+        raise ValueError("usage: pvp-gunship board|cannon|jump [timeout=SECONDS]")
     timeout = int(args[1].partition("=")[2]) if len(args) == 2 else DEFAULT_TIMEOUT
     if timeout <= 0:
         raise ValueError("timeout must be a positive number of seconds")
     map_id = world.map_id
     action = args[0]
-    result = _board(world, timeout) if action == "board" else _cannon(world, timeout, terrain, npc_flags_field)
+    if action == "board":
+        result = _board(world, timeout)
+    elif action == "cannon":
+        result = _cannon(world, timeout, terrain, npc_flags_field)
+    else:
+        result = pvp_gunship_exit.jump(world, terrain, timeout, _GAMEOBJECT_DISPLAY_ID, _OBJECT_SCALE)
     emit_data(world, "pvp_gunship_result", dict(result, map_id=map_id, action=action))
