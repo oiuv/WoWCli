@@ -10,6 +10,7 @@ from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
+from wowcli.spellclick_portals import SpellClickPortal
 from wowcli.transport_data import Dock, PathNode, Route
 
 
@@ -85,6 +86,56 @@ class TravelPlannerTests(unittest.TestCase):
         self.assertEqual(travel._cross(world, portal, lambda: 10)["status"], "arrived")
 
 
+class SpellClickPortalTests(unittest.TestCase):
+    def test_exports_physical_spell_click_spawns_and_loads_both_directions(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});"
+
+        layout = (
+            (331778, 51391, (-560.247, 819.2, 245.397), (-14.72, 796.57, 808.12)),
+            (331779, 51395, (-14.5399, 796.316, 808.236), (-560.25, 819.19, 245.28)),
+        )
+        rows = [sql("areatrigger_teleport", [6201, "Entrance", 643, -601.151, 809.526, 244.809, 0])]
+        for spawn, entry, position, _ in layout:
+            template = [0] * 82
+            template[0], template[8], template[80] = entry, "Throne of Tides Teleporter", "npc_throne_of_the_tides_teleporter"
+            template[60] = ""
+            row = [0] * 30
+            row[:6] = [spawn, entry, 643, 5004, 5004, 6]
+            row[11:14], row[27] = position, ""
+            rows.extend((sql("creature_template", template), sql("creature", row),
+                         sql("npc_spellclick_spells", [entry, 75045, 1, 0])))
+            row[0], row[27] = spawn + 2, "overridden_script"
+            rows.append(sql("creature", row))
+
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            dump = folder / "world.sql"
+            dump.write_text("\n".join(rows), encoding="utf-8")
+            result = read_dump(dump)
+            (folder / FILENAME).write_text(json.dumps(result), encoding="utf-8")
+            portals = load_portals(folder, ())
+        self.assertEqual(portals, [SpellClickPortal(spawn, entry, "Throne of Tides Teleporter", 643, position, landing)
+                                  for spawn, entry, position, landing in layout])
+        for portal in portals:
+            self.assertEqual(travel.plan_route(portals, 643, portal.entrance, 643, portal.destination), [portal])
+
+    def test_clicks_the_nearby_unit_and_requires_a_fresh_same_map_landing(self):
+        entrance, destination = (-560.247, 819.2, 245.397), (-14.72, 796.57, 808.12)
+        portal = SpellClickPortal(331778, 51391, "Teleporter", 643, entrance, destination)
+        unit = SimpleNamespace(guid=123, position=lambda: entrance)
+        arrival = {"map_id": 643, "kind": "same_map", "position": destination}
+        play = SimpleNamespace(nearest=Mock(return_value=unit), pending_worldport=None, transfer_aborts={},
+                               teleport_arrival=arrival, is_dead=lambda: False, _wait=Mock())
+        world = SimpleNamespace(pos=entrance, map_id=643, play=play, spellclick=Mock())
+        self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
+        world.spellclick.assert_called_once_with(123)
+        self.assertTrue(all(call.args == (51391, ("unit",)) for call in play.nearest.call_args_list))
+
+        world.spellclick.side_effect = lambda _: setattr(play, "teleport_arrival", dict(arrival))
+        self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "arrived", "arrival": arrival})
+
+
 class PortalExportTests(unittest.TestCase):
     def test_exports_only_teleport_destinations_and_decodes_mysql_labels(self):
         dump = b"""INSERT INTO other_tbl VALUES (5, 'other', 0, 1, 2, 3, 4);
@@ -153,14 +204,14 @@ class ClickablePortalTests(unittest.TestCase):
 
         play.walk_to = Mock(side_effect=walk)
         world.gameobject_use = Mock(side_effect=click)
-        result = travel._cross_object(world, self.portal, lambda: 10)
+        result = travel._cross_click(world, self.portal, lambda: 10)
         self.assertEqual(result["status"], "arrived")
         world.gameobject_use.assert_called_once_with(item.guid)
 
     def test_missing_object_is_never_clicked(self):
         play = SimpleNamespace(nearest=Mock(return_value=None), cross_map_arrival=None, pending_worldport=None)
         world = SimpleNamespace(pos=self.portal.entrance, map_id=1, play=play, gameobject_use=Mock())
-        self.assertEqual(travel._cross_object(world, self.portal, lambda: 10), {"status": "portal_unavailable"})
+        self.assertEqual(travel._cross_click(world, self.portal, lambda: 10), {"status": "portal_unavailable"})
         world.gameobject_use.assert_not_called()
 
     def test_only_one_compatible_spell_destination_is_joined(self):

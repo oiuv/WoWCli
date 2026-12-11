@@ -204,6 +204,27 @@ completed three round trips from the entrance and confirmed that a replaced
 checkpoint remained unavailable. The test disabled creature aggro to keep
 the characters out of combat while checking travel.
 
+### Throne of the Tides teleporters
+
+Re-export `travel-portals.json` to include the two NPC teleporters in
+Throne of the Tides (map 643). Defeat Lady Naz'jar to unlock travel in both
+directions on normal and heroic difficulty. `travel-route 643 X,Y,Z` previews
+a `spellclick` leg. `travel-to 643 X,Y,Z` walks to the nearby teleporter,
+clicks it, and waits for the server to confirm the landing.
+
+| Destination | Coordinates |
+| --- | --- |
+| Upper teleporter | `-14.72,796.57,808.12` |
+| Lower teleporter | `-560.25,819.19,245.28` |
+
+Before Lady Naz'jar is defeated, the server leaves the character at the
+teleporter. The result is `portal_unconfirmed` because no teleport arrived.
+
+Ordinary characters on an isolated realm walked from the instance entrance
+to the lower teleporter. A fresh copy confirmed the locked interaction.
+Prepared Lady Naz'jar saves confirmed both landings on normal and heroic.
+Creature aggro was disabled to isolate the travel check.
+
 ### Icecrown Citadel checkpoints
 
 Re-export `travel-portals.json` to include the Scourge Transporters in

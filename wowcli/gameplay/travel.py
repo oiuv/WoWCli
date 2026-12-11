@@ -11,6 +11,7 @@ from wowcli.gameplay import gossip, transport_ride, transports
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
+from wowcli.spellclick_portals import SpellClickPortal
 
 
 COMMANDS = {"travel-route", "travel-to"}
@@ -102,7 +103,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             interaction = 0.0
             if isinstance(edge, transport_ride.TransportLeg):
                 interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
-            elif isinstance(edge, GossipPortal) and not changes_map:
+            elif isinstance(edge, (GossipPortal, SpellClickPortal)) and not changes_map:
                 interaction = CHECKPOINT_INTERACTION_SECONDS
             enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
     return None
@@ -166,6 +167,8 @@ def describe_leg(portal):
                     schedule_budget_seconds=portal.schedule_budget)
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+    if isinstance(portal, SpellClickPortal):
+        return dict(result, entry=portal.entry, spawn_id=portal.spawn_id)
     if isinstance(portal, GossipPortal):
         choices = []
         for menu, option in portal.choices:
@@ -296,12 +299,15 @@ def _approach_interactive(world, portal, kind, remaining):
     return obj, None
 
 
-def _cross_object(world, portal, remaining):
-    obj, failure = _approach_interactive(world, portal, "go", remaining)
+def _cross_click(world, portal, remaining):
+    spellclick = isinstance(portal, SpellClickPortal)
+    kind = "unit" if spellclick else "go"
+    obj, failure = _approach_interactive(world, portal, kind, remaining)
     if failure is not None:
         return failure
     previous = _portal_snapshot(world.play, portal)
-    world.gameobject_use(obj.guid)
+    click = world.spellclick if spellclick else world.gameobject_use
+    click(obj.guid)
     return _wait_arrival(world, portal, previous, remaining)
 
 
@@ -393,8 +399,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 return dict(report, status="timed_out")
         if isinstance(edge, transport_ride.TransportLeg):
             outcome = _cross_transport(world, edge, budget.expires)
-        elif isinstance(edge, GameObjectPortal):
-            outcome = _cross_object(world, edge, remaining)
+        elif isinstance(edge, (GameObjectPortal, SpellClickPortal)):
+            outcome = _cross_click(world, edge, remaining)
         elif isinstance(edge, GossipPortal):
             outcome = _cross_gossip(world, edge, remaining)
         else:
@@ -403,7 +409,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         status = outcome["status"]
         if status in {"entrance_unreachable", "portal_unavailable", "gossip_option_unavailable"}:
             excluded.add(edge.key)
-            if isinstance(edge, GameObjectPortal):
+            if isinstance(edge, (GameObjectPortal, SpellClickPortal)):
                 report["unavailable_portal_spawns"].append(edge.spawn_id)
             elif isinstance(edge, GossipPortal):
                 report["unavailable_gossip_spawns"].append(edge.spawn_id)
