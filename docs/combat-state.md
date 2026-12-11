@@ -233,6 +233,33 @@ the carrying aura and logged 271,570 damage to Baine from spell 101602.
 The fixture placed the test character on the platform and increased the
 character’s health for the solo run.
 
+## Murozond's Hourglass of Time
+
+During the final fight in End Time, check the visible Hourglass of Time,
+Distortion Bombs and your Temporal Blast stacks with `murozond status`.
+Use `murozond rewind` to approach the Hourglass and use it once.
+
+```text
+murozond status
+murozond rewind timeout=20
+```
+
+The client confirms the rewind when the server reports a lower shared
+charge count. The result includes the remaining charges, before and after
+health and Temporal Blast stacks, and the observed bombs that disappeared.
+The server can leave the starting charge count unreported, so `charges`
+is `null` until a current count arrives. The command reports `no_charges`
+when the server has reported zero for the active encounter. If a distant
+approach reports `hourglass_unreachable`, use
+`goto-path 4115,-429,122.314` to move near the Hourglass and retry.
+
+On an isolated heroic 5.4.8 realm, an ordinary mage opened the fight,
+walked to the Hourglass, and used all five rewinds. The first removed
+two bombs, cleared Temporal Blast, and restored full health. Frost
+Nova had returned server failure 70 before the rewind and succeeded
+immediately afterward. The fixture saved both prior echoes as defeated
+and increased the mage’s health for the solo test.
+
 ## Check spell and item cooldowns
 
 Use `cooldowns` to see active cooldowns for the current character. Use

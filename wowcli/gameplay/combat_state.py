@@ -172,6 +172,7 @@ def decode_cooldown_event(reader):
 class CombatState:
     def __init__(self):
         self.power = {}
+        self.power_seen_at = {}
         self.auras = {}
         self.complete_auras = set()
         self.cooldowns = {}
@@ -182,6 +183,7 @@ class CombatState:
 
     def forget(self, guid):
         self.power.pop(guid, None)
+        self.power_seen_at.pop(guid, None)
         self.auras.pop(guid, None)
         self.complete_auras.discard(guid)
         self.cooldowns.pop(guid, None)
@@ -285,6 +287,7 @@ class CombatState:
             guid, values = decode_power(reader)
             if is_visible(guid):
                 self.power.setdefault(guid, {}).update(values)
+                self.power_seen_at.setdefault(guid, {}).update(dict.fromkeys(values, time.monotonic()))
         elif opcode == AURA_UPDATE:
             guid, full, slots = decode_auras(reader)
             if is_visible(guid):
