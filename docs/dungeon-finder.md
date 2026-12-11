@@ -211,3 +211,37 @@ and the completion packet for five ordinary characters. Each wallet
 increased by 3500 copper. The packet also listed 3050 experience and one
 item. Regression tests cover clearing tracked frames and keeping the
 latest settlement available in the session.
+
+## Karazhan chess
+
+Inside Karazhan's chess room, `chess status` lists the visible pieces,
+their faction, square and health. The files run from A to H as viewed
+from the Alliance end of the board. The Alliance king begins on E1 and
+the Horde warchief begins on E8.
+
+```text
+chess status
+chess control E1
+chess cast 4
+chess release
+```
+
+Use `chess control SQUARE` to open the piece's native control dialogue.
+The realm determines which pieces each player can take. While you
+control a piece, check its current action bar with `chess status`.
+`chess cast SLOT` uses a button from that action bar. Add `target=E3`
+to select a target square for an ability that accepts one.
+
+Use `chess move E3` to move to an unoccupied square, and
+`chess face D3` to turn toward a square. Choose a destination within
+the piece's native range. The command reports a move once the observed
+piece reaches the requested square. An executed cast and a confirmed
+move are reported separately in `chess_result`. The realm can delay
+taking another piece immediately after release.
+
+On an isolated 5.4.8 realm, two ordinary players read all 64 squares
+and 32 starting pieces. One took the king and cast Heroism. The other
+took a footman, rejected an occupied destination, moved from E2 to E3
+and received the facing spell response for D3. Both released their
+pieces. The fixture positioned the players in the chess room and
+relaxed the raid group requirement.

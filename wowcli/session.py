@@ -78,6 +78,7 @@ COMMAND_HELP = {
     "Dungeon finder": ["lfg-list [ID_OR_NAME]", "lfr-progress [ID_OR_NAME]", "lfg-locks [ID_OR_NAME]", "lfg-party-locks [ID_OR_NAME]",
                        "lfg-status [QUEUE_ID]", "instance-encounters", "instance-progress", "instance-history [MAP_ID] [limit=N]",
                        "instance-visit VISIT_ID", "culling-crates", "violet-hold status|start|reenter [timeout=SECONDS]", "violet-hold crystal [GUID] [timeout=SECONDS]",
+                       "chess status|release", "chess control|move|face SQUARE", "chess cast SLOT [target=SQUARE]",
                        "scenario-state", "scenario-pois [all]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",

@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import culling, violet_hold, world_states
+from wowcli.gameplay import chess, culling, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
@@ -4292,6 +4292,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "raid-difficulty":
         instance_progress.execute_raid_difficulty(w, rest)
         return
+    if verb == "chess":
+        chess.execute(w, rest, BitWriter, guid_byte_seq)
+        return
     if verb == "violet-hold":
         violet_hold.execute(w, rest, UF_GO_BYTES_1, UF_GO_FLAGS)
         return
@@ -5161,7 +5164,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "pvp-relic": pvp_strand_relic.DEFAULT_TIMEOUT,
                     "pvp-seaforium": pvp_seaforium.DEFAULT_TIMEOUT, "pvp-gunship": pvp_gunship.DEFAULT_TIMEOUT,
                     "pvp-halaa": pvp_halaa_actions.DEFAULT_TIMEOUT,
-                    "violet-hold": violet_hold.DEFAULT_TIMEOUT,
+                    "violet-hold": violet_hold.DEFAULT_TIMEOUT, "chess": chess.DEFAULT_TIMEOUT,
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
