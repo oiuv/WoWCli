@@ -350,6 +350,35 @@ portal, got the disruptor from Chromie, walked to all five crates, and took
 the unlocked shortcut. The realm advanced the count from 0/5 to 5/5 and hid
 the counter on completion. The fixture disabled unrelated creatures.
 
+### Violet Hold event and return to the arena
+
+At the lower-level Violet Hold entrance in Dalaran, use `travel-to 608`.
+Inside, use these commands near Lieutenant Sinclari.
+
+```text
+violet-hold status
+violet-hold start
+violet-hold reenter
+```
+
+`start` walks into range, follows Sinclari's two confirmation menus and
+waits for the realm to report a wave. `status` shows the last observed
+wave, seal integrity percentage and whether the game's wave counter is
+displayed. It also reads the main door's state when the object is visible.
+The `violet_hold_progress` event carries changes to the wave and seal.
+
+If you are outside the sealed door during the event, use `reenter`
+beside Sinclari. It selects her return option and checks the same-map
+teleport to the arena. Actions report their outcome in
+`violet_hold_result`.
+
+On an isolated 5.4.8 realm, ordinary two-player groups completed this
+sequence on normal and heroic difficulty. Both players entered from
+Dalaran. The leader started the event, both clients read wave one and
+100% seal integrity, and the player outside the closed door used
+Sinclari to rejoin. The fixture placed the groups near the entrance
+and disabled ordinary creature aggro.
+
 ### Halls of Origination transit devices
 
 Re-export `travel-portals.json` to include the two transit devices in Halls

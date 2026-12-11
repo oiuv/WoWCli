@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import culling, world_states
+from wowcli.gameplay import culling, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
@@ -1244,6 +1244,7 @@ class WorldClient:
         self.instance_encounters = instance_activity.InstanceEncounters()
         self.instance_progress = instance_progress.InstanceProgress()
         self.culling = culling.CrateProgress()
+        self.violet_hold = violet_hold.Progress()
         self.scenario = scenario.Scenario()
         self.pvp_match = pvp.PvpMatch()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
@@ -1880,10 +1881,11 @@ class WorldClient:
                 self.emit("dungeon_difficulty", mode=self.dungeon_difficulty)
         elif op == pvp.INIT_STATES:
             try:
-                if self.map_id == culling.MAP_ID:
+                if self.map_id in (culling.MAP_ID, violet_hold.MAP_ID):
                     initial = world_states.decode_initial(ByteReader(body), self.map_id)
                     if initial is not None:
-                        self.culling.observe(self, initial[1])
+                        tracker = self.culling if self.map_id == culling.MAP_ID else self.violet_hold
+                        tracker.observe(self, initial[1])
                 else:
                     self.pvp_match.receive_initial(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
@@ -1909,6 +1911,8 @@ class WorldClient:
                 self.pvp_match.observe_world_state(self, field, signed_value)
                 if self.map_id == culling.MAP_ID and field in culling.CRATE_FIELDS:
                     self.culling.observe(self, {field: signed_value})
+                elif self.map_id == violet_hold.MAP_ID and field in violet_hold.FIELDS:
+                    self.violet_hold.observe(self, {field: signed_value})
                 if field in WORLD_STATES:
                     name = WORLD_STATES[field]
                     if self.world_states.get(field) != value:
@@ -2074,6 +2078,7 @@ class WorldClient:
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
             self.culling.reset()
+            self.violet_hold.reset()
             self.loot_rolls.leave_map()
             self.loot_state.leave_map()
             self.archaeology.leave_map()
@@ -4283,6 +4288,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "raid-difficulty":
         instance_progress.execute_raid_difficulty(w, rest)
         return
+    if verb == "violet-hold":
+        violet_hold.execute(w, rest, UF_GO_BYTES_1)
+        return
     if verb == "culling-crates":
         w.culling.execute(w, rest)
         return
@@ -5149,6 +5157,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "pvp-relic": pvp_strand_relic.DEFAULT_TIMEOUT,
                     "pvp-seaforium": pvp_seaforium.DEFAULT_TIMEOUT, "pvp-gunship": pvp_gunship.DEFAULT_TIMEOUT,
                     "pvp-halaa": pvp_halaa_actions.DEFAULT_TIMEOUT,
+                    "violet-hold": violet_hold.DEFAULT_TIMEOUT,
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
