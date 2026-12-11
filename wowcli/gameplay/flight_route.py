@@ -30,21 +30,25 @@ def model_data(terrain):
     return _model_data(directory) if directory is not None and directory.is_dir() else None
 
 
-def _surface(terrain, map_id, point):
+def _surface(terrain, map_id, point, *, ceiling=None):
     levels = terrain.height(map_id, point[0], point[1], all_levels=True)
+    if ceiling is not None:
+        levels = [height for height in levels or () if height <= ceiling]
     return max(levels) if levels else None
 
 
-def _terrain_profile(terrain, map_id, start, goal):
+def _terrain_profile(terrain, map_id, start, goal, *, local_floor=False):
     steps = max(1, math.ceil(math.hypot(goal[0] - start[0], goal[1] - start[1]) / 5.0))
     for index in range(steps + 1):
         fraction = index / steps
         x, y = (a + (b - a) * fraction for a, b in zip(start[:2], goal[:2]))
-        yield fraction, _surface(terrain, map_id, (x, y))
+        flight_z = start[2] + (goal[2] - start[2]) * fraction
+        ceiling = flight_z + GROUND_CLEARANCE if local_floor else None
+        yield fraction, _surface(terrain, map_id, (x, y), ceiling=ceiling)
 
 
-def _clear_route(terrain, map_id, start, goal):
-    for fraction, floor in _terrain_profile(terrain, map_id, start, goal):
+def _clear_route(terrain, map_id, start, goal, *, local_floor=False):
+    for fraction, floor in _terrain_profile(terrain, map_id, start, goal, local_floor=local_floor):
         if floor is None:
             return "terrain_unavailable"
         height = start[2] + (goal[2] - start[2]) * fraction

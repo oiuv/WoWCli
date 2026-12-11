@@ -39,6 +39,32 @@ class FlyingMountTests(unittest.TestCase):
         self.assertEqual(result["status"], "flight_unavailable")
         world.flight_packet.assert_not_called()
 
+    def test_temporary_wings_require_permission_and_select_the_local_floor(self):
+        state = flight.Flight()
+        state.available = Mock(return_value=True)
+        state._vertical = Mock(return_value=True)
+        state._set_airborne = Mock()
+        aura = {"spell_id": 133755}
+        world = SimpleNamespace(map_id=1098, char_guid=10, pos=(0.0, 0.0, -31.5), emit=Mock(),
+                                play=SimpleNamespace(combat=SimpleNamespace(auras={10: {1: (0, aura)}})))
+        terrain = SimpleNamespace(height=lambda *_args, **_opts: [-31.7, 151.5])
+        collision = SimpleNamespace(first_hit=lambda *_args: None)
+        mount = lambda: {"mounted": False}
+
+        state.command(world, "fly-takeoff", ["6"], mount, terrain, collision)
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "flight_unavailable")
+        state._vertical.assert_not_called()
+
+        state.authorized, state.speed = True, 16.1
+        state.command(world, "fly-takeoff", ["6"], mount, terrain)
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "collision_data_unavailable")
+        state._vertical.assert_not_called()
+
+        state.command(world, "fly-takeoff", ["6"], mount, terrain, collision)
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "airborne")
+        self.assertAlmostEqual(state._vertical.call_args.args[2][2], -25.7)
+        self.assertIsNone(flight._clear_route(terrain, 1098, (0, 0, -25.7), (10, 0, -25.7), local_floor=True))
+
     def test_route_checks_intermediate_ground_and_missing_data(self):
         terrain = SimpleNamespace(height=lambda _map, x, _y, **opts: [3.0, 10.0] if x == 5.0 else [1.0])
         self.assertEqual(flight._clear_route(terrain, 0, (0, 0, 10), (10, 0, 10)), "terrain_clearance")

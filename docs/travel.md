@@ -422,6 +422,36 @@ save showed the active spell area, confirmed the transfer, and
 continued walking. The pre-kill save reported `portal_locked`. The
 fixture supplied the raid saves and starting positions.
 
+### Ji-Kun feather flight
+
+In the Throne of Thunder, `jikun-wings status` lists nearby feathers,
+remaining charges, and the active flight spell. `jikun-wings collect`
+approaches the nearest usable feather. Pass a GUID from the status
+output to choose one. The pickup is confirmed when the realm applies
+the wings aura.
+
+```text
+jikun-wings status
+jikun-wings collect
+jikun-wings activate
+fly-takeoff 6
+fly-to 6117,4300,-25.2
+fly-land
+```
+
+Encounter feathers grant Daedalian Wings. Each successful activation
+uses one charge and authorizes flight for ten seconds. The post-encounter
+feathers grant a reusable flight action with a one-minute flight aura.
+The existing manual flight commands use the current floor and require
+extracted model collision data for these flights.
+
+On an isolated build 18414 realm, two ordinary characters collected
+the feathers, activated each flight spell, took off, flew to a coordinate,
+and landed. One used a post-kill raid save. The other killed a
+fixture-placed egg with reduced health to obtain its native feather drop.
+The combat wings went from four charges to three, then the flight aura
+expired and the character continued on foot.
+
 ### Culling of Stratholme crate investigation
 
 Enter map 595 and follow the road to Chromie at `1550.08,574.412,92.7899`.

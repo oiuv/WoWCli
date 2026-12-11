@@ -1,11 +1,11 @@
-"""Control a flying mount after the realm grants flight."""
+"""Control character flight after the realm grants flight."""
 
 from itertools import pairwise
 import math
 import time
 
 from wowcli.gameplay import flight_packets as packets
-from wowcli.gameplay import flight_journey, flight_route, movement_root, travel
+from wowcli.gameplay import flight_journey, flight_route, jikun_wings, movement_root, travel
 from wowcli.gameplay.flight_route import GROUND_CLEARANCE, LANDING_LIFT, MAP_COORD_LIMIT, _clear_route, _surface, plan_flight
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -125,7 +125,8 @@ class Flight:
             return
 
         value, timeout = _arguments(verb, args)
-        status = self._readiness(world, observe_mount)
+        temporary_flight = jikun_wings.active_flight(world) is not None
+        status = self._readiness(world, observe_mount, allow_unmounted=temporary_flight)
         if status is None:
             if verb == "fly-takeoff" and self.airborne:
                 status = "already_airborne"
@@ -134,13 +135,13 @@ class Flight:
             elif terrain is None:
                 status = "terrain_unavailable"
             else:
-                status = self._flight(world, verb, value, timeout, terrain, collision)
+                status = self._flight(world, verb, value, timeout, terrain, collision, local_floor=temporary_flight)
         emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount), status=status, command=verb))
 
-    def _readiness(self, world, observe_mount):
+    def _readiness(self, world, observe_mount, *, allow_unmounted=False):
         if not self.available(world):
             return "character_unavailable"
-        if not observe_mount()["mounted"]:
+        if not allow_unmounted and not observe_mount()["mounted"]:
             return "not_mounted"
         if not self.authorized or self.speed is None:
             return "flight_unavailable"
@@ -209,18 +210,21 @@ class Flight:
         self._set_airborne(world, False)
         return "landed"
 
-    def _flight(self, world, verb, value, timeout, terrain, collision):
+    def _flight(self, world, verb, value, timeout, terrain, collision, *, local_floor=False):
         start = world.pos
+        if local_floor and collision is None:
+            return "collision_data_unavailable"
         try:
             if verb == "fly-to":
                 if math.dist(start, value) / self.speed > timeout:
                     return "insufficient_time"
-                clearance = _clear_route(terrain, world.map_id, start, value)
+                clearance = _clear_route(terrain, world.map_id, start, value, local_floor=local_floor)
                 if clearance is not None:
                     return clearance
                 goal = value
             else:
-                ground = _surface(terrain, world.map_id, start)
+                ceiling = start[2] + LANDING_LIFT if local_floor else None
+                ground = _surface(terrain, world.map_id, start, ceiling=ceiling)
                 if ground is None:
                     return "terrain_unavailable"
                 goal = (*start[:2], ground + (value if verb == "fly-takeoff" else LANDING_LIFT))
