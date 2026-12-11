@@ -59,7 +59,7 @@ from wowcli.gameplay import culling, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
+from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4213,6 +4213,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-status":
         w.pvp_match.execute(w, rest)
         return
+    if verb == "pvp-halaa":
+        pvp_halaa_actions.execute(w, rest)
+        return
     if verb == "pvp-capture":
         pvp_capture.execute(w, rest)
         return
@@ -5145,6 +5148,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "pvp-orb": pvp_orb.DEFAULT_TIMEOUT, "pvp-ctf": pvp_ctf.DEFAULT_TIMEOUT,
                     "pvp-relic": pvp_strand_relic.DEFAULT_TIMEOUT,
                     "pvp-seaforium": pvp_seaforium.DEFAULT_TIMEOUT, "pvp-gunship": pvp_gunship.DEFAULT_TIMEOUT,
+                    "pvp-halaa": pvp_halaa_actions.DEFAULT_TIMEOUT,
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),

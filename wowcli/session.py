@@ -81,6 +81,8 @@ COMMAND_HELP = {
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
             "pvp-supplies MINE accept|collect|turn-in [timeout=SECONDS]",
+            "pvp-halaa status|land [timeout=SECONDS]",
+            "pvp-halaa repair|fly|sabotage north|south|east|west [timeout=SECONDS]",
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
             "pvp-relic [timeout=SECONDS]",
             "pvp-gunship board|cannon|jump [timeout=SECONDS]",

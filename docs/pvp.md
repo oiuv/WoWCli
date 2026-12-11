@@ -138,6 +138,30 @@ A realm that supplies only the default Nagrand world states reports
 `awaiting_world_states`. Entering another Outland zone clears the
 Halaa objectives and selects any objectives that belong to the new zone.
 
+The attacking faction can repair a destroyed roost and board a wyvern.
+The defending faction can sabotage the restored roost using its bomb
+wagon. Move within sight of the roost or wagon, then select its direction
+with `east`, `north`, `south`, or `west`. The client walks into interaction
+range when needed.
+
+```text
+pvp-halaa status
+pvp-halaa repair south
+pvp-halaa fly south
+pvp-halaa land
+pvp-halaa sabotage south
+```
+
+The `pvp_halaa_result` event reports the Opening cast and resulting roost
+state after repair or sabotage. `fly` confirms the server's taxi spline
+and reports the observed Fire Bomb count separately. `status` reports the
+estimated position and remaining time during the flight. Use `land` while
+in flight to wait for arrival at the reported landing point.
+
+On the isolated realm, boarding returned `EQUIP_ERR_ITEM_NOT_FOUND`
+(23). The character's bag and saved server inventory both showed
+zero Fire Bombs (24538), so the bombing interaction remains pending.
+
 ## Zangarmarsh
 
 In Zangarmarsh, `pvp-status` names the East and West Beacons, the Twin
@@ -819,6 +843,13 @@ guard. Both sides received the change from 11 to 10 guards. The Alliance
 character entered Hellfire Peninsula and saw its tower states instead
 of Halaa's objectives. The fixture positioned the characters, shortened
 the capture timer and reduced guard health.
+
+A later isolated live check used `pvp-halaa` on ordinary characters.
+Horde repaired the south roost, boarded taxi path 520 and received its
+native arrival at the southwest landing point. Alliance sabotaged the
+roost, and both clients read the destroyed state. Repeating the repair
+or sabotage reported the existing state. The fixture positioned the
+characters and shortened the capture timer.
 
 On an isolated 5.4.8 realm, an ordinary Alliance character captured
 both Zangarmarsh beacons. The scout indicator became ready and the scout
