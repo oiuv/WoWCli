@@ -86,6 +86,77 @@ class TravelPlannerTests(unittest.TestCase):
         self.assertEqual(travel._cross(world, portal, lambda: 10)["status"], "arrived")
 
 
+class TravelTimeoutTests(unittest.TestCase):
+    def test_final_walk_distinguishes_the_deadline_from_an_unreachable_destination(self):
+        destination = (100, 0, 0)
+        for time_left, outcome, expected in ((0, "abort", "timed_out"),
+                                             (10, "no_path", "destination_unreachable"),
+                                             (0, "ok", "arrived")):
+            with self.subTest(outcome=outcome):
+                budget = SimpleNamespace(remaining=Mock(return_value=10))
+                play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False)
+                world = SimpleNamespace(map_id=1, pos=(0, 0, 0), play=play)
+
+                def walk(*args, abort_fn, **kwargs):
+                    budget.remaining.return_value = time_left
+                    self.assertEqual(abort_fn(), not time_left)
+                    return outcome
+
+                play.walk_to = walk
+                result = travel.follow_route(world, [], 1, destination, budget)
+                self.assertEqual(result["status"], expected)
+
+    def test_an_expired_area_trigger_approach_never_dispatches_a_final_trigger(self):
+        portal = edge(3, 0, 20, 1, 0)
+        remaining = Mock(return_value=3)
+        play = SimpleNamespace(cross_map_arrival=None, transfer_aborts={}, pending_worldport=None,
+                               is_dead=lambda: False)
+        world = SimpleNamespace(map_id=0, pos=(0, 0, 0), play=play, _observe_walk_area_triggers=Mock())
+
+        def walk(*args, **kwargs):
+            remaining.return_value = 0
+            return "abort"
+
+        play.walk_to = walk
+        with patch.object(travel, "reachable_trigger", return_value=portal.entrance):
+            result = travel._cross(world, portal, remaining)
+        self.assertEqual(result, {"status": "timed_out"})
+        world._observe_walk_area_triggers.assert_not_called()
+
+    def test_an_expired_click_approach_is_neither_unreachable_nor_clicked(self):
+        portal = CreaturePortal(331778, 51391, "Teleporter", 643, (20, 0, 0), (100, 0, 0), "spellclick")
+        source = SimpleNamespace(guid=123, position=lambda: portal.entrance)
+        remaining = Mock(return_value=3)
+        play = SimpleNamespace(nearest=Mock(return_value=source), pending_worldport=None, is_dead=lambda: False)
+        world = SimpleNamespace(map_id=643, pos=(0, 0, 0), play=play, spellclick=Mock())
+
+        def walk(*args, **kwargs):
+            remaining.return_value = 0
+            return "stuck"
+
+        play.walk_to = walk
+        self.assertEqual(travel._cross_click(world, portal, remaining), {"status": "timed_out"})
+        world.spellclick.assert_not_called()
+
+    def test_a_silent_portal_distinguishes_the_window_from_the_total_deadline(self):
+        portal = edge(7, 0, 20, 1, 0)
+        for starting_time, elapsed, expected in ((1, 1, "timed_out"), (18, 12, "portal_unconfirmed")):
+            with self.subTest(starting_time=starting_time):
+                remaining = Mock(return_value=starting_time)
+                play = SimpleNamespace(cross_map_arrival=None, transfer_aborts={}, pending_worldport=None,
+                                       is_dead=lambda: False)
+                world = SimpleNamespace(map_id=0, pos=portal.entrance, play=play, _observe_walk_area_triggers=Mock())
+
+                def wait(predicate, timeout):
+                    self.assertFalse(predicate())
+                    self.assertEqual(timeout, elapsed)
+                    remaining.return_value -= elapsed
+
+                play._wait = wait
+                self.assertEqual(travel._cross(world, portal, remaining), {"status": expected})
+                world._observe_walk_area_triggers.assert_called_once_with()
+
+
 class CreaturePortalTests(unittest.TestCase):
     def test_exports_physical_spell_click_spawns_and_loads_both_directions(self):
         def sql(table, fields):

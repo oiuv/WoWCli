@@ -35,19 +35,27 @@ within five yards. Fixed portals are eligible when a direct spell has a single
 cross-map destination in the matching game data.
 
 The overall timeout defaults to at least 600 seconds and can grow with
-scheduled transport legs. The client uses complete ground paths, tries other routes
-when an entrance is unreachable, and reports arrival
-after the corresponding map change. Inspect `travel_result` for the actual map
-and position. A clickable leg has `kind=gameobject` and includes the object
-entry and spawn ID. The realm applies its usual level, quest, group and
-instance-entry rules.
+scheduled transport legs. `timeout=SECONDS` sets the time allowed for the
+whole trip. `timed_out` means the trip used that time, and completed legs
+remain in `travel_result` along with the current map and position. If the
+final walk fails while time remains, the result is `destination_unreachable`.
+The client can try other routes when an entrance is unreachable. A clickable
+leg has `kind=gameobject` and includes the object entry and spawn ID. The
+realm applies its usual level, quest, group and instance-entry rules.
 
 If the server returns a transfer abort for the attempted destination,
 `travel-to` ends that leg with `transfer_aborted`. The leg's `transfer_abort`
 includes `map_id`, `reason`, `reason_code`, and the optional server `argument`
-(`null` if absent). The session also emits a `transfer_aborted` event. A request
-that receives neither a matching abort nor a confirmed arrival still reports
-`portal_unconfirmed`.
+(`null` if absent). The session also emits a `transfer_aborted` event. A
+transfer with neither an abort nor an arrival reports `portal_unconfirmed`
+when its confirmation window ends with time left in the trip.
+
+An isolated realm test exhausted short time limits before an area trigger,
+while approaching an NPC, and during a walk after a confirmed teleport in
+Shadowfang Keep. The character resumed from the reported position and reached
+the destination. A locked Throne of the Tides teleporter returned `timed_out`
+with a short limit and `portal_unconfirmed` after its confirmation window
+with a longer limit.
 
 Ordinary characters on an isolated realm confirmed `expansion_required`
 with argument `3` at Well of Eternity and `map_not_allowed` at End Time

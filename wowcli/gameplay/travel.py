@@ -238,7 +238,7 @@ def _wait_arrival(world, portal, previous, remaining):
     if arrival is None:
         if abort is not None:
             return {"status": "transfer_aborted", "transfer_abort": abort}
-        return {"status": "portal_unconfirmed"}
+        return {"status": "portal_unconfirmed" if remaining() else "timed_out"}
     expected = arrival["map_id"] == world.map_id == portal.target_map
     if portal.source_map == portal.target_map:
         same_map = expected and arrival["kind"] == "same_map"
@@ -262,6 +262,8 @@ def _cross(world, portal, remaining):
 
     if not trigger.contains(world.pos):
         goal = reachable_trigger(world, trigger, world.pos)
+        if not remaining():
+            return {"status": "timed_out"}
         if goal is None:
             return {"status": "entrance_unreachable"}
         play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
@@ -269,7 +271,7 @@ def _cross(world, portal, remaining):
                      fail="return", require_path=True)
     if play.is_dead():
         return {"status": "character_unavailable"}
-    if world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
+    if remaining() and world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
         world._observe_walk_area_triggers()
     return _wait_arrival(world, portal, previous, remaining)
 
@@ -303,12 +305,12 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
         if play.is_dead():
             return None, {"status": "character_unavailable"}
         if outcome != "ok" and math.dist(world.pos, goal()) > INTERACTION_RANGE:
-            return None, {"status": "entrance_unreachable"}
+            return None, {"status": "entrance_unreachable" if remaining() else "timed_out"}
     obj = visible()
-    if obj is None or math.dist(world.pos, obj.position()) > INTERACTION_RANGE:
-        return None, {"status": "portal_unavailable"}
     if not remaining():
         return None, {"status": "timed_out"}
+    if obj is None or math.dist(world.pos, obj.position()) > INTERACTION_RANGE:
+        return None, {"status": "portal_unavailable"}
     return obj, None
 
 
@@ -401,10 +403,12 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
             return dict(report, status="timed_out")
         route = plan_ground_route(world, edges, target_map, routing_destination, excluded)
         if route is None:
-            return dict(report, status="route_unavailable")
+            return dict(report, status="route_unavailable" if remaining() else "timed_out")
         if not route:
             break
         budget.include(route)
+        if not remaining():
+            return dict(report, status="timed_out")
         edge = route[0]
         leg = describe_leg(edge)
         if approach is not None:
@@ -468,7 +472,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
     elif outcome == "ok":
         status = "arrived"
     else:
-        status = "destination_unreachable"
+        status = "destination_unreachable" if remaining() else "timed_out"
     return dict(report, status=status)
 
 
