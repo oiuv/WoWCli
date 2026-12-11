@@ -56,6 +56,17 @@ INSTANCE_CHECKPOINTS = {
 }
 
 
+# Deadmines uses explicit NearTeleportTo coordinates instead of spell targets.
+DIRECT_INSTANCE_CHECKPOINTS = {
+    ("go", "go_deadmines_teleport", 36): (
+        ("Teleport to entrance.", (-64.1528, -385.99, 53.192)),
+        ("Teleport to The Mast Room.", (-305.321, -491.292, 49.232)),
+        ("Teleport to The Foundry.", (-201.096, -606.05, 19.3022)),
+        ("Teleport to Ironclad Cove.", (-129.915, -788.898, 17.3409)),
+    ),
+}
+
+
 ICECROWN_CHECKPOINT_SCRIPT = ("go", "icecrown_citadel_teleport", 631)
 # These database gossip option IDs stay fixed as the raid unlocks choices.
 ICECROWN_CHECKPOINTS = (
@@ -149,10 +160,17 @@ def _destinations(scripts, row, spell_targets):
                 yield map_id, position, (parameter, effect)
 
 
-def _checkpoint_options(script_key, entry):
+def _checkpoint_destinations(script_key, entry, targets):
+    source = script_key[2]
     if script_key == ICECROWN_CHECKPOINT_SCRIPT:
-        return ((spell, option) for option, spell, destination_pad in ICECROWN_CHECKPOINTS if entry != destination_pad)
-    return INSTANCE_CHECKPOINTS.get(script_key, {}).items()
+        spells = ((spell, option) for option, spell, destination_pad in ICECROWN_CHECKPOINTS if entry != destination_pad)
+    else:
+        spells = INSTANCE_CHECKPOINTS.get(script_key, {}).items()
+    for spell, option in spells:
+        positions = [position for target, position, effect in targets.get(spell, ()) if target == source and effect == 0]
+        yield option, positions
+    for option, position in DIRECT_INSTANCE_CHECKPOINTS.get(script_key, ()):
+        yield option, (position,)
 
 
 def export_gossip_portals(lines):
@@ -215,18 +233,17 @@ def export_gossip_portals(lines):
         if scripted is not None and spawn_mask:
             name, template_script = scripted
             script_key = kind, spawn_script or template_script, source
-            for spell, option in _checkpoint_options(script_key, entry):
+            for option, positions in _checkpoint_destinations(script_key, entry, targets):
                 entrance = _coordinates(coordinates)
                 destinations = [
-                    {"target_map": target, "destination": position, "spell_effect": None}
-                    for target, position, effect in targets.get(spell, ())
-                    if target == source and effect == 0 and math.dist(entrance, position) > 2.0
+                    {"target_map": source, "destination": position, "spell_effect": None}
+                    for position in positions if math.dist(entrance, position) > 2.0
                 ]
                 if destinations:
                     checkpoint = dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
                                       entrance=entrance, choices=[(None, option)], targets=destinations,
                                       instance_checkpoint=True)
-                    if script_key in INSTANCE_CHECKPOINTS:
+                    if script_key in INSTANCE_CHECKPOINTS or script_key in DIRECT_INSTANCE_CHECKPOINTS:
                         checkpoint["checkpoint_network"] = script_key[1]
                     result.append(checkpoint)
         if scripted is not None and spawn_mask & 1:

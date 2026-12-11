@@ -303,6 +303,34 @@ class GossipPortalTests(unittest.TestCase):
         ))
         self.assertEqual(travel.plan_route([portal], 603, portal.entrance, 603, portal.destination), [portal])
 
+    def test_deadmines_exports_native_coordinates_and_skips_the_current_pad(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 50
+        template[0], template[1], template[3], template[48] = (
+            208002, 10, "Goblin Teleporter", "go_deadmines_teleport",
+        )
+        pads = {
+            187654: ("Teleport to entrance.", (-64.1528, -385.99, 53.192)),
+            187652: ("Teleport to The Mast Room.", (-305.321, -491.292, 49.232)),
+            187653: ("Teleport to The Foundry.", (-201.096, -606.05, 19.3022)),
+            187655: ("Teleport to Ironclad Cove.", (-129.915, -788.898, 17.3409)),
+        }
+        rows = [sql("gameobject_template", template)]
+        for spawn_id, (_, position) in pads.items():
+            spawn = [0] * 23
+            spawn[:6] = [spawn_id, 208002, 36, 1581, 1581, 6]
+            spawn[9:12] = position
+            spawn[20] = ""
+            rows.append(sql("gameobject", spawn))
+        portals = list(load_gossip_portals(export_gossip_portals(rows), ()))
+        self.assertEqual(
+            {(portal.spawn_id, portal.choices, portal.destination, portal.checkpoint_network) for portal in portals},
+            {(spawn_id, ((None, label),), position, "go_deadmines_teleport")
+             for spawn_id in pads for dest_id, (label, position) in pads.items() if spawn_id != dest_id},
+        )
+
     def test_well_of_eternity_exports_all_destinations_from_a_heroic_pad(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()

@@ -182,6 +182,28 @@ and Queen Azshara defeated. It verified the three menu states, unavailable
 options, and confirmed arrivals from Start to the Palace to the Well and
 back to Start.
 
+### Deadmines checkpoints
+
+Re-export `travel-portals.json` to include the Goblin Teleporters in
+Deadmines (map 36). Use `travel-route 36 X,Y,Z` to preview the route and
+`travel-to 36 X,Y,Z` to follow it. Interact while out of combat. After
+Glubtok, the menu offers the entrance. It also offers the deepest checkpoint
+unlocked by Helix Gearbreaker, Foe Reaper 5000, or Admiral Ripsnarl. When a
+later checkpoint unlocks, it replaces the previous one in the current menu.
+
+| Destination | Unlock | Coordinates |
+| --- | --- | --- |
+| Entrance | Glubtok | `-64.1528,-385.99,53.192` |
+| The Mast Room | Helix Gearbreaker | `-305.321,-491.292,49.232` |
+| The Foundry | Foe Reaper 5000 | `-201.096,-606.05,19.3022` |
+| Ironclad Cove | Admiral Ripsnarl | `-129.915,-788.898,17.3409` |
+
+Ordinary characters on an isolated realm used fresh and prepared instance
+saves to verify all five menus across normal and heroic difficulty. They
+completed three round trips from the entrance and confirmed that a replaced
+checkpoint remained unavailable. The test disabled creature aggro to keep
+the characters out of combat while checking travel.
+
 ### Icecrown Citadel checkpoints
 
 Re-export `travel-portals.json` to include the Scourge Transporters in
