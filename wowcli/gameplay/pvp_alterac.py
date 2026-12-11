@@ -16,6 +16,13 @@ MINES = {
     "coldtooth_mine": ((-848.902, -92.931, 68.6325),
                       {"neutral": 11677, "alliance_controlled": 13086, "horde_controlled": 13088}),
 }
+# Static battleground spawns from BG_AV_StaticCreaturePos.
+_COMMANDERS = {
+    11949: ("balinda_stonehearth", "alliance", "captain", (-57.7891, -286.597, 15.6479)),
+    11947: ("captain_galvangar", "horde", "captain", (-545.23, -165.35, 57.7886)),
+    11948: ("vanndar_stormpike", "alliance", "general", (722.43, -10.9982, 50.7046)),
+    11946: ("drek_thar", "horde", "general", (-1370.9, -219.793, 98.4258)),
+}
 WORLD_FIELDS = {
     3127: "alliance_reinforcements", 3128: "horde_reinforcements",
     3134: "alliance_reinforcements_visible", 3133: "horde_reinforcements_visible",
@@ -119,6 +126,24 @@ def mines_snapshot(world, objectives):
             row["chief_position"] = chief.position()
             if world.pos is not None:
                 row["chief_distance"] = round(math.dist(world.pos, chief.position()), 2)
+        result.append(row)
+    return result
+
+
+def commanders_snapshot(world):
+    visible = {obj.entry: obj for obj in world.play.objs.values()
+               if obj.kind == "unit" and obj.entry in _COMMANDERS and obj.max_health > 0}
+    result = []
+    for entry, (name, team, role, position) in _COMMANDERS.items():
+        row = {"name": name, "entry": entry, "team": team, "role": role,
+               "spawn_position": position, "state": "unobserved"}
+        obj = visible.get(entry)
+        if obj:
+            observed_position = obj.position()
+            row.update(state="alive" if obj.alive() else "dead", guid=str(obj.guid),
+                       position=observed_position, health=obj.health, max_health=obj.max_health)
+            if world.pos is not None and observed_position is not None:
+                row["distance"] = round(math.dist(world.pos, observed_position), 2)
         result.append(row)
     return result
 

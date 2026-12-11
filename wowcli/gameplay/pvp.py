@@ -416,6 +416,7 @@ class PvpMatch:
         elif world.map_id == pvp_alterac.MAP_ID:
             result["capture_banners"] = pvp_alterac.visible_banners(world, objectives)
             result["alterac_mines"] = pvp_alterac.mines_snapshot(world, objectives)
+            result["alterac_commanders"] = pvp_alterac.commanders_snapshot(world)
         elif world.map_id == pvp_conquest.MAP_ID:
             result["capture_banners"] = pvp_conquest.visible_banners(world, objectives)
             result["seaforium_piles"] = pvp_conquest.visible_piles(world)

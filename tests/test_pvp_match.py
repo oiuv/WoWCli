@@ -1106,6 +1106,29 @@ class PvpMatchTests(unittest.TestCase):
             ("snowfall_graveyard", "16", "neutral"),
         ])
 
+    def test_alterac_commander_state_requires_a_visible_unit(self):
+        self.world.map_id = pvp_alterac.MAP_ID
+        self.world.pos = (-542.23, -165.35, 57.7886)
+        captain = SimpleNamespace(guid=17, kind="unit", entry=11947, health=0, max_health=0,
+                                  position=lambda: (-545.23, -165.35, 57.7886))
+        captain.alive = lambda: captain.health > 0
+        self.world.play.objs[captain.guid] = captain
+
+        def commanders():
+            return {row["name"]: row for row in self.match.snapshot(self.world)["alterac_commanders"]}
+
+        self.assertEqual({row["state"] for row in commanders().values()}, {"unobserved"})
+        captain.health, captain.max_health = 850, 1000
+        observed = commanders()["captain_galvangar"]
+        self.assertEqual((observed["state"], observed["distance"], observed["health"]), ("alive", 3.0, 850))
+        captain.health = 0
+        dead = commanders()["captain_galvangar"]
+        self.assertEqual((dead["state"], dead["guid"]), ("dead", "17"))
+        del self.world.play.objs[captain.guid]
+        self.assertEqual(commanders()["captain_galvangar"]["state"], "unobserved")
+        self.world.map_id = 0
+        self.assertNotIn("alterac_commanders", self.match.snapshot(self.world))
+
     def test_alterac_tower_defense_requires_tower_credit(self):
         self.world.map_id = pvp_alterac.MAP_ID
         self.world.pos = pvp_alterac.BANNER_POSITIONS["stoneheart_bunker"]

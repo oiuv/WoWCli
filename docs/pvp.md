@@ -441,6 +441,13 @@ gate to open. The `ground_link_progress` event reports
 `waiting_for_gate` and `crossed`. The same connections are available
 to `travel-to 30 X,Y,Z`.
 
+The `alterac_commanders` section in `pvp-status` lists Balinda Stonehearth,
+Captain Galvangar, Vanndar Stormpike and Drek'Thar with their faction,
+role and spawn position. A visible unit adds its GUID, current position,
+distance and health. `unobserved` means the client has no current unit
+state. A visible corpse is reported as `dead`. Check the reinforcement
+counters and final scoreboard for the match outcome.
+
 Use `pvp-supplies irondeep_mine accept` or
 `pvp-supplies coldtooth_mine accept` to take the matching quest from
 your faction's quartermaster. Use `collect` once your faction controls the
@@ -735,6 +742,15 @@ from the starting cave, crossed both links and captured the mine.
 The isolated navigation realm reduced automatic creature aggro.
 The players started at their native positions, and the gate opened
 through the realm's battleground start.
+
+In isolated 5.4.8 matches, the client observed all four Alterac commanders
+alive, and reported Drek'Thar as unobserved before he came into range.
+Ordinary players killed Captain Galvangar and Balinda Stonehearth. Each
+corpse had the same GUID as the living unit, and its faction's reinforcements
+fell from 600 to 500. In a separate match, an ordinary Alliance character
+used a direct attack to kill Drek'Thar, and the scoreboard confirmed the
+Alliance victory. The fixture provided gear, used GM positioning, and
+reduced commander health and automatic creature aggro to isolate the checks.
 
 In separate isolated 5.4.8 matches, ordinary Alliance and Horde characters
 accepted all four mine supply quests. The command refused early turn-ins
