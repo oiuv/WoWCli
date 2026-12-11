@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_gunship, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_gunship, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -7896,7 +7896,7 @@ class PlayState:
         return out, status
 
     def walk_to(self, goal_fn, stop_range, verb, args, timeout=300.0, stuck_s=30.0, abort_fn=None, quest=None,
-                repath=4.0, fail="stuck", require_path=False):
+                repath=4.0, fail="stuck", require_path=False, allow_ground_links=True):
         """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the run speed,
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
         more than `repath` yd or the server moves this character. Returns ok | gone | abort; on no progress it
@@ -8011,6 +8011,15 @@ class PlayState:
                     else:
                         pts, status = self.nav_path(w.pos, goal)
                     if require_path and pts is None:
+                        if allow_ground_links and ground_links.supports(map_id):
+                            if moving:
+                                w.move_stop()
+                                moving = False
+                            result = ground_links.walk(w, nav_module(), goal_fn, stop_range, verb, args,
+                                                       max(0.0, timeout - (now - t0)), stuck_s, abort_fn, quest,
+                                                       fail, UF_GO_BYTES_1)
+                            if result is not None:
+                                return result
                         result = "no_path"
                         return result
                     if pts is None:

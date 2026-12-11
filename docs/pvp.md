@@ -433,10 +433,13 @@ to follow the ground route to the mine and fight its current foreman.
 `pvp_capture_result` reports `captured` when the realm confirms
 control for your team. This build keeps the personal mine counter
 unchanged when the foreman dies.
-The current extracted navmesh has gaps at the Horde start cave exit
-and on the route from the Alliance start to Coldtooth. If the client
-reports `mine_chief_unreachable`, move to a connected route near the
-mine before starting the capture.
+For a route from the starting caves, the client can connect the two
+short gaps in the extracted navmesh at the Horde cave exit and the
+Coldtooth tunnel mouth. It checks the supporting floor and clearance
+against the extracted VMAP models. The cave route waits for the Horde
+gate to open. The `ground_link_progress` event reports
+`waiting_for_gate` and `crossed`. The same connections are available
+to `travel-to 30 X,Y,Z`.
 
 ## Protocol
 
@@ -709,6 +712,17 @@ foreman. The personal mine counter stayed at zero on both teams.
 A test GM provided level-appropriate gear and set the starting
 positions about 25 yards from the foremen. The foremen and their
 guards used the realm's normal health and combat settings.
+
+In the route checks, ordinary Alliance and Horde players used
+`travel-to` from their original spawns to the same point in neutral
+Coldtooth. Horde waited at the closed cave gate and crossed both ground
+links. Alliance crossed the mine entrance after the longer surface
+route. The realm saved both players at the reported destination. In a
+separate run, an ordinary Horde player used `pvp-capture coldtooth_mine`
+from the starting cave, crossed both links and captured the mine.
+The isolated navigation realm reduced automatic creature aggro.
+The players started at their native positions, and the gate opened
+through the realm's battleground start.
 
 Four ordinary players entered Alterac Valley on an isolated 5.4.8 realm.
 Alliance captured Snowfall Graveyard and defended Stoneheart Bunker after a
