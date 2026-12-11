@@ -260,6 +260,37 @@ Nova had returned server failure 70 before the rewind and succeeded
 immediately afterward. The fixture saved both prior echoes as defeated
 and increased the mage’s health for the solo test.
 
+## Feng the Accursed's Spirit Crystals
+
+In Mogu'shan Vaults, `feng status` shows the current phase, both Spirit
+Crystals, reversible debuffs on visible group members, and the skills
+that the server has granted to your character.
+
+```text
+feng status
+feng claim reversal
+feng shroud ALLY_GUID
+feng reflect
+```
+
+Claim a crystal on a tank during combat. `feng shroud` targets a visible
+group member and reports `copied` when the temporary reversal appears.
+Then `feng reflect` uses that exact temporary spell. A targeted reversal
+uses Feng by default and can take an enemy GUID. A self or area reversal
+uses its native targeting.
+
+The other tank can run `feng claim barrier` and `feng barrier` to deploy
+Nullification Barrier. The result includes the new area GUIDs and the
+group members with the observed protection aura.
+
+On an isolated 10-player normal 5.4.8 realm, two ordinary Protection
+Warriors grouped and each claimed one crystal. Shroud copied Flaming
+Spear from the other tank. The server confirmed that the reversal hit
+Feng and restored the Shroud action. The barrier produced three area
+objects and applied its protection aura to both tanks. The fixture
+preset the Stone Guard and the lead-in event, scaled Feng’s health and
+damage, and increased test character health.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
