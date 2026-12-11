@@ -36,6 +36,20 @@ class VMapTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid VMAP mesh hierarchy branch"):
             list(tree.candidates((-2, 0, 2), (4, 0, 0), 1.0))
 
+    def test_gameobject_surface_ray_applies_world_rotation_and_scale(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            name = b"roof.wmo\x00"
+            entry = pack("<IBI", 42, 1, len(name)) + name + pack("<6f", 0, -2, 0, 0, 2, 10)
+            data.joinpath("GameObjectModels.dtree").write_bytes(MAGIC + entry)
+            data.joinpath("roof.wmo.vmo").write_bytes(_model())
+            collision = VMapCollision(data)
+            start, end = (12.9, 12, 7), (12.9, 24, 7)
+            yaw = 1.57079632679
+            self.assertAlmostEqual(collision.object_surface_hit(42, (10, 20, 3), yaw, 2, start, end), 8)
+            self.assertIsNone(collision.object_surface_hit(42, (10, 20, 3), yaw, 1, start, end))
+            self.assertIsNone(collision.object_surface_hit(999, (10, 20, 3), yaw, 2, start, end))
+
     def test_queries_rotated_model_triangles_and_ignores_empty_space_inside_bounds(self):
         with TemporaryDirectory() as folder:
             data = Path(folder)

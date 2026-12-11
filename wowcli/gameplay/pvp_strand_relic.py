@@ -1,17 +1,53 @@
 """Claim the Titan Relic and observe the outcome of the current Strand round."""
 
+import struct
 import time
 
-from wowcli.gameplay import pvp_scoreboard, pvp_strand
+from wowcli.gameplay import flight_route, pvp_scoreboard, pvp_strand
 from wowcli.session import emit_data
 
 
 DEFAULT_TIMEOUT = 60
 _INTERACT_RANGE = 3.0
 _CONFIRM_WAIT = 7.0
+_OBJECT_SCALE = 0x007
+_GAMEOBJECT_DISPLAY_ID = 0x00A
+_EYE_HEIGHT = 1.55
+_SURFACE_REACH = 5.0
+_APPROACH_RANGE = 0.35
 
 
-def _capture(world, timeout):
+def _surface_access(world, target, collision, position):
+    obj = world.play.objs.get(int(target["guid"]))
+    if collision is None or obj is None:
+        return False
+    x, y, z = position
+    eye = (x, y, z + _EYE_HEIGHT)
+    center = target["position"]
+    try:
+        scale = struct.unpack("<f", struct.pack("<I", obj.u32(_OBJECT_SCALE)))[0]
+        distance = collision.object_surface_hit(obj.u32(_GAMEOBJECT_DISPLAY_ID), center, obj.o, scale, eye, center)
+        return (distance is not None and distance <= _SURFACE_REACH
+                and collision.first_hit(world.map_id, eye, center) is None)
+    except flight_route.COLLISION_ERRORS:
+        return False
+
+
+def _ground_approach(world, target, terrain, collision):
+    if collision is None or terrain is None:
+        return None
+    x, y, z = target["position"]
+    try:
+        levels = terrain.height(world.map_id, x, y, all_levels=True)
+    except (OSError, ValueError, RuntimeError):
+        return None
+    for level in sorted(levels, key=lambda level: abs(level - z)):
+        if level < z and _surface_access(world, target, collision, (x, y, level)):
+            return x, y, level
+    return None
+
+
+def _capture(world, timeout, terrain):
     if world.map_id != pvp_strand.MAP_ID:
         return {"status": "outside_strand"}
 
@@ -51,8 +87,12 @@ def _capture(world, timeout):
     target = relic()
     if target is None:
         return dict(details, status="relic_unavailable")
-    if target["distance"] > _INTERACT_RANGE:
-        reached = play.walk_to(lambda: target["position"], _INTERACT_RANGE, "pvp-relic", [],
+    collision = flight_route.model_data(terrain) if terrain is not None else None
+    if target["distance"] > _INTERACT_RANGE and not _surface_access(world, target, collision, world.pos):
+        approach = _ground_approach(world, target, terrain, collision)
+        destination = approach or target["position"]
+        radius = _APPROACH_RANGE if approach is not None else _INTERACT_RANGE
+        reached = play.walk_to(lambda: destination, radius, "pvp-relic", [],
                                timeout=remaining(), abort_fn=blocked, fail="return", require_path=True)
         if error := blocked():
             return dict(details, status=error)
@@ -60,8 +100,12 @@ def _capture(world, timeout):
             return dict(details, status="timed_out" if not remaining() else "relic_unreachable")
 
     target = relic()
-    if target is None or target["distance"] > _INTERACT_RANGE + 1:
+    if target is None:
         return dict(details, status="relic_unreachable")
+    if target["distance"] > _INTERACT_RANGE + 1:
+        if not _surface_access(world, target, collision, world.pos):
+            return dict(details, status="relic_unreachable")
+        details["interaction_position"] = list(world.pos)
     if not remaining():
         return dict(details, status="timed_out")
 
@@ -88,7 +132,7 @@ def _capture(world, timeout):
     return outcome() or dict(details, status="capture_unconfirmed")
 
 
-def execute(world, args):
+def execute(world, args, terrain=None):
     if len(args) > 1 or (args and not args[0].startswith("timeout=")):
         raise ValueError("usage: pvp-relic [timeout=SECONDS]")
     timeout = int(args[0].partition("=")[2]) if args else DEFAULT_TIMEOUT
@@ -96,4 +140,4 @@ def execute(world, args):
         raise ValueError("timeout must be a positive number of seconds")
 
     map_id = world.map_id
-    emit_data(world, "pvp_relic_result", dict(_capture(world, timeout), map_id=map_id))
+    emit_data(world, "pvp_relic_result", dict(_capture(world, timeout, terrain), map_id=map_id))

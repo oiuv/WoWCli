@@ -4151,7 +4151,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         pvp_orb.execute(w, rest)
         return
     if verb == "pvp-relic":
-        pvp_strand_relic.execute(w, rest)
+        pvp_strand_relic.execute(w, rest, nav_module())
         return
     if verb == "pvp-seaforium":
         pvp_seaforium.execute(w, rest)

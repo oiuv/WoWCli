@@ -31,6 +31,7 @@ CASES = [
     ("Acherus start -> Razuvious (same floor)", 609, (2355.84, -5664.77, 426.03), (2486.9, -5566.6, 420.5)),
     ("Acherus start -> Siouxsie (floor below)", 609, (2355.84, -5664.77, 426.03), (2379.4, -5648.5, 382.6)),
     ("Acherus start -> Salanar (ground)", 609, (2355.84, -5664.77, 426.03), (2351.8, -5701.3, 154.0)),
+    ("Strand Ancient Gate -> Titan Relic floor", 607, (900, -108.8, 105.1), (836.5, -108.8, 113.759)),
 ]
 
 

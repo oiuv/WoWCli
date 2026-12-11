@@ -227,13 +227,44 @@ class VMapHit:
 
 
 class VMapCollision:
-    """Query the static object models from one extracted vmaps directory."""
+    """Query map collision and gameobject models from one extracted VMAP directory."""
 
     def __init__(self, directory):
         self.directory = Path(directory)
         self._map = lru_cache(maxsize=8)(self._read_map)
         self._tile = lru_cache(maxsize=96)(self._read_tile)
         self._model = lru_cache(maxsize=64)(self._read_model)
+        self._objects = lru_cache(maxsize=1)(self._read_objects)
+
+    def _read_objects(self):
+        reader = _Reader(self.directory / "GameObjectModels.dtree")
+        reader.tag(MAGIC)
+        models = {}
+        while not reader.done():
+            display_id, _, length = reader.read("<IBI")
+            if not 1 <= length <= 500:
+                raise ValueError("invalid VMAP gameobject model name length")
+            name = bytes(reader.take(length)).rstrip(b"\x00").decode()
+            if not name or any(char in name for char in ("/", "\\", ":", "\x00")) or name in (".", ".."):
+                raise ValueError("invalid VMAP gameobject model name")
+            reader.take(24)  # Local bounding box.
+            models[display_id] = name
+        return models
+
+    def object_surface_hit(self, display_id, position, yaw, scale, start, end):
+        if not math.isfinite(scale) or scale <= 0:
+            return None
+        name = self._objects().get(display_id)
+        if name is None:
+            return None
+        placement = _Placement(name, position, (0, math.degrees(yaw), 0), scale, None)
+        origin = _inverse_point(start, placement)
+        delta = _minus(_inverse_point(end, placement), origin)
+        far = 1.0
+        for group in self._model(name):
+            if (fraction := group.hit(origin, delta, 0.0, far)) is not None:
+                far = fraction
+        return math.dist(start, end) * far if far < 1.0 else None
 
     def _read_map(self, map_id):
         path = self.directory / f"{map_id:04}.vmtree"

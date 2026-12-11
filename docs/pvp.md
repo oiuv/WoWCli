@@ -345,11 +345,12 @@ the same fields report the new roles and the gates for the next round.
 
 After the Ancient Gate falls, the attackers can use `pvp-relic` to
 claim the Titan Relic. `pvp-status` reports the relic's GUID, distance and
-lock state under `titan_relic` while it is visible. Use the command in the
-relic chamber within interaction range when the extracted navigation mesh
-cannot reach the upper floor. `pvp_relic_result` reports the attacking
-team and the side switch or the match winner when confirmed before the
-round's normal expiry.
+lock state under `titan_relic` while it is visible. From outside the
+breached Ancient Gate, WoWCli uses the extracted `mmaps` and `vmaps`
+to walk to a spot on the hall floor with a clear view of the relic
+surface within interaction range. `pvp_relic_result` includes the
+interaction position for this approach and reports the side switch or
+the match winner when confirmed before the round's normal expiry.
 
 Use `pvp-seaforium take` to walk to the nearest visible pickup, listed
 under `seaforium_piles` in `pvp-status`. `combat-state` shows the carrying
@@ -408,6 +409,15 @@ test GM shortened the approach. On each map, Alliance walked into range,
 assaulted the neutral point, and waited for the realm to grant control.
 Horde then contested it and Alliance took it back. The scoreboard
 credited both Alliance players with one assault and one defense.
+
+Two ordinary players used `pvp-relic` from outside the breached Ancient
+Gate on an isolated 5.4.8 realm. A test GM placed each attacker at the
+same starting point outside the gate. The players walked the remaining
+65 yards through the gate and reached the relic from the hall floor.
+In both rounds the defending client's ordinary player updates showed
+the attacker at the same position reported by `pvp_relic_result`. The
+first capture swapped sides and the second settled the match. The same
+ground route is included in the offline navigation validator.
 
 Two ordinary players used `pvp-seaforium` during both Strand rounds on
 an isolated 5.4.8 realm. A test GM shortened travel between objectives.
