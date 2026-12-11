@@ -76,7 +76,7 @@ COMMAND_HELP = {
                        "challenge-leaders MAP_ID", "challenge-rewards [MAP_ID]", "challenge-reset confirm=1"],
     "Dungeon finder": ["lfg-list [ID_OR_NAME]", "lfr-progress [ID_OR_NAME]", "lfg-locks [ID_OR_NAME]", "lfg-party-locks [ID_OR_NAME]",
                        "lfg-status [QUEUE_ID]", "instance-encounters", "instance-progress", "instance-history [MAP_ID] [limit=N]",
-                       "instance-visit VISIT_ID", "scenario-state", "scenario-pois [all]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
+                       "instance-visit VISIT_ID", "culling-crates", "scenario-state", "scenario-pois [all]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
             "pvp-supplies MINE accept|collect|turn-in [timeout=SECONDS]",

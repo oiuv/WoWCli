@@ -60,6 +60,9 @@ INSTANCE_CHECKPOINTS = {
 
 # Native NearTeleportTo landings are defined by the corresponding instance scripts.
 DIRECT_INSTANCE_CHECKPOINTS = {
+    ("unit", "npc_chromie", 595): {
+        "Take me to the entrance of Stratholme.": ((1810.29, 1280.57, 142.325),),
+    },
     ("go", "go_halls_of_origination_transit_device", 644): {
         "Teleport to Chamber of Prophecy.": ((-536.372, 193.001, 80.238),),
         # The live C++ menu uses this spelling.

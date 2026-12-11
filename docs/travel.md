@@ -263,6 +263,38 @@ placed characters near a few starting portals, and disabled creature aggro
 to isolate travel. The route from the instance entrance to Wyrmrest Base took
 about nine seconds. The return from Zon'ozz took about six seconds.
 
+### Culling of Stratholme crate investigation
+
+Enter map 595 and follow the road to Chromie at `1550.08,574.412,92.7899`.
+```text
+goto-path 1550.08,574.412,92.7899
+gossip-open 26527
+gossip-choose text="revealing the scourge plans"
+culling-crates
+```
+
+Walk to each grain crate with `goto-path` and run `use-item 37888` beside it.
+The spell selects the nearby crate helper. `culling-crates` reports the
+server's count and whether the progress counter is displayed. The client
+also emits `culling_crates` when the realm changes those fields.
+
+| Grain crate | Coordinates |
+| --- | --- |
+| First | `1579.42,621.446,99.733` |
+| Second | `1570.92,669.933,102.309` |
+| Third | `1629.68,731.367,112.847` |
+| Fourth | `1628.98,812.142,120.689` |
+| Fifth | `1674.39,872.307,120.394` |
+
+Re-export `travel-portals.json` to include Chromie's shortcut. Once the realm
+reports five revealed crates, `travel-to 595 1810.29,1280.57,142.325` walks
+back to Chromie and chooses her shortcut to the entrance of Stratholme.
+
+An ordinary character on an isolated 5.4.8 realm entered through the native
+portal, got the disruptor from Chromie, walked to all five crates, and took
+the unlocked shortcut. The realm advanced the count from 0/5 to 5/5 and hid
+the counter on completion. The fixture disabled unrelated creatures.
+
 ### Halls of Origination transit devices
 
 Re-export `travel-portals.json` to include the two transit devices in Halls

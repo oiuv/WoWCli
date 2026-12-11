@@ -8,6 +8,7 @@ from wowcli.gameplay import (
     pvp_mines, pvp_objects, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad,
     pvp_wintergrasp, pvp_zangarmarsh,
 )
+from wowcli.gameplay import world_states
 from wowcli.session import emit_data
 
 
@@ -85,19 +86,9 @@ def _fields(map_id):
 
 
 def decode_initial_states(reader, current_map):
-    map_id = reader.read_u32()
-    if map_id != current_map or _mode(map_id) is None:
+    if _mode(current_map) is None:
         return None
-    zone_id = reader.read_u32()
-    reader.read_u32()  # area
-    count = reader.read_bits(21)
-    if reader.remaining() != count * 8:
-        raise ValueError("incorrect PvP world state length")
-    states = {}
-    for _ in range(count):
-        value = reader.read_i32()
-        states[reader.read_u32()] = value
-    return zone_id, states
+    return world_states.decode_initial(reader, current_map)
 
 
 class PvpMatch:

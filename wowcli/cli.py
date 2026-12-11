@@ -54,6 +54,7 @@ from contextlib import ExitStack, closing, contextmanager
 from wowcli import characters, session
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
+from wowcli.gameplay import culling, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
@@ -1243,6 +1244,7 @@ class WorldClient:
         self.instance_lockouts = instance_lockouts.InstanceLockouts()
         self.instance_encounters = instance_activity.InstanceEncounters()
         self.instance_progress = instance_progress.InstanceProgress()
+        self.culling = culling.CrateProgress()
         self.scenario = scenario.Scenario()
         self.pvp_match = pvp.PvpMatch()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
@@ -1879,9 +1881,14 @@ class WorldClient:
                 self.emit("dungeon_difficulty", mode=self.dungeon_difficulty)
         elif op == pvp.INIT_STATES:
             try:
-                self.pvp_match.receive_initial(self, ByteReader(body))
+                if self.map_id == culling.MAP_ID:
+                    initial = world_states.decode_initial(ByteReader(body), self.map_id)
+                    if initial is not None:
+                        self.culling.observe(self, initial[1])
+                else:
+                    self.pvp_match.receive_initial(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
-                log("PvP initial world states decode failed: %s" % exc)
+                log("Initial world states decode failed: %s" % exc)
         elif op == pvp_scoreboard.REPLY:
             try:
                 self.pvp_match.receive_scoreboard(self, ByteReader(body))
@@ -1901,6 +1908,8 @@ class WorldClient:
                 value, field = struct.unpack("<II", body[1:9])
                 signed_value = value if value < 0x80000000 else value - 0x100000000
                 self.pvp_match.observe_world_state(self, field, signed_value)
+                if self.map_id == culling.MAP_ID and field in culling.CRATE_FIELDS:
+                    self.culling.observe(self, {field: signed_value})
                 if field in WORLD_STATES:
                     name = WORLD_STATES[field]
                     if self.world_states.get(field) != value:
@@ -2065,6 +2074,7 @@ class WorldClient:
             self.instance_encounters.reset()
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
+            self.culling.reset()
             self.loot_rolls.leave_map()
             self.loot_state.leave_map()
             self.archaeology.leave_map()
@@ -4256,6 +4266,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "raid-difficulty":
         instance_progress.execute_raid_difficulty(w, rest)
+        return
+    if verb == "culling-crates":
+        w.culling.execute(w, rest)
         return
     if verb == "instance-progress":
         w.instance_progress.execute(w, rest)
