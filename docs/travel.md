@@ -372,12 +372,28 @@ beside Sinclari. It selects her return option and checks the same-map
 teleport to the arena. Actions report their outcome in
 `violet_hold_result`.
 
+Once the event is active, `violet-hold status` lists the visible
+Activation Crystals and their availability. Use `violet-hold crystal`
+to approach the nearest selectable crystal. Use
+`violet-hold crystal GUID` to choose a specific one from that list.
+
+The activation result shows the defense system's reported spells,
+whether the final lightning pulse was observed, and the target GUIDs
+reported by the lightning casts. Activating a crystal prevents earning
+Defenseless on that run.
+
 On an isolated 5.4.8 realm, ordinary two-player groups completed this
 sequence on normal and heroic difficulty. Both players entered from
 Dalaran. The leader started the event, both clients read wave one and
 100% seal integrity, and the player outside the closed door used
 Sinclari to rejoin. The fixture placed the groups near the entrance
 and disabled ordinary creature aggro.
+
+In a separate heroic live check, an ordinary character walked to the
+nearest crystal and received the defense cast sequence with no eligible
+targets present. After three invaders spawned, selecting the crystal by
+GUID produced a new defense system, the final pulse, and matching hit
+GUIDs for all three invaders.
 
 ### Halls of Origination transit devices
 

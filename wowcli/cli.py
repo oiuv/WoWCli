@@ -1986,7 +1986,8 @@ class WorldClient:
         elif op == SMSG_SPELL_GO:
             watches_cast = self.spell_charges.watching or self.casts.pending is not None or self.play.cast_control.is_casting()
             watches_credit = self.instance_progress.watches_spells(self)
-            if watches_cast or watches_credit:
+            defense_cast = self.violet_hold.defense_cast
+            if watches_cast or watches_credit or defense_cast is not None:
                 try:
                     reply = casting.decode_spell_go(ByteReader(body))
                     if watches_cast:
@@ -1997,6 +1998,8 @@ class WorldClient:
                             session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
                     if watches_credit:
                         self.instance_progress.observe_spell_credit(self, reply)
+                    if defense_cast is not None:
+                        defense_cast.observe(reply)
                 except (IndexError, struct.error, ValueError) as exc:
                     if self.casts.pending is not None:
                         log("spell result decode failed: %s" % exc)
@@ -4289,7 +4292,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         instance_progress.execute_raid_difficulty(w, rest)
         return
     if verb == "violet-hold":
-        violet_hold.execute(w, rest, UF_GO_BYTES_1)
+        violet_hold.execute(w, rest, UF_GO_BYTES_1, UF_GO_FLAGS)
         return
     if verb == "culling-crates":
         w.culling.execute(w, rest)

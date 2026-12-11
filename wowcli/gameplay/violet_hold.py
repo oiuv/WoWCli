@@ -3,6 +3,7 @@
 import math
 import time
 
+from wowcli.gameplay import violet_hold_crystal
 from wowcli.session import emit_data
 
 
@@ -15,7 +16,7 @@ DEFAULT_TIMEOUT = 75
 _START, _CONFIRM, _END, _REENTER = 9997, 9998, 10030, 10275
 _ARRIVAL = (1830.531006, 803.939758, 44.340508)
 _INTERACT_RANGE = 4.0
-_USAGE = "usage: violet-hold status|start|reenter [timeout=SECONDS]"
+_USAGE = "usage: violet-hold status|start|reenter | crystal [GUID] [timeout=SECONDS]"
 
 
 class Progress:
@@ -25,6 +26,7 @@ class Progress:
     def reset(self):
         self.fields = {}
         self.wave_revision = 0
+        self.defense_cast = None
 
     def snapshot(self):
         return {"wave": self.fields.get(WAVE), "total_waves": 18,
@@ -163,23 +165,44 @@ def _interact(world, action, timeout):
     return {"status": status, "menu_id": menu_id}
 
 
-def execute(world, args, gameobject_bytes):
+def _door(world, gameobject_bytes):
+    door = world.play.nearest(MAIN_DOOR, ("go",))
+    value = door.u32(gameobject_bytes, None) if door is not None else None
+    return {0: "open", 1: "closed"}.get(value & 0xFF) if value is not None else None
+
+
+def execute(world, args, gameobject_bytes, gameobject_flags):
     parts = list(args)
     timeout = DEFAULT_TIMEOUT
     if parts and parts[-1].startswith("timeout="):
         timeout = float(parts.pop().partition("=")[2])
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
-    if len(parts) != 1 or parts[0] not in ("status", "start", "reenter"):
+    if not parts:
         raise ValueError(_USAGE)
-    action = parts[0]
+    action, *options = parts
+    if action == "crystal":
+        if len(options) > 1 or (options and not (options[0].isascii() and options[0].isdecimal())):
+            raise ValueError(_USAGE)
+    elif options or action not in ("status", "start", "reenter"):
+        raise ValueError(_USAGE)
     if world.map_id != MAP_ID:
         result = {"status": "outside_instance"}
     else:
-        result = {"status": "inside"} if action == "status" else _interact(world, action, timeout)
+        if action == "status":
+            result = {"status": "inside", "crystals": violet_hold_crystal.visible(world, gameobject_flags)}
+        elif action == "crystal":
+            def world_ready():
+                if _unavailable(world):
+                    return "character_unavailable"
+                if _door(world, gameobject_bytes) != "closed":
+                    return "event_not_active"
+                return None
+
+            result = violet_hold_crystal.activate(world, options[0] if options else None, timeout,
+                                                  gameobject_flags, world_ready)
+        else:
+            result = _interact(world, action, timeout)
         if world.map_id == MAP_ID:
-            result.update(world.violet_hold.snapshot())
-            door = world.play.nearest(MAIN_DOOR, ("go",))
-            value = door.u32(gameobject_bytes, None) if door is not None else None
-            result["door"] = {0: "open", 1: "closed"}.get(value & 0xFF) if value is not None else None
+            result.update(world.violet_hold.snapshot(), door=_door(world, gameobject_bytes))
     emit_data(world, "violet_hold_result", dict(result, action=action, map_id=world.map_id))
