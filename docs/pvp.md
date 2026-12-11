@@ -343,6 +343,14 @@ timestamp and `round_seconds_remaining` is calculated using the client's
 clock. During preparation the battle clock is hidden. After the halfway switch,
 the same fields report the new roles and the gates for the next round.
 
+After the Ancient Gate falls, the attackers can use `pvp-relic` to
+claim the Titan Relic. `pvp-status` reports the relic's GUID, distance and
+lock state under `titan_relic` while it is visible. Use the command in the
+relic chamber within interaction range when the extracted navigation mesh
+cannot reach the upper floor. `pvp_relic_result` reports the attacking
+team and the side switch or the match winner when confirmed before the
+round's normal expiry.
+
 After using a seaforium pickup, `combat-state` shows the carrying aura
 `52415`. Aim the temporary action at a nearby enemy gate using
 `cast-at 52410 X Y Z`.
@@ -394,6 +402,14 @@ test GM shortened the approach. On each map, Alliance walked into range,
 assaulted the neutral point, and waited for the realm to grant control.
 Horde then contested it and Alliance took it back. The scoreboard
 credited both Alliance players with one assault and one defense.
+
+Two ordinary players ran `pvp-relic` on an isolated 5.4.8 realm. The
+command rejected the defender and rejected the attacker while the
+Ancient Gate was intact. Each faction used seaforium to breach the
+gates during its attack. A test GM shortened travel between objectives
+and placed the attackers within range of the relic. The Horde capture
+swapped sides and reset the gates. The faster Alliance capture
+settled the match, and both clients received the Alliance win.
 
 Six ordinary characters used `pvp-ctf` on an isolated 5.4.8 realm. Test
 GM positioning set up the initial flag pickups and drops. In Warsong

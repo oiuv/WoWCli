@@ -79,6 +79,7 @@ COMMAND_HELP = {
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
+            "pvp-relic [timeout=SECONDS]",
             "pvp-orb COLOR [timeout=SECONDS]", "pvp-cart 1|2|3 [timeout=SECONDS]",
             "pvp-cart take|return|deliver [timeout=SECONDS] (Deepwind Gorge)",
             "pvp-switch east|north DEPOT [timeout=SECONDS]",

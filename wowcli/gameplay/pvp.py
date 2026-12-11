@@ -419,6 +419,7 @@ class PvpMatch:
             result["capture_banners"] = pvp_conquest.visible_banners(world, objectives)
         elif world.map_id == pvp_strand.MAP_ID:
             result["capture_banners"] = pvp_strand.visible_banners(world, objectives)
+            result["titan_relic"] = pvp_strand.visible_relic(world, objectives)
         elif world.map_id in FLAG_CARRIER_MAPS:
             result["flag_carriers"] = self.flag_carriers
             result["flag_objects"] = pvp_flags.visible_flags(world)

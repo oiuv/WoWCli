@@ -889,6 +889,37 @@ class PvpMatchTests(unittest.TestCase):
             pvp_capture.execute(self.world, ["central-graveyard"])
             self.assertEqual(self.emitted[-1][1]["status"], "not_attacking_team")
 
+    def test_strand_relic_distinguishes_early_capture_from_natural_round_timeout(self):
+        from wowcli.gameplay import pvp_strand, pvp_strand_relic
+
+        self.world.map_id = pvp_strand.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        relic = SimpleNamespace(kind="go", entry=192834, guid=18, position=lambda: self.world.pos)
+        self.world.play = SimpleNamespace(
+            is_dead=lambda: False, vehicle=False, flight=SimpleNamespace(airborne=False),
+            objs={18: relic}, _wait=lambda check, _: check(),
+        )
+        baseline = {"guid": "1", "team": "alliance"}
+
+        def resolve_after_use(guid):
+            self.assertEqual(guid, 18)
+            self.match.objective_icons["attacking_team"] = "horde"
+
+        self.world.gameobject_use = resolve_after_use
+        for round_end, expected in ((200, "captured"), (99, "capture_unconfirmed")):
+            with self.subTest(round_end=round_end):
+                self.match.objective_icons = {"attacking_team": "alliance", "ancient_gate": "destroyed"}
+                self.match.world_states = {pvp_strand.TIMER_VISIBLE_FIELD: 1, pvp_strand.ROUND_END_FIELD: round_end}
+                with patch.object(pvp_scoreboard, "refresh_player", return_value=baseline), \
+                        patch.object(pvp_strand_relic.time, "time", return_value=100):
+                    pvp_strand_relic.execute(self.world, [])
+                self.assertEqual(self.emitted[-1], ("pvp_relic_result", {
+                    "status": expected, "team": "alliance", "relic_guid": "18",
+                    "outcome": "sides_swapped", "next_attacker": "horde", "map_id": 607,
+                }))
+
     def test_strand_tracks_gate_damage_graveyard_and_attackers_across_rounds(self):
         self.world.map_id = 607
         states = ((1, 4352), (0, 4353), (1, 3623), (1, 3849), (1, 3633))

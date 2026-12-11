@@ -1,12 +1,16 @@
 """Strand of the Ancients sides, objectives and round clock."""
 
+import math
 import time
 
 from wowcli.gameplay import pvp_banners
 
 
 MAP_ID = 607
-WORLD_FIELDS = {3564: "round_timer_visible", 3557: "round_ends_at"}
+TITAN_RELIC_ENTRY = 192834
+TIMER_VISIBLE_FIELD = 3564
+ROUND_END_FIELD = 3557
+WORLD_FIELDS = {TIMER_VISIBLE_FIELD: "round_timer_visible", ROUND_END_FIELD: "round_ends_at"}
 OTHER_TEAM = {"alliance": "horde", "horde": "alliance"}
 BANNER_ENTRIES = {
     "left_graveyard": (191308, 191307),
@@ -52,6 +56,22 @@ def banner_locked(point, objectives):
 
 def visible_banners(world, objectives):
     return pvp_banners.visible(world, objectives, _BANNERS, banner_locked)
+
+
+def visible_relic(world, objectives):
+    if world.pos is None:
+        return None
+    for obj in world.play.objs.values():
+        if obj.kind != "go" or obj.entry != TITAN_RELIC_ENTRY:
+            continue
+        position = obj.position()
+        if position is not None:
+            return {
+                "guid": str(obj.guid), "position": list(position),
+                "distance": round(math.dist(world.pos, position), 2),
+                "locked": objectives.get("ancient_gate") != "destroyed",
+            }
+    return None
 
 
 def describe_round(objectives):
