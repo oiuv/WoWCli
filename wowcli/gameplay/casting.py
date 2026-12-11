@@ -251,6 +251,38 @@ def decode_spell_go(reader):
     }
 
 
+SPELL_INTERRUPT_LOG = 0x1851
+
+
+def decode_interrupt_log(reader):
+    caster, victim = PacketGuid(), PacketGuid()
+    victim.masks(reader, (7, 2, 4, 6))
+    caster.masks(reader, (0, 2, 5, 1, 4))
+    victim.masks(reader, (0, 3))
+    caster.masks(reader, (7, 6))
+    victim.masks(reader, (1,))
+    caster.masks(reader, (3,))
+    victim.masks(reader, (5,))
+    victim.seqs(reader, (0,))
+    caster.seqs(reader, (2,))
+    spell = reader.read_u32()
+    caster.seqs(reader, (1,))
+    victim.seqs(reader, (2,))
+    caster.seqs(reader, (3,))
+    interrupted = reader.read_u32()
+    victim.seqs(reader, (4,))
+    caster.seqs(reader, (4,))
+    victim.seqs(reader, (3, 1))
+    caster.seqs(reader, (5, 6, 7))
+    victim.seqs(reader, (5, 6))
+    caster.seqs(reader, (0,))
+    victim.seqs(reader, (7,))
+    if reader.remaining():
+        raise ValueError("unexpected spell interrupt trailer")
+    return {"caster_guid": str(caster.value()), "target_guid": str(victim.value()),
+            "spell_id": spell, "interrupted_spell_id": interrupted}
+
+
 class CastConfirmation:
     def __init__(self):
         self.sequence = 1

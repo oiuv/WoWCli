@@ -120,6 +120,33 @@ when the realm sends a matching interruption. An ordinary completion during the 
 `completed` for a cast or `ended` for a channel. `unconfirmed` means the
 realm's result has yet to arrive.
 
+## Tortos shell kicks
+
+In the Throne of Thunder, `tortos status` reports Tortos's observed Fury,
+Furious Stone Breath, and visible Whirl Turtles. Damage a Whirl Turtle
+until it shows `ready: true`. Use a GUID from the status output to choose
+a particular shell.
+
+```text
+tortos status
+tortos aim
+tortos interrupt timeout=90
+```
+
+`tortos aim` moves behind the blocked shell and faces Tortos. Use
+`tortos kick` to kick immediately or `tortos interrupt` to wait for the
+breath before kicking. The client reports the kick and boss hit
+separately. It reports `breath_interrupted` when the realm identifies
+the selected shell as the source of the successful interrupt.
+The `spell_interrupt` event also exposes the caster, target, interrupt
+spell, and interrupted spell for other observed interrupts.
+
+An ordinary mage on an isolated build 18414 realm pulled Tortos in
+a 10-player normal raid. The mage hit a naturally summoned Whirl
+Turtle until its shell locked, aimed it, and interrupted the breath.
+The fixture reduced creature damage and turtle health, and raised
+the mage's base health.
+
 ## Check spell and item cooldowns
 
 Use `cooldowns` to see active cooldowns for the current character. Use

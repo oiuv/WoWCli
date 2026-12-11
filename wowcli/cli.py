@@ -60,7 +60,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gate_signal, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, start_timer, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gate_signal, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, start_timer, talents, tortos, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -1245,6 +1245,7 @@ class WorldClient:
         self.instance_progress = instance_progress.InstanceProgress()
         self.culling = culling.CrateProgress()
         self.violet_hold = violet_hold.Progress()
+        self.tortos_observations = tortos.Observations()
         self.chess_progress = chess.Progress()
         self.joust_duel = joust_duel.Duel(UF_UNIT_FACTION)
         self.scenario = scenario.Scenario()
@@ -1995,11 +1996,19 @@ class WorldClient:
                     self._cast_fail_last = ((spell_id, result), now_cf, 0)
             except struct.error as exc:
                 log("SMSG_CAST_FAILED parse failed: %s" % exc)
+        elif op == casting.SPELL_INTERRUPT_LOG:
+            try:
+                interrupt = casting.decode_interrupt_log(ByteReader(body))
+                self.tortos_observations.observe_interrupt(self, interrupt)
+                session.emit_data(self, "spell_interrupt", interrupt)
+            except (IndexError, struct.error, ValueError) as exc:
+                log("spell interrupt decode failed: %s" % exc)
         elif op == SMSG_SPELL_GO:
             watches_cast = self.spell_charges.watching or self.casts.pending is not None or self.play.cast_control.is_casting()
             watches_credit = self.instance_progress.watches_spells(self)
             defense_cast = self.violet_hold.defense_cast
-            if watches_cast or watches_credit or defense_cast is not None:
+            watches_tortos = self.tortos_observations.watches_spell(self, body)
+            if watches_cast or watches_credit or defense_cast is not None or watches_tortos:
                 try:
                     reply = casting.decode_spell_go(ByteReader(body))
                     if watches_cast:
@@ -2010,6 +2019,8 @@ class WorldClient:
                             session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
                     if watches_credit:
                         self.instance_progress.observe_spell_credit(self, reply)
+                    if watches_tortos:
+                        self.tortos_observations.observe_spell(self, reply)
                     if defense_cast is not None:
                         defense_cast.observe(reply)
                 except (IndexError, struct.error, ValueError) as exc:
@@ -4318,6 +4329,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "violet-hold":
         violet_hold.execute(w, rest, UF_GO_BYTES_1, UF_GO_FLAGS)
+        return
+    if verb == "tortos":
+        tortos.execute(w, rest)
         return
     if verb == "jikun-wings":
         jikun_wings.execute(w, rest, UF_GO_FLAGS)
