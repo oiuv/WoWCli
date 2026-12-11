@@ -31,6 +31,8 @@ SCRIPTED_SPELL_CHOICES = {
 INSTANCE_CHECKPOINTS = {
     # Spirit of Olum offers one database option once Naj'entus and Supremus are defeated.
     ("unit", "npc_spirit_of_olum", 564): {41566: 0},
+    # Berthold adds the library option after Shade of Aran is defeated.
+    ("unit", "npc_berthold", 532): {39567: 3},
     ("go", "go_ulduar_teleporter", 603): {
         64014: "Teleport to the Expedition Base Camp.",
         64032: "Teleport to the Formation Grounds.",

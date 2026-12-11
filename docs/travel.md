@@ -419,6 +419,28 @@ staged boss states and the heroic run used a prepared save. The heroic
 `travel-to` command entered the dungeon, walked to the device around the
 exit trigger, and reached the Vault of Lights in about nine seconds.
 
+### Karazhan shortcut to the Guardian's Library
+
+Re-export `travel-portals.json` to include Berthold's shortcut. In
+Karazhan, use the commands below to plan and take the route from the
+entrance hall.
+
+```text
+travel-route 532 -11164.5,-1909.56,232.009
+travel-to 532 -11164.5,-1909.56,232.009
+```
+
+Berthold adds the Guardian's Library option after the raid defeats Shade
+of Aran. Before then, the leg reports `gossip_option_unavailable`.
+When the option is available, WoWCli selects it and verifies the
+realm's same-map landing in the library.
+
+On an isolated 5.4.8 realm, an ordinary character entered through the
+front portal, confirmed the missing option, defeated Shade of Aran and
+used the unlocked shortcut from the entrance hall. The fixture relaxed
+the raid group requirement, positioned the character near the boss and
+reduced the boss's health.
+
 ### Black Temple checkpoint
 
 Re-export `travel-portals.json` for Black Temple (map 564). Use
