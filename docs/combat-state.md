@@ -354,6 +354,43 @@ The fixture preset earlier encounters and adjusted combat stats and
 the shout's absorb amount. In a separate encounter run, Subetai
 entered combat after Qiang and evaded before the first Rain of Arrows.
 
+## Elegon's platform and energy lanes
+
+`elegon status` shows the Celestial Control Console, the actual Energy
+Platform state, your Overcharged stacks, and the visible Energy Charges
+and Empyreal Foci.
+
+```text
+elegon status
+elegon start
+elegon clear-overcharge
+elegon charge SPELL_ID [LANE|GUID]
+elegon focus SPELL_ID LANE|GUID
+elegon wait-platform present|absent
+```
+
+Use `start` after the Spirit Kings to activate the control console.
+The command waits for the platform to appear and Elegon to become
+attackable. Use `clear-overcharge` during a stable platform phase. It
+checks for an accessible landing on the outer ring, exits the platform,
+and waits for the server to remove Touch of the Titans and Overcharged.
+
+The six lanes are `northwest`, `north`, `northeast`, `southeast`, `south`,
+and `southwest`. Each charge follows the lane of its destination focus.
+Omit the lane for `charge` to select the closest attackable charge. Both
+combat commands cast the supplied damage spell once. A successful cast
+and a destroyed charge or depleted focus have separate results.
+Use `wait-platform absent` to confirm the retraction. Wait for
+`wait-platform present` to succeed before crossing the center.
+
+Two ordinary characters verified the loop on an isolated 5.4.8 realm
+in 10-player Normal. They walked to the console, removed Overcharged by
+walking onto the outer ring, observed all six charge lanes, and destroyed
+the northbound charge. After the platform retracted, they depleted all
+six foci and confirmed the platform's return. The fixture preset the
+preceding encounters, scaled combat stats, and used test administrator
+placement at points on the outer ring beside the conduit lines.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
