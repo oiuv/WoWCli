@@ -58,7 +58,7 @@ from wowcli.gameplay import culling, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -3312,8 +3312,12 @@ class WorldClient:
             "relying on the transport's own per-tick passenger relocation instead")
         self.emit("board", transport=self.transport_guid)
 
-    def flight_packet(self, opcode, fields, *, flags, count=None, speed=None):
-        body = build_movement_body(fields, self.char_guid, *self.pos, self.orientation, movement_flags=flags,
+    def flight_packet(self, opcode, fields, *, flags, count=None, speed=None,
+                      mover=None, position=None, orientation=None):
+        guid = self.char_guid if mover is None else mover
+        pos = self.pos if position is None else position
+        heading = self.orientation if orientation is None else orientation
+        body = build_movement_body(fields, guid, *pos, heading, movement_flags=flags,
                                    timestamp_ms=self._move_ts(), transport=self._transport_tuple(),
                                    count=count, extra_float=speed)
         self.send_packet(opcode, body)
@@ -3322,6 +3326,11 @@ class WorldClient:
         self.pos = position
         self.flight_packet(MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT, flags=self.play.flight.flags | flags)
 
+    def _movement_flight_flags(self):
+        if self.move_guid is not None:
+            return self.play.vehicle_flight.flags(self)
+        return self.play.flight.flags
+
     def move_forward(self, position, orientation, *, start=False, pitch=None):
         if start:
             self.play.posture.stand_for_movement(self)
@@ -3329,7 +3338,7 @@ class WorldClient:
         opcode, fields = (MSG_MOVE_START_FORWARD, MSE_START_FORWARD) if start else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT)
         self.send_packet(opcode, build_movement_body(
             fields, self._mguid(), *position, orientation,
-            movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags | self.play.flight.flags,
+            movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags | self._movement_flight_flags(),
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
     def move_fall(self, position, orientation, elapsed_ms, speed, *,
@@ -3355,7 +3364,7 @@ class WorldClient:
 
     def move_stop(self):
         x, y, z = self.pos
-        flags = self.play.flight.flags | (self.play.extra_move_flags & swimming.SWIMMING)
+        flags = self._movement_flight_flags() | (self.play.extra_move_flags & swimming.SWIMMING)
         body = build_movement_body(MSE_STOP, self._mguid(), x, y, z, self.orientation,
                                     movement_flags=flags, timestamp_ms=self._move_ts(),
                                     transport=self._transport_tuple())
@@ -3366,7 +3375,7 @@ class WorldClient:
         self.orientation = orientation % (2 * math.pi)
         x, y, z = self.pos
         body = build_movement_body(MSE_SET_FACING, self._mguid(), x, y, z, self.orientation,
-                                    movement_flags=self.play.flight.flags, timestamp_ms=self._move_ts(),
+                                    movement_flags=self._movement_flight_flags(), timestamp_ms=self._move_ts(),
                                     transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_SET_FACING, body)
         log("sent MSG_MOVE_SET_FACING o=%.2f" % self.orientation)
@@ -4164,6 +4173,11 @@ def run_verb(w, args_cli, line, *, strict=False):
         terrain = None if verb == "fly-state" else nav_module()
         collision = flight_route.model_data(terrain) if terrain is not None else None
         w.play.flight.command(w, verb, rest, observe_mount, terrain, collision)
+        return
+    if verb in vehicle_flight.COMMANDS:
+        terrain = nav_module() if verb == "vehicle-fly" else None
+        collision = flight_route.model_data(terrain) if terrain is not None else None
+        w.play.vehicle_flight.command(w, verb, rest, terrain, collision)
         return
     if verb in mounts.COMMANDS:
         mounts.execute(w, verb, rest, UF_UNIT_FLAGS, UF_UNIT_MOUNT_DISPLAY)
@@ -5135,6 +5149,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
+                    "vehicle-fly": flying_mount.DEFAULT_TIMEOUT,
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
@@ -6782,6 +6797,7 @@ class TrackedObject:
         self.transport_phase = None
         self.deck_attachment = None
         self.vehicle_id = None
+        self.movement_flags = 0
         self.seated_transport = None
         self.pos = None
         self.o = 0.0
@@ -6916,6 +6932,7 @@ class PlayState:
         self.last_vehicle_status = None
         self.rooted = False
         self.flight = flying_mount.Flight()
+        self.vehicle_flight = vehicle_flight.VehicleFlight()
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
         self.pending_worldport = None
         self.teleport_arrival = None
@@ -7318,7 +7335,9 @@ class PlayState:
         elif op in (vehicles.SET_VEHICLE_RECORD, vehicles.DISMOUNT):
             vehicles.observe_vehicle_record(w, ByteReader(body), op)
         elif op in flying_mount.UPDATES:
-            self.flight.receive(w, ByteReader(body), op)
+            self.flight.receive(w, ByteReader(body), op, on_vehicle=self.vehicle_flight.receive_direct)
+        elif op in vehicle_flight.SPLINE_LAYOUTS:
+            self.vehicle_flight.receive_spline(w, ByteReader(body), op)
         elif op == movement_speed.SET_RUN_SPEED:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
@@ -7384,6 +7403,7 @@ class PlayState:
             x, mapid, y, z, o = struct.unpack("<fIfff", body[:20])
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
+            self.vehicle_flight.reset()
             self.passenger_offset = None
             self.pos_corrected += 1
             self.pending_worldport = mapid
@@ -7519,6 +7539,7 @@ class PlayState:
             log("[VEHICLE] client control guid=%d allowMove=%d" % (gv, allow))
             if allow and gv and gv != w.char_guid:
                 if self.vehicle_guid != gv:
+                    self.vehicle_flight.reset()
                     self.vehicle_seat = None
                     self.passenger_offset = None
                 self.vehicle_guid = self.vehicle_control_guid = gv
@@ -7528,6 +7549,7 @@ class PlayState:
             elif allow and gv == w.char_guid:
                 self._set_vehicle(False, "control")
             elif gv and gv == self.vehicle_control_guid:
+                self.vehicle_flight.reset()
                 self.vehicle_control_guid = None
                 if w.move_guid == gv:
                     w.move_guid = None
@@ -7568,6 +7590,7 @@ class PlayState:
             self.vehicle_why = why
             log("[VEHICLE] %s (%s)" % ("entered" if on else "left", why))
         if not on:
+            self.vehicle_flight.reset()
             if self.control_bar and self.control_bar.owner == self.vehicle_guid:
                 self.control_bar = None
             self.vehicle_guid = self.vehicle_seat = self.vehicle_control_guid = None
@@ -7696,6 +7719,7 @@ class PlayState:
             o.speeds = prev.speeds
         self.objs[g] = o
         o.vehicle_id = mv.get("vehicle_id")
+        o.movement_flags = mv.get("mflags", 0)
         o.observe_seat(mv.get("transport"), mv.get("transport_seat"))
         if mv.get("transport") and transports.is_world_transport(mv["transport"]) and "transport_local" in mv:
             o.deck_attachment = (mv["transport"], mv["transport_local"])

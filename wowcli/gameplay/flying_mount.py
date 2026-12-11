@@ -76,9 +76,11 @@ class Flight:
         if speed is not None and math.isfinite(speed) and speed > 0:
             self.speed = speed
 
-    def receive(self, world, reader, opcode):
+    def receive(self, world, reader, opcode, on_vehicle=None):
         guid, counter, speed = decode_update(reader, opcode)
         if guid != world.char_guid:
+            if on_vehicle is not None:
+                on_vehicle(world, opcode, guid, counter, speed)
             return
         if opcode == SET_FLIGHT_SPEED:
             self.speed = speed
@@ -290,26 +292,31 @@ class Flight:
         return "arrived" if arrived else "flight_interrupted"
 
     def _segment(self, world, start, goal, speed, timeout, move):
-        map_id = world.map_id
-        corrected = world.play.pos_corrected
-        deadline = time.monotonic() + timeout
-        distance = math.dist(start, goal)
-        if not distance:
-            return True
-        travelled = 0.0
-        while travelled < distance:
-            current_speed = min(speed, self.speed)
-            interval = min(HEARTBEAT, (distance - travelled) / current_speed)
-            world.pump(interval)
-            if (not self.authorized or not self.airborne or not self.available(world)
-                    or world.map_id != map_id or world.play.pos_corrected != corrected or time.monotonic() > deadline):
-                return False
-            travelled += min(current_speed, self.speed) * interval
-            if distance - travelled < 0.001:
-                travelled = distance
-            fraction = travelled / distance
-            move(tuple(a + (b - a) * fraction for a, b in zip(start, goal)))
-        return True
+        def active():
+            return self.authorized and self.airborne and self.available(world)
+
+        return pace_segment(world, start, goal, speed, timeout, active, lambda: self.speed, move)
+
+
+def pace_segment(world, start, goal, speed, timeout, active, current_speed, move):
+    map_id = world.map_id
+    corrected = world.play.pos_corrected
+    deadline = time.monotonic() + timeout
+    distance = math.dist(start, goal)
+    travelled = 0.0
+    while travelled < distance:
+        rate = min(speed, current_speed())
+        interval = min(HEARTBEAT, (distance - travelled) / rate)
+        world.pump(interval)
+        if (not active() or world.map_id != map_id or world.play.pos_corrected != corrected
+                or time.monotonic() > deadline):
+            return False
+        travelled += min(rate, current_speed()) * interval
+        if distance - travelled < 0.001:
+            travelled = distance
+        fraction = travelled / distance
+        move(tuple(a + (b - a) * fraction for a, b in zip(start, goal)))
+    return True
 
 
 def _arguments(verb, args):
@@ -325,9 +332,9 @@ def _arguments(verb, args):
         value = float(args[0]) if args else 12.0
         if not math.isfinite(value) or value < GROUND_CLEARANCE:
             raise ValueError("takeoff height must be at least two yards")
-    elif verb == "fly-to":
+    elif verb in {"fly-to", "vehicle-fly"}:
         if len(args) != 1:
-            raise ValueError("usage: fly-to X,Y,Z [timeout=SECONDS]")
+            raise ValueError(f"usage: {verb} X,Y,Z [timeout=SECONDS]")
         value = tuple(map(float, args[0].split(",")))
         if len(value) != 3 or not all(math.isfinite(point) for point in value):
             raise ValueError("destination must contain finite X,Y,Z coordinates")

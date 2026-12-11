@@ -403,6 +403,8 @@ its last position, so a later verb for the same entry walks back there.
 | `vehicle-seats [GUID]` | Shows defined seats and observed passengers for your vehicle or a visible one. |
 | `vehicle-board NAME\|GUID [timeout=SECONDS]` | Approaches and boards a teammate's multi-passenger mount with realm seat confirmation. |
 | `vehicle-seat SEAT [timeout=SECONDS]` | Requests a different zero-based seat on the same vehicle and waits for realm confirmation. |
+| `vehicle-flight-state` | Shows flight permission, speed, altitude, and airborne state for the controlled vehicle. |
+| `vehicle-fly X,Y,Z [timeout=SECONDS]` | Flies a collision-checked straight segment using the observed vehicle speed. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |
 | `sell VENDOR items=a,b` / `sell VENDOR all [except=a,b]` | Walk to the vendor, talk to it and sell those item entries (`CMSG_SELL_ITEM`). The client cannot tell junk from quest items, so list what to keep. |

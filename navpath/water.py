@@ -107,7 +107,7 @@ def _read_tile(directory, map_id, row, column):
         return None
 
 
-def column_at(directory, map_id, x, y):
+def _tile_sample(directory, map_id, x, y):
     tile_x = 32 - x / GRID_SIZE
     tile_y = 32 - y / GRID_SIZE
     if not (0 <= tile_x < 64 and 0 <= tile_y < 64):
@@ -116,4 +116,21 @@ def column_at(directory, map_id, x, y):
     tile = _read_tile(directory, map_id, row, column)
     if tile is None:
         return None
-    return tile.water_column((tile_x - row) * GRID_RESOLUTION, (tile_y - column) * GRID_RESOLUTION)
+    return tile, (tile_x - row) * GRID_RESOLUTION, (tile_y - column) * GRID_RESOLUTION
+
+
+def ground_at(directory, map_id, x, y):
+    sample = _tile_sample(directory, map_id, x, y)
+    if sample is None:
+        return None
+    tile, x, y = sample
+    row, column = int(x), int(y)
+    return tile._ground_height(row, column, x - row, y - column)
+
+
+def column_at(directory, map_id, x, y):
+    sample = _tile_sample(directory, map_id, x, y)
+    if sample is None:
+        return None
+    tile, x, y = sample
+    return tile.water_column(x, y)

@@ -1,7 +1,6 @@
 import json
 import struct
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 from wowcli.cli import MSG_MOVE_START_FORWARD, PlayState, TrackedObject, UF_UNIT_BYTES_1, WorldClient, run_verb
@@ -10,8 +9,13 @@ from wowcli.gameplay import posture
 
 class PostureTests(unittest.TestCase):
     def setUp(self):
-        self.world = SimpleNamespace(char_guid=99, emit=Mock(), send_packet=Mock(),
-                                     _mguid=lambda: 99, _move_ts=lambda: 1, _transport_tuple=lambda: None)
+        self.world = WorldClient.__new__(WorldClient)
+        self.world.char_guid = 99
+        self.world.move_guid = None
+        self.world.emit = Mock()
+        self.world.send_packet = Mock()
+        self.world._move_ts = lambda: 1
+        self.world._transport_tuple = lambda: None
         self.world.play = PlayState(self.world)
         self.player = TrackedObject(guid=99, typeid=4)
         self.world.play.objs[99] = self.player
@@ -57,7 +61,7 @@ class PostureTests(unittest.TestCase):
         self.assertEqual(calls[1].args[0], MSG_MOVE_START_FORWARD)
 
         self.world.send_packet.reset_mock()
-        self.world._mguid = lambda: 100
+        self.world.move_guid = 100
         WorldClient.move_forward(self.world, (1, 2, 3), 0, start=True)
         self.assertEqual([invocation.args[0] for invocation in self.world.send_packet.call_args_list],
                          [MSG_MOVE_START_FORWARD])

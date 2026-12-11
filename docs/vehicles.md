@@ -68,6 +68,24 @@ Use `vehicle-exit` to dismount. `vehicle_changed` events track control, seat,
 and action-bar changes during normal play. They are also written to an enabled
 JSONL event log.
 
+## Flying vehicles
+
+Use `vehicle-flight-state` while driving a flying vehicle. The event shows
+the vehicle GUID, position, observed flight permission, airborne state,
+and flight speed in yards per second.
+
+Use `vehicle-fly X,Y,Z [timeout=SECONDS]` to fly a straight segment on the
+current map. Coordinates use world yards and Z sets the altitude. For
+longer routes, use separate segments for the climb, crossing, and descent.
+The command uses the speed observed for the vehicle and checks the
+segment against extracted terrain and model data before moving.
+
+`vehicle_flight_result` reports `arrived` when the client finishes sending
+the paced movement to the destination. If the path crosses terrain or
+a model, the client reports `terrain_clearance` or `model_clearance`.
+A passenger gets `not_driver`. A ground vehicle gets `flight_unavailable`.
+After approaching a landing surface, use `vehicle-exit` to dismount.
+
 ## Live check
 
 The fixture spawned native vehicles in an isolated build 18414 realm.
@@ -114,3 +132,13 @@ at the sampled points.
 A separate Wintergrasp Siege Engine (28312) scenario produced the expected
 seat, cast, and exit events. All fixture clients lost their connections
 after leaving the engine, before logout was confirmed.
+
+An ordinary character flew Emerald, Ruby, and Amber Drakes in the Oculus on
+an isolated build 18414 realm. The Amber Drake climbed from Drakos's platform,
+crossed to the Varos platform, and descended above it. The client refused
+a descent through the platform model. Realm saves confirmed the character's
+coordinates while driving all three vehicles.
+
+The fixture placed the character, reduced Drakos's health for the unlock
+step, and opened Belgaristrasz's Ruby Essence submenu (9575) directly in
+the isolated world data. The original menu (9708) did not advance to it.

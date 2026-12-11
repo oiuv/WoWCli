@@ -41,6 +41,7 @@ COMMAND_HELP = {
                  "vehicle-seats [GUID]",
                  "vehicle-board NAME|GUID [timeout=SECONDS]",
                  "vehicle-seat SEAT [timeout=SECONDS]",
+                 "vehicle-flight-state", "vehicle-fly X,Y,Z [timeout=SECONDS]",
                  "vehicle-cast SLOT|SPELL [target=ENTRY] [at=X,Y,Z] [wait=SECONDS]", "vehicle-exit"],
     "Food and drink": ["refreshments [food|drink]", "eat [ITEM_ID_OR_NAME]", "drink [ITEM_ID_OR_NAME]"],
     "Posture": ["posture", "sit", "stand", "kneel", "sleep"],
