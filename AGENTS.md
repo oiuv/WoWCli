@@ -1,6 +1,6 @@
 # WoWCli project guidelines
 
-WoWCli is a command-line toolkit for AI development around World of Warcraft: Mists of Pandaria 5.4.8 (build 18414). Its scope includes a real game client, client data extraction and analysis, AI evaluation, gameplay QA, and data collection for mobile client development. The initial client comes from [LoA-Pandaria-Playerbots](https://github.com/oiuv/LoA-Pandaria-Playerbots).
+WoWCli is a command-line toolkit for AI development around World of Warcraft: Mists of Pandaria 5.4.8 (build 18414). Its scope includes a real game client and tools for extracting and analyzing client data. Agents can use these capabilities for AI gameplay evaluation, regression testing, and data collection for mobile client development. The initial client comes from [LoA-Pandaria-Playerbots](https://github.com/oiuv/LoA-Pandaria-Playerbots).
 
 ## Project layout
 
@@ -16,7 +16,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 ## Development direction
 
-- Keep [FEATURES.md](FEATURES.md) current. Add new in-scope work when discovered, mark active work in the pending section, move verified work to the completed section, and list explicitly retired features. For server-side blockers, add a short note to the pending item that names the observed failure and the handler or data involved when known.
+- Keep [FEATURES.md](FEATURES.md) current. Add new in-scope work when discovered, mark active work in the pending section, move verified work to the completed section, and list explicitly retired features. Track specific client and data-tool capabilities in the list. For server-side blockers, add a short note to the pending item that names the observed failure and the handler or data involved when known.
 - Use the same gameplay operations for people and AI scripts. Prioritize the actions and observations needed for AI to play and test quests, exploration, combat, grouping, and instances. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
 - Exclude social administration features such as guild recruitment, guild governance, and calendar management from new development.
 - Prefer machine-readable output for analysis and gameplay events. Identify the client build and data source where relevant. Preserve the distinction between the action requested, the client observation, and the server result.

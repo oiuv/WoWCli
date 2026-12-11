@@ -8,7 +8,7 @@ import struct
 import time
 
 from wowcli.creature_portals import CreaturePortal
-from wowcli.gameplay import gossip, transport_ride, transports
+from wowcli.gameplay import gossip, transport_ride, transports, vehicle_ride
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
@@ -98,36 +98,49 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             changes_map = edge.target_map != map_id
             if map_id == target_map and changes_map:
                 continue
-            walking = walk_distance(position, edge.entrance)
+            entrance = getattr(edge, "approach_point", None) or edge.entrance
+            walking = walk_distance(position, entrance)
             if not math.isfinite(walking):
                 continue
             approach = walking / GROUND_SPEED_ESTIMATE
             interaction = 0.0
             if isinstance(edge, transport_ride.TransportLeg):
                 interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
+            elif isinstance(edge, CreaturePortal) and edge.interaction == "vehicle_ride":
+                interaction = edge.ride_seconds
             elif isinstance(edge, (GossipPortal, CreaturePortal)) and not changes_map:
                 interaction = CHECKPOINT_INTERACTION_SECONDS
             enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
     return None
 
 
+def _visible_interactive(play, portal, kind, npc_flag=0):
+    return play.nearest(portal.entry, (kind,), pred=lambda obj:
+                        (not npc_flag or obj.npc_flags & npc_flag)
+                        and math.dist(obj.position(), portal.entrance) <= 6.0)
+
+
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
-    """Compare walkable routes when a nearby transport connects different elevations."""
+    """Compare walkable routes around local transports and vehicle rides."""
     source = world.pos
+    edges = [edge for edge in edges if not isinstance(edge, CreaturePortal) or edge.spawn_id is not None
+             or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))]
     args = edges, world.map_id, source, target_map, destination, excluded
-    if (world.map_id != target_map or destination is None or len(destination) != 3
-            or abs(source[2] - destination[2]) < 20):
+    if world.map_id != target_map or destination is None or len(destination) != 3:
         return plan_route(*args)
 
-    nearby_transport = any(
+    local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
+    vehicle_links = any(edge.interaction == "vehicle_ride" for edge in local_npcs)
+    nearby_transport = abs(source[2] - destination[2]) >= 20 and any(
         isinstance(edge, transport_ride.TransportLeg)
         and edge.source_map == edge.target_map == target_map and edge.key not in excluded
         and abs(edge.entrance[2] - edge.destination[2]) >= 20
         and math.dist(source, edge.entrance) <= 100 and math.dist(destination, edge.destination) <= 100
         for edge in edges
     )
-    if not nearby_transport:
+    if not vehicle_links and not nearby_transport:
         return plan_route(*args)
+    npc_approaches = {edge.approach_point or edge.entrance for edge in local_npcs} if vehicle_links else set()
 
     @cache
     def walking_distance(start, end):
@@ -137,7 +150,8 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         path, status = world.play.nav_path(start, end, allow_partial=False)
         if status in {"nonav", "error"}:
             return direct
-        if not path or math.dist(path[-1], end) > 2.0:
+        tolerance = INTERACTION_RANGE if end in npc_approaches else 2.0
+        if not path or math.dist(path[-1], end) > tolerance:
             return math.inf
         points = (start, *path, end)
         return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
@@ -154,7 +168,7 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
             return leg.estimated_seconds
         return transport_ride.observed_ride_seconds(leg, phase, ready_seconds, world.play.run_speed())
 
-    return plan_route(*args, walk_distance=walking_distance, ride_time=ride_time)
+    return plan_route(*args, walk_distance=walking_distance, ride_time=ride_time if nearby_transport else None)
 
 
 def describe_leg(portal):
@@ -170,7 +184,14 @@ def describe_leg(portal):
     if isinstance(portal, GameObjectPortal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
     if isinstance(portal, CreaturePortal):
-        return dict(result, entry=portal.entry, spawn_id=portal.spawn_id)
+        result.update(entry=portal.entry, spawn_id=portal.spawn_id)
+        if portal.ride_seconds:
+            result["estimated_seconds"] = portal.ride_seconds
+        if portal.approach_point is not None:
+            result["approach_point"] = portal.approach_point
+        if portal.possible_arrivals:
+            result["possible_arrivals"] = portal.possible_arrivals
+        return result
     if isinstance(portal, GossipPortal):
         choices = []
         for menu, option in portal.choices:
@@ -246,7 +267,7 @@ def _wait_arrival(world, portal, previous, remaining):
         if same_map and blocked is not None and math.dist(arrival["position"], blocked) <= CHECKPOINT_ARRIVAL_RADIUS:
             return {"status": "destination_locked", "arrival": arrival}
         expected = same_map and math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS
-        if same_map and not expected and isinstance(portal, GossipPortal):
+        if same_map and not expected and isinstance(portal, (GossipPortal, CreaturePortal)):
             if any(math.dist(arrival["position"], point) <= CHECKPOINT_ARRIVAL_RADIUS for point in portal.possible_arrivals):
                 return {"status": "arrived", "arrival": arrival, "alternate_landing": True}
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
@@ -276,16 +297,25 @@ def _cross(world, portal, remaining):
     return _wait_arrival(world, portal, previous, remaining)
 
 
-def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=False):
+def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=False, npc_flag=0):
     play = world.play
+    ground_point = getattr(portal, "approach_point", None)
 
     def visible():
-        return play.nearest(portal.entry, (kind,),
-                            pred=lambda obj: math.dist(obj.position(), portal.entrance) <= 6.0)
+        return _visible_interactive(play, portal, kind, npc_flag)
 
     def goal():
+        if ground_point is not None:
+            return ground_point
         obj = visible()
         return obj.position() if obj else portal.entrance
+
+    def contact_range(obj):
+        if ground_point is None:
+            return INTERACTION_RANGE
+        # Native NPC interaction includes both units' combat reach.
+        player = play.me()
+        return INTERACTION_RANGE + obj.combat_reach + (player.combat_reach if player else 0)
 
     def changed_maps():
         return world.map_id != portal.source_map or play.pending_worldport is not None
@@ -294,30 +324,33 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
         if not stop_at_contact:
             return False
         obj = visible()
-        return obj is not None and math.dist(world.pos, obj.position()) <= INTERACTION_RANGE
+        return obj is not None and math.dist(world.pos, obj.position()) <= contact_range(obj)
 
-    if math.dist(world.pos, goal()) > 3.0 and not in_contact():
-        outcome = play.walk_to(goal, 3.0, "travel-to", [], timeout=remaining(), fail="return",
+    stop_range = 0.3 if ground_point is not None else 3.0
+    if math.dist(world.pos, goal()) > stop_range and not in_contact():
+        outcome = play.walk_to(goal, stop_range, "travel-to", [], timeout=remaining(), fail="return",
                                abort_fn=lambda: changed_maps() or play.is_dead() or not remaining() or in_contact(),
                                require_path=True)
         if changed_maps():
             return None, {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
         if play.is_dead():
             return None, {"status": "character_unavailable"}
-        if outcome != "ok" and math.dist(world.pos, goal()) > INTERACTION_RANGE:
+        if outcome != "ok" and not in_contact() and math.dist(world.pos, goal()) > INTERACTION_RANGE:
             return None, {"status": "entrance_unreachable" if remaining() else "timed_out"}
     obj = visible()
     if not remaining():
         return None, {"status": "timed_out"}
-    if obj is None or math.dist(world.pos, obj.position()) > INTERACTION_RANGE:
+    if obj is None or math.dist(world.pos, obj.position()) > contact_range(obj):
         return None, {"status": "portal_unavailable"}
     return obj, None
 
 
 def _cross_click(world, portal, remaining):
     creature = isinstance(portal, CreaturePortal)
+    ride = creature and portal.interaction == "vehicle_ride"
     obj, failure = _approach_interactive(world, portal, "unit" if creature else "go", remaining,
-                                         stop_at_contact=creature and portal.interaction == "gossip_hello")
+                                         stop_at_contact=creature and portal.interaction != "spellclick",
+                                         npc_flag=NPC_GOSSIP_FLAG if ride else 0)
     if failure is not None:
         return failure
     previous = _portal_snapshot(world.play, portal)
@@ -329,6 +362,8 @@ def _cross_click(world, portal, remaining):
         return {"status": "portal_locked"}
     else:
         world.gossip_hello(obj.guid)
+        if ride:
+            return vehicle_ride.wait_for_landing(world, portal, obj.guid, remaining)
     return _wait_arrival(world, portal, previous, remaining)
 
 
@@ -435,7 +470,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         if status in {"entrance_unreachable", "portal_unavailable", "portal_locked", "gossip_option_unavailable"}:
             excluded.add(edge.key)
             if isinstance(edge, (GameObjectPortal, CreaturePortal)):
-                report["unavailable_portal_spawns"].append(edge.spawn_id)
+                if edge.spawn_id is not None:
+                    report["unavailable_portal_spawns"].append(edge.spawn_id)
             elif isinstance(edge, GossipPortal):
                 report["unavailable_gossip_spawns"].append(edge.spawn_id)
                 offered_options = outcome.get("offered_options", outcome.get("offered_option_ids"))

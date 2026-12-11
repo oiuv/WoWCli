@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import PlayState
-from wowcli.creature_portals import CreaturePortal, export_creature_portals
+from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
 from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
@@ -258,6 +258,106 @@ class CreaturePortalTests(unittest.TestCase):
         self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "arrived", "arrival": arrival})
         world.gossip_hello.assert_called_once_with(unit.guid)
         world.gossip_select.assert_not_called()
+
+
+    def test_vortex_exports_server_spawned_shortcuts_and_static_vehicle_rides(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 82
+        template[0], template[8], template[80] = 45455, "Slipstream", "npc_vortex_pinnacle_slipsteam"
+        rows = [sql("instance_template", [657, 0, "instance_the_vortex_pinnacle", 1]), sql("creature_template", template)]
+        for spawn, position in ((371473, (-765.44, -41.37, 639.93)), (371471, (-1198.79, 107.046, 740.707))):
+            row = [0] * 30
+            row[:6] = [spawn, 45455, 657, 5035, 5035, 6]
+            row[11:14], row[27] = position, ""
+            rows.append(sql("creature", row))
+        records = export_creature_portals(rows)
+        rides = list(load_creature_portals(records["vehicle_ride"], "vehicle_ride"))
+        shortcuts = list(load_creature_portals(records["gossip_hello"], "gossip_hello"))
+        self.assertEqual([(route.spawn_id, route.destination, route.ride_seconds) for route in rides], [
+            (371473, (-906.08, -176.514, 665.6), 11), (371471, (-1193.67, 472.835, 634.8), 17),
+        ])
+        self.assertEqual({route.spawn_id for route in shortcuts}, {None})
+        self.assertEqual(len({route.key for route in shortcuts}), 3)
+        self.assertEqual(len([route for route in shortcuts if route.possible_arrivals]), 2)
+        self.assertEqual({route.entrance: route.approach_point for route in shortcuts}, {
+            (-313.26, -28.47, 626.23): (-318.152, -26.447, 627.147),
+            (-381.66, 38.43, 625.29): (-379.0, 34.0, 627.147),
+        })
+
+    def test_floating_shortcut_uses_ground_contact_within_native_npc_range(self):
+        entrance, stand, landing = (0, 0, 0), (5.5, 0, 0), (90, 0, 0)
+        portal = CreaturePortal(None, 45455, "Slipstream", 657, entrance, landing, "gossip_hello", approach_point=stand)
+        npc = SimpleNamespace(guid=21, position=lambda: entrance, npc_flags=1, combat_reach=9.0)
+        play = SimpleNamespace(nearest=Mock(return_value=npc), me=lambda: SimpleNamespace(combat_reach=1.5),
+                               pending_worldport=None, transfer_aborts={}, teleport_arrival=None, is_dead=lambda: False)
+        world = SimpleNamespace(pos=(20, 0, 0), map_id=657, play=play, gossip_hello=Mock())
+
+        def walk(goal, _radius, *args, abort_fn, **kwargs):
+            self.assertEqual(goal(), stand)
+            self.assertFalse(abort_fn())
+            world.pos = (12, 0, 0)  # In NPC range before the ground waypoint.
+            self.assertTrue(abort_fn())
+            return "abort"
+
+        play.walk_to = walk
+        arrival = {"map_id": 657, "kind": "same_map", "position": landing}
+        world.gossip_hello.side_effect = lambda _: setattr(play, "teleport_arrival", arrival)
+        self.assertEqual(travel._cross_click(world, portal, lambda: 10), {"status": "arrived", "arrival": arrival})
+        world.gossip_hello.assert_called_once_with(npc.guid)
+
+    def test_vehicle_route_plans_both_rides_across_disconnected_platforms(self):
+        a, b, c, d = (0, 0, 0), (30, 0, 0), (60, 0, 0), (90, 0, 0)
+        first = CreaturePortal(371473, 45455, "First", 657, a, b, "vehicle_ride", 11)
+        second = CreaturePortal(371471, 45455, "Second", 657, c, d, "vehicle_ride", 17)
+
+        def path(start, goal, *, allow_partial):
+            self.assertFalse(allow_partial)
+            return ([start, goal], "ok") if {start, goal} == {b, c} else (None, "nopath")
+
+        shortcut = CreaturePortal(None, 45455, "Shortcut", 657, a, d, "gossip_hello")
+        play = SimpleNamespace(nav_path=path, nearest=Mock(return_value=None))
+        world = SimpleNamespace(map_id=657, pos=a, play=play)
+        edges = [first, second, shortcut]
+        self.assertEqual(travel.plan_ground_route(world, edges, 657, d), [first, second])
+        play.nearest.return_value = SimpleNamespace(guid=11)
+        self.assertEqual(travel.plan_ground_route(world, edges, 657, d), [shortcut])
+
+    def test_scripted_ride_selects_the_source_and_waits_for_the_carrier_to_set_the_player_down(self):
+        entrance, landing = (0, 0, 0), (100, 0, 0)
+        portal = CreaturePortal(371473, 45455, "Slipstream", 657, entrance, landing, "vehicle_ride", 11)
+        source = SimpleNamespace(guid=23, npc_flags=1, position=lambda: entrance)
+        carrier = SimpleNamespace(guid=42, entry=45455, npc_flags=0, position=lambda: entrance)
+        play = SimpleNamespace(nearest=lambda _entry, _kinds, pred: next(obj for obj in (carrier, source) if pred(obj)),
+                               vehicle=False, vehicle_guid=None, vehicle_seat=None, teleport_arrival=None,
+                               transfer_aborts={}, own_spline=None, pending_worldport=None, is_dead=lambda: False,
+                               objs={42: carrier})
+        world = SimpleNamespace(map_id=657, pos=entrance, play=play, gossip_hello=Mock())
+
+        def wait_for_boarding(predicate, timeout):
+            self.assertEqual(timeout, 6)
+            self.assertFalse(predicate())
+            play.vehicle, play.vehicle_guid, play.vehicle_seat = True, 42, 0
+            self.assertTrue(predicate())
+
+        def wait_for_landing(predicate, timeout):
+            self.assertFalse(predicate())
+            world.pos = landing
+            self.assertFalse(predicate())
+            play.vehicle = False
+            play.own_spline = (10, landing)
+            self.assertFalse(predicate())
+            play.own_spline = None
+            self.assertTrue(predicate())
+
+        observations = iter((wait_for_boarding, wait_for_landing))
+        play._wait = lambda *args: next(observations)(*args)
+        self.assertEqual(travel._cross_click(world, portal, lambda: 40), {
+            "status": "arrived", "vehicle_guid": "42",
+            "arrival": {"kind": "vehicle_landing", "map_id": 657, "position": landing},
+        })
+        world.gossip_hello.assert_called_once_with(source.guid)
 
 
 class PortalExportTests(unittest.TestCase):

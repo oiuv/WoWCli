@@ -1,4 +1,4 @@
-"""In-instance travel through native spell clicks and immediate NPC interactions."""
+"""In-instance travel through NPC teleports and scripted vehicle rides."""
 
 from dataclasses import dataclass
 import math
@@ -12,6 +12,21 @@ SPELLCLICK_DESTINATIONS = {
     (643, THRONE_SCRIPT, 51391): (-14.72, 796.57, 808.12),
     (643, THRONE_SCRIPT, 51395): (-560.25, 819.19, 245.28),
 }
+
+
+VORTEX_MAP = 657
+SLIPSTREAM = 45455
+SLIPSTREAM_SCRIPT = "npc_vortex_pinnacle_slipsteam"
+VORTEX_RIDES = {
+    371473: ((-906.08, -176.514, 665.6), 11.0),
+    371471: ((-1193.67, 472.835, 634.8), 17.0),
+}
+# Native summons near the entrance. Once Altairus is defeated both send riders onward.
+VORTEX_SHORTCUT_LANDINGS = ((-906.08, -176.51, 674.5), (-1193.67, 472.83, 644.86))
+VORTEX_SHORTCUTS = (
+    ((-313.26, -28.47, 626.23), (-318.152, -26.447, 627.147), VORTEX_SHORTCUT_LANDINGS),
+    ((-381.66, 38.43, 625.29), (-379.0, 34.0, 627.147), VORTEX_SHORTCUT_LANDINGS[1:]),
+)
 
 
 DRAGON_SOUL_SCRIPT = "npc_dragon_soul_teleport"
@@ -43,13 +58,16 @@ def _dragon_soul_landing(entry, height):
 
 @dataclass(frozen=True)
 class CreaturePortal:
-    spawn_id: int
+    spawn_id: int | None
     entry: int
     name: str
     source_map: int
     entrance: tuple[float, float, float]
     destination: tuple[float, float, float]
     interaction: str
+    ride_seconds: float = 0.0
+    possible_arrivals: tuple[tuple[float, float, float], ...] = ()
+    approach_point: tuple[float, float, float] | None = None
 
     @property
     def target_map(self):
@@ -57,14 +75,21 @@ class CreaturePortal:
 
     @property
     def key(self):
+        if self.spawn_id is None:
+            return self.interaction, self.source_map, self.entry, self.entrance, self.destination
         return self.interaction, self.spawn_id
 
 
 def export_creature_portals(lines):
-    entries = {entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys() | {57328, 57882}
+    entries = {entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys() | {57328, 57882, SLIPSTREAM}
     templates, clickable, spawns = {}, set(), []
-    tables = {b"creature", b"creature_template", b"npc_spellclick_spells"}
+    vortex_instance = False
+    tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template"}
     for table, fields in iter_insert_rows(lines, tables):
+        if table == b"instance_template":
+            if fields[0] == str(VORTEX_MAP):
+                vortex_instance = fields[2] == "instance_the_vortex_pinnacle"
+            continue
         entry = int(fields[1] if table == b"creature" else fields[0])
         if entry not in entries:
             continue
@@ -75,7 +100,7 @@ def export_creature_portals(lines):
         elif int(fields[5]):
             spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14]))
 
-    routes = {"spellclick": [], "gossip_hello": []}
+    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": []}
     for spawn, entry, map_id, spawn_script, position in spawns:
         if entry not in templates:
             continue
@@ -85,6 +110,11 @@ def export_creature_portals(lines):
         if map_id == 967 and script == DRAGON_SOUL_SCRIPT:
             interaction = "gossip_hello"
             destination = _dragon_soul_landing(entry, entrance[2])
+        elif vortex_instance and map_id == VORTEX_MAP and script == SLIPSTREAM_SCRIPT and spawn in VORTEX_RIDES:
+            destination, seconds = VORTEX_RIDES[spawn]
+            routes["vehicle_ride"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
+                                           "entrance": entrance, "destination": destination, "ride_seconds": seconds})
+            continue
         elif entry in clickable:
             interaction = "spellclick"
             destination = SPELLCLICK_DESTINATIONS.get((map_id, script, entry))
@@ -93,6 +123,13 @@ def export_creature_portals(lines):
         if destination is not None:
             routes[interaction].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
                                         "entrance": entrance, "destination": destination})
+    if vortex_instance and SLIPSTREAM in templates and templates[SLIPSTREAM][1] == SLIPSTREAM_SCRIPT:
+        name = templates[SLIPSTREAM][0]
+        for entrance, approach, landings in VORTEX_SHORTCUTS:
+            for destination in landings:
+                routes["gossip_hello"].append({"spawn_id": None, "entry": SLIPSTREAM, "name": name, "map_id": VORTEX_MAP,
+                                               "entrance": entrance, "destination": destination, "approach_point": approach,
+                                               "possible_arrivals": landings if len(landings) > 1 else ()})
     return routes
 
 
@@ -105,8 +142,15 @@ def _point(values):
 
 def load_creature_portals(rows, interaction):
     for row in rows:
-        spawn, entry, map_id = (int(row[field]) for field in ("spawn_id", "entry", "map_id"))
-        if min(spawn, entry) < 1 or map_id < 0:
+        spawn = int(row["spawn_id"]) if row["spawn_id"] is not None else None
+        entry, map_id = int(row["entry"]), int(row["map_id"])
+        if entry < 1 or map_id < 0 or (spawn is not None and spawn < 1):
             raise ValueError("invalid creature portal identity")
-        yield CreaturePortal(spawn, entry, str(row["name"]), map_id,
-                             _point(row["entrance"]), _point(row["destination"]), interaction)
+        seconds = float(row.get("ride_seconds", 0))
+        if interaction == "vehicle_ride" and (not math.isfinite(seconds) or seconds <= 0):
+            raise ValueError("invalid vehicle ride duration")
+        possible_arrivals = tuple(_point(point) for point in row.get("possible_arrivals", ()))
+        approach = row.get("approach_point")
+        yield CreaturePortal(spawn, entry, str(row["name"]), map_id, _point(row["entrance"]),
+                             _point(row["destination"]), interaction, seconds, possible_arrivals,
+                             _point(approach) if approach is not None else None)

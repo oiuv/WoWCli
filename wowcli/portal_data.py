@@ -158,7 +158,7 @@ def load_portals(directory, triggers, teleport_effects=()):
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid gossip portal row in {FILENAME}") from exc
     try:
-        for interaction in ("spellclick", "gossip_hello"):
+        for interaction in ("spellclick", "gossip_hello", "vehicle_ride"):
             portals.extend(load_creature_portals(data.get(interaction, ()), interaction))
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid creature portal row in {FILENAME}") from exc

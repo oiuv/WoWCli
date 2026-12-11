@@ -263,6 +263,39 @@ placed characters near a few starting portals, and disabled creature aggro
 to isolate travel. The route from the instance entrance to Wyrmrest Base took
 about nine seconds. The return from Zon'ozz took about six seconds.
 
+### Vortex Pinnacle slipstreams
+
+Re-export `travel-portals.json` to include the slipstreams in The Vortex
+Pinnacle (map 657). `travel-route 657 X,Y,Z` previews the route and
+`travel-to 657 X,Y,Z` follows it.
+
+| Route | Unlock | Arrival coordinates |
+| --- | --- | --- |
+| Ertan platform slipstream ride | Grand Vizier Ertan | `-906.08,-176.514,665.6` |
+| Altairus platform slipstream ride | Altairus | `-1193.67,472.835,634.8` |
+| Entrance shortcut after Ertan | Grand Vizier Ertan | `-906.08,-176.51,674.5` |
+| Entrance shortcuts after Altairus | Altairus | `-1193.67,472.83,644.86` |
+
+A `vehicle_ride` leg interacts with the stationary slipstream and confirms
+arrival after the summoned carrier takes the passenger and sets them down.
+A `gossip_hello` shortcut reports the position from the realm's teleport
+packet, which places the character above the platform. The first entrance
+source can use either teleport position depending on progress, so its plan
+lists both possibilities. Routes include an entrance shortcut once its NPC
+is visible to the client.
+
+The planner compares walkable connections between the platforms. Each
+entrance shortcut uses a walkable position within interaction range of
+the floating NPC. The entrance shortcuts spawn when the bosses die in the
+active instance. On the tested realm, reloading a saved instance leaves the
+entrance summons absent.
+
+Ordinary player accounts verified the boarding gates, both carrier landings,
+and both entrance shortcuts on an isolated 5.4.8 realm. The normal-difficulty
+check used a regular-player Ertan kill and a GM-triggered Altairus kill to
+set up encounter progress. A single heroic `travel-to` command covered both
+carriers and the walk between platforms with both bosses already unlocked.
+
 ### Shadowfang Keep checkpoints
 
 Re-export `travel-portals.json` to include the Haunted Stable Hand in

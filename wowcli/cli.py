@@ -6553,6 +6553,7 @@ UF_UNIT_LEVEL = UF_OBJECT_END + 0x02F
 UF_UNIT_FACTION = UF_OBJECT_END + 0x031
 UF_UNIT_FLAGS = UF_OBJECT_END + 0x035
 UF_UNIT_FLAGS2 = UF_OBJECT_END + 0x036
+UF_UNIT_COMBAT_REACH = UF_OBJECT_END + 0x03C
 UF_UNIT_MOUNT_DISPLAY = UF_OBJECT_END + 0x03F
 UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
 UF_UNIT_PET_NUMBER = UF_OBJECT_END + 0x045
@@ -6823,6 +6824,10 @@ class TrackedObject:
     @property
     def npc_flags(self):
         return self.u32(UF_UNIT_NPC_FLAGS)
+
+    @property
+    def combat_reach(self):
+        return struct.unpack("<f", struct.pack("<I", self.u32(UF_UNIT_COMBAT_REACH)))[0]
 
     def alive(self):
         return self.health > 0 and not (self.dynflags & UNIT_DYNFLAG_DEAD)

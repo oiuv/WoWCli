@@ -1,9 +1,10 @@
 # WoWCli
 
 WoWCli is a command-line toolkit for AI development around World of Warcraft: Mists of Pandaria
-5.4.8 (build 18414). It brings together a real game client, client data tools, and tools for
-evaluating AI agents and testing gameplay. Collected gameplay and protocol data can also support
-mobile client development.
+5.4.8 (build 18414). The toolkit includes a playable game client and tools for working with
+client data. AI agents can use the game client and its structured output to repeat gameplay
+and evaluate their performance, check for gameplay regressions, and collect data for mobile
+client development.
 
 The built-in game client uses Python 3 and connects directly over TCP. It performs SRP6
 account authentication, the world-server handshake, character selection, and entry into the world.
@@ -19,8 +20,6 @@ and clean logout have been verified on a live realm. Route generation has been v
 | --- | --- |
 | Game client | Log in as a player and run game commands. Expand the commands people and AI agents can use for movement, interaction, combat, and other gameplay. |
 | Client data | Inspect extracted spell, item, battle pet, and flight node tables offline. The map extraction workflow reuses the server's extractors. |
-| AI evaluation and gameplay QA | Use the client to repeat gameplay scenarios, measure agent performance, reproduce gameplay bugs, and collect in-game evidence. |
-| Mobile client development | Collect versioned protocol fields, state transitions, interaction sequences, and asset metadata to support development of a compatible mobile client. |
 
 Core gameplay priorities are the actions and observations AI agents need for
 quests, exploration, combat, group play, and dungeons. Paid storefronts such
@@ -54,12 +53,10 @@ capable strategies room to improve while the basic client remains usable on its 
 1. **Standardize structured events.** Use the same gameplay operations for human-driven commands
    and AI scripts. Record the action, target, client observation, server response, and result so
    downstream tools can trace what happened.
-2. **Make scenarios repeatable.** Specify the starting state, objective, and pass condition.
-   Record completion, elapsed time, retries, and the evidence needed to reproduce a failure.
-   Keep AI decisions, client observations, and server outcomes identifiable in the records.
-3. **Build the first end-to-end scenario around wild pet battles.** The built-in client has
-   verified starting a battle, casting, trapping a blue-quality pet, and finding the capture in
-   the journal after logging back in. [Protocol and live check](docs/wild-pet-battle.md)
+2. **Verify gameplay with repeatable scenarios.** Specify the starting state, objective, and
+   pass condition. Record the evidence needed to reproduce a failure. The wild pet battle
+   playtest covers starting a battle, casting, trapping a blue-quality pet, and finding the
+   capture in the journal after logging back in. [Protocol and live check](docs/wild-pet-battle.md)
 
 ## Quick start
 
