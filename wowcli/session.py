@@ -81,6 +81,7 @@ COMMAND_HELP = {
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
             "pvp-relic [timeout=SECONDS]",
             "pvp-seaforium take|plant [GATE] [timeout=SECONDS]",
+            "pvp-seaforium take [keep|workshop] / plant GATE [keep|workshop] (Isle of Conquest)",
             "pvp-orb COLOR [timeout=SECONDS]", "pvp-cart 1|2|3 [timeout=SECONDS]",
             "pvp-cart take|return|deliver [timeout=SECONDS] (Deepwind Gorge)",
             "pvp-switch east|north DEPOT [timeout=SECONDS]",

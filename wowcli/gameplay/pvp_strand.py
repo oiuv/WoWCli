@@ -1,9 +1,8 @@
 """Strand of the Ancients sides, objectives and round clock."""
 
-import math
 import time
 
-from wowcli.gameplay import pvp_banners
+from wowcli.gameplay import pvp_banners, pvp_objects
 
 
 MAP_ID = 607
@@ -63,16 +62,8 @@ def visible_banners(world, objectives):
     return pvp_banners.visible(world, objectives, _BANNERS, banner_locked)
 
 
-def unavailable(world):
-    play = world.play
-    if (world.map_id != MAP_ID or world.pos is None or play.is_dead()
-            or play.vehicle or play.flight.airborne or world.on_transport):
-        return "character_unavailable"
-    return None
-
-
 def round_block(world, attacker):
-    if error := unavailable(world):
+    if error := pvp_objects.unavailable(world, MAP_ID):
         return error
     match = world.pvp_match
     if match.scoreboard and match.scoreboard["finished"]:
@@ -84,22 +75,8 @@ def round_block(world, attacker):
     return None
 
 
-def visible_objects(world, entries):
-    if world.pos is None:
-        return []
-    rows = []
-    for obj in world.play.objs.values():
-        if obj.kind != "go" or obj.entry not in entries:
-            continue
-        position = obj.position()
-        if position is not None:
-            rows.append({"guid": str(obj.guid), "entry": obj.entry, "position": list(position),
-                         "distance": round(math.dist(world.pos, position), 2)})
-    return sorted(rows, key=lambda row: (row["distance"], row["guid"]))
-
-
 def visible_relic(world, objectives):
-    relic = next(iter(visible_objects(world, {TITAN_RELIC_ENTRY})), None)
+    relic = next(iter(pvp_objects.visible_objects(world, {TITAN_RELIC_ENTRY})), None)
     if relic is not None:
         del relic["entry"]
         relic["locked"] = objectives.get("ancient_gate") != "destroyed"

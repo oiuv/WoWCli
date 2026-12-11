@@ -5,7 +5,7 @@ import time
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_flags, pvp_halaa, pvp_hellfire,
     pvp_markers,
-    pvp_mines, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad,
+    pvp_mines, pvp_objects, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_temple, pvp_terokkar, pvp_tol_barad,
     pvp_wintergrasp, pvp_zangarmarsh,
 )
 from wowcli.session import emit_data
@@ -417,10 +417,11 @@ class PvpMatch:
             result["capture_banners"] = pvp_alterac.visible_banners(world, objectives)
         elif world.map_id == pvp_conquest.MAP_ID:
             result["capture_banners"] = pvp_conquest.visible_banners(world, objectives)
+            result["seaforium_piles"] = pvp_conquest.visible_piles(world)
         elif world.map_id == pvp_strand.MAP_ID:
             result["capture_banners"] = pvp_strand.visible_banners(world, objectives)
             result["titan_relic"] = pvp_strand.visible_relic(world, objectives)
-            result["seaforium_piles"] = pvp_strand.visible_objects(world, {pvp_strand.SEAFORIUM_PILE_ENTRY})
+            result["seaforium_piles"] = pvp_objects.visible_objects(world, {pvp_strand.SEAFORIUM_PILE_ENTRY})
         elif world.map_id in FLAG_CARRIER_MAPS:
             result["flag_carriers"] = self.flag_carriers
             result["flag_objects"] = pvp_flags.visible_flags(world)

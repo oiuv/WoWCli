@@ -3,7 +3,7 @@
 import struct
 import time
 
-from wowcli.gameplay import flight_route, pvp_scoreboard, pvp_strand
+from wowcli.gameplay import flight_route, pvp_objects, pvp_scoreboard, pvp_strand
 from wowcli.session import emit_data
 
 
@@ -116,7 +116,7 @@ def _capture(world, timeout, terrain):
     world.gameobject_use(int(target["guid"]))
 
     def outcome():
-        if error := pvp_strand.unavailable(world):
+        if error := pvp_objects.unavailable(world, pvp_strand.MAP_ID):
             return dict(details, status=error)
         if match.scoreboard and match.scoreboard["finished"]:
             winner = match.scoreboard["winner"]

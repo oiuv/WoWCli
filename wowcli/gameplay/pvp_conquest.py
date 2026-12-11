@@ -1,9 +1,20 @@
 """Isle of Conquest objectives and reinforcement counters in build 18414."""
 
-from wowcli.gameplay import pvp_banners
+from wowcli.gameplay import pvp_banners, pvp_objects
 
 
 MAP_ID = 628
+# GameObject entry and yaw of the gate's plane normal.
+GATES = {
+    "alliance_front_gate": (195700, 3.14159),
+    "alliance_west_gate": (195699, -1.5708),
+    "alliance_east_gate": (195698, 1.5708),
+    "horde_front_gate": (195494, 3.14159),
+    "horde_west_gate": (195496, -1.5708),
+    "horde_east_gate": (195495, 1.5708),
+}
+BOMBS = {"keep": 47030, "workshop": 46847}
+PILE_SOURCES = {195332: "keep", 195333: "keep", 195237: "workshop"}
 WORLD_FIELDS = {4226: "alliance_reinforcements", 4227: "horde_reinforcements"}
 
 _NODE_STATES = ("neutral", "alliance_contested", "horde_contested",
@@ -59,6 +70,11 @@ def banner_locked(point, objectives):
         return False
     team = point.removesuffix("_keep")
     return all(objectives.get(f"{team}_{side}_gate") == "unbreached" for side in ("front", "west", "east"))
+
+
+def visible_piles(world):
+    return [dict(row, source=PILE_SOURCES[row["entry"]]) for row in
+            pvp_objects.visible_objects(world, PILE_SOURCES)]
 
 
 def visible_banners(world, objectives):

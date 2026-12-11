@@ -323,6 +323,20 @@ reports `assaulted` or `defended` once the new state and personal credit
 both arrive from the realm. Run `pvp-status refresh` to see individual
 `bases_assaulted` and `bases_defended` on the scoreboard.
 
+Use `pvp-seaforium take keep` for a Huge Seaforium Bomb or
+`pvp-seaforium take workshop` for a regular bomb. The workshop must be
+yours, and its piles can take about ten seconds to appear after capture.
+Without a source name, the command picks the nearest eligible pile
+shown under `seaforium_piles` in `pvp-status`. Pickup is confirmed by
+the item appearing in a bag.
+
+Use `pvp-seaforium plant horde_west_gate` or another gate name from
+`pvp-status`. Add `keep` or `workshop` to choose the bomb explicitly.
+The command approaches the named enemy gate from the character's side,
+places the charge with the normal item action and waits for gate health
+or breach state. `pvp_seaforium_result` includes the item-use result,
+the observed gate health change and the corresponding keep on a breach.
+
 ## Strand of the Ancients
 
 Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
@@ -409,6 +423,17 @@ test GM shortened the approach. On each map, Alliance walked into range,
 assaulted the neutral point, and waited for the realm to grant control.
 Horde then contested it and Alliance took it back. The scoreboard
 credited both Alliance players with one assault and one defense.
+
+Two ordinary players used `pvp-seaforium` in Isle of Conquest on an
+isolated 5.4.8 realm. They walked to visible stockpiles and approached
+each gate on foot. Both the workshop bomb and the huge bomb appeared
+in bags and were consumed by the normal ground-targeted item action.
+The Horde front gate retained stock durability in the damage check.
+In a separate breach check the fixture seeded all six gates with
+9,000 health so both factions could finish the test in one match.
+The players breached all six gates, and each side assaulted the enemy
+keep flag after its western gate opened. A test GM set the starting
+positions between objectives.
 
 Two ordinary players used `pvp-relic` from outside the breached Ancient
 Gate on an isolated 5.4.8 realm. A test GM placed each attacker at the

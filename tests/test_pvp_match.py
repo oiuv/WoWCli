@@ -854,6 +854,42 @@ class PvpMatchTests(unittest.TestCase):
             "map_id": 628, "field_id": 4320, "objective": "horde_west_gate", "value": "breached",
         }))
 
+    def test_conquest_plant_uses_requested_inventory_bomb_and_confirms_enemy_gate(self):
+        from wowcli.gameplay import item_use, pvp_conquest_siege
+
+        self.world.map_id = 628
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        gate = SimpleNamespace(kind="go", entry=195496, guid=18, position=lambda: (11, 20, 30),
+                               u32=lambda idx, default: 255 << 24)
+        self.world.play = SimpleNamespace(
+            is_dead=lambda: False, vehicle=False, flight=SimpleNamespace(airborne=False),
+            objs={18: gate}, face=Mock(), _wait=lambda check, _: check(),
+            item_count=lambda entry: 1, inventory=lambda: [(255, 23, 88, 46847, 1), (255, 24, 89, 47030, 1)],
+        )
+        self.match.objective_icons = {"horde_west_gate": "unbreached"}
+        baseline = {"team": "alliance", "objectives": {}}
+
+        def breach(world, bag, slot, guid, entry, *, timeout, dest):
+            self.assertEqual((world, bag, slot, guid, entry),
+                             (self.world, 255, 23, 88, 46847))
+            self.assertEqual(tuple(dest), gate.position())
+            self.match.objective_icons["horde_west_gate"] = "breached"
+            gate.u32 = lambda idx, default: 0
+            return {"status": "executed", "consumed": 1, "item_id": entry}
+
+        with patch.object(pvp_scoreboard, "refresh_player", return_value=baseline), \
+                patch.object(item_use, "confirm", side_effect=breach) as use:
+            pvp_conquest_siege.execute(self.world, ["plant", "alliance-west-gate", "workshop"])
+            self.assertEqual(self.emitted[-1][1]["status"], "friendly_gate")
+            use.assert_not_called()
+            pvp_conquest_siege.execute(self.world, ["plant", "horde-west-gate", "workshop"])
+        kind, result = self.emitted[-1]
+        self.assertEqual(kind, "pvp_seaforium_result")
+        self.assertEqual((result["status"], result["unlocked_keep"]), ("breached", "horde_keep"))
+        self.assertEqual((result["previous_gate_health_pct"], result["gate_health_pct"]), (100.0, 0.0))
+
     def test_strand_capture_observes_gate_unlock_and_confirms_flag_and_cast(self):
         self.world.map_id = 607
         self.world.char_guid = 1

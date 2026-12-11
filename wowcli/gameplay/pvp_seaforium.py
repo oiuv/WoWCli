@@ -2,7 +2,7 @@
 
 import time
 
-from wowcli.gameplay import pvp_scoreboard, pvp_strand
+from wowcli.gameplay import pvp_objects, pvp_scoreboard, pvp_strand
 from wowcli.session import emit_data
 
 
@@ -12,7 +12,6 @@ PLANT_SPELL = 52410
 _PICKUP_RANGE = 3.0
 _PLANT_RANGE = 6.0
 _BLAST_WAIT = 16.0
-_GO_BYTES_1 = 0x012  # Byte 3 is the destructible building's 0-255 health bar.
 
 
 def _holding(world):
@@ -25,7 +24,7 @@ def _take(world, remaining, blocked):
         return {"status": "already_carrying"}
 
     def piles():
-        return pvp_strand.visible_objects(world, {pvp_strand.SEAFORIUM_PILE_ENTRY})
+        return pvp_objects.visible_objects(world, {pvp_strand.SEAFORIUM_PILE_ENTRY})
 
     target = next(iter(piles()), None)
     if target is None:
@@ -66,7 +65,7 @@ def _plant(world, gate, baseline, remaining, blocked):
         return {"status": "not_carrying"}
 
     def visible_gate():
-        rows = pvp_strand.visible_objects(world, {pvp_strand.GATE_ENTRIES[gate]})
+        rows = pvp_objects.visible_objects(world, {pvp_strand.GATE_ENTRIES[gate]})
         return next(iter(rows), None)
 
     def stop_approach():
@@ -98,15 +97,10 @@ def _plant(world, gate, baseline, remaining, blocked):
 
     guid = int(target["guid"])
 
-    def gate_health():
-        obj = play.objs.get(guid)
-        word = obj.u32(_GO_BYTES_1, None) if obj is not None else None
-        return word >> 24 if word is not None else None
-
-    previous_health = gate_health()
+    previous_health = pvp_objects.gate_health(world, guid)
 
     def took_damage():
-        health = gate_health()
+        health = pvp_objects.gate_health(world, guid)
         return (previous_health is not None and health is not None and health < previous_health) or (
             state == "intact" and match.objective_icons.get(gate) == "damaged")
 
@@ -116,10 +110,7 @@ def _plant(world, gate, baseline, remaining, blocked):
                (not _holding(world) and took_damage()), min(_BLAST_WAIT, remaining()))
     current = match.objective_icons.get(gate)
     details = {"previous_state": state, "gate_state": current, "gate_guid": target["guid"]}
-    health = gate_health()
-    if previous_health is not None and health is not None:
-        details["previous_gate_health_pct"] = round(previous_health * 100 / 255, 1)
-        details["gate_health_pct"] = round(health * 100 / 255, 1)
+    details.update(pvp_objects.health_change(previous_health, pvp_objects.gate_health(world, guid)))
     if error := blocked():
         return dict(details, status=error)
     if current == "destroyed":
