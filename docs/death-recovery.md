@@ -17,7 +17,32 @@ shown as 0, including the empty form sent by some 18414 realms. The commands
 use the realm's 39-yard reclaim radius. For an alternate resurrection path,
 use the existing `spirit-healer [ENTRY]` command.
 
+## Battleground resurrection
+
+Run `bg-resurrect [timeout=SECONDS]` in a battleground after dying.
+The command releases the spirit if needed, approaches the nearest friendly
+spirit guide and joins the resurrection wave. It reports the realm's
+countdown in `battleground_revive_timer` and confirms the queue when the
+realm sends a new Waiting to Resurrect aura. If the aura is still pending,
+it reports `battleground_revive_requested` and waits for the wave.
+The final `battleground_revive_result` reports
+`resurrected` once the character is alive.
+
+The default budget is 60 seconds. If a short timeout returns while the
+character is queued, run the command again to wait for the existing wave.
+Automatic combat uses the same battleground recovery and keeps its original
+combat deadline.
+
 ## Live check
+
+An ordinary Alliance character died twice to Drek'Thar in one isolated 5.4.8
+Alterac Valley match. The first recovery used `bg-resurrect` and the second
+used automatic recovery from `kill`. Both requests received the timer and
+Waiting to Resurrect update from the same friendly guide. The realm restored
+the character to full health after both waves. The client clears the old
+waiting aura if the realm leaves it in place when a later death needs a new
+queue entry. A test GM supplied gear and positioned the character near the
+boss. The deaths and revivals used normal combat and battleground packets.
 
 A level 1 draenei priest died in outdoor PvE. Releasing the spirit placed the
 character about 1,389 yards from the corpse, and an early reclaim returned

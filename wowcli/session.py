@@ -88,7 +88,7 @@ COMMAND_HELP = {
             "pvp-cart take|return|deliver [timeout=SECONDS] (Deepwind Gorge)",
             "pvp-switch east|north DEPOT [timeout=SECONDS]",
             "bg-join BATTLEGROUND_ID [group]", "bg-accept", "bg-leave",
-            "bg-queue-leave [SLOT]", "arena-join SLOT"],
+            "bg-queue-leave [SLOT]", "bg-resurrect [timeout=SECONDS]", "arena-join SLOT"],
     "Calendar": ["calendar-list", "calendar-pending", "calendar-event EVENT_ID",
                  'calendar-create "TITLE" at=YYYY-MM-DDTHH:MM [type=TYPE] [description="TEXT"] [dungeon=ID] [scope=personal|guild]',
                  'calendar-edit EVENT_ID [title="TITLE"] [at=YYYY-MM-DDTHH:MM] [type=TYPE] [description="TEXT"] [dungeon=ID]',
