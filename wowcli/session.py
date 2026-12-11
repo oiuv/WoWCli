@@ -80,6 +80,7 @@ COMMAND_HELP = {
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
             "pvp-orb COLOR [timeout=SECONDS]", "pvp-cart 1|2|3 [timeout=SECONDS]",
+            "pvp-cart take|return|deliver [timeout=SECONDS] (Deepwind Gorge)",
             "pvp-switch east|north DEPOT [timeout=SECONDS]",
             "bg-join BATTLEGROUND_ID [group]", "bg-accept", "bg-leave",
             "bg-queue-leave [SLOT]", "arena-join SLOT"],

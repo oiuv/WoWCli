@@ -2,7 +2,7 @@ import json
 import struct
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader, _session_budget
 from wowcli.gameplay import pvp, pvp_alterac, pvp_bases, pvp_capture, pvp_conquest, pvp_ctf, pvp_deepwind, pvp_eye, pvp_mine_actions, pvp_mines, pvp_orb, pvp_scoreboard, pvp_temple
@@ -573,6 +573,44 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.emitted[-1], ("pvp_ctf_result", {
             "status": "captured", "action": "deliver", "flag_owner": "horde", "team": "alliance",
             "destination": "alliance", "flag_captures": 1, "map_id": 489,
+        }))
+
+    def test_deepwind_cart_delivery_uses_the_depot_even_while_own_cart_is_carried(self):
+        from wowcli.gameplay.area_triggers import AreaTrigger
+
+        self.world.map_id = pvp_deepwind.MAP_ID
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.pvp_match = self.match
+        self.match.deepwind_carried = {"alliance_cart": True, "horde_cart": True}
+        holding = {1: {0: (0, {"spell_id": 141210})}}
+        start = self.world.pos
+        depot = (start[0] + 10, start[1], start[2])
+        self.world.client_catalog = SimpleNamespace(area_triggers=lambda: [
+            AreaTrigger(9012, 1105, depot, 0, 5, (0, 0, 0), 0),
+        ])
+
+        def walk_to(destination, _range, command, _args, *, abort_fn, **_options):
+            self.assertEqual((destination(), command), (depot, "pvp-cart"))
+            self.assertFalse(abort_fn())
+            self.world.pos = depot
+            holding.clear()
+            return "ok"
+
+        self.world.play = SimpleNamespace(
+            is_dead=lambda: False, vehicle=False, flight=SimpleNamespace(airborne=False),
+            combat=SimpleNamespace(auras=holding), walk_to=walk_to, _wait=lambda check, _: check(),
+        )
+        self.world.areatrigger = Mock()
+        baseline = {"guid": "1", "team": "alliance", "objectives": {"carts_captured": 0}}
+        credited = dict(baseline, objectives={"carts_captured": 1})
+        with patch.object(pvp_scoreboard, "refresh_player", side_effect=(baseline, credited)):
+            pvp_ctf.execute(self.world, ["deliver"], cart=True)
+
+        self.world.areatrigger.assert_not_called()
+        self.assertEqual(self.emitted[-1], ("pvp_deepwind_cart_result", {
+            "status": "captured", "action": "deliver", "cart_owner": "horde", "team": "alliance",
+            "destination": "alliance", "carts_captured": 1, "map_id": 1105,
         }))
 
     def test_eye_capture_bar_is_tied_to_the_point_where_the_update_arrived(self):

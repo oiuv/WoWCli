@@ -4138,6 +4138,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-capture":
         pvp_capture.execute(w, rest)
         return
+    if verb == "pvp-cart" and rest and rest[0] in pvp_ctf.ACTIONS:
+        pvp_ctf.execute(w, rest, cart=True)
+        return
     if verb in pvp_mine_actions.COMMANDS:
         pvp_mine_actions.execute(w, verb, rest, UF_GO_BYTES_1)
         return
@@ -5049,6 +5052,8 @@ def _session_budget(args_cli, steps, catalog=None):
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
+        if verb == "pvp-cart" and len(parts) > 1 and parts[1] in pvp_ctf.ACTIONS:
+            t = pvp_ctf.CART_TIMEOUT
         if verb == "pvp-capture" and len(parts) == 2:
             t = pvp_capture.default_timeout(parts[1])
         if verb in {"travel-to", "fly-travel", "transport-take", "quest-ride"}:

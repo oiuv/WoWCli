@@ -296,8 +296,13 @@ carrying a cart, the realm broadcasts its player's GUID, team and map position
 ground. `cart_objects` distinguishes those two states for carts visible to the
 character and supplies their gameobject GUID and position for interaction.
 
-Walk into your team's depot to deliver a captured cart. The client sends the
-area trigger as part of ordinary movement.
+Use `pvp-cart take` to pick up the opposing cart, `pvp-cart return` to
+return a visible dropped friendly cart, and `pvp-cart deliver` to walk
+into your team's depot with the opposing cart. You can deliver while your
+own cart is away. Use `aura-cancel 140876` to drop the Alliance cart or
+`aura-cancel 141210` to drop the Horde cart. The
+`pvp_deepwind_cart_result` event reports the outcome. The client confirms
+returns and deliveries with the player's scoreboard counters.
 
 Use `pvp-status refresh` for individual cart captures and returns, and mine
 assaults and defenses.
@@ -510,6 +515,15 @@ A Horde player returned the dropped cart and recovered its gold. Another
 Alliance player captured the cart by walking into the Alliance depot trigger.
 The live scoreboard confirmed a Horde return and an Alliance capture.
 The fixture used GM positioning to shorten player travel.
+
+Two ordinary players used `pvp-cart take`, `pvp-cart return` and
+`pvp-cart deliver` on an isolated 5.4.8 realm. A test GM set the starting
+positions. Horde returned its dropped cart and gained one return.
+Both players then stole the opposing cart and began delivery while their
+own cart was still away. Each walked from the opposing cart stand into
+their own depot, roughly 600 yards away in a straight line. Both players
+gained one capture. The realm's cart follower emitted repeated spell
+52595 result 29 messages in transit, and both depot entries still resolved.
 
 Three ordinary players used `pvp-capture` to assault all five neutral flags
 and both keeps in Isle of Conquest. The command reported each keep as locked

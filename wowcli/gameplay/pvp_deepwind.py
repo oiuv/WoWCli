@@ -4,6 +4,13 @@ import math
 
 
 MAP_ID = 1105
+CART_BASES = {
+    "alliance": (-241.7413, 208.6111, 133.7474),
+    "horde": (-91.61632, 791.3611, 133.7473),
+}
+CART_AURAS = {"alliance": 140876, "horde": 141210}
+DELIVERY_TRIGGERS = {"alliance": 9012, "horde": 9013}
+
 MINE_TARGET_ENTRY = 53194
 MINE_POSITIONS = {
     "goblin_mine": (-397.7726, 574.368, 111.0529),
