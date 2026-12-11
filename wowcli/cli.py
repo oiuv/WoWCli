@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import chess, culling, violet_hold, world_states
+from wowcli.gameplay import chess, culling, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
@@ -4255,6 +4255,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         terrain = nav_module() if rest[:1] in (["cannon"], ["jump"]) else None
         pvp_gunship.execute(w, rest, terrain, UF_UNIT_NPC_FLAGS)
         return
+    if verb == "pvp-siege":
+        pvp_strand_siege.execute(w, rest)
+        return
     if verb == "pvp-seaforium":
         if w.map_id == pvp_conquest.MAP_ID:
             pvp_conquest_siege.execute(w, rest)
@@ -5167,6 +5170,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "bg-resurrect": battleground_revive.DEFAULT_TIMEOUT,
                     "pvp-orb": pvp_orb.DEFAULT_TIMEOUT, "pvp-ctf": pvp_ctf.DEFAULT_TIMEOUT,
                     "pvp-relic": pvp_strand_relic.DEFAULT_TIMEOUT,
+                    "pvp-siege": pvp_strand_siege.DEFAULT_TIMEOUT,
                     "pvp-seaforium": pvp_seaforium.DEFAULT_TIMEOUT, "pvp-gunship": pvp_gunship.DEFAULT_TIMEOUT,
                     "pvp-halaa": pvp_halaa_actions.DEFAULT_TIMEOUT,
                     "violet-hold": violet_hold.DEFAULT_TIMEOUT, "chess": chess.DEFAULT_TIMEOUT,

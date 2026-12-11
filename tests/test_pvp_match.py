@@ -1017,6 +1017,22 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.emitted[-1][1]["previous_gate_health_pct"], 30.2)
         self.assertEqual(self.emitted[-1][1]["gate_health_pct"], 12.2)
 
+    def test_strand_siege_side_switch_and_clickable_vehicles(self):
+        self.world.map_id = 607
+        self.world.play.objs = {
+            guid: SimpleNamespace(guid=guid, entry=entry, kind="unit", health=800, max_health=900,
+                                  position=lambda: (11, 21, 31), alive=lambda: True,
+                                  npc_flags=flags, unit_flags=0)
+            for guid, entry, flags in ((8, 28781, 0x01000000), (9, 27894, 0))
+        }
+        self.match.objective_icons["attacking_team"] = "alliance"
+        first = self.match.snapshot(self.world)["siege_vehicles"]
+        self.assertEqual([(row["type"], row["team"], row["clickable"]) for row in first],
+                         [("demolisher", "alliance", True), ("cannon", "horde", False)])
+        self.match.objective_icons["attacking_team"] = "horde"
+        second = self.match.snapshot(self.world)["siege_vehicles"]
+        self.assertEqual([row["team"] for row in second], ["horde", "alliance"])
+
     def test_strand_relic_distinguishes_early_capture_from_natural_round_timeout(self):
         from wowcli.gameplay import pvp_strand, pvp_strand_relic
 

@@ -89,6 +89,7 @@ COMMAND_HELP = {
             "pvp-relic [timeout=SECONDS]",
             "pvp-gunship board|cannon|jump [timeout=SECONDS]",
             "pvp-seaforium take|plant [GATE] [timeout=SECONDS]",
+            "pvp-siege board [GUID] | fire GATE_OR_DEMOLISHER_GUID [timeout=SECONDS]",
             "pvp-seaforium take [keep|workshop] / plant GATE [keep|workshop] (Isle of Conquest)",
             "pvp-orb COLOR [timeout=SECONDS]", "pvp-cart 1|2|3 [timeout=SECONDS]",
             "pvp-cart take|return|deliver [timeout=SECONDS] (Deepwind Gorge)",

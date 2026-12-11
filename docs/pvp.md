@@ -429,6 +429,28 @@ action at the gate. The `pvp_seaforium_result` event reports damage,
 including a health change while the gate remains damaged. It confirms
 destruction with the player's `gates_destroyed` counter.
 
+During an active round, `pvp-status` lists the observed attack vehicles
+and defense cannons under `siege_vehicles`, with their team, position,
+health, and clickability. Use `pvp-siege board` to approach and board the
+nearest usable vehicle for your side. Pass a listed GUID to select a
+specific vehicle.
+
+Attackers can drive with `goto-path`, then use `pvp-siege fire green_gate`
+or another named gate to hurl a boulder. Defenders can use
+`pvp-siege fire DEMOLISHER_GUID` from a cannon to fire a rocket at the
+demolisher's observed position. The `pvp_siege_result` reports the cast
+and the observed health change. Destruction is confirmed by the
+corresponding personal scoreboard counter. Use `vehicle-exit` to leave
+the seat.
+
+On an isolated 5.4.8 realm, Alliance and Horde attackers each boarded
+a beach demolisher, drove to the Green Gate, and earned gate
+destruction credit. Both factions boarded the defense cannon and
+landed rocket hits. The final run reduced the demolisher's health and
+confirmed the defending player's destruction credit and the driver's
+ejection. The fixture reduced the Green Gate's health to shorten
+both runs.
+
 Use `pvp-status refresh` for each player's `gates_destroyed` and
 `demolishers_destroyed`. The final result appears in `last_result`.
 
