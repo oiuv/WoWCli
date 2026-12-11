@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import PlayState
+from wowcli.cli import PlayState, TrackedObject
 from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
 from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
@@ -475,6 +475,34 @@ class CreaturePortalTests(unittest.TestCase):
                 })
                 world.spellclick.assert_called_once_with(source.guid)
                 world.gossip_hello.assert_not_called()
+
+
+    def test_spell_area_requires_active_cast_and_confirms_a_new_same_map_transfer(self):
+        entrance, landing = (0, 0, 0), (100, 0, 0)
+        portal = CreaturePortal(12, 70734, "Exit Chamber", 1098, entrance, landing, "spell_area",
+                                activation_spell=141014)
+        play = SimpleNamespace(objs={}, transfer_aborts={}, pending_worldport=None, is_dead=lambda: False,
+                               teleport_arrival={"kind": "same_map", "map_id": 1098, "position": landing},
+                               walk_to=Mock())
+        world = SimpleNamespace(map_id=1098, pos=(6, 0, 0), play=play)
+        self.assertEqual(travel._cross_spell_area(world, portal, lambda: 10), {"status": "portal_locked"})
+        play.walk_to.assert_not_called()
+
+        active = TrackedObject(42, 8)
+        active.pos, active.fields[11] = (1, 0, 0), 141014
+        play.objs[42] = active
+
+        def walk(destination, _radius, *args, abort_fn, **kwargs):
+            self.assertEqual(destination(), active.pos)
+            self.assertFalse(abort_fn())
+            world.pos = landing
+            play.teleport_arrival = {"kind": "same_map", "map_id": 1098, "position": landing}
+            self.assertTrue(abort_fn())
+            return "abort"
+
+        play.walk_to.side_effect = walk
+        self.assertEqual(travel._cross_spell_area(world, portal, lambda: 10),
+                         {"status": "arrived", "arrival": play.teleport_arrival})
 
 
 class PortalExportTests(unittest.TestCase):

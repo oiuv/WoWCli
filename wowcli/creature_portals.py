@@ -1,4 +1,4 @@
-"""In-instance travel through NPC teleports and scripted vehicle rides."""
+"""In-instance travel through NPC teleports, scripted rides and spell areas."""
 
 from dataclasses import dataclass
 import math
@@ -58,6 +58,10 @@ def _gate_wall_ride(entry, script, entrance, orientation, jump_landings, clickab
     return dict(route, destination=destination, ride_seconds=seconds, ride_carrier_entry=carrier)
 
 
+# The post-Ji-Kun exit NPC casts a server-side area (141014) at its spawn.
+SPELL_AREAS = {(1098, 70734): (141014, (6099.95, 4213.05, -6.35))}
+
+
 DRAGON_SOUL_SCRIPT = "npc_dragon_soul_teleport"
 # Immediate OnGossipHello landings in dragon_soul.cpp and dragon_soul.h.
 DRAGON_SOUL_LANDINGS = {
@@ -99,6 +103,7 @@ class CreaturePortal:
     approach_point: tuple[float, float, float] | None = None
     ride_trigger: str = "gossip_hello"
     ride_carrier_entry: int | None = None
+    activation_spell: int | None = None
 
     @property
     def target_map(self):
@@ -113,7 +118,8 @@ class CreaturePortal:
 
 def export_creature_portals(lines):
     entries = ({entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys()
-               | {57328, 57882, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING})
+               | {57328, 57882, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING}
+               | {entry for _, entry in SPELL_AREAS})
     templates, clickable, spawns = {}, set(), []
     vortex_instance = False
     tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template"}
@@ -132,7 +138,7 @@ def export_creature_portals(lines):
         elif int(fields[5]):
             spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14], fields[14]))
 
-    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": []}
+    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": [], "spell_area": []}
     jump_landings = [_point(position) for _, entry, map_id, _, position, _ in spawns
                      if map_id == GATE_MAP and entry == GATE_JUMP_LANDING]
     for spawn, entry, map_id, spawn_script, position, orientation in spawns:
@@ -141,6 +147,11 @@ def export_creature_portals(lines):
         name, template_script = templates[entry]
         script = spawn_script or template_script
         entrance = _point(position)
+        if area := SPELL_AREAS.get((map_id, entry)):
+            spell, destination = area
+            routes["spell_area"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
+                                         "entrance": entrance, "destination": destination, "activation_spell": spell})
+            continue
         if map_id == 967 and script == DRAGON_SOUL_SCRIPT:
             interaction = "gossip_hello"
             destination = _dragon_soul_landing(entry, entrance[2])
@@ -193,8 +204,11 @@ def load_creature_portals(rows, interaction):
         ride_trigger = row.get("ride_trigger", "gossip_hello")
         carrier_entry = row.get("ride_carrier_entry")
         carrier_entry = int(carrier_entry) if carrier_entry is not None else None
+        activation_spell = row.get("activation_spell")
+        if interaction == "spell_area" and (type(activation_spell) is not int or activation_spell <= 0):
+            raise ValueError("invalid spell area activation")
         if ride_trigger not in ("gossip_hello", "spellclick") or (carrier_entry is not None and carrier_entry < 1):
             raise ValueError("invalid vehicle ride interaction")
         yield CreaturePortal(spawn, entry, str(row["name"]), map_id, _point(row["entrance"]),
                              _point(row["destination"]), interaction, seconds, possible_arrivals,
-                             _point(approach) if approach is not None else None, ride_trigger, carrier_entry)
+                             _point(approach) if approach is not None else None, ride_trigger, carrier_entry, activation_spell)

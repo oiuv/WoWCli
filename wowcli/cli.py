@@ -6859,7 +6859,8 @@ class TrackedObject:
 
     @property
     def kind(self):
-        return {3: "unit", 4: "player", 5: "go", 7: "corpse", 1: "item", 2: "item"}.get(self.typeid, "other")
+        return {3: "unit", 4: "player", 5: "go", 7: "corpse", 8: "area-trigger",
+                1: "item", 2: "item"}.get(self.typeid, "other")
 
     def u32(self, idx, default=0):
         return self.fields.get(idx, default)

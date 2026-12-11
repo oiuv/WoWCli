@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from wowcli.cli import TrackedObject
 from wowcli.gameplay.world_view import UnitFields, nearby
 
 
@@ -23,3 +24,17 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(result["objects"][0]["name"], "Sample")
         self.assertEqual(result["objects"][0]["vehicle_id"], 509)
         creature.assert_called_once_with(world, 300)
+
+    def test_dynamic_area_reports_spell_caster_duration_and_position(self):
+        area = TrackedObject(12, 8)
+        area.pos = (4, 0, 0)
+        area.fields.update({5: 926, 8: 23, 9: 1, 10: 0xFFFFFFFF, 11: 141014})
+        world = SimpleNamespace(play=SimpleNamespace(objs={12: area}), char_guid=99, pos=(0, 0, 0),
+                                map_id=1098, group_members={})
+        fields = UnitFields(1, 2, 3)
+        self.assertEqual(nearby(world, fields, radius=10)["objects"], [])
+        self.assertEqual(nearby(world, fields, radius=10, kind="area-trigger")["objects"], [{
+            "guid": "12", "entry": 926, "kind": "area-trigger", "distance": 4,
+            "position": (4, 0, 0), "spell_id": 141014, "caster_guid": str(2**32 + 23),
+            "duration_ms": -1,
+        }])

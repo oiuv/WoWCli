@@ -399,6 +399,29 @@ and the automatic exit when the weak spot died. The mage then defeated
 Raigonn with normal combat commands and saw `defeated`. The fixture
 loaded a save after Ri'mok and lowered encounter health and melee damage.
 
+### Throne of Thunder Ji-Kun chamber exit
+
+After defeating Ji-Kun in map 1098, walk through the Exit Chamber spell
+area to leave the platform. Re-export `travel-portals.json` from the world
+dump to include this route.
+
+```text
+nearby 40 kind=area-trigger entry=926
+travel-route 1098 6095,4210,-6.303
+travel-to 1098 6095,4210,-6.303
+```
+
+The nearby query identifies the active spell (141014), its caster, and
+its position. The `spell_area` leg confirms a same-map server transfer at
+`6099.95,4213.05,-6.35`, then resumes walking to the requested point. The
+leg reports `portal_locked` when the exit area is absent near its entrance.
+
+On an isolated build 18414 realm, two ordinary characters used the
+same approach in separate 10-player normal raid saves. The post-kill
+save showed the active spell area, confirmed the transfer, and
+continued walking. The pre-kill save reported `portal_locked`. The
+fixture supplied the raid saves and starting positions.
+
 ### Culling of Stratholme crate investigation
 
 Enter map 595 and follow the road to Chromie at `1550.08,574.412,92.7899`.

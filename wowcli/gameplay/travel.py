@@ -9,7 +9,7 @@ import time
 
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import gossip, transport_ride, transports, vehicle_ride
+from wowcli.gameplay import gossip, spell_areas, transport_ride, transports, vehicle_ride
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
@@ -132,7 +132,7 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         return plan_route(*args)
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
-    vehicle_links = any(edge.interaction == "vehicle_ride" for edge in local_npcs)
+    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area"} for edge in local_npcs)
     nearby_transport = abs(source[2] - destination[2]) >= 20 and any(
         isinstance(edge, transport_ride.TransportLeg)
         and edge.source_map == edge.target_map == target_map and edge.key not in excluded
@@ -140,9 +140,9 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         and math.dist(source, edge.entrance) <= 100 and math.dist(destination, edge.destination) <= 100
         for edge in edges
     )
-    if not vehicle_links and not nearby_transport:
+    if not scripted_links and not nearby_transport:
         return plan_route(*args)
-    npc_approaches = {edge.approach_point or edge.entrance for edge in local_npcs} if vehicle_links else set()
+    npc_approaches = {edge.approach_point or edge.entrance for edge in local_npcs} if scripted_links else set()
 
     @cache
     def walking_distance(start, end):
@@ -187,6 +187,8 @@ def describe_leg(portal):
         return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
     if isinstance(portal, CreaturePortal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id)
+        if portal.activation_spell is not None:
+            result["spell_id"] = portal.activation_spell
         if portal.ride_seconds:
             result["estimated_seconds"] = portal.ride_seconds
             if portal.ride_trigger == "spellclick":
@@ -429,6 +431,42 @@ def _cross_click(world, portal, remaining):
     return _wait_arrival(world, portal, previous, remaining)
 
 
+def _cross_spell_area(world, portal, remaining):
+    play = world.play
+    previous = _portal_snapshot(play, portal)
+
+    def area():
+        return spell_areas.at(play, portal.activation_spell, portal.entrance)
+
+    def destination():
+        active = area()
+        return active.position() if active is not None else portal.entrance
+
+    def resolved():
+        return any(_portal_response(play, portal, previous))
+
+    def locked():
+        return math.dist(world.pos, portal.entrance) <= 12.0 and area() is None
+
+    def interrupted():
+        return resolved() or play.is_dead() or play.pending_worldport is not None or world.map_id != portal.source_map
+
+    if not locked():
+        outcome = play.walk_to(destination, 0.5, "travel-to", [], timeout=remaining(), fail="return",
+                               abort_fn=lambda: interrupted() or locked() or not remaining(), require_path=True)
+        if resolved():
+            return _wait_arrival(world, portal, previous, remaining)
+        if play.is_dead():
+            return {"status": "character_unavailable"}
+        if play.pending_worldport is not None or world.map_id != portal.source_map:
+            return {"status": "unexpected_arrival"}
+        if not remaining():
+            return {"status": "timed_out"}
+        if outcome == "ok":
+            return _wait_arrival(world, portal, previous, remaining)
+    return {"status": "portal_locked" if locked() else "entrance_unreachable"}
+
+
 def _cross_gossip(world, portal, remaining):
     source, failure = _approach_interactive(world, portal, portal.source_kind, remaining)
     if failure is not None:
@@ -519,6 +557,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 return dict(report, status="timed_out")
         if isinstance(edge, transport_ride.TransportLeg):
             outcome = _cross_transport(world, edge, budget.expires)
+        elif isinstance(edge, CreaturePortal) and edge.interaction == "spell_area":
+            outcome = _cross_spell_area(world, edge, remaining)
         elif isinstance(edge, (GameObjectPortal, CreaturePortal)):
             outcome = _cross_click(world, edge, remaining)
         elif isinstance(edge, GossipPortal):

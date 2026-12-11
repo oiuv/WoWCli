@@ -3,6 +3,7 @@
 import math
 from typing import NamedTuple
 
+from wowcli.gameplay import spell_areas
 from wowcli.session import emit_data
 
 
@@ -13,12 +14,14 @@ class UnitFields(NamedTuple):
 
 
 KINDS = ("unit", "player", "go")
+AREA_KIND = "area-trigger"
 
 
 def nearby(world, fields, radius, kind=None, entry=None, limit=20):
     matches = []
+    kinds = (kind,) if kind else KINDS
     for obj in world.play.objs.values():
-        if obj.kind not in KINDS or obj.guid == world.char_guid or (kind and obj.kind != kind):
+        if obj.kind not in kinds or obj.guid == world.char_guid:
             continue
         if entry is not None and obj.entry != entry:
             continue
@@ -37,7 +40,9 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
                "distance": round(distance, 2), "position": position}
         if obj.vehicle_id:
             row["vehicle_id"] = obj.vehicle_id
-        if obj.kind == "player":
+        if obj.kind == AREA_KIND:
+            row.update(spell_areas.describe(obj))
+        elif obj.kind == "player":
             row["name"] = names.get(obj.guid)
         else:
             query = world.quest_discovery.creature if obj.kind == "unit" else world.quest_discovery.game_object
@@ -52,15 +57,15 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
 
 def execute(world, fields, positional, options):
     if len(positional) > 1 or set(options) - {"kind", "entry", "limit"}:
-        raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go] [entry=ID] [limit=N]")
+        raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N]")
     radius = float(positional[0]) if positional else 60.0
     kind = options.get("kind")
     entry = int(options["entry"]) if "entry" in options else None
     limit = int(options.get("limit", "20"))
     if not math.isfinite(radius) or radius <= 0 or limit <= 0:
         raise ValueError("radius and limit must be positive")
-    if kind is not None and kind not in KINDS:
-        raise ValueError("kind must be unit, player, or go")
+    if kind is not None and kind not in (*KINDS, AREA_KIND):
+        raise ValueError("kind must be unit, player, go, or area-trigger")
     if entry is not None and not 0 < entry <= 0xFFFFFFFF:
         raise ValueError("entry must be a positive template ID")
     emit_data(world, "nearby", nearby(world, fields, radius, kind, entry, limit))
