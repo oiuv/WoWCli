@@ -278,6 +278,34 @@ class GossipPortalTests(unittest.TestCase):
         ))
         self.assertEqual(travel.plan_route([portal], 603, portal.entrance, 603, portal.destination), [portal])
 
+    def test_well_of_eternity_exports_all_destinations_from_a_heroic_pad(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 50
+        template[0], template[1], template[3], template[48] = (
+            209998, 10, "Time Transit Device", "go_well_of_eternity_teleport",
+        )
+        spawn = [0] * 23
+        spawn[:6] = [191354, 209998, 939, 5788, 5993, 4]
+        spawn[9:12] = [3221.69, -5003.71, 194.093]
+        spawn[20] = ""
+        checkpoints = {
+            107934: ("Teleport to Start.", (3219.32, -4995.56, 194.1)),
+            107979: ("Teleport to Azshara's Palace.", (3490.91, -5005.29, 197.63)),
+            107691: ("Teleport to Well of Eternity.", (3062.74, -5564.3, 18.13)),
+        }
+        rows = export_gossip_portals([
+            sql("gameobject_template", template), sql("gameobject", spawn),
+            *(sql("spell_target_position", [spell, 0, 939, *point, 0])
+              for spell, (_, point) in checkpoints.items()),
+        ])
+        portals = list(load_gossip_portals(rows, ()))
+        self.assertEqual(
+            [(portal.checkpoint_network, portal.choices, portal.destination) for portal in portals],
+            [("go_well_of_eternity_teleport", ((None, label),), point) for label, point in checkpoints.values()],
+        )
+
     def test_same_map_gossip_requires_a_fresh_teleport_at_the_expected_checkpoint(self):
         destination = (131.248, -35.38, 409.803)
         portal = GossipPortal("go", 73286, 194569, "Ulduar Teleporter", 603, (0, 0, 0),

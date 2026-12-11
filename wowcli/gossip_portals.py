@@ -40,6 +40,11 @@ INSTANCE_CHECKPOINTS = {
         64025: "Teleport to the Spark of Imagination.",
         64027: "Teleport to the Prison of Yogg-Saron.",
     },
+    ("go", "go_well_of_eternity_teleport", 939): {
+        107934: "Teleport to Start.",
+        107979: "Teleport to Azshara's Palace.",
+        107691: "Teleport to Well of Eternity.",
+    },
     ("go", "go_end_time_teleport", 938): {
         102564: "Entryway of Time.",
         102579: "Ruby Dragonshrine.",

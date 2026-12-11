@@ -150,6 +150,26 @@ Dragonshrine and return to the Entryway of Time. The server confirmed both
 same-map landings and saved the character at the entryway on logout.
 The same client build also repeated the Ulduar gate and round trip.
 
+### Well of Eternity checkpoints
+
+Re-export `travel-portals.json` to include the Time Transit Devices in
+Well of Eternity (map 939). Use `travel-route 939 X,Y,Z` to preview a leg
+and `travel-to 939 X,Y,Z` to follow it. The entrance is offered immediately,
+Azshara's Palace unlocks after Peroth'arn, and the Well unlocks after
+Queen Azshara. The client reads the current menu before each teleport.
+
+| Menu destination | Coordinates |
+|---|---|
+| Start | `3219.32,-4995.56,194.1` |
+| Azshara's Palace | `3490.91,-5005.29,197.63` |
+| Well of Eternity | `3062.74,-5564.3,18.13` |
+
+The live check used ordinary characters on an isolated realm with the End
+Time achievement and three instance states: fresh, Peroth'arn defeated,
+and Queen Azshara defeated. It verified the three menu states, unavailable
+options, and confirmed arrivals from Start to the Palace to the Well and
+back to Start.
+
 ### Icecrown Citadel checkpoints
 
 Re-export `travel-portals.json` to include the Scourge Transporters in
