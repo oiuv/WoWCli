@@ -31,6 +31,50 @@ class CombatLogTests(unittest.TestCase):
         self.assertEqual(heal, {"type": "heal", "method": "spell", "spell_id": 2061, "amount": 110,
                                 "effective_amount": 75, "overheal": 35, "absorbed": 10, "critical": True})
 
+    def test_spell_execution_reads_only_summon_targets_after_mixed_effects(self):
+        caster = 0x0700000000011322
+        summon = 0xF130F08B00012345
+        caster_bytes = caster.to_bytes(8, "little")
+        summon_bytes = summon.to_bytes(8, "little")
+        bits = BitWriter()
+
+        def mask(guid, order):
+            for position in order:
+                bits.bit(bool(guid[position]))
+
+        mask(caster_bytes, (0, 6, 5, 7, 2))
+        bits.bits(2, 19)
+        mask(caster_bytes, (4,))
+        bits.bits(1, 21)
+        mask(caster_bytes, (5, 4, 2, 3, 1, 0, 6, 7))
+        bits.bits(1, 20)
+        mask(caster_bytes, (0, 3, 1, 5, 6, 4, 7, 2))
+        for value, size in ((0, 21), (1, 22), (1, 22), (0, 24)):
+            bits.bits(value, size)
+        for value, size in ((0, 21), (0, 20), (0, 21), (0, 22), (0, 22), (1, 24)):
+            bits.bits(value, size)
+        mask(summon_bytes, (6, 5, 1, 0, 3, 4, 7, 2))
+        mask(caster_bytes, (1, 3))
+        bits.bit(False)
+
+        def sequence(guid, order):
+            return bytes(guid[position] ^ 1 for position in order if guid[position])
+
+        count = sum(byte != 0 for byte in caster_bytes)
+        first = bytes(12 + count + 4 + count + 4) + struct.pack("<2I", 24, 12345)
+        second = sequence(summon_bytes, (7, 5, 1, 2, 6, 4, 0, 3)) + struct.pack("<I", 28)
+        payload = bits.flush() + first + second + struct.pack("<I", 123112)
+        payload += sequence(caster_bytes, (5, 7, 1, 6, 2, 0, 4, 3))
+
+        journal = combat_log.CombatLog()
+        world = SimpleNamespace(char_guid=caster, play=SimpleNamespace(objs={}), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+        journal.receive(world, combat_log.SPELL_EXECUTE, ByteReader(payload))
+        self.assertEqual(len(journal.events), 1)
+        row = journal.events[0]
+        self.assertEqual((row["type"], row["source_guid"], row["target_guid"], row["spell_id"]),
+                         ("summon", str(caster), str(summon), 123112))
+
     def test_queries_filter_observed_rows_and_only_own_combat_streams(self):
         journal = combat_log.CombatLog()
         world = SimpleNamespace(char_guid=1, play=SimpleNamespace(objs={}), emit=Mock(),

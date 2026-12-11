@@ -34,7 +34,7 @@ beneficial auras can be removed.
 
 ## Combat log
 
-Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill]` during play.
+Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]` during play.
 Omitting the GUID selects events involving the current character. The
 `all` selector reads any events the realm sent to this client's view.
 The session keeps the latest 512 entries. Queries return up to 25 entries
@@ -50,6 +50,9 @@ The amount includes overkill. Effective damage subtracts that excess.
 Healing entries report the attempted amount after absorb and the amount
 of overheal. Effective healing subtracts the overheal. The kill event
 records the player to whom the realm credited the kill.
+
+The server links each `summon` row to its caster, spell, and entity GUID
+through `SMSG_SPELL_EXECUTE_LOG`.
 
 The original damage, heal, and kill data come from `SMSG_ATTACKERSTATEUPDATE`,
 `SMSG_SPELLNONMELEEDAMAGELOG`, `SMSG_SPELLHEALLOG`,
@@ -146,6 +149,36 @@ a 10-player normal raid. The mage hit a naturally summoned Whirl
 Turtle until its shell locked, aimed it, and interrupted the breath.
 The fixture reduced creature damage and turtle health, and raised
 the mage's base health.
+
+## Commander Vo'jak's defense
+
+At the Siege of Niuzao Temple defense platform, `vojak status` shows Yang
+Ironclaw's availability, clickable Mantid Tar Kegs, visible attackable
+enemies, and nearby tar puddles.
+
+```text
+vojak start
+vojak pickup timeout=40
+vojak status
+vojak throw X,Y,Z
+```
+
+Clear the nearby Sik'thik Warden before starting the defense.
+`vojak start` approaches Yang Ironclaw and selects his defense option.
+`vojak pickup` approaches a keg delivered by a helper and waits for the
+carrying aura. Pass a keg GUID to choose a specific visible keg.
+`vojak throw` accepts ground coordinates or an enemy GUID from `vojak status`.
+With an enemy GUID, it aims at that enemy's observed position at cast time.
+`deployed` confirms that the carry aura ended and the server logged the
+character summoning a puddle. The result includes its GUID, and subsequent
+status output reports the Caustic Tar aura on affected enemies.
+
+An ordinary mage on an isolated heroic 5.4.8 realm started the defense,
+picked up two kegs delivered by the helpers, and threw one at ground
+coordinates and the other at the first wave. The server logged both
+puddle summons from the character and reported Caustic Tar on four
+Swarmers. The fixture placed the character on the platform after
+Jin'bak and adjusted health for solo verification.
 
 ## General Pa'valak's Siege Explosives
 

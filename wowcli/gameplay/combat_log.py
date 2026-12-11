@@ -1,4 +1,4 @@
-"""Native damage, healing and credited kills observed in a player session."""
+"""Native damage, healing, summons, and credited kills from a player session."""
 
 from collections import deque
 import struct
@@ -9,7 +9,8 @@ from wowcli.session import emit_data
 
 
 HEAL, PERIODIC, PARTY_KILL = 0x09FB, 0x0CF2, 0x048A
-TYPES = {"damage", "heal", "kill"}
+SPELL_EXECUTE = 0x00D8
+TYPES = {"damage", "heal", "kill", "summon"}
 
 
 def decode_heal(reader):
@@ -98,6 +99,52 @@ def decode_kill(reader):
     return source.value(), target.value(), {"type": "kill"}
 
 
+def _effect_guids(reader, count, order):
+    if count > reader.remaining():
+        raise ValueError("invalid spell execution GUID count")
+    guids = [PacketGuid() for _ in range(count)]
+    for guid in guids:
+        guid.masks(reader, order)
+    return guids
+
+
+def decode_spell_summons(reader):
+    caster = PacketGuid()
+    caster.masks(reader, (0, 6, 5, 7, 2))
+    count = reader.read_bits(19)
+    caster.masks(reader, (4,))
+    if count > 32:
+        raise ValueError("invalid executed spell effect count")
+    effects = []
+    for _ in range(count):
+        attacks = _effect_guids(reader, reader.read_bits(21), (5, 4, 2, 3, 1, 0, 6, 7))
+        energizes = _effect_guids(reader, reader.read_bits(20), (0, 3, 1, 5, 6, 4, 7, 2))
+        if reader.read_bits(21):
+            raise ValueError("unsupported spell execution effect data")
+        pet_feed = reader.read_bits(22)
+        items = reader.read_bits(22)
+        targets = _effect_guids(reader, reader.read_bits(24), (6, 5, 1, 0, 3, 4, 7, 2))
+        effects.append((attacks, energizes, pet_feed, items, targets))
+    caster.masks(reader, (1, 3))
+    if reader.read_bit():
+        raise ValueError("unsupported spell execution header")
+
+    summoned = []
+    for attacks, energizes, pet_feed, items, targets in effects:
+        for target in targets:
+            target.seqs(reader, (7, 5, 1, 2, 6, 4, 0, 3))
+        # Only the length of the other effects is needed to read the summon effect.
+        reader.skip(sum(12 + sum(guid.parts) for guid in energizes)
+                    + sum(4 + sum(guid.parts) for guid in attacks) + 4 * pet_feed)
+        effect = reader.read_u32()
+        reader.skip(4 * items)
+        if effect == 28:
+            summoned.extend(target.value() for target in targets)
+    spell = reader.read_u32()
+    caster.seqs(reader, (5, 7, 1, 6, 2, 0, 4, 3))
+    return caster.value(), spell, summoned
+
+
 DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill}
 
 
@@ -109,6 +156,13 @@ class CombatLog:
         self.sequence = 0
 
     def receive(self, world, opcode, reader):
+        if opcode == SPELL_EXECUTE:
+            caster, spell, summoned = decode_spell_summons(reader)
+            if reader.remaining():
+                raise ValueError("unexpected spell execution log trailer")
+            for guid in summoned:
+                self.record(world, caster, guid, {"type": "summon", "spell_id": spell})
+            return None
         result = DECODERS[opcode](reader)
         if reader.remaining():
             raise ValueError("unexpected combat log trailer")
@@ -160,13 +214,13 @@ class CombatLog:
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
-            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill]")
+            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]")
         limit = int(options.get("limit", 25))
         if not 1 <= limit <= 200:
             raise ValueError("combat-log limit must be between 1 and 200")
         kind = options.get("type")
         if kind and kind not in TYPES:
-            raise ValueError("combat-log type must be damage, heal, or kill")
+            raise ValueError("combat-log type must be damage, heal, kill, or summon")
         scoped = not args or args[0].lower() != "all"
         guid = str(int(args[0], 0)) if scoped and args else str(world.char_guid) if scoped else None
         matches = [row for row in self.events
