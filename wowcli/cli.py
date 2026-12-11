@@ -4142,6 +4142,7 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "state":
         if rest:
             raise SystemExit("state does not take arguments")
+        w.play.sync_driver_spline(time.time())
         me = w.play.me()
         if me is None:
             raise SystemExit("player state has not arrived yet")
@@ -7413,8 +7414,9 @@ class PlayState:
                     facing = mm.get("facing")
                     if o.spline is not None:
                         o.o = o.spline.heading_at(now, o.o)
+                    driven = self.vehicle and g == self.vehicle_control_guid and g == w.move_guid
                     o.spline = (_MvSpline(now, mm["pts"], mm["duration"], mm["flags"], facing)
-                                if mm["duration"] or facing is not None else None)
+                                if mm["duration"] or facing is not None or driven else None)
                     o.pos = mm["pts"][-1]
         elif op == SMSG_PLAYER_MOVE:
             mi = mv_read_status(body, MV_SEQ_PLAYER_MOVE)
@@ -7628,6 +7630,26 @@ class PlayState:
             self.vehicle_guid = self.vehicle_seat = self.vehicle_control_guid = None
             self.passenger_offset = None
             self.w.move_guid = None
+
+    def sync_driver_spline(self, now):
+        """Adopt a server-driven vehicle path once, then resume local prediction."""
+        guid = self.vehicle_control_guid
+        if not self.vehicle or guid is None or guid != self.vehicle_guid or guid != self.w.move_guid:
+            return False
+        unit = self.objs.get(guid)
+        if unit is None or unit.spline is None:
+            return False
+
+        spline = unit.spline
+        self.w.pos = spline.pos_at(now)
+        self.w.orientation = spline.heading_at(now, unit.o) % math.tau
+        if now < spline.end_t():
+            return True
+
+        unit.pos, unit.o = self.w.pos, self.w.orientation
+        unit.spline = None
+        self.pos_corrected += 1
+        return False
 
     def _sync_passenger_pose(self, now):
         if not self.vehicle or self.passenger_offset is None or self.vehicle_guid == self.vehicle_control_guid:
@@ -8049,19 +8071,24 @@ class PlayState:
                     path = None
                     w.pump(roll_movement.HEARTBEAT)
                     continue
+                now = time.time()
+                server_driving = self.sync_driver_spline(now)
+                if server_driving:
+                    moving = False
+                    path = None
                 goal = goal_fn()
                 if goal is None:
                     result = "gone"
                     return result
                 d = _d3(w.pos, goal)
                 # arrived: within range on the ground plane and not on another floor (mesh z differs from DB z)
-                if d <= stop_range or (_d2(w.pos, goal) <= stop_range and abs(w.pos[2] - goal[2]) <= 4.0):
+                at_goal = d <= stop_range or (_d2(w.pos, goal) <= stop_range and abs(w.pos[2] - goal[2]) <= 4.0)
+                if at_goal and not server_driving:
                     result = "ok"
                     return result
                 if abort_fn is not None and abort_fn():
                     result = "abort"
                     return result
-                now = time.time()
                 # progress = the remaining length of the path being walked (a navmesh detour may first lead away
                 # from the goal); before the first path and after a re-path the new length is the baseline
                 rem = self._path_remaining(w.pos, path, idx) if path else d
@@ -8075,6 +8102,9 @@ class PlayState:
                         result = "stuck"
                         return result
                     self.stuck(verb, args, "%s dist=%.1f" % (reason, d), quest)
+                if server_driving:
+                    w.pump(min(dt, max(0.0, timeout - (now - t0))))
+                    continue
                 # killed mid-walk and still dead (not released) after 10 s, i.e. no scripted resurrection
                 # coming: release, run back to the corpse, then go on walking from there (was: STUCK no-position-progress)
                 if self.is_dead() and not self.is_ghost() and not getattr(self, "_walk_corpse_run", False):
@@ -9105,6 +9135,7 @@ class PlayState:
     # ------------------------------------------------------------------ cinematics, action bars, conditions
     def tick(self):
         now = time.time()
+        self.sync_driver_spline(now)
         self._sync_passenger_pose(now)
         # The ride-aura notification can also describe the character's own vehicle kit.
         if self.vehicle and self.vehicle_why == "ride-aura" and not self.vehicle_guid and now - self.vehicle_t > 3.0:

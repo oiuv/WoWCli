@@ -41,6 +41,11 @@ The client rotates the seat offset with the carrier heading and adds it
 to the carrier coordinates. Leaving the seat ends this tracking and
 `state` follows the character movement updates again.
 
+While driving, `state` follows server-directed movement such as a
+training mount's Charge. If `goto-path` starts during that movement, it
+waits for the realm's path to finish and plans from the resulting
+position.
+
 Use `vehicle-seat SEAT [timeout=SECONDS]` when seated to request another
 seat on the same vehicle. The seat index is zero-based and ranges from 0
 to 7. The realm decides whether the requested seat is available and
@@ -116,6 +121,11 @@ training mounts. Both applied Defend. The Alliance character earned
 credit for Thrust, Shield-Breaker, and a Charge against an exposed
 dummy. The test placed the characters near the tournament and skipped
 their character creation cinematics.
+
+A separate isolated run repeated Charge and used `goto-path` to back
+away between strikes. The driver's settled positions matched both
+an independent observer and the realm's position command. The final
+retreat ended within 0.001 yard of the realm's reported position.
 
 ## Live check
 

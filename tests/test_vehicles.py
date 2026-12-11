@@ -93,6 +93,76 @@ class VehicleTests(unittest.TestCase):
         self.play._own_spline({"flags": 0, "transport": GUID, "seat": None, "pts": []})
         self.assertEqual(vehicles.snapshot(self.world)["status"], "off")
 
+    def test_driver_tracks_server_spline_then_keeps_local_movement(self):
+        carrier = SimpleNamespace(o=0.0, pos=(12, 26, 5), spline=_MvSpline(
+            100, [(12, 20, 5), (12, 26, 5)], 1000, facing=math.pi))
+        self.play.objs[GUID] = carrier
+        self.play.vehicle = True
+        self.play.vehicle_guid = GUID
+        self.play.vehicle_control_guid = self.world.move_guid = GUID
+
+        self.assertTrue(self.play.sync_driver_spline(100.5))
+        self.assertEqual(self.world.pos, (12, 23, 5))
+        self.assertAlmostEqual(self.world.orientation, math.pi / 2)
+        self.assertFalse(self.play.sync_driver_spline(101))
+        self.assertEqual(self.world.pos, (12, 26, 5))
+        self.assertEqual(self.world.orientation, math.pi)
+        self.assertIsNone(carrier.spline)
+        self.assertEqual(self.play.pos_corrected, 1)
+
+        self.world.pos = (11, 26, 5)
+        self.assertFalse(self.play.sync_driver_spline(102))
+        self.assertEqual(self.world.pos, (11, 26, 5))
+
+    def test_walk_waits_for_server_displacement_even_if_initially_at_goal(self):
+        self.play.vehicle = True
+        self.play.vehicle_guid = GUID
+        self.play.vehicle_control_guid = self.world.move_guid = GUID
+        self.play.objs[GUID] = SimpleNamespace(
+            o=0.0, pos=(8, 0, 0), spline=_MvSpline(100, [(0, 0, 0), (8, 0, 0)], 1000))
+        self.world.pos = (0, 0, 0)
+        self.world.map_id = 571
+        self.world.move_stop = Mock()
+        self.world._observe_walk_area_triggers = Mock()
+        self.play.is_dead = lambda: False
+        self.play.nav_path = lambda start, end: ([start, end], "ok")
+        clock = 100.0
+        started = []
+
+        def pump(duration):
+            nonlocal clock
+            clock += duration
+
+        def forward(position, orientation, *, start=False):
+            if start:
+                started.append((clock, position))
+            self.world.pos = position
+
+        self.world.pump = pump
+        self.world.move_forward = forward
+        with patch("wowcli.cli.time.time", side_effect=lambda: clock):
+            result = self.play.walk_to(lambda: (0, 0, 0), 1, "goto-path", [], timeout=6, fail="return")
+        self.assertEqual(result, "ok")
+        self.assertEqual(started, [(101.0, (8, 0, 0))])
+
+    def test_server_stop_packet_replaces_a_driven_spline(self):
+        self.play._on_create(GUID, 3, {"pos": (10, 10, 5), "orient": 0.0}, {})
+        self.play.vehicle = True
+        self.play.vehicle_guid = GUID
+        self.play.vehicle_control_guid = self.world.move_guid = GUID
+
+        path = dict(guid=GUID, pts=[(10, 10, 5), (20, 10, 5)], flags=0, seat=None,
+                    transport=None, duration=1000, facing=None)
+        stop = dict(path, pts=[(15, 10, 5)], duration=0)
+        with patch("wowcli.cli.mv_read_monster_move", side_effect=[path, stop]),                 patch("wowcli.cli.time.time", side_effect=[100, 100.5]):
+            self.play._on_packet(SMSG_MONSTER_MOVE, b"")
+            self.play._on_packet(SMSG_MONSTER_MOVE, b"")
+
+        self.assertFalse(self.play.sync_driver_spline(100.5))
+        self.assertEqual(self.world.pos, (15, 10, 5))
+        self.assertFalse(self.play.sync_driver_spline(101))
+        self.assertEqual(self.world.pos, (15, 10, 5))
+
     def test_passenger_uses_the_observed_seat_offset_with_rotating_carrier_pose(self):
         self.play._on_create(GUID, 3, {"pos": (100, 200, 5), "orient": math.pi / 2}, {})
         movement = {"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 1,
