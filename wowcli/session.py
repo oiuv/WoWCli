@@ -70,6 +70,7 @@ COMMAND_HELP = {
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
     "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
+              "raid-difficulty [10-normal|25-normal|10-heroic|25-heroic]",
               "instance-lock-warning", "instance-lock-response accept|decline confirm=1", "instance-reset confirm=1"],
     "Challenge mode": ["difficulty normal|heroic|challenge", "challenge-status", "challenge-records [MAP_ID]",
                        "challenge-leaders MAP_ID", "challenge-rewards [MAP_ID]", "challenge-reset confirm=1"],

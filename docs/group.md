@@ -27,6 +27,24 @@ as `no_response`. The final responses stay available until the next check or
 until the character leaves the group. Ready check updates also appear
 as `readycheck` events.
 
+## Raid difficulty
+
+Run `raid-difficulty` to inspect the most recently observed raid setting. Set
+one of the regular raid modes with `raid-difficulty 10-normal`,
+`raid-difficulty 25-normal`, `raid-difficulty 10-heroic`, or
+`raid-difficulty 25-heroic`. Solo players can select their own setting. In a
+group, the leader selects the setting and the realm sends it to all members.
+Keep the leader outside instances and have the other members leave their
+raids before changing the setting. Each raid applies its own entry
+requirements to the selected mode.
+
+The `raid_difficulty_result` reports the observed `difficulty_id` and the
+requested ID when a change was asked for. `changed` means the realm confirmed
+the selected mode. `already_set` means the client already observed it.
+`unknown` means the client has yet to observe the setting. If the realm sends
+no confirmation, the result is `unconfirmed` and includes the last observed
+setting. `group-state` reports the latest group's difficulty as well.
+
 ## Instance lockouts
 
 Run `instance-lockouts` to refresh the character's saved instances.
@@ -95,3 +113,11 @@ the empty Deadmines while the occupied Shadowfang Keep reported a failure.
 After the party left, its remaining normal instance was reset. The server
 removed the eligible binds, and the heroic lockout was still present after
 a relog.
+
+Two ordinary accounts verified solo and raid-leader changes, all four
+modes, and the setting broadcast to the other member. The tested Icecrown
+Citadel realm required a leader achievement for 25-player heroic entry.
+The isolated test granted it to the leader, then both players entered a
+25-player heroic instance through the raid portal. A member inside the raid
+kept the leader's change unconfirmed. After both players left, the change to
+10-player normal was confirmed and broadcast to the member.

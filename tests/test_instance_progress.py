@@ -51,6 +51,43 @@ class InstanceProgressTests(unittest.TestCase):
         self.assertEqual(self.world.emit.call_args.args, ("instance_progress",))
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def test_raid_difficulty_change_requires_the_server_echo(self):
+        world = self.world
+        world.map_id, world.party.group = 0, None
+        world.send_packet = Mock()
+        world.play._wait = Mock(return_value=False)
+        run_verb(world, None, "raid-difficulty 25-heroic", strict=True)
+        world.send_packet.assert_called_once_with(instance_progress.RAID_DIFFICULTY, bytes((6, 0, 0, 0)))
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["difficulty_id"]), ("unconfirmed", 3))
+
+        def echo(condition, _timeout):
+            self.assertFalse(condition())
+            world.raid_difficulty = 6
+            return condition()
+
+        world.play._wait.side_effect = echo
+        run_verb(world, None, "raid-difficulty 25-heroic", strict=True)
+        self.assertEqual(world.emit.call_args.args, ("raid_difficulty_result",))
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["difficulty_id"]), ("changed", 6))
+
+    def test_raid_difficulty_reads_the_roster_and_checks_local_restrictions(self):
+        world = self.world
+        world.raid_difficulty = None
+        world.party.group = {"leader_guid": "22", "raid_difficulty": 4}
+        world.send_packet = Mock()
+        for command, status in (("raid-difficulty", "observed"),
+                                ("raid-difficulty 25-normal", "already_set"),
+                                ("raid-difficulty 25-heroic", "not_leader")):
+            run_verb(world, None, command, strict=True)
+            result = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual((result["status"], result["difficulty_id"]), (status, 4))
+        world.party.group["leader_guid"] = "21"
+        run_verb(world, None, "raid-difficulty 25-heroic", strict=True)
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "inside_instance")
+        world.send_packet.assert_not_called()
+
     def test_bound_lockout_confirms_progress_without_recording_a_local_kill(self):
         world = self.world
         world.map_id, world.party.group = 409, None

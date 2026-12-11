@@ -4254,6 +4254,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "instance-encounters":
         w.instance_encounters.execute(w, rest)
         return
+    if verb == "raid-difficulty":
+        instance_progress.execute_raid_difficulty(w, rest)
+        return
     if verb == "instance-progress":
         w.instance_progress.execute(w, rest)
         return
