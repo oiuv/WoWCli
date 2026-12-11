@@ -391,6 +391,45 @@ six foci and confirmed the platform's return. The fixture preset the
 preceding encounters, scaled combat stats, and used test administrator
 placement at points on the outer ring beside the conduit lines.
 
+## Will of the Emperor's Devastating Combo
+
+After defeating Elegon, use the Ancient Control Console to start Will
+of the Emperor. The construct waves begin before Qin-xi and Jan-xi
+become attackable.
+
+```text
+emperor status
+emperor start
+emperor wait-bosses
+emperor dodge [qin|jan]
+emperor combo qin|jan
+emperor strike qin|jan
+```
+
+`status` reports Qin-xi and Jan-xi separately, including their current
+warnings, your Growing Opportunity stacks, and whether the server has
+granted Opportunistic Strike. A warning includes its direction, origin,
+and remaining time when available.
+
+`dodge` follows one warning, keeps a safe position when possible, and
+uses the ground mesh when it needs to move. Stay within range of your
+selected boss to earn Growing Opportunity. Both bosses contribute to
+the same stack counter. The result reports the actual movement and
+the stack increase or strike grant observed from the server.
+
+`combo` follows successive warnings and uses Opportunistic Strike on
+the chosen boss as soon as the grant appears. You can also use
+`strike` while the grant is active. `strike_landed` requires a
+server-confirmed hit on the chosen boss.
+
+Two ordinary characters tested the encounter on an isolated 5.4.8 realm
+in 10-player Normal. The console started the construct waves, and both
+bosses became attackable. The paladin kept safe positions for several
+arcs, walked out of Stomp range, earned the temporary strike, and landed
+it on Qin-xi. An earlier late move returned the Stomp damage and an
+unconfirmed dodge result. The fixture preset earlier encounters, adjusted
+combat stats, and used administrator placement before the fight.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
