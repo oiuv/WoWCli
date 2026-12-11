@@ -81,6 +81,17 @@ class CastConfirmationTests(unittest.TestCase):
         casts.receive_success(7, ByteReader(spell_hit()))
         self.assertEqual(casts.result["status"], "executed")
 
+    def test_ground_action_sends_position_with_the_cast_sequence(self):
+        casts = CastConfirmation()
+        combat = SimpleNamespace(blocking_cooldown=Mock(return_value=None))
+        play = SimpleNamespace(combat=combat, _wait=lambda predicate, timeout: predicate())
+        world = SimpleNamespace(char_guid=7, cast=Mock(), play=play, emit=Mock())
+        casts.execute(world, ["119393", "at=1.5,2,-3", "timeout=1"])
+        world.cast.assert_called_once_with(119393, None, dest=(1.5, 2, -3), sequence=2)
+        with self.assertRaises(ValueError):
+            casts.execute(world, ["119393", "at=1,2,nan"])
+        world.cast.assert_called_once()
+
     def test_timeout_disposes_of_pending_cast(self):
         casts = CastConfirmation()
         play = SimpleNamespace(_wait=lambda predicate, timeout: predicate())

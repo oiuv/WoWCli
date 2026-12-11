@@ -283,6 +283,13 @@ def decode_interrupt_log(reader):
             "spell_id": spell, "interrupted_spell_id": interrupted}
 
 
+def ground_destination(coordinates):
+    point = tuple(map(float, coordinates.split(",")))
+    if len(point) != 3 or not all(math.isfinite(value) for value in point):
+        raise ValueError("expected finite X,Y,Z coordinates")
+    return point
+
+
 class CastConfirmation:
     def __init__(self):
         self.sequence = 1
@@ -336,9 +343,12 @@ class CastConfirmation:
             self.item_guid = None
             self.caster_guid = None
 
-    def run(self, world, spell, target, timeout):
+    def run(self, world, spell, target, timeout, *, destination=None):
         with self.expect(spell=spell) as sequence:
-            world.cast(spell, target, sequence=sequence)
+            if destination is None:
+                world.cast(spell, target, sequence=sequence)
+            else:
+                world.cast(spell, target, dest=destination, sequence=sequence)
             world.play._wait(lambda: self.result is not None, timeout)
             return self.result or {"spell_id": spell, "cast_sequence": sequence, "status": "timed_out"}
 
@@ -348,16 +358,21 @@ class CastConfirmation:
             timeout = float(args[-1].split("=", 1)[1])
             args = args[:-1]
         if not 1 <= len(args) <= 2 or not math.isfinite(timeout) or timeout <= 0:
-            raise ValueError("usage: cast-confirm SPELL_ID [GUID] [timeout=SECONDS]")
+            raise ValueError("usage: cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]")
         spell = int(args[0])
         if not 0 < spell <= 0xFFFFFFFF:
             raise ValueError("spell ID is out of range")
-        target = world.resolve_target(args[1]) if len(args) == 2 else None
-        if len(args) == 2 and target is None:
-            raise ValueError("could not resolve target")
+        argument = args[1] if len(args) == 2 else None
+        target = destination = None
+        if argument is not None and argument.startswith("at="):
+            destination = ground_destination(argument[3:])
+        elif argument is not None:
+            target = world.resolve_target(argument)
+            if target is None:
+                raise ValueError("could not resolve target")
         cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=spell)
         if cooldown is None:
-            result = self.run(world, spell, target, timeout)
+            result = self.run(world, spell, target, timeout, destination=destination)
         else:
             result = {"status": "cooldown", "spell_id": spell, "cast_sequence": None, "cooldown": cooldown}
         emit_data(world, "cast_result", result)

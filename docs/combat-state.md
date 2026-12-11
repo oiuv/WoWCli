@@ -100,7 +100,7 @@ Names and passive flags come from the extracted `Spell.dbc` and
 
 ## Confirm a cast
 
-Use `cast-confirm SPELL_ID [GUID] [timeout=SECONDS]` to wait for the realm's result.
+Use `cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]` to wait for the realm's result.
 `cast_result` reports `executed`, `rejected` with a reason code, or `timed_out`.
 The `spell_start` event reports the spell ID, caster, target, and cast time in
 milliseconds. The client matches the spell and request sequence, and verifies the caster on a
@@ -146,6 +146,34 @@ a 10-player normal raid. The mage hit a naturally summoned Whirl
 Turtle until its shell locked, aimed it, and interrupted the breath.
 The fixture reduced creature damage and turtle health, and raised
 the mage's base health.
+
+## General Pa'valak's Siege Explosives
+
+In Siege of Niuzao Temple, Pa'valak's Bulwark phase brings in sappers
+that drop Siege Explosives. `pavalak status` reports the shield and the
+nearby explosives, including which ones are armed or still clickable.
+
+```text
+pavalak status
+pavalak pickup
+pavalak throw
+```
+
+Add the explosive's GUID to `pavalak pickup` to choose a particular one.
+The pickup is confirmed by the carried-explosive aura. `pavalak throw`
+aims at Pa'valak's current position. Pass `X,Y,Z` to aim at another ground
+point. The result reports aura consumption separately from observed
+blast damage, including damage absorbed by the boss's shield.
+
+If a visible explosive cannot be reached on foot, the pickup reports
+`bomb_unreachable`. In the current LoA-Pandaria build, the native drop
+can remain at the sapper's flight height.
+
+An ordinary Frost mage in an isolated build 18414 realm picked up two
+sapper drops and threw them with `pavalak throw` and a ground-targeted
+`cast-confirm`. The realm recorded 400,000 and 419,999 damage absorbed by
+Bulwark. The fixture assigned the drop spells a walkable destination
+and raised the test character's health.
 
 ## Check spell and item cooldowns
 
