@@ -239,9 +239,26 @@ piece reaches the requested square. An executed cast and a confirmed
 move are reported separately in `chess_result`. The realm can delay
 taking another piece immediately after release.
 
+The realm announces a finished match through `chess_settlement` with
+`result=won` or `result=lost`. `chess status` keeps the last result for
+the current visit and shows the Dust Covered Chest when it is visible.
+If the chest is outside your view, approach Echo of Medivh's platform.
+
+After a win, release your piece and run `chess reward` to approach and
+open the chest. The `chess_result` includes the confirmed loot window,
+its `loot_guid`, and the item slots. Use `loot-take LOOT_GUID SLOT` for an
+available item. Group loot rules still apply.
+
 On an isolated 5.4.8 realm, two ordinary players read all 64 squares
 and 32 starting pieces. One took the king and cast Heroism. The other
 took a footman, rejected an occupied destination, moved from E2 to E3
 and received the facing spell response for D3. Both released their
 pieces. The fixture positioned the players in the chess room and
 relaxed the raid group requirement.
+
+Two settlement runs used ordinary accounts on an isolated 5.4.8 realm
+with one king's health reduced in each run to shorten the match. The
+win run confirmed the realm's victory announcement, opened the chest
+from about seven yards away, and verified an item in the winner's
+bags. The loss run confirmed the realm's defeat announcement and
+reward unavailability.

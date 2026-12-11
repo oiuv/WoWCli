@@ -4,11 +4,17 @@ import math
 import time
 
 from wowcli.gameplay import chess_packets
+from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
 MAP_ID = 532
 DEFAULT_TIMEOUT = 45
+_MEDIVH = 16816
+_SETTLEMENT_SOUNDS = {10355: "won", 10356: "lost"}
+_REWARD_CHEST = 185119
+_OPEN_CHEST = 3365
+_UNUSABLE_CHEST_FLAGS = 0x02 | 0x10  # locked or not selectable
 _TILES = {17208, 17305}
 _ROLES = ("pawn", "knight", "bishop", "rook", "queen", "king")
 _PIECES = {
@@ -28,8 +34,107 @@ _GRID = {
                            _CORNER[1] - column * 4.40 + rank * 3.46, _CORNER[2])
     for column, file in enumerate(_FILES) for rank in range(8)
 }
-_USAGE = ("usage: chess status|release | control|move|face SQUARE | cast SLOT [target=SQUARE] "
+_USAGE = ("usage: chess status|release|reward | control|move|face SQUARE | cast SLOT [target=SQUARE] "
           "[timeout=SECONDS]")
+
+
+class Progress:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.last_result = None
+
+    def receive_sound(self, world, reader):
+        if world.map_id != MAP_ID or reader.remaining() < 5:
+            return
+        source = PacketGuid()
+        source.masks(reader, (2, 3, 7, 6, 0, 5, 4, 1))
+        result = _SETTLEMENT_SOUNDS.get(sound_id := reader.read_u32())
+        if result is None or reader.remaining() != sum(source.parts):
+            return
+        source.seqs(reader, (3, 2, 4, 7, 5, 0, 6, 1))
+        guid = source.value()
+        if guid >> 52 != 0xF13 or (guid >> 32) & 0xFFFFF != _MEDIVH:
+            return
+        self.last_result = {"result": result, "sound_id": sound_id,
+                            "source_guid": str(guid), "map_id": MAP_ID}
+        emit_data(world, "chess_settlement", self.last_result)
+
+
+def _reward_chest(world, flags_field):
+    chest = next(iter(world.play.objects_of(_REWARD_CHEST, ("go",))), None)
+    if chest is None:
+        return None
+    point = chest.position()
+    return {"guid": str(chest.guid), "entry": _REWARD_CHEST, "position": point,
+            "selectable": not chest.u32(flags_field) & _UNUSABLE_CHEST_FLAGS,
+            "distance": round(math.dist(world.pos, point), 2) if world.pos is not None else None}
+
+
+def _reward(world, flags_field, deadline):
+    play = world.play
+    chest = _reward_chest(world, flags_field)
+    if chest is None:
+        return {"status": "reward_unavailable"}
+    guid = int(chest["guid"])
+    loot = world.loot_state
+
+    def window():
+        return next((row for row in loot.snapshot(world)["windows"]
+                     if row["source_guid"] == chest["guid"]), None)
+
+    if opened := window():
+        return {"status": "already_open", "window": opened}
+    if loot.windows:
+        return {"status": "loot_window_open"}
+    if not chest["selectable"]:
+        return {"status": "reward_locked"}
+    if world.pos is None:
+        return {"status": "position_unavailable"}
+
+    def unavailable():
+        return (world.map_id != MAP_ID or play.is_dead() or play.controlled_guid()
+                or play.vehicle or play.flight.airborne or play.on_taxi())
+
+    def remaining():
+        return max(0.0, deadline - time.monotonic())
+
+    def position():
+        current = play.objs.get(guid)
+        if current is not None and not current.u32(flags_field) & _UNUSABLE_CHEST_FLAGS:
+            return current.position()
+        return None
+
+    if unavailable():
+        return {"status": "character_unavailable"}
+    if math.dist(world.pos, chest["position"]) > _INTERACT_RANGE:
+        reached = play.walk_to(position, _INTERACT_RANGE, "chess", ["reward"], timeout=remaining(),
+                               abort_fn=unavailable, fail="return", require_path=True)
+        if reached != "ok":
+            return {"status": "reward_unreachable" if remaining() else "timed_out"}
+    point = position()
+    if unavailable() or point is None:
+        return {"status": "reward_unavailable"}
+    if not remaining():
+        return {"status": "timed_out"}
+    if math.dist(world.pos, point) > 4:
+        return {"status": "reward_unreachable"}
+
+    def cast_rejected():
+        return world.casts.result and world.casts.result["status"] == "rejected"
+
+    # Lock 57 accepts the normal Opening spell, which generates the loot response.
+    loot.request(guid)
+    with world.casts.expect(spell=_OPEN_CHEST) as sequence:
+        world.cast(_OPEN_CHEST, guid, sequence=sequence)
+        play._wait(lambda: loot.response is not None or cast_rejected() or unavailable(),
+                   min(8, remaining()))
+    if opened := window():
+        return {"status": "opened", "window": opened}
+    if cast_rejected() or loot.response == "rejected":
+        return {"status": "reward_rejected", "chest_guid": chest["guid"], "cast": world.casts.result}
+    return {"status": "reward_unconfirmed", "chest_guid": chest["guid"]}
 
 
 def _square(position, cells):
@@ -190,7 +295,7 @@ def _operate(world, action, options, deadline, writer, byte_seq):
     return result
 
 
-def execute(world, args, writer, byte_seq):
+def execute(world, args, writer, byte_seq, flags_field):
     parts = list(args)
     timeout = DEFAULT_TIMEOUT
     if parts and parts[-1].startswith("timeout="):
@@ -200,7 +305,7 @@ def execute(world, args, writer, byte_seq):
     if not parts:
         raise ValueError(_USAGE)
     action, *options = parts
-    if action in ("status", "release"):
+    if action in ("status", "release", "reward"):
         valid = not options
     elif action in ("control", "move", "face"):
         valid = len(options) == 1 and options[0].upper() in _GRID
@@ -220,8 +325,11 @@ def execute(world, args, writer, byte_seq):
         board = Board(world.play)
         piece = _controlled(world.play)
         result = dict(board.snapshot(), status="inside", controlled_guid=str(piece.guid) if piece else None,
+                      last_result=world.chess_progress.last_result, reward_chest=_reward_chest(world, flags_field),
                       actions=[{"slot": slot, "spell_id": spell}
                                for slot, spell in (_actions(world.play, piece).items() if piece else ())])
+    elif action == "reward":
+        result = _reward(world, flags_field, deadline)
     elif action == "control":
         result = dict(_control(world, options[0].upper(), deadline), square=options[0].upper())
     else:

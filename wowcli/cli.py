@@ -1245,6 +1245,7 @@ class WorldClient:
         self.instance_progress = instance_progress.InstanceProgress()
         self.culling = culling.CrateProgress()
         self.violet_hold = violet_hold.Progress()
+        self.chess_progress = chess.Progress()
         self.scenario = scenario.Scenario()
         self.pvp_match = pvp.PvpMatch()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
@@ -1902,7 +1903,10 @@ class WorldClient:
             except (ValueError, IndexError, struct.error) as exc:
                 log("PvP carrier positions decode failed: %s" % exc)
         elif op == pvp.PLAY_SOUND:
-            self.pvp_match.receive_sound(self, ByteReader(body))
+            if self.map_id == chess.MAP_ID:
+                self.chess_progress.receive_sound(self, ByteReader(body))
+            else:
+                self.pvp_match.receive_sound(self, ByteReader(body))
         elif op == SMSG_UPDATE_WORLD_STATE:
             # Player::SendUpdateWorldState: one bit (0), then uint32 value, uint32 field.
             # The leading bit is flushed to a whole byte, so the payload is 1 + 4 + 4.
@@ -2083,6 +2087,7 @@ class WorldClient:
             self.instance_progress.reset()
             self.culling.reset()
             self.violet_hold.reset()
+            self.chess_progress.reset()
             self.loot_rolls.leave_map()
             self.loot_state.leave_map()
             self.archaeology.leave_map()
@@ -4293,7 +4298,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         instance_progress.execute_raid_difficulty(w, rest)
         return
     if verb == "chess":
-        chess.execute(w, rest, BitWriter, guid_byte_seq)
+        chess.execute(w, rest, BitWriter, guid_byte_seq, UF_GO_FLAGS)
         return
     if verb == "violet-hold":
         violet_hold.execute(w, rest, UF_GO_BYTES_1, UF_GO_FLAGS)

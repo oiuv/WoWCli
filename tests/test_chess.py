@@ -2,7 +2,7 @@ import struct
 from types import SimpleNamespace
 import unittest
 
-from wowcli.cli import BitWriter, guid_byte_seq
+from wowcli.cli import BitWriter, ByteReader, guid_byte_seq
 from wowcli.gameplay import chess, chess_packets
 
 
@@ -30,3 +30,26 @@ class ChessTest(unittest.TestCase):
         self.assertTrue(payload[0] & 0x80)
         self.assertEqual(payload[-17:], struct.pack("<fffBI", z, y, x, 9, spell))
         self.assertFalse(chess_packets.pet_cast(BitWriter, guid_byte_seq, caster, spell, 9)[0] & 0x80)
+
+    def test_settlement_requires_a_complete_packet_from_medivh_in_karazhan(self):
+        events = []
+        world = SimpleNamespace(map_id=0, emit=lambda kind, **fields: events.append(kind))
+        progress = chess.Progress()
+        medivh = bytes.fromhex("b1f040223100")
+
+        def packet(sound, source):
+            return bytes([0x3F]) + struct.pack("<I", sound) + source
+
+        progress.receive_sound(world, ByteReader(packet(10355, medivh)))
+        self.assertIsNone(progress.last_result)
+        world.map_id = chess.MAP_ID
+        progress.receive_sound(world, ByteReader(packet(10355, medivh[:-1])))
+        progress.receive_sound(world, ByteReader(packet(10355, bytes.fromhex("b0") + medivh[1:])))
+        self.assertIsNone(progress.last_result)
+        progress.receive_sound(world, ByteReader(packet(10355, medivh)))
+        self.assertEqual(progress.last_result["result"], "won")
+        progress.receive_sound(world, ByteReader(packet(10356, medivh)))
+        self.assertEqual(progress.last_result["result"], "lost")
+        self.assertEqual(events, ["chess_settlement", "chess_settlement"])
+        progress.reset()
+        self.assertIsNone(progress.last_result)
