@@ -81,7 +81,7 @@ COMMAND_HELP = {
                        "lfg-status [QUEUE_ID]", "instance-encounters", "instance-progress", "instance-history [MAP_ID] [limit=N]",
                        "instance-visit VISIT_ID", "culling-crates", "violet-hold status|start|reenter [timeout=SECONDS]", "violet-hold crystal [GUID] [timeout=SECONDS]",
                        "chess status|release", "chess reward [timeout=SECONDS]", "chess control|move|face SQUARE", "chess cast SLOT [target=SQUARE]",
-                       "scenario-state", "scenario-pois [all]", "gate-signal status | light [timeout=SECONDS]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
+                       "scenario-state", "scenario-pois [all]", "gate-signal status | light [timeout=SECONDS]", "raigonn status | board [GUID] [timeout=SECONDS]", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
             "pvp-supplies MINE accept|collect|turn-in [timeout=SECONDS]",

@@ -344,6 +344,34 @@ the expected landing and changed the quest counter from 0/1 to 1/1.
 The flame then reported `already_lit`, and the character walked away
 from the landing with `goto-path`.
 
+### Raigonn artillery
+
+Defeat Ri'mok and engage Raigonn in the Gate of the Setting Sun.
+`raigonn status` reports the carapace phase, visible targets, and which
+courtyard artillery the realm currently marks as clickable.
+
+```text
+raigonn status
+raigonn board
+```
+
+`raigonn board` approaches the nearest available artillery. Pass a GUID
+from `raigonn status` to choose a particular launcher. `seated_on_weak_spot`
+confirms the server transferred the character to the Weak Spot passenger
+seat. `active_weak_spot_guid` identifies the target from the native
+encounter frame, including while the unit is outside object visibility.
+The server still applies spell facing rules in the passenger seat. For a
+mage, `cast-confirm 1449` uses Arcane Explosion from the seat and reports
+the weak spot in the spell's hit list when it connects. The phase changes
+to `exposed` when the boss receives a Broken Carapace aura.
+
+An ordinary mage on an isolated build 18414 realm pulled Raigonn, boarded
+through `raigonn board`, and hit the weak spot with Arcane Explosion.
+The client confirmed the passenger seat, the transition to `exposed`,
+and the automatic exit when the weak spot died. The mage then defeated
+Raigonn with normal combat commands and saw `defeated`. The fixture
+loaded a save after Ri'mok and lowered encounter health and melee damage.
+
 ### Culling of Stratholme crate investigation
 
 Enter map 595 and follow the road to Chromie at `1550.08,574.412,92.7899`.
