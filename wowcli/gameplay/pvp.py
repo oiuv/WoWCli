@@ -418,6 +418,7 @@ class PvpMatch:
         elif world.map_id == pvp_conquest.MAP_ID:
             result["capture_banners"] = pvp_conquest.visible_banners(world, objectives)
             result["seaforium_piles"] = pvp_conquest.visible_piles(world)
+            result["gunship_portals"] = pvp_conquest.visible_portals(world)
         elif world.map_id == pvp_strand.MAP_ID:
             result["capture_banners"] = pvp_strand.visible_banners(world, objectives)
             result["titan_relic"] = pvp_strand.visible_relic(world, objectives)

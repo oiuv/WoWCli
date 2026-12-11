@@ -57,7 +57,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel
+from wowcli.gameplay import flight_route, flying_mount, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_gunship, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, bank, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, emotes, enchantments, equipment, escort, fishing, flight_routes, gathering, gossip, guild, hearthstone, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, merchant, mounts, movement_speed, party, posture, professions, pvp, pvp_flag, pvp_scoreboard, quest_items, quest_progress, quest_rewards, quest_sharing, quests, reforging, refreshments, repair, reputation, roll_movement, scenario, services, social, specializations, spell_charges, spellbook, talents, trade, transmog, vehicles, void_storage, void_storage_packets, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -4153,6 +4153,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-relic":
         pvp_strand_relic.execute(w, rest, nav_module())
         return
+    if verb == "pvp-gunship":
+        pvp_gunship.execute(w, rest)
+        return
     if verb == "pvp-seaforium":
         if w.map_id == pvp_conquest.MAP_ID:
             pvp_conquest_siege.execute(w, rest)
@@ -5048,7 +5051,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,
                     "pvp-orb": pvp_orb.DEFAULT_TIMEOUT, "pvp-ctf": pvp_ctf.DEFAULT_TIMEOUT,
                     "pvp-relic": pvp_strand_relic.DEFAULT_TIMEOUT,
-                    "pvp-seaforium": pvp_seaforium.DEFAULT_TIMEOUT,
+                    "pvp-seaforium": pvp_seaforium.DEFAULT_TIMEOUT, "pvp-gunship": pvp_gunship.DEFAULT_TIMEOUT,
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
@@ -7549,6 +7552,8 @@ class PlayState:
             if not trans:
                 transport_ride.observe_self(self.w, {})
             self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
+            if trans and transports.is_world_transport(tg.value()):
+                self.teleport_arrival["transport_guid"] = tg.value()
             self.w._at_inside.clear()
             if self.w._walk_trigger_tracker is not None:
                 self.w._walk_trigger_tracker.reset()

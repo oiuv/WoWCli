@@ -854,6 +854,49 @@ class PvpMatchTests(unittest.TestCase):
             "map_id": 628, "field_id": 4320, "objective": "horde_west_gate", "value": "breached",
         }))
 
+    def test_gunship_board_requires_teleport_to_the_factions_expected_carrier(self):
+        from wowcli.gameplay import pvp_gunship
+
+        self.world.map_id = 628
+        self.world.char_guid = 1
+        self.world.on_transport = False
+        self.world.transport_guid = None
+        self.world.transport_local = None
+        self.world.pvp_match = self.match
+        ally_guid, enemy_guid = (0x1FC << 52) + 1, (0x1FC << 52) + 2
+        portal = SimpleNamespace(kind="go", guid=18, entry=195320, position=lambda: self.world.pos)
+        ships = {
+            ally_guid: SimpleNamespace(kind="go", entry=195121, position=lambda: None),
+            enemy_guid: SimpleNamespace(kind="go", entry=195276, position=lambda: None),
+        }
+        play = SimpleNamespace(
+            is_dead=lambda: False, vehicle=False, flight=SimpleNamespace(airborne=False),
+            objs={18: portal, **ships}, teleport_arrival=None, _wait=lambda check, _: check(),
+        )
+        self.world.play = play
+        self.match.objective_icons["hangar"] = "alliance_controlled"
+        score = {"team": "alliance"}
+
+        def land_on(guid):
+            def use(portal_guid):
+                self.assertEqual(portal_guid, 18)
+                play.teleport_arrival = {"map_id": 628, "position": (100, 200, 300),
+                                         "kind": "same_map", "transport_guid": guid}
+            return use
+
+        with patch.object(pvp_scoreboard, "refresh_player", return_value=score):
+            self.world.gameobject_use = land_on(enemy_guid)
+            pvp_gunship.execute(self.world, ["board"])
+            self.assertEqual(self.emitted[-1][1]["status"], "boarding_unconfirmed")
+            self.assertFalse(self.world.on_transport)
+            self.world.gameobject_use = land_on(ally_guid)
+            pvp_gunship.execute(self.world, ["board"])
+            self.assertEqual(self.emitted[-1][1]["status"], "boarded")
+            self.assertEqual(self.world.transport_guid, ally_guid)
+            self.assertEqual(self.world.transport_local[:3], (11.69965, 0.034146, 20.53742))
+            pvp_gunship.execute(self.world, ["board"])
+            self.assertEqual(self.emitted[-1][1]["status"], "already_aboard")
+
     def test_conquest_plant_uses_requested_inventory_bomb_and_confirms_enemy_gate(self):
         from wowcli.gameplay import item_use, pvp_conquest_siege
 

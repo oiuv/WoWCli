@@ -15,6 +15,12 @@ GATES = {
 }
 BOMBS = {"keep": 47030, "workshop": 46847}
 PILE_SOURCES = {195332: "keep", 195333: "keep", 195237: "workshop"}
+GUNSHIP_PORTALS = {"alliance": 195320, "horde": 195326}
+# Transport entry and boarding position set by the native hangar portal.
+GUNSHIPS = {
+    "alliance": (195121, (11.699650, 0.034146, 20.53742, 2.441715)),
+    "horde": (195276, (7.305609, -0.095246, 34.51022, 3.159046)),
+}
 WORLD_FIELDS = {4226: "alliance_reinforcements", 4227: "horde_reinforcements"}
 
 _NODE_STATES = ("neutral", "alliance_contested", "horde_contested",
@@ -70,6 +76,11 @@ def banner_locked(point, objectives):
         return False
     team = point.removesuffix("_keep")
     return all(objectives.get(f"{team}_{side}_gate") == "unbreached" for side in ("front", "west", "east"))
+
+
+def visible_portals(world):
+    teams = {entry: team for team, entry in GUNSHIP_PORTALS.items()}
+    return [dict(row, team=teams[row["entry"]]) for row in pvp_objects.visible_objects(world, teams)]
 
 
 def visible_piles(world):

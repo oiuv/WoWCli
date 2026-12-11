@@ -337,6 +337,13 @@ places the charge with the normal item action and waits for gate health
 or breach state. `pvp_seaforium_result` includes the item-use result,
 the observed gate health change and the corresponding keep on a breach.
 
+After your team controls the hangar, use `pvp-gunship board` to
+walk to a visible friendly portal and board the moving gunship.
+`pvp-status` lists nearby portals under `gunship_portals`. The
+`pvp_gunship_result` event confirms boarding against your team's ship
+and includes its GUID and the observed deck position. Calling the
+command again reports `already_aboard`.
+
 ## Strand of the Ancients
 
 Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
@@ -423,6 +430,15 @@ test GM shortened the approach. On each map, Alliance walked into range,
 assaulted the neutral point, and waited for the realm to grant control.
 Horde then contested it and Alliance took it back. The scoreboard
 credited both Alliance players with one assault and one defense.
+
+Two ordinary players used `pvp-gunship board` on an isolated 5.4.8
+realm. A test GM set their starting positions near the hangar.
+Alliance captured the hangar, then walked to its portal and boarded.
+Horde was refused until it captured the same hangar, then walked to
+its own portal and boarded its own ship. The realm sent two different
+transport GUIDs and the corresponding ships were visible. A repeated
+command on each deck reported `already_aboard`. Each player saw five
+cannons belonging to their own ship.
 
 Two ordinary players used `pvp-seaforium` in Isle of Conquest on an
 isolated 5.4.8 realm. They walked to visible stockpiles and approached

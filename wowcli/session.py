@@ -80,6 +80,7 @@ COMMAND_HELP = {
     "PvP": ["pvp-status [refresh]", "pvp-capture POINT [timeout=SECONDS]",
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
             "pvp-relic [timeout=SECONDS]",
+            "pvp-gunship board [timeout=SECONDS]",
             "pvp-seaforium take|plant [GATE] [timeout=SECONDS]",
             "pvp-seaforium take [keep|workshop] / plant GATE [keep|workshop] (Isle of Conquest)",
             "pvp-orb COLOR [timeout=SECONDS]", "pvp-cart 1|2|3 [timeout=SECONDS]",
