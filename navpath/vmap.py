@@ -9,6 +9,7 @@ import struct
 
 MAGIC = b"VMAP_4.3"
 TILE_SIZE = 1600 / 3
+CELL_SIZE = 16.0
 # The native VMAP coordinate conversion uses a single-precision midpoint.
 MAP_MIDPOINT = struct.unpack("<f", struct.pack("<f", TILE_SIZE * 32))[0]
 MOD_HAS_BOUND = 4
@@ -233,6 +234,7 @@ class VMapCollision:
         self.directory = Path(directory)
         self._map = lru_cache(maxsize=8)(self._read_map)
         self._tile = lru_cache(maxsize=96)(self._read_tile)
+        self._nearby = lru_cache(maxsize=96)(self._cell_placements)
         self._model = lru_cache(maxsize=64)(self._read_model)
         self._objects = lru_cache(maxsize=1)(self._read_objects)
 
@@ -331,8 +333,25 @@ class VMapCollision:
             for tx in range(max(0, x - 1), min(64, x + 2)):
                 for ty in range(max(0, y - 1), min(64, y + 2)):
                     tiles.add((tx, ty))
+        tiles = tuple(sorted(tiles))
+        if max(map(abs, delta)) <= CELL_SIZE:
+            cell = tuple(math.floor(v / CELL_SIZE) for v in origin)
+            yield from self._nearby(map_id, tiles, cell)
+        else:
+            yield from self._tile_placements(map_id, tiles)
+
+    def _cell_placements(self, map_id, tiles, cell):
+        # A short segment from anywhere in this cell stays within the cell
+        # and its immediate neighbors. Keep unbounded models for exact tests.
+        low = tuple((i - 1) * CELL_SIZE for i in cell)
+        high = tuple((i + 2) * CELL_SIZE for i in cell)
+        return tuple(p for p in self._tile_placements(map_id, tiles)
+                     if p.bounds is None or all(p.bounds[k] <= high[k] and p.bounds[k + 3] >= low[k]
+                                               for k in range(3)))
+
+    def _tile_placements(self, map_id, tiles):
         seen = set()
-        for x, y in sorted(tiles):
+        for x, y in tiles:
             for placement in self._tile(map_id, x, y):
                 if placement not in seen:
                     seen.add(placement)

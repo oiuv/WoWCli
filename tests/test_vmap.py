@@ -3,7 +3,7 @@ from struct import pack
 from tempfile import TemporaryDirectory
 import unittest
 
-from navpath.vmap import MAGIC, MAP_MIDPOINT, VMapCollision, _Hierarchy
+from navpath.vmap import MAGIC, MAP_MIDPOINT, VMapCollision, _Hierarchy, _Placement
 
 
 def _hierarchy(bounds):
@@ -23,6 +23,43 @@ def _model():
 
 
 class VMapTests(unittest.TestCase):
+    def test_nearby_cache_covers_neighbors_and_keeps_unbounded_models(self):
+        collision = VMapCollision(".")
+        collision._map = lambda m: (True, ())
+        queries = []
+
+        def placement(name, bounds):
+            return _Placement(name, (0, 0, 0), (0, 0, 0), 1, bounds)
+
+        # Start in x=[64,80) and z=[-16,0). The next segment in the
+        # same cell can reach either side, regardless of the first ray.
+        left = placement("left", (48, 70, -32, 50, 72, -31))
+        right = placement("right", (94, 70, 15, 96, 72, 16))
+        other = placement("other", (100, 70, -2, 101, 72, 0))
+        unknown = placement("unbounded", None)
+
+        def tile(m, x, y):
+            queries.append((m, x, y))
+            return (left, right, other, unknown) if m == 571 else (unknown,)
+
+        collision._tile = tile
+        first = list(collision._placements(571, (64, 71, -16), (-16, 0, -16)))
+        self.assertEqual(first, [left, right, unknown])
+        count = len(queries)
+        self.assertEqual(list(collision._placements(571, (79, 71, -1), (16, 0, 16))), first)
+        self.assertEqual(len(queries), count)
+        self.assertEqual(list(collision._placements(0, (64, 71, -16), (1, 0, 0))), [unknown])
+        self.assertIn(other, collision._placements(571, (90, 71, -1), (12, 0, 0)))
+        self.assertIn(other, collision._placements(571, (64, 71, -1), (40, 0, 0)))
+
+    def test_short_segments_crossing_a_tile_boundary_include_the_next_tile(self):
+        collision = VMapCollision(".")
+        collision._map = lambda m: (True, ())
+        marker = _Placement("edge", (0, 0, 0), (0, 0, 0), 1, None)
+        collision._tile = lambda m, x, y: (marker,) if x == 2 else ()
+        self.assertEqual(list(collision._placements(1, (531, 70, 1), (1, 0, 0))), [])
+        self.assertEqual(list(collision._placements(1, (531, 70, 1), (5, 0, 0))), [marker])
+
     def test_assembled_m2_without_vmo_suffix_is_used_for_collision(self):
         with TemporaryDirectory() as folder:
             data = Path(folder)
