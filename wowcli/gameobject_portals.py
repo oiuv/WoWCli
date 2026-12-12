@@ -85,10 +85,11 @@ class LocalDevice(NamedTuple):
     required_faction: str | None = None
     target_map: int | None = None
     rewarded_quest: int | None = None
+    extra_sources: tuple[int, ...] = ()
 
     def accepts(self, source, spell, target):
         if self.target_map is not None:
-            return (source, spell, target) == (self.map_id, self.spell, self.target_map)
+            return source in (self.map_id, *self.extra_sources) and (spell, target) == (self.spell, self.target_map)
         return self.spell == spell and (self.allow_cross_map if source != target else source == self.map_id)
 
 
@@ -97,8 +98,8 @@ def _capital(source, spell, target, quest):
     return LocalDevice(source, 22, spell, required_faction=faction, target_map=target, rewarded_quest=quest)
 
 
-# These two Vashj'ir teleports exist only in the realm's spell tables.
-SERVER_TELEPORTS = {90244, 90245}
+# Vashj'ir and capital return spells exist only in the realm's spell tables.
+SERVER_TELEPORTS = {84505, 84506, 90244, 90245}
 
 
 # Accept only verified local links. go_nexus_portal teleports before the spell
@@ -138,6 +139,11 @@ LOCAL_DEVICES = {
     207693: _capital(0, 84515, 646, 27123),
     207694: _capital(0, 85545, 0, 28716),
     207695: _capital(0, 94564, 1, 28558),
+    # Capital returns. Hour of Twilight uses the same Horde gate as Mount Hyjal.
+    205272: LocalDevice(646, 22, 84505, required_faction="alliance", target_map=0),
+    205273: LocalDevice(646, 22, 84506, required_faction="horde", target_map=1),
+    209080: LocalDevice(1, 22, 84505, required_faction="alliance", target_map=0),
+    209081: LocalDevice(1, 22, 84506, required_faction="horde", target_map=1, extra_sources=(940,)),
     # Deepholm
     205359: LocalDevice(646, 22, 84699),
     205360: LocalDevice(646, 22, 84700),
@@ -282,10 +288,12 @@ def export_objects(lines):
             if device and device.rewarded_quest:
                 if visibility[entry] != [[str(device.rewarded_quest), "6"]]:
                     continue
-                if spell in SERVER_TELEPORTS:
-                    if spell not in server_spells or spell not in server_teleports:
-                        continue
-                    row["server_teleport"] = True
+            if spell in SERVER_TELEPORTS:
+                if not device or spell not in server_spells or spell not in server_teleports:
+                    continue
+                if not device.rewarded_quest and visibility[entry]:
+                    continue
+                row["server_teleport"] = True
             if link:
                 row["teleport_spell_id"] = link.teleport_spell
                 if entry in RETURN_PHASES:

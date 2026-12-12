@@ -914,6 +914,32 @@ characters accepted the Twilight Highlands quests, saw the gates remain
 hidden at `complete`, turned the quests in and used the newly visible
 portal. Their other four gates stayed locked.
 
+### Return portals to Stormwind and Orgrimmar
+
+Re-export `travel-portals.json` to include the return gates. The exporter
+checks the realm's `spell_dbc` and `spelleffect_dbc` rows for spells
+84505 and 84506. The character's faction determines which gate the client
+can use. Give the city coordinates to select the exact landing.
+
+| Starting area | Alliance to Stormwind | Horde to Orgrimmar |
+| --- | --- | --- |
+| Deepholm | 205272 | 205273 |
+| Mount Hyjal | 209080 | 209081 |
+| Hour of Twilight | — | 209081 |
+
+```text
+travel-to 0 -8208.25,429.244,118.11
+travel-to 1 2049.2,-4376.8,98.8446
+```
+
+On the isolated 18414 realm, ordinary characters started within seven
+yards of the gates and confirmed all five arrivals. The Horde gate on
+Mount Hyjal gave a `same_map` arrival. The other four gave `cross_map`.
+The Hour of Twilight test used heroic difficulty and a group leader with
+achievement 6118 preset. Without it, the realm reported
+`difficulty_not_available` with argument 2. The achievement requirement
+came from the realm diagnostics and was absent from the client packet.
+
 ### Shado-Pan Garrison and Shan'ze Dao
 
 Re-export `travel-portals.json` to include portals that make the

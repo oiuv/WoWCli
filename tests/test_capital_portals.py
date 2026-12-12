@@ -15,9 +15,11 @@ def portal(entry, source, spell, target, quest, *, status=6):
     template, spawn = [0] * 50, [0] * 22
     template[0], template[1], template[3], template[14], template[48] = entry, 22, "Portal", spell, ""
     spawn[:3], spawn[9:12], spawn[20] = [71, entry, source], (3, 0, 0), ""
-    return [sql("gameobject_template", template), sql("gameobject", spawn),
-            sql("spell_target_position", [spell, 0, target, 800, 500, 5, 0]),
-            sql("object_visibility_state", ["GameObject", entry, quest, status])]
+    rows = [sql("gameobject_template", template), sql("gameobject", spawn),
+            sql("spell_target_position", [spell, 0, target, 800, 500, 5, 0])]
+    if quest is not None:
+        rows.append(sql("object_visibility_state", ["GameObject", entry, quest, status]))
+    return rows
 
 
 def realm_spell(spell, effect=5, unit=25, dest=17, index=0):
@@ -42,6 +44,32 @@ class CapitalPortalTests(unittest.TestCase):
                 self.assertEqual(list(_gameobject_portals(rows, ())), [])
                 self.assertEqual(export_objects(portal(entry, 1 - source, spell, target, quest)), [])
                 self.assertEqual(export_objects(portal(entry, source, spell, 530, quest)), [])
+
+    def test_return_gates_use_realm_spells_and_the_destination_faction(self):
+        for entry, source, spell, target in (
+            (205272, 646, 84505, 0), (205273, 646, 84506, 1),
+            (209080, 1, 84505, 0), (209081, 1, 84506, 1), (209081, 940, 84506, 1),
+        ):
+            with self.subTest(entry=entry, source=source):
+                records = portal(entry, source, spell, target, None)
+                rows = export_objects(records + realm_spell(spell))
+                gate, = _gameobject_portals(rows, ())
+                self.assertIsNone(gate.required_quest)
+                self.assertEqual((gate.source_map, gate.target_map, gate.spell_id), (source, target, spell))
+                catalog = SimpleNamespace(travel_portals=[gate], transport_routes=())
+                for race, capital in ((1, 0), (2, 1)):
+                    actual = travel.available_edges(catalog, race, include_same_map=True)
+                    self.assertEqual(actual, [gate] if target == capital else [])
+                self.assertEqual(export_objects(records), [])
+                self.assertEqual(export_objects(records + realm_spell(spell, dest=0)), [])
+                self.assertEqual(list(_gameobject_portals([dict(rows[0], server_teleport=False)], ())), [])
+
+    def test_return_gate_rejects_unknown_maps_spells_or_visibility(self):
+        for source, spell, target, quest in ((530, 84506, 1, None), (1, 84505, 1, None),
+                                             (940, 84506, 0, None), (1, 84506, 1, 944)):
+            with self.subTest(source=source, spell=spell, target=target, quest=quest):
+                records = portal(209081, source, spell, target, quest)
+                self.assertEqual(export_objects(records + realm_spell(spell)), [])
 
     def test_vashjir_requires_the_realm_teleport_effect_and_matching_device(self):
         for entry, source, spell, quest in ((207690, 1, 90244, 25924), (207691, 0, 90245, 14482)):
