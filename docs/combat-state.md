@@ -430,6 +430,40 @@ it on Qin-xi. An earlier late move returned the Stomp damage and an
 unconfirmed dodge result. The fixture preset earlier encounters, adjusted
 combat stats, and used administrator placement before the fight.
 
+## Garalon's Pheromones and legs
+
+`garalon status` shows the visible Pheromone carriers, Pungency stacks
+and duration, Pheromone Trails, and the state of each leg. The body GUID
+is available for a normal pull after the encounter opens.
+
+```text
+garalon status
+garalon handoff ALLY
+garalon aim LEG
+garalon break SPELL_ID [LEG]
+garalon wait-repair LEG
+```
+
+Supply the other party member's name or GUID for `handoff`. Run it as
+either the carrier or the intended receiver. WoWCli walks into range
+for the server's periodic transfer and confirms both aura changes.
+Keep other players clear of the handoff.
+
+The legs are `front-right`, `front-left`, `back-left`, and `back-right`.
+You can also use a leg GUID. `aim` walks toward the chosen leg and
+waits for its Weak Points aura. `break` casts one known damage spell.
+A hit and a broken leg have separate results. `wait-repair` waits for
+a previously broken leg to become attackable again.
+
+Two ordinary party members tested the encounter on an isolated 5.4.8
+realm in 10-player Normal. They verified handoffs initiated by the
+recipient and by the carrier in separate runs. They identified all
+four legs, obtained the front-left Weak Points aura, broke that leg,
+and observed the same leg become attackable after Mend Leg.
+The fixture preset earlier encounters, adjusted Garalon's initial
+spawn and combat stats, and used administrator placement before the
+pull.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
