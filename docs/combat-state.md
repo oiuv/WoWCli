@@ -76,6 +76,17 @@ Shot after Steady Shot. An unspecialized paladin started a fight at
 Hammer of Wrath each landed twice and the character finished the fight.
 Neither character received a resource rejection (result 88) in these checks.
 
+Warriors check rage before Thunder Clap and the other rage spenders.
+The rotation uses the current modifiers when available and keeps the
+base rage thresholds as a fallback. Retribution paladins wait for the
+Holy Power needed for Templar's Verdict. An initial balance omitted
+by the realm counts as zero for these spenders. An observed reduction
+to zero cost allows the spell even before the first resource gain.
+
+On the local realm, Thunder Clap hit five nearby attackers. Choosing
+Arms reduced its estimated cost from 200 raw rage to 100. A Retribution
+paladin also landed Templar's Verdict without a resource rejection.
+
 Automatic combat stops its own repeated cast when a fight ends. This
 also applies on target loss, retreat or timeout. A hunter can continue
 to another target without a separate cancellation command. On the local

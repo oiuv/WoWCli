@@ -62,7 +62,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
-from wowcli.gameplay.rotation import CLASS_ROTATIONS, WARRIOR_RAGE_COST, caster_ready, power_ready, target_ready
+from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, power_ready, target_ready
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -8504,7 +8504,8 @@ class PlayState:
             return None
         rot_list = CLASS_ROTATIONS.get(self.char_class or 0, [])
         if (self.char_class == 1 and 6343 in self.known_spells and self.spell_cd.get(6343, 0) <= now and self.w.pos
-                and sum(1 for a in self.attackers() if a.position() and _d3(a.position(), self.w.pos) <= 8.0) >= 2):
+                and sum(1 for a in self.attackers() if a.position() and _d3(a.position(), self.w.pos) <= 8.0) >= 2
+                and power_ready(self.w, 6343, UF_OBJECT_END)):
             # Thunder Clap (6343): warrior AoE when two or more are on us in melee
             t0 = time.time()
             self.w.cast(6343)
@@ -8556,11 +8557,6 @@ class PlayState:
                 continue
             if kind == "dot" and self.dot_until.get((spell, tgt.guid), 0) > now:
                 continue
-            # warrior rage gate: a low-level warrior lives on auto-attack rage; casting Heroic Strike / Slam /
-            # Execute without the rage only earns SPELL_FAILED_NO_POWER (88) and a back-off
-            if self.char_class == 1 and spell in WARRIOR_RAGE_COST:
-                if player is not None and player.u32(UF_UNIT_POWER) < WARRIOR_RAGE_COST[spell] * 10:
-                    continue
             if kind != "auto" and not power_ready(self.w, spell, UF_OBJECT_END):
                 continue
             t0 = time.time()

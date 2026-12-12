@@ -8,7 +8,7 @@ import time
 # auto = start once per target (Auto Shot). Only spells the character knows (SMSG_INITIAL_SPELLS /
 # SMSG_LEARNED_SPELL) are used; a failed cast (SMSG_CAST_FAILED) backs the spell off for a few seconds.
 # rage costs (5.4.8) of the warrior rotation spells that spend rage; UF_UNIT_POWER holds rage x10
-WARRIOR_RAGE_COST = {78: 30, 1464: 25, 5308: 30}
+WARRIOR_RAGE_COST = {78: 30, 1464: 25, 5308: 30, 6343: 20}
 
 CLASS_ROTATIONS = {
     1: [(12294, "m", 0, 6), (23881, "m", 0, 4.5), (23922, "m", 0, 6), (34428, "m", 0, 2), (6572, "m", 0, 9),
@@ -45,11 +45,22 @@ _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
 
 
 def power_ready(world, spell, unit_start):
-    """Skip a spell only when the current mana or focus is known to fall short."""
+    """Apply observed costs before spending, including temporary free casts."""
     play = world.play
+    if play.char_class == 1:
+        if spell not in WARRIOR_RAGE_COST:
+            return True
+        estimate = play.combat.spell_costs.estimate(world, spell, unit_start)
+        # Keep the starter rage thresholds when client tables are missing.
+        cost = estimate.get("cost", WARRIOR_RAGE_COST[spell] * 10)
+        player = play.me()
+        return player is None or player.u32(unit_start + 0x01A) >= cost
     if play.char_class not in (2, 3, 5, 7, 8, 9, 11):
         return True
     estimate = play.combat.spell_costs.estimate(world, spell, unit_start)
+    if estimate.get("power_type") == 9 and "cost" in estimate:
+        # An initial zero balance may be omitted until the first generator.
+        return (estimate["current"] or 0) >= estimate["cost"]
     return estimate.get("power_type") not in (0, 2) or estimate.get("sufficient") is not False
 
 

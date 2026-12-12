@@ -159,6 +159,65 @@ class RotationTests(unittest.TestCase):
         self.play.me().fields[cli.UF_UNIT_POWER] = 1
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 20271))
 
+    def test_holy_power_waits_for_three_points_but_uses_a_free_verdict(self):
+        self.play.char_class = 2
+        self.play.known_spells = {85256}
+        lookup = self.world.client_catalog.spell_power
+        lookup.side_effect = None
+        lookup.return_value = (1, 9, 3, 0., (77,))
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_POWER + 1] = 5
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        fields[cli.UF_UNIT_POWER + 1] = 2
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.assertNotIn(85256, self.play.spell_cd)
+        fields[cli.UF_UNIT_POWER + 1] = 3
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 85256))
+        self.play.gcd_until = 0.
+        self.play.spell_cd.clear()
+        fields[cli.UF_UNIT_POWER + 1] = 0
+        self.play.combat.spell_costs.multipliers[77] = 0.
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 85256))
+
+    def thunder_clap(self):
+        self.play.char_class = 1
+        self.play.known_spells = {6343}
+        self.world.pos = (20., 4., 3.)
+        self.play.attackers = lambda: [SimpleNamespace(position=lambda: self.world.pos) for _ in range(2)]
+        self.play.me().fields[cli.UF_UNIT_MAX_POWER] = 1000
+
+    def test_thunder_clap_preserves_rage_floor_without_tables(self):
+        self.thunder_clap()
+        self.play.me().fields[cli.UF_UNIT_POWER] = 199
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.world.cast.assert_not_called()
+        self.assertNotIn(6343, self.play.spell_cd)
+        self.play.me().fields[cli.UF_UNIT_POWER] = 200
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 6343))
+        self.world.cast.assert_called_once_with(6343)
+
+    def test_thunder_clap_consumes_less_rage_with_a_modifier(self):
+        self.thunder_clap()
+        lookup = self.world.client_catalog.spell_power
+        lookup.side_effect = None
+        lookup.return_value = (0, 1, 200, 0., (7,))
+        self.play.me().fields[cli.UF_UNIT_POWER] = 100
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.play.combat.spell_costs.flat[7] = -100.
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 6343))
+
+    def test_free_execute_still_requires_the_target_state_or_override(self):
+        self.play.char_class = 1
+        self.play.known_spells = {5308}
+        lookup = self.world.client_catalog.spell_power
+        lookup.side_effect = None
+        lookup.return_value = (0, 1, 300, 0., (29,))
+        self.play.me().fields.update({cli.UF_UNIT_POWER: 0, cli.UF_UNIT_MAX_POWER: 1000})
+        self.play.combat.spell_costs.multipliers[29] = 0.
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.target.fields[cli.UF_UNIT_AURA_STATE] = 2
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 5308))
+
     def test_target_eligibility_preserves_the_rage_check(self):
         self.play.char_class = 1
         self.play.known_spells = {5308}
