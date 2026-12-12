@@ -11,7 +11,9 @@ class RotationTests(unittest.TestCase):
     def setUp(self):
         self.world = SimpleNamespace(char_guid=12, cast=Mock())
         self.world.play = self.play = cli.PlayState(self.world)
-        self.world.client_catalog = SimpleNamespace(spell_power=Mock(side_effect=FileNotFoundError))
+        self.world.client_catalog = SimpleNamespace(
+            spell_power=Mock(side_effect=FileNotFoundError), spell_category_recovery=Mock(return_value=None),
+        )
         self.play.objs[12] = cli.TrackedObject(12, 4)
         self.play.me().fields[cli.UF_UNIT_POWER] = 700
         self.target = cli.TrackedObject(24, 3)
@@ -217,6 +219,54 @@ class RotationTests(unittest.TestCase):
         self.assertIsNone(self.play.rotation_step(self.target, 3.))
         self.target.fields[cli.UF_UNIT_AURA_STATE] = 2
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 5308))
+
+    def test_shared_category_skips_sibling_until_expiry(self):
+        self.play.char_class = 2
+        self.play.known_spells = {35395, 53595, 879}
+        self.world.client_catalog.spell_category_recovery.side_effect = {
+            35395: (1264, 4500), 53595: (1264, 4500), 879: None,
+        }.get
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 35395))
+        self.assertEqual(self.play.spell_cd[53595], self.play.spell_cd[35395])
+        self.play.gcd_until = 0.
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 879))
+        self.play.gcd_until = 0.
+        self.play.spell_cd[53595] = time.time() - 1
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 53595))
+
+    def test_shocks_share_six_seconds_without_copying_the_dot_delay(self):
+        self.play.char_class = 7
+        self.play.known_spells = {8050, 8042}
+        self.world.client_catalog.spell_category_recovery.return_value = (19, 6000)
+        rotation.start_cooldown(self.play, 8050, 20., 15.)
+        self.assertEqual(self.play.spell_cd, {8050: 35., 8042: 26.})
+        rotation.start_cooldown(self.play, 8042, 27., 6.)
+        self.assertEqual(self.play.spell_cd[8050], 35.)
+
+    def test_failed_cast_and_missing_tables_do_not_lock_a_sibling(self):
+        self.play.char_class = 2
+        self.play.known_spells = {35395, 53595}
+        self.world.client_catalog.spell_category_recovery.side_effect = FileNotFoundError
+        self.play._cast_result.return_value = 88
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("fail", 35395, 88))
+        self.world.client_catalog.spell_category_recovery.assert_not_called()
+        self.assertNotIn(53595, self.play.spell_cd)
+        self.play._cast_result.return_value = None
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 53595))
+        self.assertIn(53595, self.play.spell_cd)
+
+    def test_battle_shout_reserves_the_global_cooldown_only_on_success(self):
+        self.play.char_class = 1
+        self.play.known_spells = {6673, 78}
+        self.play._cast_result.return_value = 70
+        self.play._warrior_openers("kill", self.target, 3.)
+        self.assertLessEqual(self.play.gcd_until, time.time())
+        self.play._cast_result.return_value = None
+        self.play._warrior_openers("kill", self.target, 3.)
+        self.assertEqual(self.play.gcd_until, self.play._bshout_t + 1.5)
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.play.gcd_until = 0.
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 78))
 
     def test_target_eligibility_preserves_the_rage_check(self):
         self.play.char_class = 1

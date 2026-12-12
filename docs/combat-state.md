@@ -87,6 +87,21 @@ On the local realm, Thunder Clap hit five nearby attackers. Choosing
 Arms reduced its estimated cost from 200 raw rage to 100. A Retribution
 paladin also landed Templar's Verdict without a resource rejection.
 
+The built-in rotation also checks shared cooldowns. It reads the
+category from SpellCategories and its duration from SpellCooldowns,
+separately from the global cooldown and the rotation's own spell delay.
+For example, Crusader Strike and Hammer of the Righteous share 4.5
+seconds. Flame Shock's 15-second refresh interval delays Earth Shock
+for only the shared six seconds. The rotation keeps its per-spell
+timers when the tables are missing. Battle Shout reserves a 1.5-second
+global cooldown after a successful opener.
+
+On the local realm, a paladin and warrior finished fights without the
+previous `NOT_READY` responses to Hammer of the Righteous and Thunder
+Clap. A shaman landed Earth Shock 8.5 seconds after the first Flame
+Shock hit. Earth Shock landed six times. Neither shock returned `NOT_READY`.
+A separate Lava Burst cooldown rejection was observed.
+
 Automatic combat stops its own repeated cast when a fight ends. This
 also applies on target loss, retreat or timeout. A hunter can continue
 to another target without a separate cancellation command. On the local

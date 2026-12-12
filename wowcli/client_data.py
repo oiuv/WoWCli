@@ -747,6 +747,12 @@ class ClientCatalog:
         return slot, power, fixed, percent, flags
 
     def spell_global_recovery(self, spell_id):
+        return self._spell_recovery(spell_id, category_column=8, duration_column=5)
+
+    def spell_category_recovery(self, spell_id):
+        return self._spell_recovery(spell_id, category_column=3, duration_column=3)
+
+    def _spell_recovery(self, spell_id, category_column, duration_column):
         spell, _ = self._table("spell")
         row = spell.records.get(spell_id)
         if row is None:
@@ -758,7 +764,7 @@ class ClientCatalog:
         cooldown_row = cooldowns.records.get(cooldowns_id)
         if cooldown_row is None:
             return None
-        duration = cooldowns.number(cooldown_row, 5)
+        duration = cooldowns.number(cooldown_row, duration_column)
         if not duration:
             return None
         categories_id = spell.number(row, 13)
@@ -768,7 +774,7 @@ class ClientCatalog:
         category_row = categories.records.get(categories_id)
         if category_row is None:
             return None
-        return categories.number(category_row, 8), duration
+        return categories.number(category_row, category_column), duration
 
     def broadcast_text(self, record_id):
         table, _ = self._table("broadcast-text")

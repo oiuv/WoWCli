@@ -1,5 +1,6 @@
 """Starter class rotations and their spell selection rules for build 18414."""
 
+import struct
 import time
 
 
@@ -42,6 +43,27 @@ _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging 
 
 # SpellAuraRestrictions.dbc: states 5 (Judgment) and 10 (Victory Rush).
 _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
+
+
+def start_cooldown(play, spell, started, seconds):
+    """Keep a spell's own rotation delay separate from its shared category."""
+    play.spell_cd[spell] = started + max(seconds, .5)
+    try:
+        recovery = play.w.client_catalog.spell_category_recovery
+        group = recovery(spell)
+        if not group or not group[0]:
+            return
+        category, duration = group
+        until = started + duration / 1000
+        for other, *_ in CLASS_ROTATIONS.get(play.char_class, ()):
+            if other == spell or other not in play.known_spells:
+                continue
+            sibling = recovery(other)
+            if sibling and sibling[0] == category:
+                play.spell_cd[other] = max(play.spell_cd.get(other, 0.), until)
+    except (OSError, ValueError, struct.error):
+        # Extracted tables are optional for the built-in rotation.
+        return
 
 
 def power_ready(world, spell, unit_start):
