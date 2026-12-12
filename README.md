@@ -275,7 +275,7 @@ verb in `wowcli/cli.py`.
 | Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/challenge-mode.md) |
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. In the Bastion of Twilight use `671 checkpoint` in place of the map and coordinates. [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
-| Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID\|npc=ENTRY [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport) and [shipboard quests](docs/travel.md#visiting-captain-ellis-on-the-sister-mercy) |
+| Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID\|npc=ENTRY\|board\|depart [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport), [shipboard quests](docs/travel.md#visiting-captain-ellis-on-the-sister-mercy) and [airship decks](docs/travel.md#entering-the-admirals-cabin) |
 | Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |
 | Saved instances | `instance-lockouts [MAP_ID]`, `instance-lock-warning`, `instance-lock-response`, `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |

@@ -62,16 +62,18 @@ def _intercept(track, phase, offset, start, speed):
 
 
 class Visit:
-    def __init__(self, world, route, guid, collision, deadline):
+    def __init__(self, world, route, guid, collision, deadline, target=None):
         self.world = world
         self.route = route
         self.ship = AIRSHIPS[route.entry]
+        self.deck = target or self.ship.decks[0]
         self.flight = world.play.flight
         self.guid = guid
         self.collision = collision
         self.hit = deck.model_ray(collision, self.ship.model, 1.0)
         self.deadline = deadline
         self.correction = world.play.pos_corrected
+        self.arrival = getattr(world.play, "teleport_arrival", None)
 
     def remaining(self):
         return max(0.0, self.deadline - time.monotonic())
@@ -88,11 +90,29 @@ class Visit:
     def frame(self):
         return self.route.track.pose(self.phase())
 
+    def _resume_patrol(self):
+        # Transport::TeleportTransport repositions passengers at the start of each lap.
+        # Only accept a new correction at the expected offset on this same ship.
+        world, play = self.world, self.world.play
+        arrival = getattr(play, "teleport_arrival", None)
+        if (self.route.patrol_map != world.map_id or not world.on_transport
+                or world.transport_guid != self.guid or world.transport_local is None
+                or play.pos_corrected != self.correction + 1 or not arrival or arrival is self.arrival
+                or arrival["kind"] != "same_map" or arrival["map_id"] != world.map_id
+                or arrival.get("transport_guid") != self.guid):
+            return
+        expected, _ = passenger_pose(*self.route.track.pose(0), world.transport_local)
+        if math.dist(expected, arrival["position"]) <= 2.0:
+            self.correction, self.arrival = play.pos_corrected, arrival
+            self.progress("patrol_resumed")
+
     def blocked(self, aboard=True):
         world = self.world
         play = world.play
         if not self.remaining():
             return "timed_out"
+        if aboard and play.pos_corrected != self.correction:
+            self._resume_patrol()
         if (world.map_id != self.ship.map_id or play.pending_worldport is not None or play.is_dead()
                 or play.vehicle or play.on_taxi() or play.pos_corrected != self.correction):
             return "character_unavailable"
@@ -113,7 +133,7 @@ class Visit:
         start = world.pos
         above = (*start[:2], max(start[2], self.ship.cruise_z))
         climb = above[2] - start[2]
-        aim = _intercept(self.route.track, self.phase(), self.ship.landing, above, flight.speed)
+        aim = _intercept(self.route.track, self.phase(), self.deck.landing, above, flight.speed)
         if climb / 7 + math.dist(above, aim) / flight.speed > self.remaining():
             return "insufficient_time_for_voyage"
         if climb and (error := _clear(self.collision, self.ship.map_id, start, above)):
@@ -128,7 +148,7 @@ class Visit:
         for _ in range(4):
             if error := self.blocked(False):
                 return error
-            goal = _intercept(self.route.track, self.phase(), self.ship.landing, world.pos, flight.speed)
+            goal = _intercept(self.route.track, self.phase(), self.deck.landing, world.pos, flight.speed)
             if math.dist(world.pos, goal) < 0.8:
                 return None
             if error := _clear(self.collision, self.ship.map_id, world.pos, goal):
@@ -147,7 +167,7 @@ class Visit:
             while True:
                 if error := self.blocked(False):
                     return error
-                point, _ = passenger_pose(*self.frame(), (*self.ship.landing, 0))
+                point, _ = passenger_pose(*self.frame(), (*self.deck.landing, 0))
                 if math.dist(world.pos[:2], point[:2]) > LANDING_RADIUS:
                     return "airship_moved"
                 speed = flight.speed
@@ -155,7 +175,7 @@ class Visit:
                 world.pump(interval)
                 if error := self.blocked(False):
                     return error
-                point, _ = passenger_pose(*self.frame(), (*self.ship.landing, 0))
+                point, _ = passenger_pose(*self.frame(), (*self.deck.landing, 0))
                 goal = (*point[:2], self.ship.cruise_z if ascending else point[2])
                 target = _follow(world.pos, goal, min(speed, flight.speed) * interval)
                 if target is None:
@@ -179,7 +199,7 @@ class Visit:
     def board(self):
         if error := self.cruise() or self.transfer(False):
             return error
-        self.world.board_natural(self.guid, *self.ship.landing)
+        self.world.board_natural(self.guid, *self.deck.landing)
         self.flight._set_airborne(self.world, False)
         self.progress("on_deck")
         return self.blocked()
@@ -187,10 +207,22 @@ class Visit:
     def walk(self, point, stop_range):
         if error := self.blocked():
             return error
-        path = deck.supported_path(self.hit, self.world.transport_local[:3], point, stop_range=stop_range)
-        if path is None:
+        start = self.world.transport_local[:3]
+        path = deck.supported_path(self.hit, start, point, stop_range)
+        if path is not None:
+            return deck.walk(self.world, path, self.frame, self.blocked)
+        if self.deck.ramp is None:
             return "deck_path_unavailable"
-        return deck.walk(self.world, path, self.frame, self.blocked)
+        # Check both legs before moving. A separate walk turns at the top of the ramp.
+        first = deck.supported_path(self.hit, start, self.deck.ramp)
+        if not first or math.dist(first[-1], self.deck.ramp) > 0.5:
+            return "deck_path_unavailable"
+        last = deck.supported_path(self.hit, first[-1], point, stop_range)
+        if last is None:
+            return "deck_path_unavailable"
+        if error := deck.walk(self.world, first, self.frame, self.blocked):
+            return error
+        return deck.walk(self.world, last, self.frame, self.blocked)
 
     def depart(self):
         world = self.world
@@ -198,9 +230,9 @@ class Visit:
             return error
         # The cabin can remove a mount and prevent summoning it again.
         # Let an unmounted player walk into the open and retry from there.
-        if math.dist(world.transport_local[:3], self.ship.landing) > 0.35:
+        if math.dist(world.transport_local[:3], self.deck.landing) > 0.35:
             self.progress("returning_to_deck")
-            if error := self.walk(self.ship.landing, 0.15):
+            if error := self.walk(self.deck.landing, 0.15):
                 return error
         if error := mounts.flight_blocker(world):
             return error
@@ -216,7 +248,7 @@ class Visit:
         world = self.world
 
         def onboard():
-            return deck.in_reach(world, world.play.objects_of(self.ship.npc, ("unit",)), 80.0, lambda obj: obj.alive())
+            return deck.in_reach(world, world.play.objects_of(self.deck.npc, ("unit",)), 80.0, lambda obj: obj.alive())
 
         world.play._wait(lambda: onboard() or self.blocked(), min(5, self.remaining()))
         if error := self.blocked():
@@ -237,7 +269,8 @@ class Visit:
 def visit(world, route, selector, deadline):
     ship = AIRSHIPS[route.entry]
     leaving = selector == "depart"
-    if not leaving and selector not in ("board", f"npc={ship.npc}"):
+    target = next((d for d in ship.decks if selector == f"npc={d.npc}"), None)
+    if target is None and selector not in ("board", "depart"):
         return {"status": "npc_route_unavailable" if selector.startswith("npc=") else "destination_dock_unavailable"}
     if world.map_id != ship.map_id or route.track is None or route.display_id != ship.model:
         return {"status": "transport_route_unavailable"}
@@ -247,9 +280,11 @@ def visit(world, route, selector, deadline):
     if sample["status"] != "observed":
         return {"status": "transport_unobserved"}
     guid = int(sample["guid"])
+    current = None
     if world.on_transport:
         if world.transport_guid != guid or world.transport_local is None:
             return {"status": "passenger_unconfirmed"}
+        current = ship.deck_at(world.transport_local)
     elif leaving:
         return {"status": "passenger_unconfirmed"}
     elif error := mounts.flight_blocker(world):
@@ -260,15 +295,23 @@ def visit(world, route, selector, deadline):
         collision = flight_route.model_data(nav)
         if not collision:
             return {"status": "collision_data_unavailable"}
-        trip = Visit(world, route, guid, collision, deadline)
-        if not _open_deck(trip.hit, ship.landing):
+        destination = target or current or ship.decks[0]
+        trip = Visit(world, route, guid, collision, deadline, destination)
+        if not _open_deck(trip.hit, destination.landing):
             return {"status": "deck_path_unavailable"}
         if leaving:
             return {"status": trip.depart() or "airborne"}
+        if current and current != destination:
+            # The cabin and the roof have separate entrances from the air.
+            if not _open_deck(trip.hit, current.landing):
+                return {"status": "deck_path_unavailable"}
+            previous = Visit(world, route, guid, collision, deadline, current)
+            if error := previous.depart():
+                return {"status": error}
         if not world.on_transport and (error := trip.board()):
             return {"status": error}
         if selector == "board":
             return {"status": "boarded"}
-        return dict(trip.npc(), npc_entry=ship.npc)
+        return dict(trip.npc(), npc_entry=destination.npc)
     except flight_route.COLLISION_ERRORS:
         return {"status": "collision_data_unavailable"}

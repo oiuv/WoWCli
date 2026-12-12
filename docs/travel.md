@@ -1578,6 +1578,38 @@ again. A one-second timeout stopped the return walk on deck. With three
 seconds left for takeoff the riders stayed aboard. Both then flew off
 using the default budget.
 
+### Entering the admiral's cabin
+
+On the same gunship, use the destination NPC to choose the landing. Mylra
+is on the roof. First Mate Moody is inside the cabin. Both are moving
+passengers. After turning in Diplomacy First, try this sequence.
+
+```text
+accept 42684 26249
+transport-take 204018 npc=43082
+nearby 4 kind=unit entry=43082
+turnin 43082 26249
+quest-journal 26249
+```
+
+The command flies from the roof to the open main deck, follows the central
+ramp and turns inside the cabin. It also works if you are already flying.
+The game can remove your mount indoors. To return to the roof, run
+`transport-take 204018 npc=42684`. If the result is `not_mounted`, the
+character has walked outside. Summon your flying mount there and repeat
+the command. Use `depart` for open air instead.
+
+At the start of each circuit, the realm can reposition everyone on board.
+During a deck walk, `patrol_resumed` confirms that the correction matched
+this ship, map and expected passenger position at the start of the lap.
+Unrelated corrections still interrupt movement.
+
+In an isolated 18414 realm an Alliance and a Horde rider reached Moody
+within 2.2 yards, turned in The Admiral's Cabin and accepted Without a
+Captain or Crew. Both logged back in below deck and walked out while
+the gunship completed a circuit. Both remounted outside, visited Mylra
+and returned to Moody.
+
 ### The Spear of Durotar
 
 The Horde air fleet leaves Southern Rocketway Terminus in Azshara.

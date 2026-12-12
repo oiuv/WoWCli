@@ -10,21 +10,33 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 @dataclass(frozen=True)
+class AirshipDeck:
+    npc: int
+    landing: tuple[float, float, float]
+    ramp: tuple[float, float, float] | None = None
+
+
+@dataclass(frozen=True)
 class Airship:
     path: int
     model: int
     faction: str | None
-    npc: int
-    landing: tuple[float, float, float]
     map_id: int
     cruise_z: float
+    decks: tuple[AirshipDeck, ...]
+
+    def deck_at(self, offset):
+        return min(self.decks, key=lambda deck: abs(deck.landing[2] - offset[2]))
 
 
-# The open deck is clear above these offsets in the 18414 collision models.
+# Each landing has open sky above it in the 18414 collision models.
 AIRSHIPS = {
-    192241: Airship(1095, 8253, "horde", 30824, (33., 0., 30.79), 571, 950.),
-    192242: Airship(1094, 8254, "alliance", 30344, (13., 0., 20.79), 571, 950.),
-    204018: Airship(2222, 8254, None, 42684, (44., 6., 40.08), 646, 565.),
+    192241: Airship(1095, 8253, "horde", 571, 950., (AirshipDeck(30824, (33., 0., 30.79)),)),
+    192242: Airship(1094, 8254, "alliance", 571, 950., (AirshipDeck(30344, (13., 0., 20.79)),)),
+    204018: Airship(2222, 8254, None, 646, 565., (
+        AirshipDeck(42684, (44., 6., 40.08)),
+        AirshipDeck(43082, (13., 0., 20.79), ramp=(35., 0., 23.6)),
+    )),
 }
 
 

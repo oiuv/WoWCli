@@ -146,7 +146,8 @@ def snapshot(world, routes, entry=None):
             row.update(continuous=True, map_id=route.patrol_map)
         ship = AIRSHIPS.get(route.entry)
         if ship and route.track and route.display_id == ship.model:
-            row.update(boarding_method="flying_mount", onboard_npcs=[ship.npc], cruise_z=ship.cruise_z)
+            row.update(boarding_method="flying_mount", onboard_npcs=[d.npc for d in ship.decks],
+                       cruise_z=ship.cruise_z)
             if ship.faction:
                 row["required_faction"] = ship.faction
         result.append(row)

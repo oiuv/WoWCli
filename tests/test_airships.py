@@ -45,7 +45,7 @@ class AirshipTests(unittest.TestCase):
         self.world.play.objs[GUID].entry = route.entry
         info, = transports.snapshot(self.world, [route])
         self.assertNotIn("required_faction", info)
-        self.assertEqual((info["onboard_npcs"], info["cruise_z"]), ([42684], 565))
+        self.assertEqual((info["onboard_npcs"], info["cruise_z"]), ([42684, 43082], 565))
         self.assertTrue(info["continuous"])
         self.assertEqual(info["docks"], [])
         self.assertEqual(ship.map_id, 646)
@@ -66,8 +66,32 @@ class AirshipTests(unittest.TestCase):
         self.world.map_id = 571
         self.assertEqual(status("board"), "transport_route_unavailable")
 
+    def test_deck_selection_uses_height_at_the_cabin_and_in_the_doorway(self):
+        ship = AIRSHIPS[204018]
+        self.assertEqual(ship.deck_at((47., 9., 40.)).npc, 42684)
+        self.assertEqual(ship.deck_at((29., 8., 23.)).npc, 43082)
+        self.assertEqual(ship.deck_at((35., 0., 23.6)).npc, 43082)
+
+    def test_check_both_sides_of_the_cabin_ramp_before_moving(self):
+        visit = self.visit_on_deck((13., 0., 20.79))
+        visit.deck = AIRSHIPS[204018].decks[1]
+        point = (28.9, 7.9, 23.37)
+        first, last = [visit.deck.ramp], [(30.2, 6.2, 23.3)]
+        with patch.object(ships.deck, "supported_path", side_effect=[None, first, None]), \
+                patch.object(ships.deck, "walk") as walk:
+            self.assertEqual(visit.walk(point, 2.2), "deck_path_unavailable")
+            walk.assert_not_called()
+        with patch.object(ships.deck, "supported_path", side_effect=[None, first, last]), \
+                patch.object(ships.deck, "walk", return_value=None) as walk:
+            self.assertIsNone(visit.walk(point, 2.2))
+            self.assertEqual([c.args[1] for c in walk.call_args_list], [first, last])
+        with patch.object(ships.deck, "supported_path", side_effect=[None, first, last]), \
+                patch.object(ships.deck, "walk", return_value="movement_locked") as walk:
+            self.assertEqual(visit.walk(point, 2.2), "movement_locked")
+            self.assertEqual(walk.call_count, 1)
+
     def test_board_does_not_start_an_npc_visit(self):
-        self.visit_on_deck(self.ship.landing)
+        self.visit_on_deck(self.ship.decks[0].landing)
         with patch.object(ships.flight_route, "model_data", return_value=Mock()), \
                 patch.object(ships, "_open_deck", return_value=True), patch.object(ships.Visit, "npc") as npc:
             transport_ride.execute(self.world, ["192242", "board"])
@@ -111,7 +135,7 @@ class AirshipTests(unittest.TestCase):
         visit = self.visit_on_deck((41.47, 0., 25.19))
         with patch.object(visit, "walk", return_value=None) as walk:
             self.assertEqual(visit.depart(), "not_mounted")
-            walk.assert_called_once_with(self.ship.landing, 0.15)
+            walk.assert_called_once_with(self.ship.decks[0].landing, 0.15)
         self.world.leave_transport_natural.assert_not_called()
 
     def test_short_departure_keeps_passenger_aboard(self):
@@ -123,11 +147,11 @@ class AirshipTests(unittest.TestCase):
 
     def test_flight_status_projects_the_passenger_while_on_deck(self):
         from wowcli.gameplay.flying_mount import Flight
-        self.visit_on_deck(self.ship.landing)
+        self.visit_on_deck(self.ship.decks[0].landing)
         snapshot = Flight().snapshot(self.world, lambda: {"mounted": False})
-        self.assertEqual(snapshot["deck_position"], self.ship.landing)
+        self.assertEqual(snapshot["deck_position"], self.ship.decks[0].landing)
         self.assertEqual(snapshot["position_source"], "transport_estimate")
-        self.assertAlmostEqual(snapshot["position"][2], 645. + self.ship.landing[2])
+        self.assertAlmostEqual(snapshot["position"][2], 645. + self.ship.decks[0].landing[2])
 
     def test_predicts_the_rotating_deck_offset_at_arrival(self):
         track = SimpleNamespace(pose=lambda t: ((0, t / 500, 650.), math.pi / 2))
@@ -146,10 +170,28 @@ class AirshipTests(unittest.TestCase):
         self.assertEqual(ships._follow(point, base, 6), base)
 
     def test_deck_checks_both_floor_and_clear_space_above(self):
-        point = self.ship.landing
+        point = self.ship.decks[0].landing
         self.assertTrue(ships._open_deck(lambda a, b: a[2] - point[2], point))
         self.assertFalse(ships._open_deck(lambda a, b: None, point))
         self.assertFalse(ships._open_deck(lambda a, b: a[2] - point[2] - (5 if a[1] > 0 else 0), point))
+
+    def test_only_new_same_ship_teleport_at_loop_origin_can_continue_a_walk(self):
+        from dataclasses import replace
+        self.route = replace(self.route, entry=204018, docks=(), patrol_map=646)
+        self.world.map_id = 646
+        play = self.world.play
+        visit = self.visit_on_deck((14., 0., 20.))
+        play.pos_corrected = 1
+        arrival = dict(kind="same_map", transport_guid=GUID, map_id=646, position=(7014., 1500., 665.))
+        for change in ({"transport_guid": GUID + 1}, {"map_id": 571}, {"kind": "cross_map"},
+                       {"position": (7014., 1505., 665.)}):
+            play.teleport_arrival = dict(arrival, **change)
+            self.assertEqual(visit.blocked(), "character_unavailable")
+        play.teleport_arrival = arrival
+        self.assertIsNone(visit.blocked())
+        self.assertEqual(visit.correction, 1)
+        play.pos_corrected = 2
+        self.assertEqual(visit.blocked(), "character_unavailable")
 
     def test_position_correction_during_descent_does_not_attach(self):
         visit = ships.Visit(self.world, self.route, GUID, Mock(), time.monotonic() + 5)
