@@ -868,6 +868,25 @@ INSERT INTO areatrigger_scripts VALUES (702,'realm_specific_transfer');
         self.assertEqual([p.trigger.id for p in portals], [527, 542])
         self.assertEqual(portals[0].destination, (8380.56, 998.536, 29.1294))
 
+    def test_local_routes_keep_distinct_entrances_with_a_shared_return_point(self):
+        dump = """INSERT INTO areatrigger_teleport VALUES
+(4561,'Invasion Point',530,-3278.63,2831.31,123.01,0),
+(4562,'Second exit',530,-3278.63,2831.31,123.01,0),
+(5127,'Unverified return',0,2462.8,-5598.2,550.2,0),
+(5128,'West wing',0,2472.67,-5530.10,420.642,0),
+(4311,'Human base',534,4954,-1886.2,1326,0),
+(4312,'Orc base',534,5499.96,-2756.8,1488.96,0),
+(4313,'Night Elf base',534,5163.02,-3428.31,1627.61,0),
+(6215,'The Hatchery',1,4566.25,-2585.61,829.505,0);
+INSERT INTO areatrigger_scripts VALUES (4312,'custom_script');
+"""
+        with TemporaryDirectory() as root:
+            source = Path(root) / "world.sql"
+            source.write_text(dump, encoding="utf-8")
+            rows = [r for r in read_dump(source)["portals"] if r.get("same_map")]
+        self.assertEqual({r["trigger_id"] for r in rows}, {4561, 4562, 5128, 4311, 4313, 6215})
+        self.assertEqual(rows[0]["destination"], rows[1]["destination"])
+
     def test_local_trigger_uses_the_actual_volume_at_the_end_of_the_path(self):
         trigger = AreaTrigger(702, 0, (5., 0., 32.), 1, 0., (6., 9., 13.), 0.)
         tower = Portal(trigger, "Mage Tower", 0, (20., 0., 148.62))

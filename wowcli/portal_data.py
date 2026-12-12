@@ -28,12 +28,17 @@ VOLTARUS_EXITS = {5061, 5080}
 LOCAL_TRIGGER_MAPS = {
     527: 1, 542: 1,          # Darnassus and Rut'theran Village
     702: 0, 704: 0,          # Stormwind Mage Tower
+    4311: 534, 4312: 534, 4313: 534,  # Battle for Mount Hyjal camps
+    4523: 530, 4561: 530, 4562: 530,  # Socrethar's Seat and Invasion Point returns
     5051: 571, 5079: 571,    # Voltarus upper landings
+    5128: 0, 5130: 0, 5132: 0, 5134: 0,  # Ebon Hold upper floor to the four wings
+    5135: 0, 5136: 0, 5137: 0, 5138: 0,  # Lower floors and the ground
     5187: 571, 5190: 571,    # Garm's Rise and K3
     5339: 571, 5341: 571,    # Naxxanar, Breaking Through
     5879: 1, 5880: 1,        # Firelands Forgeworks
     5893: 1, 5895: 1,        # The Inner Spire
     5931: 1, 5937: 1,        # The Crucible of Flame
+    6215: 1,                  # The Hatchery
     6321: 0, 6322: 0,        # Badlands cliff and dock
     8886: 1064, 8887: 1064,  # Bleak Hollow
 }

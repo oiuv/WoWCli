@@ -171,6 +171,34 @@ also took an Alliance character through trigger 542, walked across
 Darnassus, and used portal 207995 to reach the Exodar. The two arrivals
 were reported as `same_map` and `cross_map`, in that order.
 
+### One-way passages
+
+Start near the appropriate entrance. Use `travel-route MAP X,Y,Z` to
+preview the approach and `travel-to MAP X,Y,Z` to follow it. Multiple
+entrances can lead to the same point. Look for `trigger_id` in the plan.
+
+| Map | Entrance | Trigger | Landing |
+| ---: | --- | ---: | --- |
+| 530 | Socrethar's Seat | 4523 | `4773.76,3451.27,105.15` |
+| 530 | Invasion Point returns | 4561, 4562 | `-3278.63,2831.31,123.01` |
+| 534 | Hyjal human camp | 4311 | `4954,-1886.2,1326` |
+| 534 | Hyjal orc camp | 4312 | `5499.96,-2756.8,1488.96` |
+| 534 | Hyjal night elf camp | 4313 | `5163.02,-3428.31,1627.61` |
+| 1 | The Hatchery | 6215 | `4566.25,-2585.61,829.51` |
+| 0 | Ebon Hold west | 5128 | `2472.67,-5530.10,420.642` |
+| 0 | Ebon Hold south | 5130 | `2397.37,-5581.06,420.643` |
+| 0 | Ebon Hold north | 5132 | `2522.45,-5605.7,420.642` |
+| 0 | Ebon Hold east | 5134 | `2448.02,-5655.82,420.643` |
+| 0 | Ebon Hold lower floor | 5135, 5136 | `2435.77,-5610.34,366.82` |
+| 0 | Ebon Hold west landing | 5137 | `2472.9,-5530.64,420.643` |
+| 0 | Ebon Hold to the ground | 5138 | `2415.16,-5733.04,153.922` |
+
+On the isolated 18414 realm, four characters confirmed all 15 entrances.
+The Hyjal camp tests started inside the raid. Ebon Hold on map 0 is
+separate from the starter zone on map 609. The return pads 5127, 5129,
+5131 and 5133 have no continuous path to their trigger volumes in the
+tested mesh. The planner omits them.
+
 ## Naxxanar
 
 Re-export `travel-portals.json` to use the three pairs of pads on map 571.
