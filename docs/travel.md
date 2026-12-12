@@ -187,6 +187,12 @@ returned to Blackrock Mountain through the native exit with
 reward state. After returning, the attuned character logged out. The
 unattuned character was in combat when the realm refused logout.
 
+## Ruby Sanctum
+
+Use [Halion's Twilight Portals](combat-state.md#halion-in-the-ruby-sanctum)
+to change realms during the encounter. Check the available direction with
+`halion status`.
+
 ## Sunwell Plateau
 
 Kalecgos's [Spectral Rifts](combat-state.md#kalecgoss-spectral-rift)

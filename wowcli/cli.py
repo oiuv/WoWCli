@@ -61,7 +61,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -1251,6 +1251,7 @@ class WorldClient:
         self.instance_progress = instance_progress.InstanceProgress()
         self.culling = culling.CrateProgress()
         self.violet_hold = violet_hold.Progress()
+        self.halion = halion.Corporeality()
         self.tortos_observations = tortos.Observations()
         self.chess_progress = chess.Progress()
         self.joust_duel = joust_duel.Duel(UF_UNIT_FACTION)
@@ -1896,11 +1897,12 @@ class WorldClient:
                 self.emit("dungeon_difficulty", mode=self.dungeon_difficulty)
         elif op == pvp.INIT_STATES:
             try:
-                if self.map_id in (culling.MAP_ID, violet_hold.MAP_ID):
+                if self.map_id in (culling.MAP_ID, violet_hold.MAP_ID, halion.MAP):
                     initial = world_states.decode_initial(ByteReader(body), self.map_id)
                     if initial is not None:
-                        tracker = self.culling if self.map_id == culling.MAP_ID else self.violet_hold
-                        tracker.observe(self, initial[1])
+                        trackers = {culling.MAP_ID: self.culling, violet_hold.MAP_ID: self.violet_hold,
+                                    halion.MAP: self.halion}
+                        trackers[self.map_id].observe(self, initial[1])
                 else:
                     self.pvp_match.receive_initial(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
@@ -1931,6 +1933,8 @@ class WorldClient:
                     self.culling.observe(self, {field: signed_value})
                 elif self.map_id == violet_hold.MAP_ID and field in violet_hold.FIELDS:
                     self.violet_hold.observe(self, {field: signed_value})
+                elif self.map_id == halion.MAP and field in halion.FIELDS:
+                    self.halion.observe(self, {field: signed_value})
                 if field in WORLD_STATES:
                     name = WORLD_STATES[field]
                     if self.world_states.get(field) != value:
@@ -2117,6 +2121,7 @@ class WorldClient:
             self.instance_progress.reset()
             self.culling.reset()
             self.violet_hold.reset()
+            self.halion.reset()
             self.chess_progress.reset()
             self.joust_duel.reset()
             self.loot_rolls.leave_map()
@@ -4382,6 +4387,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "spirit-kings":
         spirit_kings.execute(w, rest, UF_GO_BYTES_1)
         return
+    if verb == "halion":
+        halion.execute(w, rest)
+        return
     if verb == "kalecgos":
         kalecgos.execute(w, rest)
         return
@@ -5306,6 +5314,8 @@ def _session_budget(args_cli, steps, catalog=None):
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
+        if verb == "halion" and len(parts) > 1 and parts[1] in halion.PORTALS:
+            t = halion.TIMEOUT
         if verb == "kalecgos" and parts[1:2] == ["enter"]:
             t = kalecgos.TIMEOUT
         if verb == "high-seas" and parts[1:2] == ["zip"]:
