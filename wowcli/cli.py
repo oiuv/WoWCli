@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
+from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
 from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -4733,6 +4733,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in mail.COMMANDS:
         positional, options = _kv_split(rest)
         mail.execute(w, packed_guid, verb, positional, options, UF_PLAYER_COINAGE)
+        return
+    if verb in bank_moves.COMMANDS:
+        fields = (UF_PLAYER_BYTES_2, UF_PLAYER_INV_SLOTS, UF_CONTAINER_NUM_SLOTS, UF_ITEM_DYNAMIC_FLAGS)
+        bank_moves.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, fields, rest)
         return
     if verb in bank.COMMANDS:
         fields = (UF_PLAYER_BYTES_2, UF_PLAYER_INV_SLOTS, UF_CONTAINER_NUM_SLOTS)

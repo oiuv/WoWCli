@@ -39,6 +39,43 @@ An ordinary character on an isolated build 18414 realm unlocked slot
 both left the balance unchanged. After relogging, the slot was still
 available and slot 68 cost 1 gold.
 
+## Move to a specific slot
+
+Use `bank-move BANKER_ENTRY FROM_BAG FROM_SLOT TO_BAG TO_SLOT [bind=1]`
+when the destination matters. Choose a free slot. The command moves the
+whole stack and checks that the same GUID and count arrived. Use
+`bank-deposit` or `bank-withdraw` to let the server choose a slot.
+
+| Location | Bag | Slot |
+| --- | --- | --- |
+| Backpack | 255 | 23–38 |
+| Carried bag | 19–22 | Starts at 0 |
+| Main bank | 255 | 39–66 |
+| Unlocked bank bag mount | 255 | 67–73 |
+| Inside an installed bank bag | 67–73 | Starts at 0 |
+
+For example, with an empty bag at 19/4 and the first bank bag slot
+unlocked, install the bag, store a stack, retrieve it and remove the bag.
+
+```text
+bank-move 2456 19 4 255 67
+bank-move 2456 255 30 67 2
+bank-list 2456
+bank-move 2456 67 2 255 39
+bank-move 2456 255 39 255 30
+bank-move 2456 255 67 19 4
+```
+
+Empty the bag before removing it. If `bank_move.status` is `would_bind`,
+review the item and repeat with `bind=1` only if you want it soulbound.
+For `inventory_changed` or `unconfirmed`, check both lists again.
+
+On the isolated realm a six-slot Linen Bag retained four Linen Cloth
+in slot 2 across a relog. The client blocked removal until the bag was
+empty. Installing a Netherweave Bag required confirmation the first
+time. It provided 16 slots and stayed bound after removal. Reinstalling
+it required no further confirmation.
+
 ## Live check
 
 An ordinary level 5 character walked from Goldshire to the Stormwind bank and

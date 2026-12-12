@@ -299,7 +299,7 @@ verb in `wowcli/cli.py`.
 | Guild administration | `guild-ranks`, `guild-rank-add`, `guild-rank-edit`, `guild-rank-move`, `guild-rank-delete`, `guild-disband`. [Guild administration guide](docs/guild-administration.md) |
 | In-game calendar | `calendar-list`, `calendar-create`, `calendar-invite`, `calendar-rsvp`, `calendar-signup`. [Calendar guide](docs/calendar.md) |
 | Guild Finder | `guild-find`, `guild-recruit-post`, `guild-recruits`. [Guild Finder guide](docs/guild-finder.md) |
-| Personal bank | `bank-list`, `bank-buy-slot`, `bank-deposit`, `bank-withdraw`. [Personal bank and bag slots](docs/bank.md) |
+| Personal bank | `bank-list`, `bank-buy-slot`, `bank-deposit`, `bank-withdraw`, [`bank-move`](docs/bank.md#move-to-a-specific-slot). [Personal bank and bag slots](docs/bank.md) |
 | Guild bank | `guild-bank`, item and money transfers, tab purchases and voucher redemption, tab notes and logs. [Guild bank guide](docs/guild-bank.md) |
 | Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/contacts.md#chat-channels) |
 | Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/contacts.md#find-online-players) |

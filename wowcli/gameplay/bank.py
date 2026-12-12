@@ -150,6 +150,18 @@ def buy_slot(world, encode, npc, bytes_field, confirmation):
     return dict(result, status="unconfirmed")
 
 
+def open_at(world, encode, npc_flags, command, args, entry):
+    if world.play.is_dead():
+        raise ValueError("the player must be alive")
+
+    npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
+                                 pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & BANKER_FLAG))
+    if npc is None:
+        raise ValueError("banker is no longer visible")
+    _open(world, encode, npc)
+    return npc
+
+
 def execute(world, encode, npc_flags, command, args, fields):
     listing = command == "bank-list"
     buying = command == "bank-buy-slot"
@@ -166,14 +178,7 @@ def execute(world, encode, npc_flags, command, args, fields):
         bag, slot = (int(value) for value in args[1:])
         if not (0 <= bag <= 255 and 0 <= slot <= 255):
             raise ValueError("bag and slot must be between 0 and 255")
-    if world.play.is_dead():
-        raise ValueError("the player must be alive")
-
-    npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
-                                 pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & BANKER_FLAG))
-    if npc is None:
-        raise ValueError("banker is no longer visible")
-    _open(world, encode, npc)
+    npc = open_at(world, encode, npc_flags, command, args, entry)
     if listing:
         items = [dict(inventory.describe_item(world, guid, item_entry, count), bag=b, slot=s)
                  for b, s, guid, item_entry, count in world.play.bank_inventory()]
