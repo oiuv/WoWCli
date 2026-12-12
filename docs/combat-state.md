@@ -63,6 +63,19 @@ The same rotation checks the player's `UNIT_FIELD_AURA_STATE` for Judgment
 has no seal. It uses Victory Rush only when the warrior receives the
 required state, which can end as soon as the spell is used.
 
+For spells with a known mana or focus cost, automatic combat checks
+[`spell-cost`](#check-a-spells-resource-cost) before casting. When short,
+it considers the next spell without starting a cooldown or a failure
+delay. Missing tables, unsupported costs and unobserved power slots
+leave spell selection unchanged. Manual casts still go to the realm.
+
+On the local realm, a hunter with 13 focus used Steady Shot while
+Arcane Shot required 30. In a longer fight the hunter resumed Arcane
+Shot after Steady Shot. An unspecialized paladin started a fight at
+6,074 mana, below the 9,000 needed for Crusader Strike. Judgment and
+Hammer of Wrath each landed twice and the character finished the fight.
+Neither character received a resource rejection (result 88) in these checks.
+
 Automatic combat stops its own repeated cast when a fight ends. This
 also applies on target loss, retreat or timeout. A hunter can continue
 to another target without a separate cancellation command. On the local

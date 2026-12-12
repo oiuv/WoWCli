@@ -10,7 +10,8 @@ from wowcli.gameplay import rotation
 class RotationTests(unittest.TestCase):
     def setUp(self):
         self.world = SimpleNamespace(char_guid=12, cast=Mock())
-        self.play = cli.PlayState(self.world)
+        self.world.play = self.play = cli.PlayState(self.world)
+        self.world.client_catalog = SimpleNamespace(spell_power=Mock(side_effect=FileNotFoundError))
         self.play.objs[12] = cli.TrackedObject(12, 4)
         self.play.me().fields[cli.UF_UNIT_POWER] = 700
         self.target = cli.TrackedObject(24, 3)
@@ -115,6 +116,48 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(self.play.fight("kill", [], self.target.guid, 10), ("cast", 75))
         self.assertEqual(self.world.cancel_auto_repeat.call_count, 2)
         self.assertFalse(self.play.auto_shot)
+
+    def test_hunter_uses_steady_shot_and_resumes_arcane_shot_at_exact_cost(self):
+        self.play.char_class = 3
+        self.play.known_spells = {3044, 56641}
+        self.world.client_catalog.spell_power.side_effect = lambda spell, cls: (
+            (0, 2, 30, 0., ()) if spell == 3044 else None)
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_POWER] = 100
+        fields[cli.UF_UNIT_POWER] = 29
+        self.assertEqual(self.play.rotation_step(self.target, 14.), ("cast", 56641))
+        self.assertNotIn(3044, self.play.spell_cd)
+        self.play.gcd_until = 0.
+        fields[cli.UF_UNIT_POWER] = 30
+        self.assertEqual(self.play.rotation_step(self.target, 14.), ("cast", 3044))
+
+    def test_mana_cost_uses_current_modifier_without_backoff_when_short(self):
+        self.play.char_class = 2
+        self.play.known_spells = {35395}
+        lookup = self.world.client_catalog.spell_power
+        lookup.side_effect = None
+        lookup.return_value = (0, 0, 0, 15., (47,))
+        self.play.me().fields.update({cli.UF_UNIT_POWER: 1800, cli.UF_UNIT_MAX_POWER: 60000,
+                                      cli.UF_OBJECT_END + 0x076: 60000})
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.world.cast.assert_not_called()
+        self.assertNotIn(35395, self.play.spell_cd)
+        self.play.combat.spell_costs.multipliers[47] = .19999998807907104
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 35395))
+        lookup.assert_called_once_with(35395, 2)
+
+    def test_unknown_mana_or_missing_client_tables_keep_the_spell_available(self):
+        self.play.char_class = 2
+        self.play.known_spells = {35395, 20271}
+        self.play.me().fields.pop(cli.UF_UNIT_POWER)
+        self.play.me().fields.update({cli.UF_UNIT_MAX_POWER: 60000,
+                                      cli.UF_OBJECT_END + 0x076: 60000,
+                                      cli.UF_UNIT_AURA_STATE: 16})
+        self.world.client_catalog.spell_power.side_effect = [(0, 0, 0, 15., (47,)), FileNotFoundError]
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 35395))
+        self.play.gcd_until = 0.
+        self.play.me().fields[cli.UF_UNIT_POWER] = 1
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 20271))
 
     def test_target_eligibility_preserves_the_rage_check(self):
         self.play.char_class = 1

@@ -44,6 +44,15 @@ _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging 
 _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
 
 
+def power_ready(world, spell, unit_start):
+    """Skip a spell only when the current mana or focus is known to fall short."""
+    play = world.play
+    if play.char_class not in (2, 3, 5, 7, 8, 9, 11):
+        return True
+    estimate = play.combat.spell_costs.estimate(world, spell, unit_start)
+    return estimate.get("power_type") not in (0, 2) or estimate.get("sufficient") is not False
+
+
 def caster_ready(spell, caster_state):
     required = _CASTER_STATES.get(spell)
     return required is None or bool(caster_state & required)
