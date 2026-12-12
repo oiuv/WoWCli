@@ -53,6 +53,7 @@ LINKED_TABLES = {
     "faction": "Faction.dbc",
     "talent": "Talent.dbc",
     "glyph": "GlyphProperties.dbc",
+    "glyph-slot": "GlyphSlot.dbc",
     "specialization": "ChrSpecialization.dbc",
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
@@ -637,6 +638,44 @@ class ClientCatalog:
             raise ValueError("expected the four-column GlyphProperties.dbc from build 18414")
         row = table.records.get(glyph_id)
         return table.number(row, 1) if row is not None else None
+
+    @cached_property
+    def glyph_slots(self):
+        table, _ = self._table("glyph-slot")
+        if table.fields != 3:
+            raise ValueError("expected the three-column GlyphSlot.dbc from build 18414")
+        return {key: table.number(row, 1) for key, row in table.records.items()}
+
+    @cached_property
+    def glyph_applications(self):
+        effects, _ = self._table("spell-effects")
+        props, _ = self._table("glyph")
+        if effects.fields != 30 or props.fields != 4:
+            raise ValueError("expected build 18414 spell effects and glyph properties")
+        result = {}
+        for row in effects.records.values():
+            if effects.number(row, 2) != 74 or effects.number(row, 1):  # APPLY_GLYPH, base difficulty
+                continue
+            glyph = effects.number(row, 13)
+            if not glyph or glyph not in props.records:  # Clearing spells have no glyph.
+                continue
+            record = props.records[glyph]
+            result[effects.number(row, 27)] = (glyph, props.number(record, 1), props.number(record, 2))
+        return result
+
+    def glyph_item(self, item_id):
+        table, _ = self._table("item")
+        row = table.records.get(item_id)
+        if table.fields != 134:
+            raise ValueError("expected the 134-column Item-sparse.db2 from build 18414")
+        # The teaching spell (483) points at the learned spell in the next slot.
+        if row is None or table.number(row, 69) != 483 or table.number(row, 75) != 6:
+            return None
+        spell = table.number(row, 70)
+        if spell not in self.glyph_applications:
+            return None
+        return {"spell_id": spell, "required_level": table.number(row, 14),
+                "class_mask": table.number(row, 11), "item_name": table.text(row, 100)}
 
     def specialization_choices(self, class_id):
         table, _ = self._table("specialization")

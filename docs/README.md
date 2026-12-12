@@ -14,7 +14,7 @@ tracks verified behavior and known realm issues.
 ## Gameplay
 
 - [Find and complete quests](quest-discovery.md) · [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
-- [Character sheet](combat-state.md#character-sheet) · [Talents and specializations](talents.md) · [Achievements](achievements.md) · [Reputation](reputation.md)
+- [Character sheet](combat-state.md#character-sheet) · [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
 - [Combat](combat-state.md) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar) · [Hunter pets](hunter-pets.md) · [Death and recovery](death-recovery.md)
 - [Battle Pet Journal](battle-pet-journal.md) · [Wild pet battles and capture](wild-pet-battle.md)
 - [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)

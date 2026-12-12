@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import knockback, npc_approach, object_opening, pvp_sewers
+from wowcli.gameplay import glyphs, knockback, npc_approach, object_opening, pvp_sewers
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -4460,6 +4460,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in specializations.COMMANDS:
         specializations.execute(w, UF_UNIT_LEVEL, UF_PLAYER_LOOT_SPEC_ID, verb, rest)
         return
+    if verb in glyphs.COMMANDS:
+        glyphs.execute(w, verb, rest, UF_UNIT_LEVEL, UF_PLAYER_GLYPH_SLOTS, UF_PLAYER_GLYPH_SLOTS_ENABLED)
+        return
     if verb in talents.COMMANDS:
         talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, verb, rest)
         return
@@ -6767,6 +6770,8 @@ UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
+UF_PLAYER_GLYPH_SLOTS = UF_UNIT_END + 0x700
+UF_PLAYER_GLYPH_SLOTS_ENABLED = UF_UNIT_END + 0x70C
 UF_PLAYER_LOOT_SPEC_ID = UF_UNIT_END + 0x720
 UF_GO_CREATED_BY = UF_OBJECT_END + 0x000
 UF_GO_FLAGS = UF_OBJECT_END + 0x003

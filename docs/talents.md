@@ -17,6 +17,37 @@ realm sends a talent update containing the requested ID. A repeated selection re
 With no local `Talent.dbc`, the realm's talent groups and selected IDs remain visible.
 Extract the table before using `talent-learn`.
 
+## Learn a glyph
+
+Use `glyphs` to inspect the active group's six slots, the character's
+`known` glyph spells and the teaching `items` in carried bags. The realm
+supplies slot order and unlocks. Slot numbers start at 0 and match the
+order of `glyph_ids` in `talents`. An empty socket has `glyph_id: null`.
+
+For example, a warrior carrying a Glyph of Long Charge can learn it with
+the item ID, then find the resulting spell in the list.
+
+```text
+glyphs
+glyph-learn 43397
+glyphs
+```
+
+The `glyph_learn_result` reports `learned` only after a book update and
+a decrease in the carried count. Check both before retrying an
+`unconfirmed` result. A blocked item reports `wrong_class`,
+`level_required` or `already_known` without using the item. Learning
+a glyph leaves the active slots unchanged.
+
+Use build 18414 `GlyphSlot.dbc`, `GlyphProperties.dbc`, `SpellEffect.dbc`,
+`Spell.dbc` and `Item-sparse.db2` in the active data directory.
+
+On an isolated 18414 realm, a warrior learned Long Charge (spell 58278)
+and Gushing Wound (58279). A paladin learned Double Jeopardy (55003).
+After relogging, both characters retained the spells and one copy of
+item 43397 each. The warrior had tried to learn a duplicate and the
+paladin had tried to learn the warrior's glyph.
+
 ## Combat and loot specialization
 
 | Command | Effect |
