@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import glyphs, item_info, knockback, npc_approach, object_opening, pvp_sewers, vendor_sales
+from wowcli.gameplay import gear_up, glyphs, item_info, knockback, npc_approach, object_opening, pvp_sewers, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -6890,42 +6890,6 @@ def db_spawns(kind, entry, map_id):
     return pts
 
 
-def db_items(entries):
-    """Optional read-only item facts for gear-up , the way a real client knows them from its item cache:
-    {entry: (class, subclass, InventoryType, ItemLevel, RequiredLevel, ContainerSlots, Quality, SellPrice)} from item_template, via the
-    same MOP_MYSQL_BIN / MOP_DB_* settings as db_spawns. {} when they are not set. Never writes."""
-    mysql = os.environ.get("MOP_MYSQL_BIN")
-    db = os.environ.get("MOP_DB_WORLD")
-    ids = sorted({int(e) for e in entries if int(e) > 0})
-    if not mysql or not db or not ids:
-        return {}
-    query = ("SELECT entry, class, subclass, InventoryType, ItemLevel, RequiredLevel, ContainerSlots, Quality, SellPrice FROM item_template "
-             "WHERE entry IN (%s)" % ",".join(str(i) for i in ids))
-    cmd = [mysql, "-h", os.environ.get("MOP_DB_HOST", "127.0.0.1"), "-P", os.environ.get("MOP_DB_PORT", "3306"),
-           "-u", os.environ.get("MOP_DB_USER", ""), "-N", "-B", db, "-e", query]
-    env = dict(os.environ)
-    if os.environ.get("MOP_DB_PASS") is not None:
-        env["MYSQL_PWD"] = os.environ["MOP_DB_PASS"]
-    try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=15, env=env).stdout
-    except (OSError, subprocess.SubprocessError) as exc:
-        log("db_items: lookup failed (%s)" % exc)
-        return {}
-    res = {}
-    for line in out.splitlines():
-        try:
-            v = [int(x) for x in line.split("\t")[:9]]
-        except ValueError:
-            continue
-        res[v[0]] = tuple(v[1:])
-    return res
-
-
-# gear-up: InventoryType -> candidate equipment slots (5.4.8: ranged weapons go in the main hand)
-GEAR_SLOTS = {1: (0,), 2: (1,), 3: (2,), 5: (4,), 20: (4,), 6: (5,), 7: (6,), 8: (7,), 9: (8,), 10: (9,),
-              11: (10, 11), 12: (12, 13), 16: (14,), 13: (15,), 17: (15,), 21: (15,), 15: (15,), 26: (15,),
-              25: (15,), 22: (16,), 14: (16,), 23: (16,)}
-
 def po_read_values(r):
     """Read static fields and packed dynamic tabs from a values update."""
     nb = r.u8()
@@ -7486,10 +7450,6 @@ class PlayState:
             return None
         equipped = inventory.equipment_slots(self, UF_PLAYER_INV_SLOTS)
         return inventory.carried_space(self, self.inventory(), equipped)["free"]
-
-    def _sell_item(self, vendor_guid, guid, count):
-        self.w.send_packet(merchant.SELL, merchant.sell_packet(BitWriter, vendor_guid, guid, count))
-        self.w.pump(0.3)
 
     def find_item(self, entry):
         for b, s, g, e, c in self.inventory():
@@ -9570,7 +9530,8 @@ def run_play_verb(w, args_cli, verb, rest):
         return False
     args = list(rest)
     sale = vendor_sales.parse(args, pos, kv) if verb == "sell" else None
-    preview = bool(sale and sale.preview)
+    gear = gear_up.parse(args, kv) if verb == "gear-up" else None
+    preview = bool((sale and sale.preview) or (gear and gear.preview))
     ps.cur_near = _xyz(kv["near"]) if "near" in kv else None
     # HEADLESS_CAREFUL_WITHIN=R (opt-in): the default within= for every step (0 = the old "prefer 25 yd of near=, else any" pick,
     # which spread-out targets such as the 24954 children and the 25024 paratroopers need)
@@ -10373,81 +10334,13 @@ def run_play_verb(w, args_cli, verb, rest):
             ps.stuck(verb, args, "%s item=%d have=%d" % (result["status"], item, result["total"]), quest)
         ps.ok(verb, args, "have=%d quest=%s" % (result["total"], ps.quest_state_str(quest)))
     elif verb == "gear-up":
-        # gear-up - , what a player does after a turn-in: put empty bag slots to use (equip carried bags) and wear
-        # bag items that are upgrades (higher item level for the slot, usable at this level), each by CMSG_AUTOEQUIP_ITEM
-        # like a right-click. Item facts come from the optional read-only db_items lookup; without it this is a no-op.
-        me_ = ps.me()
-        level = me_.u32(UF_UNIT_LEVEL) if me_ is not None else 0
-        worn = {}
-        if me_ is not None:
-            for es in range(23):
-                g = me_.u64(UF_PLAYER_INV_SLOTS + 2 * es)
-                if g:
-                    worn[es] = getattr(ps.objs.get(g), "entry", 0)
-        bag_items = ps.inventory()
-        facts = db_items([e for e in worn.values()] + [e for _b, _s, _g, e, _c in bag_items])
-        if not facts:
-            ps.ok(verb, args, "no-item-facts (set MOP_MYSQL_BIN / MOP_DB_*)")
-            return True
-        done = []
-        for b, s_, g, e, _c in bag_items:
-            f = facts.get(e)
-            if not f:
-                continue
-            cls, sub, inv, ilvl, req, cslots = f[:6]
-            if req > level:
-                continue
-            if cls == 1 and inv == 18 and cslots > 0:            # a bag: only while a bag slot is empty
-                if len([es for es in range(19, 23) if es in worn]) >= 4:
-                    continue
-            elif cls in (2, 4) and inv in GEAR_SLOTS:
-                if cls == 2 and inv in (15, 25, 26) and sub in (2, 3, 16, 18) and (ps.char_class or 0) != 3:
-                    # a bow, gun, crossbow or thrown weapon goes in the main hand in 5.4.8; only a
-                    # hunter fights with one - a warrior that wore a higher-level Compact Shotgun had Mortal Strike and
-                    # Heroic Strike fail EQUIPPED_ITEM_CLASS (31) and died swinging bare-handed
-                    continue
-                cur = [facts.get(worn.get(es, 0), (0, 0, 0, 0, 0, 0))[3] if worn.get(es) else -1 for es in GEAR_SLOTS[inv]]
-                if min(cur) >= ilvl:
-                    continue
-            else:
-                continue
-            w.send_packet(equipment.AUTO_EQUIP_ITEM, struct.pack("<BB", s_, b))
-            log("gear-up: CMSG_AUTOEQUIP_ITEM bag=%d slot=%d item=%d (ilvl %d)" % (b, s_, e, ilvl))
-            ps._wait(lambda: all(gg != g for _b2, _s2, gg, _e2, _c2 in ps.inventory()), 3.0)
-            if all(gg != g for _b2, _s2, gg, _e2, _c2 in ps.inventory()):
-                done.append(e)
-                me_ = ps.me()                                      # refresh what is worn for the next comparisons
-                worn = {}
-                for es in range(23):
-                    gw = me_.u64(UF_PLAYER_INV_SLOTS + 2 * es) if me_ is not None else 0
-                    if gw:
-                        worn[es] = getattr(ps.objs.get(gw), "entry", 0)
-                        facts.setdefault(worn[es], facts.get(worn[es], (0, 0, 0, 0, 0, 0)))
-        # bags nearly full (fewer than junk-below=4 free slots) -> sell grey items at a vendor within 60 yd, if one is
-        # in sight (the quest hubs have one); junk-below=0 turns it off
-        sold = 0
-        free_slots = ps.free_bag_slots()
-        if free_slots is not None and free_slots < int(kv.get("junk-below", 4)):
-            facts = db_items([e for _b, _s, _g, e, _c in ps.inventory()])
-            junk = [(g, c) for _b, _s, g, e, c in ps.inventory() if e in facts and facts[e][6] == 0 and facts[e][7] > 0]
-            vendors = [o for o in ps.objs.values() if o.typeid == 3 and o.alive() and o.u32(UF_UNIT_NPC_FLAGS) & 0x80
-                       and o.position() and _d3(o.position(), w.pos) <= 60.0]
-            if junk and vendors:
-                vend = min(vendors, key=lambda o: _d3(o.position(), w.pos))
-                back = tuple(w.pos)
-                ps.walk_to(lambda: vend.position(), 3.0, verb, args, timeout=60, stuck_s=15)
-                ps.face(vend.position())
-                w.gossip_hello(vend.guid)
-                w.pump(1.0)
-                for g, c in junk:
-                    ps._sell_item(vend.guid, g, c)
-                    sold += 1
-                w.pump(1.0)
-                log("gear-up: sold %d junk item(s) to %s, %s bag slots free" % (sold, vend.short(), ps.free_bag_slots()))
-                ps.walk_to(lambda: back, 2.0, verb, args, timeout=60, stuck_s=15)
-            elif junk:
-                log("gear-up: bags nearly full (%d free) and no vendor in sight" % free_slots)
-        ps.ok(verb, args, "equipped=%s sold=%d" % (",".join(str(x) for x in done) or "-", sold))
+        result = gear_up.execute(w, BitWriter, packed_guid, args, gear, UF_PLAYER_INV_SLOTS, UF_PLAYER_SKILLS,
+                                 (UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY),
+                                 (UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE, UF_PLAYER_BUYBACK_PRICE))
+        if result["status"] not in ("equipped", "unchanged", "preview"):
+            ps.stuck(verb, args, result["status"], quest)
+        sold = (result["cleanup"] or {}).get("sold_stacks", 0)
+        ps.ok(verb, args, "equipped=%s sold=%d" % (",".join(map(str, result["equipped"])) or "-", sold))
     elif verb == "spec":
         result = specializations.legacy_select(w, UF_UNIT_LEVEL, pos)
         ps.ok(verb, args, "tab=%d status=%s" % (result["tab"], result["status"]))

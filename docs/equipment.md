@@ -56,6 +56,41 @@ increase for item 10045 over their starting pants. Only the warrior saw a
 class restriction for White Tiger Legguards (85320). The GUID and slot
 lookups matched for each character's chest item.
 
+## Choose gear from the bags
+
+Start with `gear-up preview=1`. Read the `gear_up` event's `moves` for
+the exact item GUID, current occupant and target slot. Check `skipped` for
+reasons such as `class`, `proficiency`, `no_upgrade` or `bind_on_equip`.
+Run `gear-up` to recompute and apply the changes.
+
+- Empty bag slots take the largest general-purpose bags first. Equipped
+  bags stay in place.
+- Ordinary gear is ranked by item level. For rings and trinkets the weaker
+  slot is considered first. The comparison does not score stats for a spec.
+  The client preserves heirlooms and avoids conflicting hand choices.
+- Unbound bind-on-equip items stay in the bags by default. Add `bind=1`
+  to both preview and execution to include them. Equipping can permanently
+  bind those items.
+- Each move checks the original bag position and current occupant before
+  sending. The item GUID must appear in the requested slot. A refusal,
+  changed position or missing confirmation stops further moves. Earlier
+  successes remain in `equipped`.
+
+Sales are opt-in, including for clients configured with a world database.
+For example, `gear-up junk-below=4` checks free space **after** equipping.
+With fewer than four slots free, it looks for a vendor within 60 yards,
+[sells eligible grey items](npc-services.md#selling-whole-stacks) and tries
+to return. The `cleanup` field reports that separate result. A preview
+never walks, equips or sells. Use `sell VENDOR junk preview=1` to review
+the current sale candidates separately.
+
+On a local build 18414 realm, a warrior equipped eight- and six-slot
+bags, boots, pants and bracers. A repeat run changed nothing. The
+bind-on-equip chest required `bind=1`. Relogging preserved both bags,
+the equipped items and the binding. A new ring replaced only the weaker
+ring. With 17 slots free, a cleanup threshold of 17 kept all items,
+while 18 sold three grey stacks for 156 copper.
+
 ## Gear sets
 
 Use `gear-sets` to list up to ten sets saved on this character. Each

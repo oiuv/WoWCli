@@ -208,7 +208,7 @@ COMMAND_HELP = {
                   "upgrade-item NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]",
                   "repair-list", "repair-item NPC_ENTRY EQUIPMENT_SLOT", "repair-item NPC_ENTRY BAG SLOT",
                   "repair-all NPC_ENTRY",
-                  "gear-up [junk-below=N]", "repair NPC_ENTRY"],
+                  "gear-up [preview=1] [bind=1] [junk-below=N]", "repair NPC_ENTRY"],
     "Bank": ["bank-list BANKER_ENTRY", "bank-deposit BANKER_ENTRY BAG SLOT", "bank-withdraw BANKER_ENTRY BAG SLOT"],
     "Combat pets": ["combat-pet", "hunter-pets", "hunter-tame CREATURE_ENTRY", "hunter-call SLOT",
                     "hunter-dismiss", "hunter-rename NAME", "hunter-mend", "hunter-revive",
