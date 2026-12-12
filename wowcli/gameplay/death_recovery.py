@@ -14,6 +14,7 @@ DEATH_RELEASE_LOCATION = 0x1063
 CORPSE_RECLAIM_DELAY = 0x022A
 REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY}
 COMMANDS = {"death-state", "release-spirit", "corpse-location", "corpse-return", "corpse-reclaim"}
+WATER_WALKING = 0x04000000
 RECLAIM_RADIUS = 39.0
 RETURN_RANGE = 30.0
 
@@ -113,7 +114,7 @@ class DeathRecovery:
             return "timed_out"
         return "released" if self.state(world) == "ghost" else "resurrected"
 
-    def return_or_reclaim(self, world, verb, timeout):
+    def return_or_reclaim(self, world, verb, timeout, *, via=None):
         state = self.state(world)
         if state != "ghost":
             return state
@@ -128,6 +129,10 @@ class DeathRecovery:
             return "corpse_on_other_map" if world.pos is not None else "position_unavailable"
         if verb == "corpse-return":
             if distance >= RECLAIM_RADIUS:
+                if via == "water":
+                    from wowcli.gameplay import high_seas_ghost
+                    result = high_seas_ghost.return_to_ship(world, self.corpse.position, timeout)
+                    return result if self.state(world) == "ghost" else "resurrected"
                 goal = self.corpse.position
                 result = world.play.walk_to(lambda: goal, RETURN_RANGE, verb, [], timeout=timeout, fail="return",
                                             abort_fn=lambda: not world.play.is_ghost())
@@ -149,8 +154,9 @@ class DeathRecovery:
 
     def execute(self, world, verb, args, options):
         is_return = verb == "corpse-return"
-        if args or options.keys() - ({"timeout"} if is_return else set()):
-            raise ValueError("usage: " + verb + (" [timeout=SECONDS]" if is_return else ""))
+        if (args or options.keys() - ({"timeout", "via"} if is_return else set())
+                or options.get("via") not in (None, "water")):
+            raise ValueError("usage: " + verb + (" [via=water] [timeout=SECONDS]" if is_return else ""))
         timeout = float(options.get("timeout", 300))
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("corpse-return timeout must be finite and positive")
@@ -162,5 +168,5 @@ class DeathRecovery:
         elif verb == "corpse-location":
             status = self.query(world)
         else:
-            status = self.return_or_reclaim(world, verb, timeout)
+            status = self.return_or_reclaim(world, verb, timeout, via=options.get("via"))
         emit_data(world, verb.replace("-", "_") + "_result", dict(self.snapshot(world), status=status))

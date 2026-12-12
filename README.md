@@ -302,7 +302,7 @@ verb in `wowcli/cli.py`.
 | NPC conversations | `gossip-open ENTRY [go=1]`, `gossip-menu`, `gossip-choose ID\|text="TEXT" [revision=N]`. [NPC conversations](docs/gossip.md) |
 | Loot | `open-item BAG SLOT [timeout=SECONDS]`, `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `loot-rolls`, `loot-roll`, `bonus-rolls`, `bonus-roll OFFER_ID confirm=1`, `loot-master-list [LOOT_GUID]`, `master-give LOOT_GUID SLOT NAME_OR_GUID`. [Loot guide](docs/loot.md) |
 | Currencies | `currencies [NAME_OR_ID]`. [Currency balances](docs/currencies.md) |
-| Death recovery | `death-state`, `release-spirit`, `corpse-location`, `corpse-return`, `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |
+| Death recovery | `death-state`, `release-spirit`, `corpse-location`, `corpse-return [via=water] [timeout=SECONDS]`, `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |
 | Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |
 | Archaeology | `archaeology-state`, `archaeology-survey`, `archaeology-loot`, `archaeology-solve PROJECT_ID [keystones=N]`, `archaeology-history`. [Archaeology guide](docs/archaeology.md) |

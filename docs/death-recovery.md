@@ -7,7 +7,7 @@ Use these commands in an ordinary player session.
 | `death-state` | Shows whether the character is alive, dead, or a ghost. Also shows the observed graveyard, corpse distance, and remaining reclaim delay when available. |
 | `release-spirit` | Releases a dead character and waits for the realm to mark it as a ghost. |
 | `corpse-location` | Queries the realm for the corpse. The reply includes coordinates and both map IDs. For an instance corpse, the displayed map can be the entrance map. |
-| `corpse-return [timeout=SECONDS]` | As a ghost, uses normal path movement to reach reclaim range on the same map. A corpse on another map is reported with its location. |
+| `corpse-return [via=water] [timeout=SECONDS]` | As a ghost, uses normal path movement to reach reclaim range on the same map. A corpse on another map is reported with its location. |
 | `corpse-reclaim` | Requests resurrection in range after the reported delay has elapsed. It returns `resurrected` when the character is observed alive. |
 
 After releasing, run `corpse-location` and `corpse-return`. If `corpse-reclaim`
@@ -19,6 +19,30 @@ use the existing `spirit-healer [ENTRY]` command.
 
 In [Battle on the High Seas](scenarios.md#battle-on-the-high-seas),
 `corpse-return` reports `no_path` if the deck ends before the corpse.
+
+### Returning across the water
+
+In **Battle on the High Seas** (map `1099`), a ghost on the distant
+graveyard ship can reach a body near the starting ship's net. Use the
+following sequence when the ordinary deck route reports `no_path`.
+
+```text
+corpse-location
+corpse-return via=water timeout=90
+corpse-reclaim
+```
+
+Check for `in_range` before reclaiming. The route uses the water walking
+granted to a released ghost. It checks the jump and the sea surface
+against the extracted maps and collision models before leaving the deck.
+`corpse_return_progress` reports `on_water` after landing. The route
+passes the middle ship and ends beside net `216076`. A body outside
+reclaim range of that net reports `water_route_unavailable`.
+
+On a local Horde run of scenario `654`, one ghost went from 303.48 to
+21.82 yards from the body in 36.52 seconds. A second ghost timed out
+192.1 yards away. Repeating the same command resumed from the water.
+Both received `resurrected` after `corpse-reclaim`.
 
 ## Battleground resurrection
 

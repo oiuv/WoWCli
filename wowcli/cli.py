@@ -3397,6 +3397,7 @@ class WorldClient:
         else:
             opcode, fields = MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT
         flags = MOVEMENTFLAG_FORWARD if speed and forced_direction is None else 0
+        flags |= self.play.extra_move_flags & death_recovery.WATER_WALKING
         if not landed:
             flags |= 0x800  # MOVEMENTFLAG_FALLING
             if slow:
@@ -3411,7 +3412,7 @@ class WorldClient:
 
     def move_stop(self):
         x, y, z = self.pos
-        flags = self._movement_flight_flags() | (self.play.extra_move_flags & swimming.SWIMMING)
+        flags = self._movement_flight_flags() | (self.play.extra_move_flags & (swimming.SWIMMING | death_recovery.WATER_WALKING))
         body = build_movement_body(MSE_STOP, self._mguid(), x, y, z, self.orientation,
                                     movement_flags=flags, timestamp_ms=self._move_ts(),
                                     transport=self._transport_tuple())
