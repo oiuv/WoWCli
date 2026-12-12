@@ -195,9 +195,13 @@ entrances can lead to the same point. Look for `trigger_id` in the plan.
 
 On the isolated 18414 realm, four characters confirmed all 15 entrances.
 The Hyjal camp tests started inside the raid. Ebon Hold on map 0 is
-separate from the starter zone on map 609. The return pads 5127, 5129,
-5131 and 5133 have no continuous path to their trigger volumes in the
-tested mesh. The planner omits them.
+separate from the starter zone on map 609. The planner omits the return
+triggers 5127, 5129, 5131 and 5133. The last reachable points on the
+tested mesh were about 15 yards from the trigger centers, outside their
+four-yard radii. Sampling the static collision model at 1.5 and 1.125
+yards placed all four volumes in a space disconnected from both the
+halls and the exterior. See [the floor transfers](#acherus-in-the-eastern-plaguelands)
+for the working route between the hall and the Heart of Acherus.
 
 ## Dalaran well
 
@@ -1562,6 +1566,10 @@ in the active data directory.
 to inspect a specific route, for example `transports 20808` for Ratchet and
 Booty Bay. The structured `transport_state` output includes the route period,
 stop coordinates and dwell times.
+
+The tested 18414 ship export yielded 25 routes with stops and three
+[continuous patrols](#ships-without-scheduled-stops). Local tram and
+elevator routes use separate animation data.
 
 When the realm sends the matching transport, the observation includes its
 reported position and route progress. Countdown fields estimate arrival and

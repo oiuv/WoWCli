@@ -152,6 +152,12 @@ Both clients saw each other at `2176.30,-4230.66,14.13` after dismounting.
 A third player tried `71331` from the same starting point, received
 `approach_failed` without moving and then joined them via `71167`.
 
+On the Horde run, the group defeated Admiral Hodgson (71327) on
+the last ship. All three players received objective 23336 and both
+`lfg_completion` and `scenario_completion` with `status=completed` for
+dungeon 654. Use the settlement to confirm completion even if the
+intermediate scenario ID changes.
+
 ### Assault on Zan'vess
 
 Use `zanvess status` at the starting deck of scenario `537` (Horde) or
@@ -235,6 +241,30 @@ One character logged back in there. A teammate saw no movement during a
 An Alliance pilot waited through the last tower objective and the flight
 to the beach. The pilot landed at Z -0.036. Teammates in both runs
 confirmed the landing and the subsequent walk to the island.
+
+#### Reach Commander Tel'vrak
+
+After landing, walk to the enemy commander. Horde players face Team
+Leader Scooter (67810). Alliance players face Squad Leader Bosh (68143).
+
+```text
+goto-path -1241.38,4258.88,58.39 range=3 timeout=118
+```
+
+Defeat that leader with your party, then walk up the island through
+trigger 8683. Check the stage and engage Commander Tel'vrak (67879)
+once the party is in position.
+
+```text
+goto-path -1251.42,4576.9,130.8 range=3 timeout=118
+scenario-state
+kill 67879 count=1
+```
+
+On the isolated realm all three players in each party received
+`lfg_completion` with `status=completed` for 537 (Horde) or 593
+(Alliance). A character logging back in can still receive stage zero
+from this realm while a run is in progress.
 
 ### Proving Grounds
 
