@@ -83,9 +83,22 @@ class LocalDevice(NamedTuple):
     landing: tuple[float, float, float] | None = None
     allow_cross_map: bool = False
     required_faction: str | None = None
+    target_map: int | None = None
+    rewarded_quest: int | None = None
 
     def accepts(self, source, spell, target):
+        if self.target_map is not None:
+            return (source, spell, target) == (self.map_id, self.spell, self.target_map)
         return self.spell == spell and (self.allow_cross_map if source != target else source == self.map_id)
+
+
+def _capital(source, spell, target, quest):
+    faction = "alliance" if source == 0 else "horde"
+    return LocalDevice(source, 22, spell, required_faction=faction, target_map=target, rewarded_quest=quest)
+
+
+# These two Vashj'ir teleports exist only in the realm's spell tables.
+SERVER_TELEPORTS = {90244, 90245}
 
 
 # Accept only verified local links. go_nexus_portal teleports before the spell
@@ -114,6 +127,17 @@ LOCAL_DEVICES = {
     203181: LocalDevice(0, 10, 76896),
     203752: LocalDevice(0, 10, 78923),
     203753: LocalDevice(0, 10, 78924),
+    # Capital portal rings. object_visibility_state requires a rewarded quest.
+    207686: _capital(1, 82621, 0, 28717),    # Twilight Highlands
+    207687: _capital(1, 94564, 1, 28557),    # Uldum
+    207688: _capital(1, 94565, 1, 25316),    # Hyjal
+    207689: _capital(1, 84513, 646, 27123),  # Deepholm
+    207690: _capital(1, 90244, 0, 25924),    # Vashj'ir
+    207691: _capital(0, 90245, 0, 14482),
+    207692: _capital(0, 94565, 1, 25316),
+    207693: _capital(0, 84515, 646, 27123),
+    207694: _capital(0, 85545, 0, 28716),
+    207695: _capital(0, 94564, 1, 28558),
     # Deepholm
     205359: LocalDevice(646, 22, 84699),
     205360: LocalDevice(646, 22, 84700),
@@ -183,7 +207,9 @@ def export_objects(lines):
     templates, targets = {}, defaultdict(list)
     spawns = []
     tables = {b"gameobject", b"gameobject_template", b"spell_target_position", b"spell_scripts",
-              b"spell_script_names", b"conditions"}
+              b"spell_script_names", b"conditions", b"object_visibility_state", b"spell_dbc", b"spelleffect_dbc"}
+    visibility = defaultdict(list)
+    server_spells, server_teleports = set(), set()
     island_spells = set()
     conditions = defaultdict(list)
     crystal_returns = []
@@ -197,6 +223,17 @@ def export_objects(lines):
         elif table == b"conditions":
             if fields[0] == "17" and fields[2] in {"65728", "65729"}:  # CONDITION_SOURCE_TYPE_SPELL
                 conditions[int(fields[2])].append(fields)
+        elif table == b"object_visibility_state":
+            if len(fields) == 4 and fields[0] == "GameObject":
+                visibility[int(fields[1])].append(fields[2:])
+        elif table == b"spell_dbc":
+            server_spells.add(int(fields[0]))
+        elif table == b"spelleffect_dbc":
+            # SPELL_EFFECT_TELEPORT_UNITS, target any unit, destination from
+            # spell_target_position, effect 0 on the default difficulty.
+            if (len(fields) == 26 and fields[1] == "5" and fields[21:23] == ["25", "17"]
+                    and fields[24:] == ["0", "0"]):
+                server_teleports.add(int(fields[23]))
         elif table == b"spell_script_names":
             if fields[1] == "spell_gen_portal_to_isle_of_thunder":
                 island_spells.add(int(fields[0]))
@@ -242,6 +279,13 @@ def export_objects(lines):
                 continue
             row = {"spawn_id": spawn, "entry": entry, "name": name, "spell_id": spell,
                    "map_id": map_id, "entrance": entrance, "targets": spell_targets}
+            if device and device.rewarded_quest:
+                if visibility[entry] != [[str(device.rewarded_quest), "6"]]:
+                    continue
+                if spell in SERVER_TELEPORTS:
+                    if spell not in server_spells or spell not in server_teleports:
+                        continue
+                    row["server_teleport"] = True
             if link:
                 row["teleport_spell_id"] = link.teleport_spell
                 if entry in RETURN_PHASES:

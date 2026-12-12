@@ -719,6 +719,38 @@ portal before and after turn-in and used Rogers's dialogue after accepting
 The Mission. A second character with 29547 in progress stayed put for
 both a map-only request and a request for the exact Paw'don landing.
 
+### Cataclysm portals in Stormwind and Orgrimmar
+
+Re-export `travel-portals.json` from the realm's world dump. Near the
+portal ring, use the destination for your capital below. Replace
+`travel-to` with `travel-route` for a preview. Coordinates also select
+the correct gate when both ends are on the same continent.
+
+| Destination | Stormwind (quest) | Orgrimmar (quest) |
+| --- | --- | --- |
+| Twilight Highlands | `travel-to 0 -4890.07,-6626.74,10.2846` (28716) | `travel-to 0 -4032.79,-6318.53,38.6954` (28717) |
+| Uldum | `travel-to 1 -9443.31,-958.365,111.012` (28558) | `travel-to 1 -9443.31,-958.365,111.012` (28557) |
+| Mount Hyjal | `travel-to 1 5534.08,-3624.69,1567.04` (25316) | `travel-to 1 5534.08,-3624.69,1567.04` (25316) |
+| Deepholm | `travel-to 646 974.921,566.767,-47.5163` (27123) | `travel-to 646 995.808,471.879,-48.1177` (27123) |
+| Vashj'ir | `travel-to 0 -6884.06,5963.37,-765.385` (14482) | `travel-to 0 -6561.97,6140.03,-671.06` (25924) |
+
+Each gate requires the quest reward. If the route reports `quest_required`,
+read `blocked_leg.required_quest_id` and `quest_status`. For `complete`,
+turn the quest in. For example, the Alliance can use
+`accept-go 206294 28716` at the Hero's Call Board and `turnin 29611 28716`
+at the king. The Horde equivalents are `accept-go 206109 28717` and
+`turnin 39605 28717` at the warchief.
+
+The exporter verifies the visibility rule in `object_visibility_state`.
+Vashj'ir uses realm-only spells 90244 and 90245, so the exporter checks
+`spell_dbc` and `spelleffect_dbc` for a teleport to the database location.
+
+On an isolated 18414 realm, two characters with the rewards preset
+walked from the portal rings and confirmed all ten arrivals. Two more
+characters accepted the Twilight Highlands quests, saw the gates remain
+hidden at `complete`, turned the quests in and used the newly visible
+portal. Their other four gates stayed locked.
+
 ### Shado-Pan Garrison and Shan'ze Dao
 
 Re-export `travel-portals.json` to include portals that make the

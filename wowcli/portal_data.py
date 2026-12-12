@@ -8,7 +8,7 @@ import re
 from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameobject_portals import (
-    FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, RETURN_PHASES, QuestLanding, export_objects,
+    FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, RETURN_PHASES, SERVER_TELEPORTS, QuestLanding, export_objects,
 )
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
@@ -176,6 +176,10 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         elif teleport is not None:
             continue
         effects = script_effects if row["entry"] == 191230 else teleport_effects
+        if spell in SERVER_TELEPORTS:
+            if not device or device.spell != spell or row.get("server_teleport") is not True:
+                continue
+            effects = {(spell, 0)}
         destinations = {(target["target_map"], tuple(target["destination"])) for target in row["targets"]
                         if (teleport or spell, target["effect_index"]) in effects}
         if len(destinations) != 1:
@@ -193,7 +197,9 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         level = row.get("required_level")
         if level is not None and (type(level) is not int or level <= 0):
             raise ValueError("invalid portal level")
-        if link and row["entry"] in RETURN_PHASES:
+        if device and device.rewarded_quest:
+            quest, states = device.rewarded_quest, ("rewarded",)
+        elif link and row["entry"] in RETURN_PHASES:
             rule = RETURN_PHASES[row["entry"]].get(row.get("phase_mask"))
             if rule is None:
                 continue
