@@ -39,7 +39,8 @@ The overall timeout defaults to at least 600 seconds and can grow with
 scheduled transport legs. `timeout=SECONDS` sets the time allowed for the
 whole trip. `timed_out` means the trip used that time, and completed legs
 remain in `travel_result` along with the current map and position. If the
-final walk fails while time remains, the result is `destination_unreachable`.
+character dies during the final walk, the result is `character_unavailable`.
+If the walk fails because there is no path, it is `destination_unreachable`.
 The client can try other routes when an entrance is unreachable. A clickable
 leg has `kind=gameobject` and includes the object entry and spawn ID. The
 realm applies its usual level, quest, group and instance-entry rules.
@@ -668,8 +669,11 @@ the scripted landing, about 3.5 yards from spell 49305's database target.
 ### Halls of Origination transit devices
 
 Re-export `travel-portals.json` to include the two menu devices and four
-return devices in Halls of Origination (map 644). Run `travel-route 644 X,Y,Z` to preview a trip and
-`travel-to 644 X,Y,Z` to follow it. Interact with the device out of combat.
+return devices in Halls of Origination (map 644). Run
+`travel-route 644 X,Y,Z` to preview a trip and `travel-to 644 X,Y,Z` to
+follow it. Both device types refuse to teleport players in combat.
+When the server's combat flag is set at the device, the leg reports
+`in_combat`. Retry once `state` shows `in_combat=false`.
 
 | Destination | Required encounter | Coordinates |
 | --- | --- | --- |

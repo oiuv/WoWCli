@@ -428,6 +428,9 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
         return None, {"status": "timed_out"}
     if obj is None or math.dist(world.pos, obj.position()) > contact_range(obj):
         return None, {"status": "portal_unavailable"}
+    # Both Halls of Origination device scripts refuse to teleport in combat.
+    if kind == "go" and portal.source_map == 644 and portal.entry in (204972, 204979) and play.in_combat():
+        return None, {"status": "in_combat"}
     return obj, None
 
 
@@ -643,6 +646,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                                  fail="return", require_path=True)
     if world.map_id != start_map or world.play.pending_worldport is not None:
         status = "unexpected_arrival"
+    elif world.play.is_dead():
+        status = "character_unavailable"
     elif outcome == "ok":
         status = "arrived"
     else:

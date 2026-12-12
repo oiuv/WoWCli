@@ -131,6 +131,18 @@ class TravelPlannerTests(unittest.TestCase):
 
 
 class TravelTimeoutTests(unittest.TestCase):
+    def test_death_on_the_final_walk_is_not_a_path_failure(self):
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: True, rooted=True)
+        world = SimpleNamespace(map_id=644, pos=(0, 0, 0), play=play)
+
+        def walk(*args, abort_fn, **kwargs):
+            self.assertTrue(abort_fn())
+            return "abort"
+
+        play.walk_to = walk
+        result = travel.follow_route(world, [], 644, (12, 0, 0), travel.TravelDeadline(10))
+        self.assertEqual(result["status"], "character_unavailable")
+
     def test_root_stall_stops_the_trip_without_blacklisting_the_portal(self):
         portal = GameObjectPortal(7, 195141, 65728, "Portal", 1, (12, 0, 0), 2, (3, 4, 5))
         play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, rooted=False,
@@ -731,6 +743,22 @@ class ClickablePortalTests(unittest.TestCase):
         self.assertIsNone(travel.plan_ground_route(world, [portal], 578, end, {portal.key}))
         world.play.nav_path = lambda a, b, **kwargs: ([a, b], "ok")
         self.assertEqual(travel.plan_ground_route(world, [portal], 578, end), [])
+
+    def test_halls_blocks_both_devices_before_using_them_in_combat(self):
+        for entry in (204972, 204979):
+            with self.subTest(entry=entry):
+                point = (0, 0, 0)
+                if entry == 204972:
+                    portal = GossipPortal("go", 55, entry, "Device", 644, point, ((None, "Teleport"),), 644, (100, 0, 0))
+                    cross = travel._cross_gossip
+                else:
+                    portal = GameObjectPortal(56, entry, 82916, "Device", 644, point, 644, (100, 0, 0))
+                    cross = travel._cross_click
+                obj = SimpleNamespace(guid=12, position=lambda: point)
+                play = SimpleNamespace(nearest=Mock(return_value=obj), in_combat=Mock(return_value=True))
+                world = SimpleNamespace(play=play, map_id=644, pos=point, gameobject_use=Mock())
+                self.assertEqual(cross(world, portal, lambda: 10), {"status": "in_combat"})
+                world.gameobject_use.assert_not_called()
 
     def test_unverified_local_spellcasters_stay_out_of_routes(self):
         row = {"spawn_id": 7, "entry": 1, "spell_id": 82916, "name": "Device", "map_id": 644,

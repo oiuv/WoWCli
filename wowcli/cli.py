@@ -4183,7 +4183,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
             "money_copper": w.play.money_copper(),
             **posture.describe(w.play.posture.current(w)),
-            "rooted": w.play.rooted,
+            "rooted": w.play.rooted, "in_combat": w.play.in_combat(),
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
             "swim_speed_yards_per_second": round(w.play.swim_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
@@ -7099,6 +7099,10 @@ class PlayState:
     def money_copper(self):
         me = self.me()
         return me.u64(UF_PLAYER_COINAGE) if me is not None else None
+
+    def in_combat(self):
+        me = self.me()
+        return bool(me and me.unit_flags & UNIT_FLAG_IN_COMBAT)
 
     def on_taxi(self):
         me = self.me()
