@@ -199,6 +199,25 @@ separate from the starter zone on map 609. The return pads 5127, 5129,
 5131 and 5133 have no continuous path to their trigger volumes in the
 tested mesh. The planner omits them.
 
+## Dalaran well
+
+Near the well in Dalaran, preview the shortcut to the sewers and take it.
+
+```text
+travel-route 571 5794,562,629.3
+travel-to 571 5794,562,629.3 timeout=30
+```
+
+Look for trigger 5273 and `movement=jump`. The approach point is on
+the rim. The client walks there using `mmaps/`, checks the opening and
+shaft floor using `vmaps/`, then jumps. If the trajectory or landing
+cannot be verified it returns `jump_clearance_unconfirmed`.
+A fresh transfer to the sewers confirms arrival.
+
+On an isolated 18414 realm two characters approached from opposite
+sides and reached the sewer landing. A separate 0.01-second attempt
+expired without leaving the starting point.
+
 ## Naxxanar
 
 Re-export `travel-portals.json` to use the three pairs of pads on map 571.

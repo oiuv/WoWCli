@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import molten_core, travel
+from wowcli.gameplay import portal_jump, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.portal_data import Portal
 
@@ -16,8 +16,8 @@ PORTAL = Portal(WINDOW, "Molten Core", 409, EXIT)
 
 class WindowTests(unittest.TestCase):
     def setUp(self):
-        self.start = molten_core._point(WINDOW, -1.4, -1.4)
-        self.end = molten_core._point(WINDOW, .435, -1.18)
+        self.start = portal_jump._point(WINDOW, -1.4, -1.4)
+        self.end = portal_jump._point(WINDOW, .435, -1.18)
         hit = SimpleNamespace(point=self.end)
         self.model = SimpleNamespace(first_hit=lambda m, a, b: hit if a[:2] == b[:2] else None)
         self.play = SimpleNamespace(walk_to=Mock(return_value="ok"), pos_corrected=0, run_speed=lambda: 7.,
@@ -29,7 +29,7 @@ class WindowTests(unittest.TestCase):
                                      move_fall=Mock(), move_stop=Mock(), pump=Mock())
 
     def cross(self, timeout=12):
-        with patch.object(molten_core.flight_route, "model_data", return_value=self.model):
+        with patch.object(portal_jump.flight_route, "model_data", return_value=self.model):
             return travel._cross(self.world, PORTAL, lambda: timeout)
 
     def test_window_plan_excludes_the_closer_conversation_or_another_entrance(self):
@@ -44,12 +44,12 @@ class WindowTests(unittest.TestCase):
             travel.execute(self.world, "travel-route", ["230", "window"])
 
     def test_arc_passes_through_window_and_lands_on_checked_sill(self):
-        heading, speed, arc = molten_core._arc(self.model, WINDOW, self.start, self.end, 7.)
+        heading, speed, arc = portal_jump._arc(self.model, WINDOW, self.start, self.end, 7.)
         self.assertTrue(any(WINDOW.contains(point) for _, point in arc))
         self.assertAlmostEqual(heading, WINDOW.yaw + math.pi / 2)
         self.assertAlmostEqual(arc[-1][0] * speed, math.dist(self.start[:2], self.end[:2]))
         self.assertLess(math.dist(arc[-1][1], self.end), 1e-5)
-        self.assertIsNone(molten_core._arc(self.model, WINDOW, self.start, self.end, 1.))
+        self.assertIsNone(portal_jump._arc(self.model, WINDOW, self.start, self.end, 1.))
 
     def test_missing_sill_and_body_collision_prevent_jump(self):
         self.model = None
@@ -78,6 +78,47 @@ class WindowTests(unittest.TestCase):
             self.assertEqual(self.cross()["status"], expected)
             self.assertFalse(self.world.move_fall.call_args.kwargs["landed"])
             self.world.move_stop.assert_not_called()
+
+    def test_dalaran_well_routes_via_the_rim_then_confirms_transfer_in_the_shaft(self):
+        trigger = AreaTrigger(5273, 571, (5886.27, 651.45, 640.), 0, 6., (0., 0., 0.), 0.)
+        well = Portal(trigger, "Dalaran Well", 571, (5794., 562., 629.3))
+        start = portal_jump.WELL_RIM
+        calls = []
+
+        def path(a, b, **kw):
+            calls.append(b)
+            return ([a, b], "ok") if b == start else (None, "nopath")
+
+        self.world.map_id = 571
+        self.world.pos = (5875., 651., 645.8)
+        self.play.nav_path = path
+        self.assertEqual(travel.plan_ground_route(self.world, [well], 571, well.destination), [well])
+        self.assertEqual(travel.describe_leg(well)["approach_point"], start)
+        self.assertNotIn(trigger.center, calls)
+        self.world.pos = start
+        self.play.teleport_arrival = None
+
+        def floor(m, a, b):
+            self.assertEqual(m, 571)
+            return SimpleNamespace(point=(*a[:2], 633.65)) if a[:2] == b[:2] else None
+
+        def transfer(point, *args, **kwargs):
+            if trigger.contains(point):
+                self.play.pos_corrected += 1
+                self.play.teleport_arrival = {"kind": "same_map", "map_id": 571, "position": well.destination}
+                self.world.pos = well.destination
+
+        self.model.first_hit = floor
+        self.world.move_fall.side_effect = transfer
+        with patch.object(portal_jump.flight_route, "model_data", return_value=self.model):
+            result = travel._cross(self.world, well, lambda: 15)
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(self.world.pos, well.destination)
+        self.world.move_stop.assert_not_called()
+
+    def test_dalaran_well_rejects_an_unknown_floor(self):
+        trigger = AreaTrigger(5273, 571, (5886.27, 651.45, 640.), 0, 6., (0., 0., 0.), 0.)
+        self.assertIsNone(portal_jump._landing(self.model, trigger))
 
     def test_short_budget_and_position_corrections_stop_movement(self):
         self.assertEqual(self.cross(.3)["status"], "timed_out")

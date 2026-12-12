@@ -11,7 +11,7 @@ from wowcli import portal_visibility
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import (
-    bastion, frozen_throne, game_error, gossip, molten_core, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride,
+    bastion, frozen_throne, game_error, gossip, portal_jump, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride,
 )
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
@@ -366,8 +366,10 @@ def describe_leg(portal):
             result["possible_arrivals"] = portal.possible_arrivals
         return result
     result["trigger_id"] = portal.trigger.id
-    if molten_core.is_window(portal):
+    if portal_jump.required(portal):
         result["movement"] = "jump"
+        if portal.approach_point:
+            result["approach_point"] = portal.approach_point
     elif portal.transfer_on_exit:
         result["movement"] = "enter_then_leave"
     if portal.spell_id is not None:
@@ -477,7 +479,7 @@ def _wait_arrival(world, portal, previous, remaining):
         if same_map and not expected and isinstance(portal, (GossipPortal, CreaturePortal)):
             if any(math.dist(arrival["position"], point) <= CHECKPOINT_ARRIVAL_RADIUS for point in portal.possible_arrivals):
                 return {"status": "arrived", "arrival": arrival, "alternate_landing": True}
-    elif expected and (molten_core.is_window(portal)
+    elif expected and (portal_jump.is_window(portal)
                        or isinstance(portal, GameObjectPortal) and portal.teleport_spell_id is not None):
         expected = math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
@@ -529,8 +531,8 @@ def _cross(world, portal, remaining):
             return _wait_arrival(world, portal, previous, remaining)
 
     if not trigger.contains(world.pos):
-        if molten_core.is_window(portal):
-            failure = molten_core.jump(world, trigger, remaining)
+        if portal_jump.required(portal):
+            failure = portal_jump.jump(world, trigger, remaining)
             if failure and play.pending_worldport is None and not resolved():
                 return {"status": failure}
             return _wait_arrival(world, portal, previous, remaining)
@@ -915,7 +917,7 @@ def execute(world, verb, args):
     if checkpoint and int(positional[0]) != bastion.MAP_ID:
         raise ValueError("checkpoint requires the Bastion of Twilight (map 671)")
     window = positional[1:] == ["window"]
-    if window and int(positional[0]) != molten_core.MAP:
+    if window and int(positional[0]) != portal_jump.MOLTEN_CORE:
         raise ValueError("window requires Molten Core (map 409)")
     throne = positional[1:] == ["throne"]
     if throne and int(positional[0]) != frozen_throne.MAP:
@@ -949,7 +951,7 @@ def execute(world, verb, args):
         return
 
     if window and world.map_id != target_map:
-        edges = [edge for edge in edges if molten_core.is_window(edge)]
+        edges = [edge for edge in edges if portal_jump.is_window(edge)]
     budget = TravelDeadline(timeout)
     if checkpoint or (world.map_id == target_map == bastion.MAP_ID and destination is not None
                       and world.play.objects_of(bastion.PORTAL, ("unit",))):

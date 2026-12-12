@@ -1,4 +1,4 @@
-"""Reach the Blackrock Mountain window above the walking mesh (18414)."""
+"""Checked jumps through the Molten Core window and the Dalaran well (18414)."""
 
 import math
 
@@ -7,14 +7,25 @@ from wowcli.gameplay import flight_route
 from wowcli.gameplay.knockback import GRAVITY
 
 
-TRIGGER = 3528
-MAP = 409
+WINDOW = 3528
+MOLTEN_CORE = 409
+WELL = 5273
+WELL_RIM = (5885.4, 652.98, 648.61)
 _JUMP_SPEED = 7.955547
 
 
 def is_window(portal):
-    return (portal.source_map == 0 and portal.target_map == MAP
-            and getattr(getattr(portal, "trigger", None), "id", None) == TRIGGER)
+    return (portal.source_map == 0 and portal.target_map == MOLTEN_CORE
+            and getattr(getattr(portal, "trigger", None), "id", None) == WINDOW)
+
+
+def is_well(portal):
+    return (portal.source_map == portal.target_map == 571
+            and getattr(getattr(portal, "trigger", None), "id", None) == WELL)
+
+
+def required(portal):
+    return is_window(portal) or is_well(portal)
 
 
 def _point(trigger, across, height):
@@ -25,6 +36,13 @@ def _point(trigger, across, height):
 
 
 def _landing(collision, trigger):
+    if trigger.id == WELL:
+        # Plan a complete descent in case the realm does not transfer the character.
+        x, y, z = trigger.center
+        hit = collision.first_hit(trigger.map_id, (x, y, z + 5), (x, y, z - 8))
+        if hit and abs(hit.point[2] - 633.65) < .2:
+            return hit.point
+        return None
     # The sill is just beyond the trigger. Never plan a fall into the lava.
     hit = collision.first_hit(0, _point(trigger, .435, .25), _point(trigger, .435, -2.))
     if hit and abs(hit.point[2] - (trigger.center[2] - 1.18)) < .2:
@@ -42,7 +60,7 @@ def _arc(collision, trigger, start, end, speed):
     if not 0 < horizontal <= min(7., speed):
         return None
     heading = math.atan2(dy, dx) % math.tau
-    # Check the body on both sides as well as the center through the window.
+    # Check the center of the body and both sides through the opening.
     offsets = [(-math.sin(heading) * w, math.cos(heading) * w, h)
                for w in (-.38, 0., .38) for h in (.05, .9, 2.)]
     previous = start
@@ -55,7 +73,7 @@ def _arc(collision, trigger, start, end, speed):
         for offset in offsets:
             a = tuple(x + d for x, d in zip(previous, offset))
             b = tuple(x + d for x, d in zip(point, offset))
-            if collision.first_hit(0, a, b):
+            if collision.first_hit(trigger.map_id, a, b):
                 return None
         samples.append((t, point))
         previous = point
@@ -69,7 +87,7 @@ def jump(world, trigger, remaining):
     play = world.play
 
     def interrupted():
-        return (world.map_id != 0 or play.pending_worldport is not None or play.is_dead() or play.rooted
+        return (world.map_id != trigger.map_id or play.pending_worldport is not None or play.is_dead() or play.rooted
                 or play.vehicle or world.on_transport or play.flight.airborne or play.on_taxi()
                 or world._mguid() != world.char_guid)
 
@@ -77,16 +95,16 @@ def jump(world, trigger, remaining):
         return "character_unavailable"
     try:
         collision = flight_route.model_data(nav)
-        if not collision or not (sill := _landing(collision, trigger)):
+        if not collision or not (landing := _landing(collision, trigger)):
             return "jump_clearance_unconfirmed"
     except flight_route.COLLISION_ERRORS:
         return "jump_clearance_unconfirmed"
 
-    start = _point(trigger, -1.40, -1.9)
+    start = WELL_RIM if trigger.id == WELL else _point(trigger, -1.40, -1.9)
     if not remaining():
         return "timed_out"
     result = play.walk_to(lambda: start, .12, "travel-to", [], timeout=remaining(), fail="return",
-                          abort_fn=interrupted, require_path=True, allow_ground_links=False)
+                          abort_fn=interrupted, require_path=True, allow_ground_links=False, stop_on_transfer=True)
     if not remaining():
         return "timed_out"
     if interrupted():
@@ -94,7 +112,7 @@ def jump(world, trigger, remaining):
     if result != "ok" or math.dist(world.pos[:2], start[:2]) > .15 or abs(world.pos[2] - start[2]) > .7:
         return "entrance_unreachable"
     try:
-        arc = _arc(collision, trigger, world.pos, sill, play.run_speed())
+        arc = _arc(collision, trigger, world.pos, landing, play.run_speed())
     except flight_route.COLLISION_ERRORS:
         return "jump_clearance_unconfirmed"
     if not arc:

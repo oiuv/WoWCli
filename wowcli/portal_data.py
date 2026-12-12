@@ -11,7 +11,7 @@ from wowcli.gameobject_portals import (
     FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, RETURN_PHASES, SERVER_TELEPORTS, QuestLanding, export_objects,
 )
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
-from wowcli.gameplay import frozen_throne
+from wowcli.gameplay import frozen_throne, portal_jump
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import iter_insert_rows, read_world_dump
 
@@ -34,6 +34,7 @@ LOCAL_TRIGGER_MAPS = {
     5128: 0, 5130: 0, 5132: 0, 5134: 0,  # Ebon Hold upper floor to the four wings
     5135: 0, 5136: 0, 5137: 0, 5138: 0,  # Lower floors and the ground
     5187: 571, 5190: 571,    # Garm's Rise and K3
+    portal_jump.WELL: 571,    # Dalaran well
     5339: 571, 5341: 571,    # Naxxanar, Breaking Through
     5879: 1, 5880: 1,        # Firelands Forgeworks
     5893: 1, 5895: 1,        # The Inner Spire
@@ -62,6 +63,10 @@ class Portal:
     required_faction: str | None = None
     required_quest: int | None = None
     spell_id: int | None = None
+
+    @property
+    def approach_point(self):
+        return portal_jump.WELL_RIM if portal_jump.is_well(self) else None
 
     @property
     def transfer_on_exit(self):
