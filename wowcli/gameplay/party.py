@@ -1,15 +1,15 @@
 """Structured group state and ordinary party commands."""
 
-from wowcli.gameplay import party_packets as packets
+from wowcli.gameplay import party_packets as packets, party_stats
 from wowcli.session import emit_data
 
 
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
-COMMANDS = {"group-state", "group-role", "role-poll", "invite", "accept", "decline", "leader",
+COMMANDS = {"group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "leave", "disband", "raid", "ready-check", "ready"}
-REPLIES = {packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
+REPLIES = {party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
 RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
@@ -20,6 +20,7 @@ RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "
 class Party:
     def __init__(self):
         self.rosters = {}
+        self.stats = party_stats.MemberStats()
         self.invitation = None
         self.last_decline = None
         self.results = {}
@@ -120,6 +121,8 @@ class Party:
     def receive(self, world, opcode, reader):
         if opcode == packets.ROSTER:
             self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode == party_stats.UPDATE:
+            self.stats.receive(world, reader)
         elif opcode == packets.INVITE:
             self.invitation = packets.decode_invitation(reader)
             emit_data(world, "group_invitation", self.invitation)
@@ -326,7 +329,7 @@ def _answer_check(world, state, args):
 
 def execute(world, command, args):
     state = world.party
-    if command in {"invite", "leader"}:
+    if command in {"invite", "leader", "group-member"}:
         valid = len(args) == 1
     elif command == "group-role":
         valid = len(args) == 1 and args[0].casefold() in DUTIES
@@ -339,6 +342,9 @@ def execute(world, command, args):
     if not valid:
         raise ValueError(f"invalid arguments for {command}. Use help for the command syntax.")
 
+    if command == "group-member":
+        emit_data(world, "group_member", state.stats.query(world, state, args[0]))
+        return
     if command == "group-state":
         emit_data(world, "group_state", state.snapshot())
         return

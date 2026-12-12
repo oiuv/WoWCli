@@ -15,6 +15,25 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Check a distant member
+
+Run `group-state` to find a name or GUID, then `group-member NAME_OR_GUID`.
+This requests a fresh record for one member of the current group, even on
+another map. The `group_member` result reports `online`, `offline`,
+`group_changed` or `unconfirmed`. An offline result omits health and position.
+
+Online replies include health, raw power, level, status flags, area ID,
+approximate signed world coordinates, phase IDs and pet details when present.
+This packet has no map ID. `aura_updates` contains only reported slot changes,
+with spell ID zero for removal. An empty list cannot establish that a player
+has no buffs. Incremental `party_stats` events still arrive separately.
+
+On an isolated build 18414 realm, two parties compared remote values with
+their own character state. A player in Stormwind followed a teammate's
+location into Elwynn Forest and Dalaran, then observed logout and login.
+The other party saw the hunter's boar with the same GUID and 104981 health
+as the owner's `combat-pet` result.
+
 ## Choose your group role
 
 ```text

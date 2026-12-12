@@ -202,8 +202,7 @@ CMSG_GROUP_RAID_CONVERT = 0x032C
 CMSG_RAID_TARGET_UPDATE = 0x0886
 CMSG_RAID_READY_CHECK = 0x0817
 CMSG_RAID_READY_CHECK_CONFIRM = 0x158B
-# #210/#215 S10 P6: the broadcast side of the ready check, needed to observe bot confirms.
-SMSG_PARTY_MEMBER_STATS = 0x0A9A
+CMSG_REQUEST_PARTY_MEMBER_STATS = 0x0806
 
 CMSG_CHAR_CREATE = 0x0F1D
 SMSG_CHAR_CREATE = 0x1CAA
@@ -273,22 +272,6 @@ OBSERVED_470 = {0x0B01: "SMSG_TRIGGER_CINEMATIC", 0x1A9E: "SMSG_ATTACKSTART", 0x
                 0x034E: "SMSG_GOSSIP_COMPLETE", 0x06AF: "SMSG_AI_REACTION",
                 0x134C: "SMSG_QUESTGIVER_QUEST_DETAILS", 0x02D4: "SMSG_QUESTGIVER_QUEST_LIST",
                 0x1AAE: "SMSG_LIST_INVENTORY", 0x189F: "SMSG_TRAINER_LIST", 0x09D8: "SMSG_SPELL_GO"}
-
-# Group.h GROUP_UPDATE_FLAG_* (ascending bit order == field write order)
-GROUP_UPDATE_FIELDS = [
-    ("status", 0x00000001, "u16"), ("mop_unk", 0x00000002, "u8u8"),
-    ("cur_hp", 0x00000004, "u32"), ("max_hp", 0x00000008, "u32"),
-    ("power_type", 0x00000010, "u8"), ("unk20", 0x00000020, "u16"),
-    ("cur_power", 0x00000040, "u16"), ("max_power", 0x00000080, "u16"),
-    ("level", 0x00000100, "u16"), ("area", 0x00000200, "u16"),
-    ("unk400", 0x00000400, "u16"), ("position", 0x00000800, "pos16"),
-    ("auras", 0x00001000, "auras"), ("pet_guid", 0x00002000, "u64"),
-    ("pet_name", 0x00004000, "cstr"), ("pet_model", 0x00008000, "u16"),
-    ("pet_cur_hp", 0x00010000, "u32"), ("pet_max_hp", 0x00020000, "u32"),
-    ("pet_power_type", 0x00040000, "u8"), ("pet_cur_power", 0x00080000, "u16"),
-    ("pet_max_power", 0x00100000, "u16"), ("mop_unk2", 0x00200000, "u16"),
-    ("pet_auras", 0x00400000, "auras"), ("vehicle_seat", 0x00800000, "i32"),
-]
 
 # race -> racial language (SharedDefines.h LANG_ORCISH=1 Horde, LANG_COMMON=7
 # Alliance; used so chat isn't sent in the rejected LANG_UNIVERSAL).
@@ -2266,8 +2249,6 @@ class WorldClient:
                 self.party.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("group decode failed for 0x%04X: %s" % (op, exc))
-        elif op == SMSG_PARTY_MEMBER_STATS:
-            self._parse_party_member_stats(body)
         elif op == SMSG_CHAR_CREATE:
             code = body[0] if body else 0xFF
             self.char_create_result = code
@@ -3146,6 +3127,10 @@ class WorldClient:
         self.send_packet(CMSG_GROUP_UNINVITE_GUID, body)
         log("sent CMSG_GROUP_UNINVITE_GUID -> %s" % target_guid)
 
+    def group_member_stats(self, slot, guid):
+        body = bytes([slot]) + packed_guid(guid, (7, 4, 0, 1, 3, 6, 2, 5), (3, 6, 5, 2, 1, 4, 0, 7))
+        self.send_packet(CMSG_REQUEST_PARTY_MEMBER_STATS, body)
+
     def group_set_role(self, slot, role):
         guid = packed_guid(self.char_guid, (2, 0, 7, 4, 1, 3, 6, 5), (1, 5, 2, 6, 7, 0, 4, 3))
         self.send_packet(CMSG_GROUP_SET_ROLES, struct.pack("<BI", slot, role) + guid)
@@ -3209,65 +3194,6 @@ class WorldClient:
         body = bytes([0]) + bw.flush() + guid_byte_seq(guid, (1, 0, 3, 2, 4, 5, 7, 6))
         self.send_packet(CMSG_RAID_READY_CHECK_CONFIRM, body)
         log("sent CMSG_RAID_READY_CHECK_CONFIRM accepted=%s" % accepted)
-
-    def _parse_party_member_stats(self, body):
-        """SMSG_PARTY_MEMBER_STATS parse (GroupHandler.cpp:1172-1514
-        BuildPartyMemberStatsChangedPacket). The dataBuffer is length-prefixed
-        (u32), so on any decode surprise we can still report the mask and stop
-        cleanly instead of misaligning later packets."""
-        try:
-            r = ByteReader(body)
-            mask_bits = [0] * 8
-            for idx, is_guid in ((0, True), (5, True), (None, False), (1, True),
-                                  (4, True), (None, False), (6, True), (2, True),
-                                  (7, True), (3, True)):
-                bit = r.read_bit()
-                if is_guid:
-                    mask_bits[idx] = bit
-            guid = [0] * 8
-            for idx in (3, 2, 6, 7, 5):
-                guid[idx] = r.read_byte_seq(mask_bits[idx])
-            mask = r.read_u32()
-            for idx in (1, 4, 0):
-                guid[idx] = r.read_byte_seq(mask_bits[idx])
-            length = r.read_u32()
-            end = r.pos + length
-            fields = {}
-            for name, flag, kind in GROUP_UPDATE_FIELDS:
-                if not (mask & flag):
-                    continue
-                if r.pos >= end:
-                    break
-                if kind == "u8":
-                    fields[name] = r.read_u8()
-                elif kind == "u16":
-                    fields[name] = r.read_u16()
-                elif kind == "u32":
-                    fields[name] = r.read_u32()
-                elif kind == "i32":
-                    fields[name] = r.read_i32()
-                elif kind == "u64":
-                    fields[name] = r.read_u64()
-                elif kind == "u8u8":
-                    fields[name] = (r.read_u8(), r.read_u8())
-                elif kind == "pos16":
-                    fields[name] = (r.read_u16(), r.read_u16(), r.read_u16())
-                elif kind == "cstr":
-                    fields[name] = r.read_cstr().decode("utf-8", "replace")
-                elif kind == "auras":
-                    # u8 unk, u64 auramask, u32 count, per set bit: u32 spell +
-                    # u8 flags + u32 effectMask [+ variable amounts] - not
-                    # needed for the group-parity smoke test, so stop cleanly.
-                    fields[name] = "present"
-                    break
-            r.pos = end
-            member_guid = int.from_bytes(bytes(guid), "little")
-            log("SMSG_PARTY_MEMBER_STATS guid=%s mask=0x%X fields=%s" %
-                (member_guid, mask, fields))
-            self.emit("party_stats", guid=member_guid, mask="0x%X" % mask,
-                       **{k: v for k, v in fields.items() if isinstance(v, (int, str))})
-        except (IndexError, struct.error) as exc:
-            log("SMSG_PARTY_MEMBER_STATS parse failed: %s" % exc)
 
     # --- S1a: character creation --------------------------------------------
     def char_create(self, name, race, klass, gender=0, skin=0, face=0,
