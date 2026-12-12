@@ -10,7 +10,9 @@ import time
 from wowcli import portal_visibility
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import bastion, game_error, gossip, molten_core, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
+from wowcli.gameplay import (
+    bastion, frozen_throne, game_error, gossip, molten_core, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride,
+)
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal, Portal
@@ -175,6 +177,9 @@ def _route_failure(world, route, target_map, destination):
             if isinstance(edge, GameObjectPortal):
                 failure["quest_status"] = world.play.quest_status(edge.required_quest)
             return failure
+    if route and frozen_throne.is_entrance(route[0]) and world.map_id == frozen_throne.MAP:
+        if block := frozen_throne.blocked(world, route[0]):
+            return dict(block, blocked_leg=describe_leg(route[0]))
     if route and isinstance(route[0], GameObjectPortal) and _direct_landing(route[0], target_map, destination):
         obj = _visible_interactive(world.play, route[0], "go")
         if block := _object_block(world.play, route[0], obj):
@@ -522,6 +527,9 @@ def _cross(world, portal, remaining):
             world.pump(min(0.25, remaining()))
     if play.is_dead():
         return {"status": "character_unavailable"}
+    if frozen_throne.is_entrance(portal) and world.map_id == trigger.map_id and not resolved() and remaining():
+        if block := frozen_throne.blocked(world, portal):
+            return block
     if remaining() and world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
         world._observe_walk_area_triggers()
     return _wait_arrival(world, portal, previous, remaining)
@@ -862,7 +870,7 @@ def available_edges(catalog, race=None, *, include_same_map=False):
 
 
 def execute(world, verb, args):
-    usage = f"usage: {verb} MAP_ID [X,Y,Z|checkpoint|window]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
+    usage = f"usage: {verb} MAP_ID [X,Y,Z|checkpoint|window|throne]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
     positional = list(args)
     timeout = None
     if positional and verb == "travel-to" and positional[-1].startswith("timeout="):
@@ -876,8 +884,11 @@ def execute(world, verb, args):
     window = positional[1:] == ["window"]
     if window and int(positional[0]) != molten_core.MAP:
         raise ValueError("window requires Molten Core (map 409)")
+    throne = positional[1:] == ["throne"]
+    if throne and int(positional[0]) != frozen_throne.MAP:
+        raise ValueError("throne requires Icecrown Citadel (map 631)")
     destination = None
-    if len(positional) == 2 and not (checkpoint or window):
+    if len(positional) == 2 and not (checkpoint or window or throne):
         destination = tuple(map(float, positional[1].split(",")))
     if destination is not None and (len(destination) != 3 or not all(math.isfinite(point) for point in destination)):
         raise ValueError(usage)
@@ -889,8 +900,17 @@ def execute(world, verb, args):
         emit_data(world, event, dict(result, status="position_unavailable"))
         return
     edges = []
-    if world.map_id != target_map or destination is not None:
+    if throne and world.map_id != target_map:
+        emit_data(world, event, dict(result, status="outside_instance"))
+        return
+    if world.map_id != target_map or destination is not None or throne:
         edges = available_edges(world.client_catalog, world.char_race, include_same_map=True)
+    if throne:
+        gate = next((edge for edge in edges if frozen_throne.is_entrance(edge)), None)
+        if gate is None:
+            emit_data(world, event, dict(result, status="portal_data_unavailable"))
+            return
+        destination = result["destination"] = gate.destination
     if world.map_id != target_map and not edges:
         emit_data(world, event, dict(result, status="portal_data_unavailable"))
         return

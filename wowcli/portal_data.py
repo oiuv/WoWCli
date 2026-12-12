@@ -11,6 +11,7 @@ from wowcli.gameobject_portals import (
     FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, RETURN_PHASES, SERVER_TELEPORTS, QuestLanding, export_objects,
 )
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
+from wowcli.gameplay import frozen_throne
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import iter_insert_rows, read_world_dump
 
@@ -124,20 +125,27 @@ def export_portals(lines):
 
 def _scripted_trigger_data(lines):
     scripts, positions = {}, {}
-    spell_ids = {spell for _, spell in LEGION_RETURNS.values()}
-    for table, fields in iter_insert_rows(lines, {b"areatrigger_scripts", b"spell_target_position"}):
+    spell_ids = {spell for _, spell in LEGION_RETURNS.values()} | {frozen_throne.SPELL}
+    throne_aura = False
+    tables = {b"areatrigger_scripts", b"spell_target_position", b"spell_script_names"}
+    for table, fields in iter_insert_rows(lines, tables):
         if table == b"areatrigger_scripts":
             scripts[int(fields[0])] = fields[1]
+        elif table == b"spell_script_names":
+            if fields[:2] == [str(frozen_throne.SPELL), "spell_frozen_throne_teleport_hack"]:
+                throne_aura = True
         else:
             spell = int(fields[0])
             if spell in spell_ids and fields[1] == "0":
                 point = list(map(float, fields[3:6]))
                 if len(point) == 3 and all(map(math.isfinite, point)) and any(point):
                     positions[spell] = (int(fields[2]), point)
+    if not throne_aura:
+        positions.pop(frozen_throne.SPELL, None)
     return scripts, positions
 
 
-def _export_local_transfers(portals, scripts):
+def _export_local_transfers(portals, scripts, positions):
     for portal in portals:
         trigger = portal["trigger_id"]
         if LOCAL_TRIGGER_MAPS.get(trigger) == portal["target_map"] and trigger not in scripts:
@@ -150,6 +158,11 @@ def _export_local_transfers(portals, scripts):
                           blocked_destination=(-549.5, 2211.5, 539.3))
         elif trigger == ICECROWN_SPIRE_EXIT and trigger not in scripts:
             portal["same_map"] = True
+        elif trigger == frozen_throne.TRIGGER and scripts.get(trigger) == "at_frozen_throne_teleport":
+            # The scripted stun removal uses spell_target_position, below the static trigger destination.
+            target = positions.get(frozen_throne.SPELL)
+            if target and target[0] == frozen_throne.MAP:
+                portal.update(same_map=True, destination=target[1], spell_id=frozen_throne.SPELL)
 
 
 def _export_legion_returns(portals, scripts, positions):
@@ -168,7 +181,7 @@ def _export_legion_returns(portals, scripts, positions):
 def read_dump(path):
     result = read_world_dump(path, export_portals)
     scripts, positions = read_world_dump(path, _scripted_trigger_data)
-    _export_local_transfers(result["portals"], scripts)
+    _export_local_transfers(result["portals"], scripts, positions)
     _export_legion_returns(result["portals"], scripts, positions)
     result["gameobjects"] = read_world_dump(path, export_objects)
     result["gossip"] = read_world_dump(path, export_gossip_portals)
@@ -255,7 +268,11 @@ def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *
         if spell is not None:
             if type(spell) is not int or spell <= 0:
                 raise ValueError(f"invalid area-trigger teleport spell in {FILENAME}")
-            if (spell, 0) not in teleport_effects:
+            # 70860 is resolved by the aura script, not a TARGET_DEST_DB effect.
+            if spell == frozen_throne.SPELL:
+                if trigger_id != frozen_throne.TRIGGER or map_id != frozen_throne.MAP or row.get("same_map") is not True:
+                    continue
+            elif (spell, 0) not in teleport_effects:
                 continue
         trigger = by_id.get(trigger_id)
         if trigger_id > 0 and trigger is not None and (trigger.map_id != map_id or row.get("same_map") is True):

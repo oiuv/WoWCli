@@ -14,14 +14,15 @@ identifies teleport effects with a database destination. Ground movement uses
 the extracted `mmaps/`. Re-export an existing bundle to add the latest portal
 objects and dialogue routes.
 
-`travel-route MAP_ID [X,Y,Z|checkpoint|window]` returns a route without moving. It prefers fewer
+`travel-route MAP_ID [X,Y,Z|checkpoint|window|throne]` returns a route without moving. It prefers fewer
 map crossings, then a shorter estimated trip. The estimate includes ground
-approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z|checkpoint|window]`
+approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z|checkpoint|window|throne]`
 follows the route and recalculates after each leg. Give X, Y and Z as one
 comma-separated argument to walk to a point on the destination map.
 Inside the [Bastion of Twilight](#bastion-of-twilight-checkpoints), use
 `671 checkpoint` to select the last unlocked boss room. In Blackrock Mountain,
 `409 window` picks the [Molten Core window](#molten-core-window).
+Inside Icecrown Citadel, `631 throne` routes to [the Frozen Throne](#the-frozen-throne).
 For a destination on the current map, the planner compares the estimated
 walk to trips on supported local transports, including the estimated wait.
 A route that stays on the current map can combine walking and a sailing.
@@ -1336,6 +1337,32 @@ Muradin's menus, defeated Saurfang and walked through the passage in both
 directions. The logout save matched the return position. The fixture
 allowed solo entry, set Muradin's phase, positioned the character for
 the test and reduced the three bosses' health and mana.
+
+### The Frozen Throne
+
+Inside Icecrown Citadel, use the center pad in the Upper Spire. Re-export
+`travel-portals.json` to pick up its trigger and spell script. The normal
+player route walks onto the pad and checks the new same-map arrival.
+
+```text
+travel-route 631 throne
+travel-to 631 throne
+```
+
+The pad unlocks after Professor Putricide, Blood-Queen Lana'thel and
+Sindragosa. When the nearby pad (202223) still shows state 1, both
+commands report `destination_locked` and list the three requirements.
+That list describes the rule. It does not identify which bosses remain.
+The transfer also requires being out of combat and no active Lich King
+fight. A missing local export gives `portal_data_unavailable`.
+
+On an isolated 18414 realm, two ordinary characters started 14 yards from
+the pad in separate raid instances. One saw the lock and stayed in place.
+The other instance had the three boss states preset and the approach
+trigger activated. In both instances the pad flags were 49. The active
+pad showed state 0. Trigger 5718 cast 70860 and the character arrived at
+`529.302,-2124.49,840.857`, the spell script's landing. The static trigger
+row alone would have placed the destination at Z 1050.
 
 ## Leaving the Wandering Isle
 
