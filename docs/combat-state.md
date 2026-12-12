@@ -903,6 +903,47 @@ if the ensuing request times out. When a cooldown for the requested spell
 or item is confirmed by the realm, `cast-confirm` and `use-item-confirm`
 return `cooldown` with the observed timer and an empty cast sequence.
 
+## Fight one specific creature
+
+First find the intended creature with `nearby 100 kind=unit entry=40421`.
+Substitute the GUID from that row in the second command.
+
+```text
+nearby 100 kind=unit entry=40421
+kill 40421 guid=17379564568895815683 timeout=45
+```
+
+The GUID can be decimal or hexadecimal. The entry and GUID must refer to
+the same visible creature. The command makes a single attempt, stops if the
+target disappears or the player dies, and never picks another attacker or
+a replacement of the same entry. Omit `count` or use `count=1`. You can
+still request `loot=1` or `nopet=1`. Omit `guid` for ordinary multi-target
+combat and corpse recovery.
+
+Read `kill_result` to decide what to do next.
+
+| Status | Observation |
+| --- | --- |
+| `dead` | The client observed the target die during this attempt. |
+| `already_dead`, `gone` | The target was already dead or disappeared. Check nearby units again. |
+| `target_mismatch`, `position_unknown` | Check the entry, GUID and observed location before retrying. |
+| `tapped`, `not_attackable`, `too_strong` | The target is claimed, unavailable or excluded by careful mode. |
+| `goal_met` | The requested quest or stop condition was already satisfied. |
+| `yielded`, `evade` | The target yielded or the fight could no longer progress. |
+| `died`, `character_unavailable` | Check the player and recover before retrying. |
+| `timed_out` | The action budget expired. The matching `combat_timeout` also includes the GUID. |
+
+`kills` counts deaths observed by this command. More than one party member
+can observe the same death. `killer_guid` comes from a new party kill record
+for this target, or is null when no matching record was observed. Check
+quest objectives separately for credit.
+
+In a local Ruby Sanctum group, two characters targeted the same Charscale
+Invoker among several with entry `40417`. Both reported `dead` with the
+same `killer_guid`. The approaching player stopped over 100 yards away
+while another Invoker remained alive. Retrying the dead GUID returned
+`already_dead` with zero kills and no killer.
+
 ## Bound an automatic fight
 
 Use `kill ENTRY count=1 timeout=SECONDS` to give the whole operation a time

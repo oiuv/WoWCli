@@ -61,7 +61,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -8939,7 +8939,7 @@ class PlayState:
             pass
 
     def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None,
-                  *, leave_vehicle=False):
+                  *, leave_vehicle=False, target_guid=None):
         """Kill units of `entry` until done_fn(). Fights back when attacked; runs back to the corpse after a death."""
         w = self.w
         kills = 0
@@ -8948,9 +8948,14 @@ class PlayState:
         black = {}
         prog_val = progress_fn() if progress_fn else None
         kills_at_prog = 0
+        since = w.combat_log.sequence if target_guid is not None else None
         try:
             with w.action_budget(timeout):
                 w.check_action_budget()
+                if target_guid is not None:
+                    reason = "goal_met" if done_fn(0) else focused_combat.unavailable(self, entry, target_guid)
+                    if reason:
+                        return focused_combat.report(w, entry, target_guid, reason)
                 if leave_vehicle and not self.is_dead() and self.vehicle and self.vehicle_guid:
                     log("%s: seated in vehicle %d - stepping out first" % (verb, self.vehicle_guid))
                     w.send_packet(CMSG_REQUEST_VEHICLE_EXIT, b"")
@@ -8958,6 +8963,13 @@ class PlayState:
                         self.stuck(verb, args, "in-vehicle guid=%d" % (self.vehicle_guid or 0), quest)
                     w.move_guid = None
                 self._ensure_hunter_pet(verb)
+                if target_guid is not None:
+                    outcome = focused_combat.engage(self, args, entry, target_guid, stuck_s, quest)
+                    if outcome == "dead":
+                        kills = 1
+                        if loot:
+                            self.loot_unit(verb, args, target_guid)
+                    return focused_combat.report(w, entry, target_guid, outcome, kills, since=since)
                 while not done_fn(kills):
                     w.check_action_budget()
                     now = time.time()
@@ -9099,7 +9111,11 @@ class PlayState:
             except OSError:
                 pass
             self.auto_shot.clear()
-            session.emit_data(w, "combat_timeout", {"verb": verb, "entry": entry, "kills": kills, "timeout": timeout})
+            detail = {"verb": verb, "entry": entry, "kills": kills, "timeout": timeout}
+            if target_guid is not None:
+                detail["guid"] = str(target_guid)
+                focused_combat.report(w, entry, target_guid, "timed_out", kills, since=since)
+            session.emit_data(w, "combat_timeout", detail)
             self.stuck(verb, args, "timeout kills=%d" % kills, quest)
         return kills
 
@@ -9521,8 +9537,10 @@ def run_play_verb(w, args_cli, verb, rest):
         return False
     if verb == "spellclick" and (not pos or not _is_int(pos[0]) or int(pos[0]) > 0xFFFFFFFF):
         return False
-    if verb == "kill" and (not pos or not _is_int(pos[0])):
-        return False
+    if verb == "kill":
+        target_guid = focused_combat.parse_guid(rest, pos, kv)
+        if not pos or not _is_int(pos[0]):
+            return False
     if verb == "equip" and (len(pos) != 1 or not _is_int(pos[0]) or kv.get("gm") == "1"):
         return False
     args = list(rest)
@@ -9605,7 +9623,7 @@ def run_play_verb(w, args_cli, verb, rest):
         from wowcli.gameplay.transport_deck import interaction_distance
         ps.ok(verb, args, "guid=%d dist=%.1f" % (o.guid, interaction_distance(w, o)) if o else "")
     elif verb == "kill":
-        # kill ENTRY [count=N] [quest=Q] [loot=1] [timeout=S] [stuck=S]
+        # kill ENTRY [guid=GUID] [count=N] [quest=Q] [loot=1] [timeout=S] [stuck=S]
         entry = int(pos[0])
         count = int(kv["count"]) if "count" in kv else (None if quest else 1)
         loot = kv.get("loot", "0") not in ("0", "")
@@ -9630,7 +9648,7 @@ def run_play_verb(w, args_cli, verb, rest):
         try:
             # The server ignores melee from a passenger. vehicle=1 opts into staying aboard.
             n = ps.kill_loop(verb, args, entry, done, loot, float(kv.get("timeout", 900)), stuck_s, quest,
-                             leave_vehicle=kv.get("vehicle", "0") != "1")
+                             leave_vehicle=kv.get("vehicle", "0") != "1", target_guid=target_guid)
         except SystemExit as e_:
             # optional=1: no target in reach / a STUCK is not fatal (e.g. clearing the tigers on a road: none may be left)
             if kv.get("optional", "0") != "1" or e_.code != 3:
