@@ -51,7 +51,7 @@ import zlib
 import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
-from wowcli import characters, session
+from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
@@ -4179,12 +4179,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     verb, rest = parts[0].lower(), parts[1:]
     if verb == "help":
-        if rest:
-            raise ValueError("help does not take arguments")
-        commands = dict(session.COMMAND_HELP)
-        if w.plugins is not None:
-            commands["Plugins"] = [usage for plugin in w.plugins.describe() for usage in plugin["commands"]]
-        session.emit_data(w, "command_help", {"commands": commands})
+        session.emit_data(w, "command_help", command_help.lookup(rest, w.plugins))
         return
     if verb in plugins.COMMANDS:
         plugins.execute(w, w.plugins, verb, rest, lambda action: run_verb(w, args_cli, action, strict=True))

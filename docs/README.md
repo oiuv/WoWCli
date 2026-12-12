@@ -2,8 +2,10 @@
 
 Start with the [quick start](../README.md#quick-start) and
 [connection settings](../README.md#pointing-it-at-a-server). For an active
-character, enter `help` to list commands. The [feature list](../FEATURES.md)
-tracks verified behavior and known realm issues.
+character, use `help topics` to browse the command categories. Try
+`help gear-set` or `help pet-battle-catch` for matching commands and their
+guides. The [feature list](../FEATURES.md) tracks verified behavior and
+known realm issues.
 
 ## Client and plugins
 

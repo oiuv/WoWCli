@@ -216,8 +216,23 @@ gate (`wait-for-server-pos`) or a session timeout.
 ## Interactive gameplay
 
 Start `python -m wowcli --cmd play --interactive` using the normal account settings.
-Use `--char NAME` to select a character by name. Enter `help` for common commands. Enter one command per line. An agent can send
-JSON requests over the same stdin stream and wait for observations before sending its next action.
+Use `--char NAME` to select a character by name. Enter one command per line.
+Start with `help topics` for a short list of categories or `help` for the full catalog.
+
+| In-session query | Result |
+| --- | --- |
+| `help battle pets` | List the commands in one category. |
+| `help gear-set` | Find related commands by keyword. |
+| `help repair-item` | Show both signatures for this exact command. |
+| `help plugin` | Find commands exposed by enabled plugins. |
+
+The `command_help` event groups matching usages under `commands`. A filtered
+query includes `guides` with repository-relative paths. A miss returns an
+empty command map and `suggestions` for close spellings. `help topics`
+returns the number of usages in each category under `topics`.
+
+An agent can send JSON requests over the same stdin stream and wait for
+observations before sending its next action.
 
 ```text
 {"id":"player","command":"state"}

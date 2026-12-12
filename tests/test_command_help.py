@@ -1,0 +1,70 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli import cli, command_help, session
+from wowcli.plugins import runtime
+
+
+class CommandHelpTests(unittest.TestCase):
+    def ask(self, query="", plugins=None):
+        world = SimpleNamespace(plugins=plugins, emit=Mock())
+        cli.run_verb(world, None, "help " + query, strict=True)
+        self.assertEqual(world.emit.call_args.args, ("command_help",))
+        return json.loads(world.emit.call_args.kwargs["data"])
+
+    def test_full_help_and_topics_use_the_same_catalog(self):
+        full = self.ask()
+        self.assertEqual(full, {"commands": session.COMMAND_HELP})
+        self.assertNotIn("Plugins", full["commands"])
+        topics = self.ask("topics")
+        self.assertEqual(topics["topics"], {topic: len(rows) for topic, rows in full["commands"].items()})
+        self.assertEqual(topics["commands"], {})
+        self.assertEqual(topics["guides"], ["docs/README.md"])
+
+    def test_exact_verbs_keep_all_signatures_and_hide_substrings(self):
+        self.assertEqual(self.ask("STATE")["commands"], {"Session": ["state"]})
+        self.assertEqual(len(self.ask("repair-item")["commands"]["Equipment"]), 2)
+        self.assertEqual(set(self.ask("accept")["commands"]), {"Group", "Quests"})
+        result = self.ask("spec-switch")
+        self.assertEqual(result["guides"], ["docs/talents.md"])
+        self.assertEqual(len(result["commands"]["Character"]), 1)
+
+    def test_topics_keywords_multiple_words_and_suggestions(self):
+        self.assertEqual(self.ask('"battle pets"')["commands"]["Battle pets"], session.COMMAND_HELP["Battle pets"])
+        matches = self.ask("gear set")
+        self.assertEqual(matches["guides"], ["docs/equipment.md"])
+        self.assertTrue(any(row.startswith("gear-set-use ") for row in matches["commands"]["Equipment"]))
+        result = self.ask("glpyh-apply")
+        self.assertEqual(result["commands"], {})
+        self.assertIn("glyph-apply", result["suggestions"])
+        with self.assertRaisesRegex(ValueError, "usage"):
+            self.ask('""')
+
+    def test_plugin_lookups_are_scoped_to_the_current_session(self):
+        host = runtime.load(["plugins_local.examples.character_preview"])
+        self.assertEqual(self.ask("character-preview", host)["commands"],
+                         {"Plugins": ["plugin character-preview level"]})
+        self.assertEqual(self.ask("plugin character-preview", host)["guides"], ["docs/plugins.md"])
+        self.assertIn("Plugins", self.ask("topics", host)["topics"])
+        self.assertEqual(self.ask("character-preview")["commands"], {})
+
+    def test_all_registered_gameplay_commands_are_discoverable(self):
+        names = {row.split()[0] for rows in session.COMMAND_HELP.values() for row in rows}
+        registered = set(cli.PLAY_VERBS)
+        for module in vars(cli).values():
+            if getattr(module, "__name__", "").startswith("wowcli.gameplay."):
+                registered.update(getattr(module, "COMMANDS", ()))
+        self.assertEqual(registered - names, set())
+        self.assertEqual(self.ask("pet-battle-catch")["guides"], ["docs/wild-pet-battle.md"])
+        self.assertNotIn("Social", self.ask("spec")["commands"])
+        self.assertNotIn("enchant-preview", self.ask("character-preview")["suggestions"])
+
+    def test_all_command_guides_exist(self):
+        root = Path(__file__).resolve().parents[1]
+        for topic, rows in session.COMMAND_HELP.items():
+            for row in rows:
+                path = command_help.guide(topic, row)
+                self.assertTrue((root / path).is_file(), (topic, row, path))
