@@ -43,7 +43,15 @@ requested ID when a change was asked for. `changed` means the realm confirmed
 the selected mode. `already_set` means the client already observed it.
 `unknown` means the client has yet to observe the setting. If the realm sends
 no confirmation, the result is `unconfirmed` and includes the last observed
-setting. `group-state` reports the latest group's difficulty as well.
+setting. In a group, `difficulty_id` comes from the current roster. A change
+requires an update from the same group. The separate `display_difficulty_id`
+is the latest personal display value and can be null.
+
+For example, after leaving an older raid the realm may display 10-normal
+(`3`) while `group-state` still reports `raid_difficulty: 0`. That group
+can receive `difficulty_not_found` on entry. Outside the instance, have the
+leader run `raid-difficulty 10-normal` and check for `difficulty_id: 3`
+before retrying.
 
 ## Instance lockouts
 

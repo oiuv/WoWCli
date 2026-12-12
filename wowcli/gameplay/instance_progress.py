@@ -30,7 +30,9 @@ def execute_raid_difficulty(world, args):
     group = world.party.group or {}
 
     def observed_mode():
-        return world.raid_difficulty if world.raid_difficulty is not None else group.get("raid_difficulty")
+        # Leaving a raid can display 10-normal even when the group's setting is still 0.
+        roster = world.party.group
+        return roster.get("raid_difficulty") if roster else world.raid_difficulty
 
     previous = observed_mode()
     result = {}
@@ -49,9 +51,17 @@ def execute_raid_difficulty(world, args):
             status = "inside_instance"
         else:
             world.send_packet(RAID_DIFFICULTY, struct.pack("<I", requested))
-            confirmed = world.play._wait(lambda: world.raid_difficulty == requested, 5.0)
+
+            def acknowledged():
+                roster = world.party.group or {}
+                return (bool(roster) == bool(group) and roster.get("guid") == group.get("guid")
+                        and observed_mode() == requested)
+
+            confirmed = world.play._wait(acknowledged, 5.0)
             status = "changed" if confirmed else "unconfirmed"
     current = observed_mode()
+    if world.party.group:
+        result["display_difficulty_id"] = world.raid_difficulty
     emit_data(world, "raid_difficulty_result", dict(result, status=status, difficulty_id=current,
                                                     mode=_RAID_MODE_NAMES.get(current)))
 
