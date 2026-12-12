@@ -4360,7 +4360,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         elegon.execute(w, rest, UF_GO_BYTES_1, UF_GO_FLAGS, UF_UNIT_TARGET)
         return
     if verb == "spirit-kings":
-        spirit_kings.execute(w, rest)
+        spirit_kings.execute(w, rest, UF_GO_BYTES_1)
         return
     if verb == "garajal":
         garajal.execute(w, rest)

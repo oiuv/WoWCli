@@ -327,32 +327,52 @@ combat stats and player health.
 
 ## Spirit Kings party rescues
 
-In Mogu'shan Vaults, `spirit-kings status` shows the visible kings,
-attackable arrows, and nearby party members affected by Pinned Down or
-Maddening Shout.
+In Mogu'shan Vaults, `spirit-kings status` shows each visible king, the
+approaching handoff, Pinning Arrows and affected party members. Use
+these commands on the character who will take the next king.
 
 ```text
 spirit-kings status
+spirit-kings approach
+spirit-kings wait-active subetai timeout=20
 spirit-kings free SPELL_ID [ALLY]
 spirit-kings break-shout SPELL_ID ALLY
+spirit-kings wait-complete timeout=20
 ```
 
-Supply a known damage spell and the affected ally's name or GUID.
-`free` directs the spell at the ally's Pinning Arrow. Omit the ally
-when only one other visible party member has a targetable arrow.
-`break-shout` directs the spell at a party member currently affected
-by Maddening Shout. If one hit leaves the aura active, use another
-damage spell within range. A successful rescue requires the affected
-ally to remain visible and the corresponding aura to clear.
+- `incoming` lists unattackable kings with the activation visual
+  (118212). Before finishing the current king, use `approach` to walk
+  to the announced one. It requires a single marked king and a ground
+  route. `positioned` reports the local distance, within 2.5 yards.
+  A lost mark stops the walk. After `character_pinned`, have a teammate
+  free you and try again.
+- `active` lists attackable kings in combat. `wait-active` accepts
+  `qiang`, `subetai`, `meng` or `zian` and returns the target GUID once
+  that king engages. Use your usual combat commands to pick up the
+  target. Watch for the next mark before switching.
+- `free` aims a known damage spell at the Pinning Arrow on an ally.
+  Supply a name or GUID, or omit it if exactly one other visible
+  member has a targetable arrow. `break-shout` aims the spell at an
+  ally affected by Maddening Shout. Stay within spell range. If an
+  aura persists, another hit may be needed. A rescue succeeds when
+  the ally stays visible and the aura clears.
+- `wait-complete` confirms the exit passage (213373) has opened.
+  Once open, both wait commands report `completed` and the active and
+  incoming lists clear, even if a king remains visible during cleanup.
+  If the door is outside view, `exit_state` is `unknown`. A timeout
+  alone cannot distinguish a wipe from a delayed transition.
 
-Two ordinary party members verified both rescues on an isolated
-5.4.8 realm in 10-player Normal. The test administrator triggered the
-native Pinning Arrow and Maddening Shout effects. The paladin aimed
-Judgment at the arrow and then at the affected warrior in the shout
-test. The server cleared the corresponding aura in both cases.
-The fixture preset earlier encounters and adjusted combat stats and
-the shout's absorb amount. In a separate encounter run, Subetai
-entered combat after Qiang and evaded before the first Rain of Arrows.
+`approach` defaults to 20 seconds. Waits and rescues default to 10.
+Append `timeout=SECONDS` to change the limit.
+
+Two ordinary characters cleared 10-player Normal on an isolated 5.4.8
+realm. The fixture preset earlier encounters, adjusted combat stats
+and reduced the shout's absorb amount. The kings used their original
+spawns and cast their own abilities. The party freed both characters
+from arrows and broke Maddening Shout. A second client checked all
+three approach distances. Both players saw the exit open and confirmed
+completion against the instance save. In a separate attempt with both
+players away from Subetai, the fight reset during the handoff.
 
 ## Elegon's platform and energy lanes
 

@@ -9,9 +9,13 @@ from wowcli.session import emit_data
 MAP_ID = 1008
 KINGS = {60709: "qiang", 60710: "subetai", 60708: "meng", 60701: "zian"}
 ARROW = 60958
+EXIT = 213373
+ACTIVATION_VISUAL = 118212
+_APPROACH_RANGE = 2.5
 PINNED, PINNED_DAMAGE, SHOUT = 118145, 118135, 117708
 _IN_COMBAT = 0x00080000
-_USAGE = "usage: spirit-kings status | free SPELL_ID [ALLY] | break-shout SPELL_ID ALLY [timeout=SECONDS]"
+_USAGE = ("usage: spirit-kings status | approach | wait-active qiang|subetai|meng|zian | "
+          "wait-complete | free SPELL_ID [ALLY] | break-shout SPELL_ID ALLY [timeout=SECONDS]")
 
 
 def _auras(world, guid):
@@ -56,19 +60,109 @@ def _arrow_owner(world, arrow, names):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def _status(world):
+def _kings(world):
+    kings = []
+    for entry, name in KINGS.items():
+        king = world.play.nearest(entry, ("unit",), pred=lambda obj: obj.alive())
+        if king is not None:
+            point = king.position()
+            kings.append({"guid": str(king.guid), "name": name, "health": king.health,
+                          "distance": round(math.dist(world.pos, point), 2) if point is not None else None,
+                          "activation_visual": ACTIVATION_VISUAL in _auras(world, king.guid),
+                          "attackable": king.attackable(), "in_combat": bool(king.unit_flags & _IN_COMBAT)})
+    return kings
+
+
+def _active(king):
+    return king["attackable"] and king["in_combat"]
+
+
+def _unavailable(world):
+    if world.map_id != MAP_ID:
+        return "outside_instance"
+    if world.pos is None or world.play.pending_worldport is not None:
+        return "character_unavailable"
+    return None
+
+
+def _exit_state(world, state_field):
+    # The passage opens only on DONE. The kings can stay attackable during cleanup.
+    door = world.play.nearest(EXIT, ("go",))
+    value = door.u32(state_field, None) if door is not None else None
+    if value is None:
+        return "unknown"
+    return {0: "open", 1: "closed"}.get(value & 0xFF, "unknown")
+
+
+def _wait(world, state_field, name, timeout):
+    def done():
+        if _unavailable(world) or _exit_state(world, state_field) == "open":
+            return True
+        return name is not None and any(king["name"] == name and _active(king) for king in _kings(world))
+
+    world.play._wait(done, timeout, step=0.15)
+    if reason := _unavailable(world):
+        return {"status": reason}
+    result = _status(world, state_field)
+    if name is not None:
+        result["requested"] = name
+    if result["exit_state"] == "open":
+        return dict(result, status="completed")
+    if name in result["active"]:
+        target = next(king for king in result["kings"] if king["name"] == name)
+        return dict(result, status="active", target_guid=target["guid"])
+    return dict(result, status="timed_out")
+
+
+def _incoming(king):
+    return king["activation_visual"] and not king["attackable"]
+
+
+def _approach(world, timeout):
+    candidates = [king for king in _kings(world) if _incoming(king)]
+    if len(candidates) != 1:
+        return {"status": "incoming_unavailable" if not candidates else "incoming_ambiguous"}
+    king = candidates[0]
+    guid = int(king["guid"])
+    result = {"king": king["name"], "target_guid": king["guid"]}
+
+    def destination():
+        unit = world.play.objs.get(guid)
+        if (_unavailable(world) or unit is None or not unit.alive() or unit.attackable()
+                or ACTIVATION_VISUAL not in _auras(world, guid) or _pinned(world, world.char_guid)
+                or world.play.is_dead() or world.play.vehicle):
+            return None
+        return unit.position()
+
+    point = destination()
+    if point is None:
+        return dict(result, status="incoming_unavailable")
+    movement = "held_position"
+    if math.dist(world.pos, point) > _APPROACH_RANGE:
+        movement = world.play.walk_to(destination, 2.0, "spirit-kings", ["approach"],
+                                      timeout=timeout, abort_fn=lambda: destination() is None,
+                                      fail="return", require_path=True, allow_ground_links=False)
+    result["movement"] = movement
+    if reason := _unavailable(world):
+        return dict(result, status=reason)
+    if _pinned(world, world.char_guid):
+        return dict(result, status="character_pinned")
+    point = destination()
+    if point is None:
+        return dict(result, status="incoming_unavailable")
+    distance = math.dist(world.pos, point)
+    return dict(result, distance=round(distance, 2),
+                status="positioned" if distance <= _APPROACH_RANGE else "position_unconfirmed")
+
+
+def _status(world, state_field):
     names = _party(world)
     members = []
     for guid, name in names.items():
         if _visible_player(world, guid) is not None:
             members.append({"guid": str(guid), "name": name, "pinned": _pinned(world, guid),
                             "maddening_shout": SHOUT in _auras(world, guid)})
-    kings = []
-    for entry, name in KINGS.items():
-        king = world.play.nearest(entry, ("unit",), pred=lambda obj: obj.alive())
-        if king is not None:
-            kings.append({"guid": str(king.guid), "name": name, "health": king.health,
-                          "attackable": king.attackable(), "in_combat": bool(king.unit_flags & _IN_COMBAT)})
+    kings = _kings(world)
     arrows = []
     for arrow in _arrows(world):
         owner = _arrow_owner(world, arrow, names)
@@ -76,7 +170,11 @@ def _status(world):
         arrows.append({"guid": str(arrow.guid), "ally_guid": str(owner) if owner is not None else None,
                        "health": arrow.health, "attackable": arrow.attackable(), "position": point,
                        "distance": round(math.dist(world.pos, point), 2) if point is not None else None})
-    return {"kings": kings, "members": members, "arrows": arrows}
+    exit_state = _exit_state(world, state_field)
+    candidates = [] if exit_state == "open" else kings
+    return {"kings": kings, "members": members, "arrows": arrows, "exit_state": exit_state,
+            "active": [king["name"] for king in candidates if _active(king)],
+            "incoming": [king["name"] for king in candidates if _incoming(king)]}
 
 
 def _free_target(world, names, guid):
@@ -148,17 +246,21 @@ def _assist(world, action, spell, ally, timeout):
     return dict(result, status="freed" if action == "free" else "shout_broken")
 
 
-def execute(world, arguments):
+def execute(world, arguments, state_field):
     args = list(arguments)
-    timeout = 10.0
+    timeout = 20.0 if args and args[0] == "approach" else 10.0
     has_timeout = bool(args and args[-1].startswith("timeout="))
     if has_timeout:
         timeout = float(args.pop().partition("=")[2])
     if not args or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError(_USAGE)
     action = args[0]
-    if action == "status" and len(args) == 1 and not has_timeout:
-        spell, ally = None, None
+    if action in ("status", "approach", "wait-complete"):
+        if len(args) != 1 or (action == "status" and has_timeout):
+            raise ValueError(_USAGE)
+    elif action == "wait-active":
+        if len(args) != 2 or args[1] not in KINGS.values():
+            raise ValueError(_USAGE)
     elif (action == "free" and len(args) in (2, 3)) or (action == "break-shout" and len(args) == 3):
         if not args[1].isascii() or not args[1].isdecimal() or not 0 < int(args[1]) < 1 << 32:
             raise ValueError(_USAGE)
@@ -166,16 +268,20 @@ def execute(world, arguments):
     else:
         raise ValueError(_USAGE)
 
-    if world.map_id != MAP_ID:
-        result = {"status": "outside_instance"}
-    elif world.pos is None or world.play.pending_worldport is not None:
-        result = {"status": "character_unavailable"}
+    if reason := _unavailable(world):
+        result = {"status": reason}
     elif action == "status":
-        result = dict(_status(world), status="inside")
+        result = dict(_status(world, state_field), status="inside")
+    elif action in ("wait-active", "wait-complete"):
+        result = _wait(world, state_field, args[1] if action == "wait-active" else None, timeout)
+    elif action == "approach" and _exit_state(world, state_field) == "open":
+        result = {"status": "completed", "exit_state": "open"}
     elif _pinned(world, world.char_guid):
         result = {"status": "character_pinned"}
     elif world.play.is_dead() or world.play.vehicle or world.play.flight.airborne or world.on_transport:
         result = {"status": "character_unavailable"}
+    elif action == "approach":
+        result = _approach(world, timeout)
     else:
         result = _assist(world, action, spell, ally, timeout)
     emit_data(world, "spirit_kings_result", dict(result, action=action, map_id=world.map_id))
