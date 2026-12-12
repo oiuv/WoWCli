@@ -32,6 +32,7 @@ LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "world-map-area": "WorldMapArea.dbc",
     "world-map-overlay": "WorldMapOverlay.dbc",
+    "bank-slot-prices": "BankBagSlotPrices.dbc",
     "research-site": "ResearchSite.dbc",
     "quest-poi-point": "QuestPOIPoint.dbc",
     "research-project": "ResearchProject.dbc",
@@ -218,6 +219,13 @@ class ClientCatalog:
             if areas:
                 charts.setdefault(table.number(row, 1), []).append((overlay, tuple(dict.fromkeys(areas))))
         return charts
+
+    def bank_slot_price(self, number):
+        table, _ = self._table("bank-slot-prices")
+        if table.fields != 2:
+            raise ValueError("expected two columns in BankBagSlotPrices.dbc")
+        row = table.records.get(number)
+        return table.number(row, 1) if row is not None else None
 
     def vehicle_seats(self, vehicle_id):
         vehicle, vehicle_source = self._table("vehicle")

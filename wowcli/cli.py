@@ -4735,7 +4735,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         mail.execute(w, packed_guid, verb, positional, options, UF_PLAYER_COINAGE)
         return
     if verb in bank.COMMANDS:
-        bank.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
+        fields = (UF_PLAYER_BYTES_2, UF_PLAYER_INV_SLOTS, UF_CONTAINER_NUM_SLOTS)
+        bank.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest, fields)
         return
     if verb in pet_battle.COMMANDS:
         try:
@@ -6836,6 +6837,7 @@ UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_GUILD_RANK_ID = UF_UNIT_END + 0x003
 UF_PLAYER_GUILD_LEVEL = UF_UNIT_END + 0x005
+UF_PLAYER_BYTES_2 = UF_UNIT_END + 0x007
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
 UF_PLAYER_VISIBLE_ITEMS = UF_UNIT_END + 0x2F9
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
