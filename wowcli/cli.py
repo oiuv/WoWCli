@@ -6979,6 +6979,18 @@ class TrackedObject:
         return self.fields.get(UF_DYNAMIC_FLAGS, 0)
 
     @property
+    def go_flags(self):
+        return self.u32(UF_GO_FLAGS)
+
+    @property
+    def go_state(self):
+        return self.u32(UF_GO_BYTES_1) & 0xFF
+
+    @property
+    def go_type(self):
+        return (self.u32(UF_GO_BYTES_1) >> 8) & 0xFF
+
+    @property
     def unit_flags(self):
         return self.fields.get(UF_UNIT_FLAGS, 0)
 

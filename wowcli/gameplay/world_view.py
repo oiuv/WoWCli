@@ -15,6 +15,12 @@ class UnitFields(NamedTuple):
 
 KINDS = ("unit", "player", "go")
 AREA_KIND = "area-trigger"
+# GameObjectFlags in build 18414. Zero flags alone do not prove a click will work.
+INTERACTION_BLOCKS = ((0x01, "in_use"), (0x02, "locked"), (0x04, "condition"), (0x10, "not_selectable"))
+
+
+def interaction_blocks(flags):
+    return [name for mask, name in INTERACTION_BLOCKS if flags & mask]
 
 
 def nearby(world, fields, radius, kind=None, entry=None, limit=20):
@@ -51,6 +57,9 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
             row.update(level=obj.fields.get(fields.level), faction=obj.fields.get(fields.faction),
                        npc_flags=obj.fields.get(fields.npc_flags), health=obj.health,
                        max_health=obj.max_health, alive=obj.alive())
+        elif obj.kind == "go":
+            row.update(go_type=obj.go_type, go_state=obj.go_state, go_flags=obj.go_flags,
+                       interaction_blocks=interaction_blocks(obj.go_flags))
         rows.append(row)
     return {"map": world.map_id, "matched": len(matches), "objects": rows}
 

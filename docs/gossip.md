@@ -3,6 +3,26 @@
 Use a normal `--cmd play --interactive` session. Find NPC entries with
 `nearby RADIUS kind=unit`. Use `kind=go` to find game objects.
 
+For a portal, chest or door, use `nearby 15 kind=go entry=181576`.
+Each game object includes the numeric `go_type`, `go_state`, raw `go_flags`
+and an `interaction_blocks` list. Check the same GUID again after an event
+to see if its flags changed.
+
+| Flag | Reported value | Meaning |
+| --- | --- | --- |
+| 0x01 | `in_use` | The object is busy. |
+| 0x02 | `locked` | Opening it may require a key, spell or event. |
+| 0x04 | `condition` | An interaction condition is active. |
+| 0x10 | `not_selectable` | The object cannot be selected. |
+
+An empty list only means these four flags are clear. Range, quest progress
+and other server checks can still prevent the interaction. On a local
+Naxxramas run, the Construct Quarter portal changed from `0x10` to `0`
+on the same GUID when the test fixture completed the encounter. The central
+orb showed `0x24` with a wing unfinished and `0x20` with all four complete.
+
+## Conversation commands
+
 | Command | Effect |
 | --- | --- |
 | `gossip-open ENTRY [go=1]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
