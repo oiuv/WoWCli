@@ -32,6 +32,24 @@ class PluginTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no plugins enabled"):
             run_verb(world, None, "plugin quest-tracker summary", strict=True)
 
+    def test_personal_example_reads_only_the_character_summary(self):
+        host = runtime.load(["plugins_local.examples.character_preview"])
+        world = make_world(host)
+
+        def dispatch(command):
+            self.assertEqual(command, "state")
+            emit_data(world, "other_event", {"level": 1})
+            emit_data(world, "player_state", {"character": "Neryth", "level": 90, "map": 0})
+
+        host.execute(world, ["character-preview", "level"], dispatch)
+        self.assertEqual(world.recorded[-1], ("plugin_result", {
+            "plugin": "character-preview", "command": "level", "result": {"character": "Neryth", "level": 90},
+        }))
+        with self.assertRaisesRegex(ValueError, "usage: plugin character-preview level"):
+            host.execute(world, ["character-preview", "level", "extra"], dispatch)
+        with self.assertRaisesRegex(ValueError, "no player_state"):
+            host.execute(world, ["character-preview", "level"], lambda _: None)
+
     def test_duplicate_plugin_name_is_rejected_across_module_aliases(self):
         with self.assertRaisesRegex(ValueError, "duplicate plugin name"):
             runtime.load(["quest-tracker", "wowcli.plugins.quest_tracker"])

@@ -39,7 +39,7 @@ optional plugins make gameplay more convenient or support more capable autonomou
 | --- | --- |
 | Core modules | Build in the game connection, character session, world state, gameplay commands, and structured events. Keep these responsibilities modular so they can evolve independently. |
 | Basic gameplay | Build in ordinary movement, NPC and object interaction, combat, and quest actions. A session with no plugins can use all built-in gameplay. |
-| Optional plugins | Extend the client through shared observations and gameplay actions. Enable extensions explicitly with `--plugin`. [Plugin guide](docs/plugins.md) |
+| Optional plugins | Extend the client through shared observations and gameplay actions. Enable extensions explicitly with `--plugin`. [Plugin guide](docs/plugins.md) · [个人插件入门](plugins_local/README.md) |
 
 WoWCli is an independent project in its foundation phase. Establish the CLI, configuration, and
 event contracts as the package takes shape. Update callers, tests, and documentation together

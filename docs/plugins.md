@@ -60,38 +60,30 @@ arguments, then returns a JSON-serializable dictionary.
 
 ### Personal plugins
 
-A fresh checkout includes `plugins_local/` at the repository root. Its
-`.gitignore` keeps personal modules and packages out of Git. WoWCli only
-loads a personal plugin when you request it with `--plugin`.
-
-Save this example as `plugins_local/character_preview.py`. Start WoWCli
-from the repository root and explicitly enable the plugin by its dotted name.
+The [personal plugin directory](../plugins_local/README.md) includes a
+[read-only example](../plugins_local/examples/character_preview.py).
+Run it from the repository root.
 
 ```powershell
-python -m wowcli --cmd play --interactive --plugin plugins_local.character_preview
+python -m wowcli --cmd play --interactive --plugin plugins_local.examples.character_preview
 ```
 
-In the session, run `plugin character-preview level`.
+In the session, run `plugins` and then `plugin character-preview level`.
+The result contains the active character's name and level.
 
-```python
-from wowcli.plugins import Plugin, PluginCommand
+To experiment, choose an unused filename and copy the example. Personal files
+are ignored by Git. Only the guide, ignore rules and original example are tracked.
 
-PLUGIN_API_VERSION = 1
-
-
-def level(context, args):
-    if args:
-        raise ValueError("usage: plugin character-preview level")
-    state = next(entry["fields"]["data"] for entry in context.run("state")
-                 if entry["event"] == "player_state")
-    return {"character": state["character"], "level": state["level"]}
-
-
-def create_plugin():
-    return Plugin("character-preview", {
-        "level": PluginCommand("plugin character-preview level", level),
-    })
+```powershell
+Copy-Item -LiteralPath plugins_local/examples/character_preview.py -Destination plugins_local/my_preview.py
+python -m wowcli --cmd play --interactive --plugin plugins_local.my_preview
 ```
+
+The module path changes with the filename. The plugin name and command come
+from `create_plugin()`. Give a copy its own name and update its usage string
+before enabling it alongside the original.
+
+### Commands and events
 
 Call `context.run("state")` or another built-in command from a plugin command
 handler on the session thread. The returned list contains events observed
