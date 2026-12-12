@@ -47,11 +47,11 @@ def arguments(verb, args):
     return target_map, destination, mount, timeout
 
 
-def plan_local(terrain, map_id, start, destination, collision):
+def plan_local(terrain, map_id, start, destination, collision, *, airborne=False):
     if terrain is None:
         return {"status": "terrain_unavailable"}
     try:
-        return flight_route.plan_flight(terrain, map_id, start, destination, collision)
+        return flight_route.plan_flight(terrain, map_id, start, destination, collision, airborne=airborne)
     except (OSError, RuntimeError, ValueError):
         return {"status": "terrain_unavailable"}
 
@@ -73,7 +73,7 @@ def preview(world, target_map, destination, terrain, collision):
                 arrival_preview=plan_local(terrain, target_map, route[-1].destination, destination, collision))
 
 
-def _approach_plan(world, edge, terrain, collision):
+def _approach_plan(world, edge, terrain, collision, *, airborne):
     x, y, _ = world.pos
     ex, ey, ez = edge.entrance
     distance = math.hypot(x - ex, y - ey)
@@ -90,7 +90,7 @@ def _approach_plan(world, edge, terrain, collision):
             break
         dx, dy = (x - ex) * radius / distance, (y - ey) * radius / distance
         staging = ex + dx, ey + dy
-        plan = plan_local(terrain, world.map_id, world.pos, staging, collision)
+        plan = plan_local(terrain, world.map_id, world.pos, staging, collision, airborne=airborne)
         if plan["status"] != "planned":
             continue
         landing = plan["waypoints"][-1]
@@ -152,7 +152,7 @@ def follow(world, flight, target_map, destination, spell, budget, observe_mount,
             return {"status": "character_unavailable"}
         plan = None
         if flight._readiness(world, observe_mount) is None:
-            plan = _approach_plan(world, edge, terrain, collision)
+            plan = _approach_plan(world, edge, terrain, collision, airborne=flight.airborne)
         if plan is not None and budget():
             status = flight._follow_plan(world, plan, budget())
             if status != "insufficient_time":
@@ -197,7 +197,7 @@ def follow(world, flight, target_map, destination, spell, budget, observe_mount,
     readiness = flight._readiness(world, observe_mount)
     if readiness is not None:
         return dict(report, status=readiness)
-    plan = plan_local(terrain, target_map, world.pos, destination, collision)
+    plan = plan_local(terrain, target_map, world.pos, destination, collision, airborne=flight.airborne)
     if plan["status"] != "planned":
         moved, plan = _walk_to_launch(world, flight, target_map, destination, terrain, collision, remaining, plan)
         if moved is not None:

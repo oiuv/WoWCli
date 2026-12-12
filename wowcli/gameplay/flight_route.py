@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import struct
 
+from navpath import water
 from navpath.vmap import VMapCollision
 
 
@@ -30,11 +31,26 @@ def model_data(terrain):
     return _model_data(directory) if directory is not None and directory.is_dir() else None
 
 
-def _surface(terrain, map_id, point, *, ceiling=None):
+def _surface(terrain, map_id, point, *, ceiling=None, cruise=False):
     levels = terrain.height(map_id, point[0], point[1], all_levels=True)
     if ceiling is not None:
         levels = [height for height in levels or () if height <= ceiling]
-    return max(levels) if levels else None
+    if levels:
+        return max(levels)
+    # A steep cliff can have terrain but no walkable Detour polygon. Raw
+    # height is only clearance evidence for an outdoor flight segment.
+    if not cruise or ceiling is not None:
+        return None
+    directory = getattr(terrain, "data_dir", None)
+    if not directory and hasattr(terrain, "default_data_dir"):
+        directory = terrain.default_data_dir()
+    if not directory:
+        return None
+    try:
+        ground = water.ground_at(directory, map_id, *point[:2])
+    except (OSError, ValueError, struct.error):
+        return None
+    return ground if ground is not None and math.isfinite(ground) else None
 
 
 def _terrain_profile(terrain, map_id, start, goal, *, local_floor=False):
@@ -44,7 +60,7 @@ def _terrain_profile(terrain, map_id, start, goal, *, local_floor=False):
         x, y = (a + (b - a) * fraction for a, b in zip(start[:2], goal[:2]))
         flight_z = start[2] + (goal[2] - start[2]) * fraction
         ceiling = flight_z + GROUND_CLEARANCE if local_floor else None
-        yield fraction, _surface(terrain, map_id, (x, y), ceiling=ceiling)
+        yield fraction, _surface(terrain, map_id, (x, y), ceiling=ceiling, cruise=not local_floor)
 
 
 def _clear_route(terrain, map_id, start, goal, *, local_floor=False):
@@ -93,12 +109,13 @@ def _describe(hit):
     return {"model": hit.model, "position": hit.point}
 
 
-def plan_flight(terrain, map_id, start, destination, collision=None):
+def plan_flight(terrain, map_id, start, destination, collision=None, *, airborne=False):
     @lru_cache(maxsize=None)
-    def surface(x, y):
-        return _surface(terrain, map_id, (x, y))
+    def surface(x, y, cruise=True):
+        return _surface(terrain, map_id, (x, y), cruise=cruise)
 
-    ground_start, ground_end = surface(*start[:2]), surface(*destination)
+    ground_start = surface(*start[:2], cruise=airborne)
+    ground_end = surface(*destination, cruise=False)
     if ground_start is None or ground_end is None:
         return {"status": "terrain_unavailable"}
     if ground_start > start[2] + LANDING_LIFT:

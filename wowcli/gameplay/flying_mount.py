@@ -170,7 +170,8 @@ class Flight:
         elif world.map_id is None or world.pos is None:
             plan = {"status": "position_unavailable"}
         else:
-            plan = flight_journey.plan_local(terrain, world.map_id, world.pos, destination, collision)
+            plan = flight_journey.plan_local(terrain, world.map_id, world.pos, destination, collision,
+                                             airborne=self.airborne)
         if verb == "fly-route":
             emit_data(world, "flight_plan", plan)
             return

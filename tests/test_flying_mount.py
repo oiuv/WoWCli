@@ -2,7 +2,7 @@ import json
 import struct
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from navpath.vmap import VMapHit
 from wowcli import cli
@@ -72,6 +72,35 @@ class FlyingMountTests(unittest.TestCase):
         terrain.height = lambda _map, x, _y, **opts: [] if x == 5.0 else [1.0]
         self.assertEqual(flight._clear_route(terrain, 0, (0, 0, 13), (10, 0, 13)), "terrain_unavailable")
 
+    def test_steep_unwalkable_terrain_still_limits_cruise_and_manual_flight(self):
+        terrain = SimpleNamespace(height=lambda _, x, y, **kw: [] if x == 5 else [1.],
+                                  default_data_dir=lambda: "assets")
+        with patch("wowcli.gameplay.flight_route.water.ground_at", return_value=30.) as sample:
+            plan = flight.plan_flight(terrain, 571, (0, 0, 1.), (10, 0))
+            self.assertEqual(plan["cruise_height"], 55.)
+            sample.assert_called_once_with("assets", 571, 5., 0.)
+            self.assertEqual(flight._clear_route(terrain, 571, (0, 0, 31), (10, 0, 31)), "terrain_clearance")
+            self.assertIsNone(flight._clear_route(terrain, 571, (0, 0, 33), (10, 0, 33)))
+
+    def test_raw_terrain_only_supplies_the_start_of_an_airborne_journey(self):
+        terrain = SimpleNamespace(height=lambda _, x, y, **kw: [] if x == 0 else [1.], data_dir="assets")
+        with patch("wowcli.gameplay.flight_route.water.ground_at", return_value=10.):
+            start = (0, 0, 120.)
+            self.assertEqual(flight.plan_flight(terrain, 571, start, (10, 0))["status"], "terrain_unavailable")
+            plan = flight.plan_flight(terrain, 571, start, (10, 0), airborne=True)
+            self.assertEqual(plan["status"], "planned")
+            self.assertEqual(plan["cruise_height"], 120.)
+            blocked = flight.plan_flight(terrain, 571, (10, 0, 120.), (0, 0), airborne=True)
+            self.assertEqual(blocked["status"], "terrain_unavailable")
+            self.assertIsNone(flight._surface(terrain, 571, start))
+            self.assertEqual(flight._clear_route(terrain, 571, start, (10, 0, 120.), local_floor=True),
+                             "terrain_unavailable")
+
+    def test_unreadable_height_tiles_do_not_open_a_flight_path(self):
+        terrain = SimpleNamespace(height=lambda *_args, **kw: [], data_dir="assets")
+        for value in (None, float("nan"), struct.error("truncated height data")):
+            with self.subTest(value=value), patch("wowcli.gameplay.flight_route.water.ground_at", side_effect=[value]):
+                self.assertEqual(flight._clear_route(terrain, 571, (0, 0, 6), (10, 0, 6)), "terrain_unavailable")
 
     def test_interactive_command_uses_the_mount_display_field(self):
         play = SimpleNamespace(flight=flight.Flight(), me=lambda: None, on_taxi=lambda: False)

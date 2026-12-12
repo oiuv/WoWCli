@@ -79,6 +79,19 @@ takeoff height, landing height and terrain clearance. `fly-route` chooses
 a cruise altitude at least 25 yards above the highest sampled surface.
 A character already flying above that altitude keeps its height for the cruise.
 
+For steep slopes and cliffs without a walkable polygon, the flight
+planner and manual `fly-to` read the outdoor height tile in `maps/`.
+This also works for a character already airborne above a gap. Takeoff
+from the ground and landing still require a walkable surface. Missing
+height data in both sources yields `terrain_unavailable`. Temporary
+dungeon flight keeps its local floor checks.
+
+On an isolated 5.4.8 realm, two characters flew from the Icecrown
+airships back to Crusaders' Pinnacle. One used `fly-travel 6408,455`
+and the other used `fly-to 6408,455,950` followed by `fly-land`.
+Their direct paths crossed 34 and 83 samples without a walkable polygon.
+Both landed at the same position and continued on foot.
+
 With matching `vmaps/` in the same navigation data directory, WoWCli checks
 static model geometry on the climb, cruise and descent. When a model blocks
 the direct cruise, the planner looks for a route around or above it. The
