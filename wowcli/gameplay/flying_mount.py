@@ -5,7 +5,7 @@ import math
 import time
 
 from wowcli.gameplay import flight_packets as packets
-from wowcli.gameplay import flight_journey, flight_route, jikun_wings, movement_root, travel
+from wowcli.gameplay import flight_journey, flight_route, jikun_wings, movement_root, transports, travel
 from wowcli.gameplay.flight_route import GROUND_CLEARANCE, LANDING_LIFT, MAP_COORD_LIMIT, _clear_route, _surface, plan_flight
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -103,7 +103,8 @@ class Flight:
         self.pending.clear()
 
     def snapshot(self, world, observe_mount):
-        return {"map_id": world.map_id, "position": world.pos, "mounted": observe_mount()["mounted"],
+        return {"map_id": world.map_id, "position": world.pos, **transports.passenger_fields(world),
+                "mounted": observe_mount()["mounted"],
                 "flight_authorized": self.authorized, "airborne": self.airborne,
                 "flight_speed_yards_per_second": self.speed}
 

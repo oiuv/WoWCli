@@ -1304,6 +1304,39 @@ three samples, the other passenger at the same deck offset, and ground distances
 after both characters walked off. One character used two observed target
 positions. The quest log advanced to 2/25 and 1/10.
 
+### Flying to the Icecrown airships
+
+These ships patrol Northrend without a ground dock. Start in open air on
+map 571 with Cold Weather Flying and a known flying mount. The client
+needs the transport and taxi path data, terrain tiles and collision models.
+`transports ENTRY` shows the required faction and the NPC on each ship.
+
+| Step | Alliance · The Skybreaker | Horde · Orgrim's Hammer |
+| --- | --- | --- |
+| Check the ship | `transports 192242` | `transports 192241` |
+| Summon an example mount | `mount 32235` | `mount 32243` |
+| Fly aboard and walk to the NPC | `transport-take 192242 npc=30344` | `transport-take 192241 npc=30824` |
+| Hand in the introductory quest if active | `turnin 30344 13225` | `turnin 30824 13224` |
+| Return to open deck and fly off | `transport-take 192242 depart` | `transport-take 192241 depart` |
+
+Check `fly-state` for flight permission before boarding. From the tents
+at Crusaders' Pinnacle, use `goto-path 6408,455,511.374` to walk outside.
+The flight follows the moving landing point during descent. An `arrived`
+result requires a live NPC within three yards on the same deck. You can
+repeat the command after logging back in. Check `quest-journal QUEST_ID`
+for the separate reward confirmation.
+
+If the cabin removed your mount, `depart` walks outside and returns
+`not_mounted`. Summon the mount there and repeat `depart`. The `airborne`
+result leaves you flying at altitude 950. A movement interruption stops
+the command. Check `state` and `fly-state` before retrying.
+
+On an isolated 5.4.8 realm, two ordinary characters trained riding, learned
+the mounts and flew from the pinnacle. The fixture supplied training money
+and prerequisite quest flags. Both characters logged back in on deck,
+departed, boarded again and received the rewards from Justin Bartlett and
+Korm Blackscar. A three-second departure budget kept both riders aboard.
+
 ### Visiting Captain Ellis on the Sister Mercy
 
 A small island in Howling Fjord has a gangway called Stairway to Mercy.

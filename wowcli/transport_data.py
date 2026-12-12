@@ -9,6 +9,22 @@ import math
 from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
+@dataclass(frozen=True)
+class Airship:
+    path: int
+    model: int
+    faction: str
+    npc: int
+    landing: tuple[float, float, float]
+
+
+# The open deck is clear above these offsets in the 18414 collision models.
+ICECROWN_AIRSHIPS = {
+    192241: Airship(1095, 8253, "horde", 30824, (33., 0., 30.79)),
+    192242: Airship(1094, 8254, "alliance", 30344, (13., 0., 20.79)),
+}
+
+
 FILENAME = "travel-transports.json"
 STOLEN_ZEPPELIN = 186371
 WESTGUARD_PIER = (-6, 1.5, -17.403)
@@ -458,7 +474,10 @@ def load_routes(path, table, animation=None):
         if period and len(docks) > 1:
             name = ROUTE_NAMES.get(key, row["name"])
             track = None
-            if key in {(SISTER_MERCY, 778), (STOLEN_ZEPPELIN, 727)} and all(node.map_id == 571 for node in nodes):
+            ship = ICECROWN_AIRSHIPS.get(row["entry"])
+            tracked = key in {(SISTER_MERCY, 778), (STOLEN_ZEPPELIN, 727)} or (
+                ship and row["path_id"] == ship.path and row["display_id"] == ship.model)
+            if tracked and all(node.map_id == 571 for node in nodes):
                 track = build_track(nodes, row["speed"], row["acceleration"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks, track=track))

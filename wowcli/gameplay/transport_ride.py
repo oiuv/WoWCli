@@ -10,8 +10,8 @@ from navpath import nav
 from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import (
-    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, LOCAL_TRANSPORT_MODELS, SISTER_MERCY, STOLEN_ZEPPELIN,
-    UNDERCITY_GATES, WESTGUARD_PIER, Dock, Route,
+    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, ICECROWN_AIRSHIPS, LOCAL_TRANSPORT_MODELS,
+    SISTER_MERCY, STOLEN_ZEPPELIN, UNDERCITY_GATES, WESTGUARD_PIER, Dock, Route,
     world_point as _world_point,
 )
 
@@ -251,8 +251,8 @@ def _quest_leg(route, selector):
 
 
 def _valid_selector(selector):
-    return selector == "board" or any(selector.removeprefix(prefix).isdecimal()
-                                      for prefix in ("dock=", "quest=", "npc="))
+    return selector in {"board", "depart"} or any(
+        selector.removeprefix(prefix).isdecimal() for prefix in ("dock=", "quest=", "npc="))
 
 
 def script_budget(catalog, entry, selector):
@@ -262,8 +262,10 @@ def script_budget(catalog, entry, selector):
     entry = int(entry)
     if selector == "board":
         return DEFAULT_TIMEOUT if entry == STOLEN_ZEPPELIN else 0
+    if selector == "depart":
+        return DEFAULT_TIMEOUT if entry in ICECROWN_AIRSHIPS else 0
     if selector.startswith("npc="):
-        return DEFAULT_TIMEOUT if entry == SISTER_MERCY else 0
+        return DEFAULT_TIMEOUT if entry in ICECROWN_AIRSHIPS or entry == SISTER_MERCY else 0
     if selector.startswith("quest="):
         route = next((route for route in available_routes(catalog) if route.entry == entry), None)
         if route is None:
@@ -545,7 +547,7 @@ def execute(world, args):
     if (len(positional) != 2 or not positional[0].isdecimal()
             or not _valid_selector(positional[1])
             or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
-        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board [timeout=SECONDS]")
+        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board|depart [timeout=SECONDS]")
     entry, selector = int(positional[0]), positional[1]
     route = next((route for route in available_routes(world.client_catalog) if route.entry == entry), None)
     if route is None:
@@ -570,6 +572,15 @@ def execute(world, args):
         else:
             status = _board(world, route, docks[0], None, time.monotonic() + seconds, arrival_allowance=3)
         _report(world, route, status, timeout_seconds=seconds)
+        return
+    if entry in ICECROWN_AIRSHIPS:
+        from wowcli.gameplay import icecrown_airships
+        seconds = DEFAULT_TIMEOUT if timeout is None else timeout
+        result = icecrown_airships.visit(world, route, selector, time.monotonic() + seconds)
+        _report(world, route, timeout_seconds=seconds, **result)
+        return
+    if selector == "depart":
+        _report(world, route, "departure_dock_unavailable")
         return
     if entry == SISTER_MERCY:
         from wowcli.gameplay import sister_mercy

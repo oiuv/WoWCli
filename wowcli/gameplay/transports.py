@@ -9,7 +9,7 @@ from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
 from wowcli.transport_data import (
     CAPTAIN_ELLIS, FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, MERCY_ISLAND, MERCY_PIER,
-    SISTER_MERCY, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
+    ICECROWN_AIRSHIPS, SISTER_MERCY, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
 )
 
 
@@ -129,9 +129,13 @@ def snapshot(world, routes, entry=None):
                 item.update(estimated_eta_seconds=eta,
                             estimated_departure_seconds=remaining / 1000 if remaining else None)
             docks.append(item)
-        result.append({"entry": route.entry, "spawn_id": route.spawn_id, "name": route.name,
-                       "ship_name": route.ship_name, "period_ms": route.period_ms,
-                       "observation": observed, "docks": docks})
+        row = {"entry": route.entry, "spawn_id": route.spawn_id, "name": route.name,
+               "ship_name": route.ship_name, "period_ms": route.period_ms,
+               "observation": observed, "docks": docks}
+        ship = ICECROWN_AIRSHIPS.get(route.entry)
+        if ship and route.track and route.display_id == ship.model:
+            row.update(boarding_method="flying_mount", required_faction=ship.faction, onboard_npcs=[ship.npc])
+        result.append(row)
     return result
 
 
