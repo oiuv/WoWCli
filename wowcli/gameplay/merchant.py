@@ -221,7 +221,7 @@ def _buyback_rows(world, price_field):
     ]
 
 
-def _sell(world, writer_type, npc, bag, slot, count, money_field, price_field):
+def sell_stack(world, writer_type, npc, bag, slot, count, money_field, price_field):
     player = world.play
     carried = next((item for item in player.inventory() if item[:2] == (bag, slot)), None)
     if carried is None:
@@ -315,7 +315,7 @@ def execute(world, encode, writer_type, npc_flags, money_field, price_field, com
         raise ValueError("merchant is no longer visible")
     world.npc_services.open_vendor(world, encode, npc)
     if command == "vendor-sell":
-        result = _sell(world, writer_type, npc, *parameters, money_field, price_field)
+        result = sell_stack(world, writer_type, npc, *parameters, money_field, price_field)
     else:
         rows = _buyback_rows(world, price_field)
         if command == "vendor-buyback-list":

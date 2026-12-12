@@ -74,7 +74,9 @@ COMMAND_HELP = {
     "Merchants": ["vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]",
                   "vendor-sell NPC_ENTRY BAG SLOT COUNT", "vendor-buyback-list NPC_ENTRY",
                   "vendor-buyback NPC_ENTRY SLOT",
-                  "sell VENDOR_ENTRY items=A,B", "sell VENDOR_ENTRY all [except=A,B]"],
+                  "sell VENDOR_ENTRY junk [except=A,B] [preview=1]",
+                  "sell VENDOR_ENTRY items=A,B [except=A,B] [preview=1]",
+                  "sell VENDOR_ENTRY all [except=A,B] [preview=1]"],
     "Auction house": [
         "auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [quality=N] [usable=0|1]",
         "auction-own AUCTIONEER_ENTRY", "auction-post AUCTIONEER_ENTRY BAG SLOT COUNT START_BID [buyout=N] [hours=N]",

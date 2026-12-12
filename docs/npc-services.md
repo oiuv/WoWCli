@@ -238,6 +238,39 @@ for the innkeeper confirmation.
 If a transaction reports `unconfirmed`, review the bag, wallet and buyback
 state before retrying.
 
+### Selling whole stacks
+
+Start with a preview. The command reads item records from the realm and
+does not approach a vendor or send a sale when `preview=1` is set.
+
+```text
+sell 58154 junk preview=1
+sell 58154 junk except=7074
+vendor-buyback-list 58154
+```
+
+- `junk` selects priced grey items in the backpack and carried bags. It skips
+  quest-class and quest-bound items, active quest source items and item
+  objectives. Missing active quest data stops the selection.
+- `items=7073,7074` selects specific entries of any quality.
+- `all` selects every eligible stack, including valuable items. Only use
+  this mode after checking the list. Use `except=ENTRY,...` with any mode.
+  All modes skip zero-price, wrapped, refundable and broken items.
+
+The `vendor_sales` event lists the stacks and `estimated_copper`. Running
+without `preview=1` builds a fresh selection. Each confirmed sale needs a
+matching count decrease, a new buyback entry and an equal copper gain.
+Check `sold_stacks`, `sold_count`, `received_copper` and individual `sales`.
+A changed stack or price, rejection or missing confirmation stops the batch.
+Previous sales stand. The realm has 12 buyback slots, so older sales may
+disappear during a large batch.
+
+On a local build 18414 realm, excluding Chipped Claw left two Broken Fang
+stacks (20 and 4) worth 144 copper. The player sold both, kept Linen Cloth
+and the claws, then bought the two stacks back for the same amount.
+Separate entry and exclusion checks sold and recovered three claws and four
+pieces of cloth. Final counts and the copper balance matched the initial state.
+
 ## Live check
 
 Reached Goldshire using the extracted navigation data and found Smith Argus using

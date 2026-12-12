@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import glyphs, item_info, knockback, npc_approach, object_opening, pvp_sewers
+from wowcli.gameplay import glyphs, item_info, knockback, npc_approach, object_opening, pvp_sewers, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -9569,6 +9569,8 @@ def run_play_verb(w, args_cli, verb, rest):
     if verb == "equip" and (len(pos) != 1 or not _is_int(pos[0]) or kv.get("gm") == "1"):
         return False
     args = list(rest)
+    sale = vendor_sales.parse(args, pos, kv) if verb == "sell" else None
+    preview = bool(sale and sale.preview)
     ps.cur_near = _xyz(kv["near"]) if "near" in kv else None
     # HEADLESS_CAREFUL_WITHIN=R (opt-in): the default within= for every step (0 = the old "prefer 25 yd of near=, else any" pick,
     # which spread-out targets such as the 24954 children and the 25024 paratroopers need)
@@ -9594,13 +9596,13 @@ def run_play_verb(w, args_cli, verb, rest):
             pass
     # Automatic combat handles initial death recovery inside its own deadline.
     automatic_combat = verb == "kill" or (verb == "collect" and "from" in kv)
-    if ps.is_dead() and not automatic_combat and verb not in (
+    if not preview and ps.is_dead() and not automatic_combat and verb not in (
             "spirit-healer", "quest-log", "inventory", "objects", "relog", "wait-quest",
             "wait-map", "wait-level", "vehicle-wait"):
         ps.corpse_run(verb, args, quest=int(kv["quest"]) if "quest" in kv else None)
     # HEADLESS_AUTOFIGHT=1 (opt-in): like a player, fight off what is attacking before a non-combat step (walking, talking,
     # equipping, using). Without it, mobs that followed the character into a quest camp killed it during turn-ins and equips.
-    if (os.environ.get("HEADLESS_AUTOFIGHT", "0") not in ("0", "") and not ps.vehicle and not ps.is_dead()
+    if (not preview and os.environ.get("HEADLESS_AUTOFIGHT", "0") not in ("0", "") and not ps.vehicle and not ps.is_dead()
             and verb in ("goto-path", "goto-npc", "goto-go", "accept", "accept-go", "turnin", "turnin-go", "talk", "equip",
                          "use-item", "use-go", "spellclick", "cast-on", "buy", "sell", "repair", "follow", "repair-all", "repair-item")):
         for _n in range(8):
@@ -10234,24 +10236,18 @@ def run_play_verb(w, args_cli, verb, rest):
             used_co.add(o.guid)
         ps.ok(verb, args, "target=%d quest=%s" % (o.guid, ps.quest_state_str(quest)))
     elif verb == "sell":
-        # sell VENDOR_ENTRY items=a,b,... | sell VENDOR_ENTRY all [except=a,b,...]   (CMSG_SELL_ITEM, ItemHandler.cpp)
-        vendor = ps.goto_object(verb, args, int(pos[0]), ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s)
-        ps.face(vendor.position())
-        w.gossip_hello(vendor.guid)
-        w.pump(1.0)
-        want = set(int(x) for x in kv["items"].split(",")) if "items" in kv else None
-        keep = set(int(x) for x in kv.get("except", "").split(",") if x)
-        # `sell VENDOR junk` sells grey (Quality 0) items that have a sell price, from the read-only db_items facts
-        junk = set()
-        if "junk" in pos[1:]:
-            junk = {e for e, f in db_items([e for _b, _s, _g, e, _c in ps.inventory()]).items() if f[6] == 0 and f[7] > 0}
-        sold = 0
-        for b, sl, g, e, c in ps.inventory():
-            if (want is not None and e in want) or (want is None and "all" in pos[1:] and e not in keep) or e in junk:
-                ps._sell_item(vendor.guid, g, c)
-                sold += 1
-        w.pump(1.0)
-        ps.ok(verb, args, "sold=%d free-slots-used=%d" % (sold, len(ps.inventory())))
+        fields = (UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
+        rows = vendor_sales.plan(w, BitWriter, sale, fields)
+
+        def approach():
+            return ps.goto_object(verb, args, sale.vendor, ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
+                                  pred=lambda obj: obj.alive() and bool(obj.u32(UF_UNIT_NPC_FLAGS) & merchant.VENDOR_FLAG))
+
+        result = vendor_sales.execute(w, BitWriter, packed_guid, sale, rows, approach,
+                                      UF_PLAYER_COINAGE, UF_PLAYER_BUYBACK_PRICE)
+        if result["status"] not in ("sold", "empty", "preview"):
+            ps.stuck(verb, args, result["status"], quest)
+        ps.ok(verb, args, "sold=%d free-slots-used=%d" % (result["sold_stacks"], len(ps.inventory())))
     elif verb == "abandon":
         result = quest_progress.abandon(w, pos, kv)
         if result["status"] == "unconfirmed":

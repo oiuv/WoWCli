@@ -428,7 +428,7 @@ its last position, so a later verb for the same entry walks back there.
 | `vehicle-fly X,Y,Z [timeout=SECONDS]` | Flies a collision-checked straight segment using the observed vehicle speed. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |
-| `sell VENDOR items=a,b` / `sell VENDOR all [except=a,b]` | Walk to the vendor, talk to it and sell those item entries (`CMSG_SELL_ITEM`). The client cannot tell junk from quest items, so list what to keep. |
+| `sell VENDOR junk` / `sell VENDOR items=a,b` / `sell VENDOR all` | [Sell whole stacks](docs/npc-services.md#selling-whole-stacks). Use `preview=1` to check the items and price first, and `except=a,b` to keep selected entries. Only `junk` checks active quest requirements. |
 | `destroy ITEM [count=N]` | Destroy every stack of the item (`CMSG_DESTROY_ITEM`). |
 | `spirit-healer [ENTRY]` | As a ghost (it releases first if needed), walk to the spirit healer (default 6491), talk to it and accept the resurrection (`CMSG_SPIRIT_HEALER_ACTIVATE`). |
 | `cast-on SPELL ENTRY [range=R] [min=M] [go=1]` | Walk into range (default 20 yd) of the nearest ENTRY, face it, target it and cast SPELL. After a line-of-sight or range failure it moves closer (never nearer than `min=`) and tries again, up to 4 times; then STUCK. |

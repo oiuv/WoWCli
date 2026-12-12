@@ -137,7 +137,7 @@ class MerchantTests(unittest.TestCase):
             self.assertIsNotNone(predicate())
 
         player._wait = wait_for_sale
-        result = merchant._sell(world, BitWriter, npc, 255, 28, 2, 0, 0)
+        result = merchant.sell_stack(world, BitWriter, npc, 255, 28, 2, 0, 0)
         self.assertEqual((result["status"], result["buyback_slot"]), ("sold", 74))
         recovered = merchant._buyback_rows(world, 0)
         self.assertEqual((recovered[0]["count"], recovered[0]["price_copper"]), (2, 2))
