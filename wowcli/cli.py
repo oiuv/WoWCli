@@ -4524,6 +4524,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         w.combat_log.execute(w, positional, options)
         return
+    if verb == "spell-cost":
+        w.play.combat.spell_costs.execute(w, rest, UF_OBJECT_END)
+        return
     if verb == "spell-charges":
         positional, options = _kv_split(rest)
         w.spell_charges.execute(w, positional, options)

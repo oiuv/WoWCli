@@ -4,6 +4,7 @@ import struct
 import time
 from typing import NamedTuple
 
+from wowcli.gameplay import spell_costs
 from wowcli.packet import PacketGuid
 
 
@@ -172,6 +173,7 @@ def decode_cooldown_event(reader):
 class CombatState:
     def __init__(self):
         self.power = {}
+        self.spell_costs = spell_costs.SpellCosts()
         self.power_seen_at = {}
         self.auras = {}
         self.complete_auras = set()
@@ -283,7 +285,9 @@ class CombatState:
         group[category] = (spell_id, time.monotonic() + duration / 1000)
 
     def handle(self, opcode, reader, is_visible):
-        if opcode == POWER_UPDATE:
+        if opcode in (spell_costs.FLAT, spell_costs.PERCENT):
+            self.spell_costs.receive(opcode, reader)
+        elif opcode == POWER_UPDATE:
             guid, values = decode_power(reader)
             if is_visible(guid):
                 self.power.setdefault(guid, {}).update(values)
@@ -357,4 +361,4 @@ class CombatState:
 
 
 OPCODES = {POWER_UPDATE, AURA_UPDATE, SPELL_COOLDOWN, CLEAR_COOLDOWN, CLEAR_COOLDOWNS,
-           MODIFY_COOLDOWN, COOLDOWN_EVENT}
+           MODIFY_COOLDOWN, COOLDOWN_EVENT, spell_costs.FLAT, spell_costs.PERCENT}

@@ -18,6 +18,28 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
+## Check a spell's resource cost
+
+Run `spell-cost 3044` for a known spell. This read-only command returns
+`spell_cost` with `status=estimated`, the resource, its zero-based slot,
+`current`, `maximum`, `base_cost`, flat adjustment, multiplier and final
+`cost`. Values use the same units as `state.power_slots` (300 raw rage
+means 30 displayed rage). If the slot has not been observed, `current`
+and `sufficient` are null. Resource sufficiency alone cannot confirm a cast.
+
+The client uses build 18414 SpellPower, Spell, SpellClassOptions and
+ChrClassesXPowerTypes tables, base mana for percentage mana costs and
+the latest flat and percentage spell cost modifiers sent by the realm.
+Missing data, unlearned spells, conditional or recurring costs and
+ambiguous modifiers return a status without an estimate. School-specific
+auras and custom spell scripts can change the amount paid. Compare
+`cast-confirm`'s `power_after` with the pre-cast value before regeneration.
+
+On a local realm, Arcane Shot consumed 30 focus. A Retribution paladin's
+Crusader Strike cost 1,799 mana with the transmitted multiplier on a
+base of 9,000. Seal of Righteousness and Flash of Light cost 9,840 and
+22,680 mana. Each figure matched the corresponding cast result.
+
 ## Automatic combat and spell requirements
 
 In the built-in `kill` and `collect` rotations, the client waits for the

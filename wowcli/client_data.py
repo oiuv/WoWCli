@@ -59,6 +59,9 @@ LINKED_TABLES = {
     "spell-misc": "SpellMisc.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
+    "spell-power": "SpellPower.dbc",
+    "spell-class-options": "SpellClassOptions.dbc",
+    "class-powers": "ChrClassesXPowerTypes.dbc",
     "spell-effects": "SpellEffect.dbc",
     "spell-interrupts": "SpellInterrupts.dbc",
     "spell-reagents": "SpellReagents.db2",
@@ -691,6 +694,57 @@ class ClientCatalog:
             return None
         interval = categories.number(row, 5)
         return (categories.number(row, 4) or None, interval) if interval else None
+
+    @cached_property
+    def _spell_power_rows(self):
+        powers, _ = self._table("spell-power")
+        if powers.fields != 13:
+            raise ValueError("expected build 18414 SpellPower.dbc")
+        rows = {}
+        for row in powers.records.values():
+            spell = powers.number(row, 1)
+            # Conditional or multiple rows can switch the resource with a stance.
+            rows[spell] = None if spell in rows else row
+        return rows
+
+    @cached_property
+    def _power_slots(self):
+        table, _ = self._table("class-powers")
+        if table.fields != 3:
+            raise ValueError("expected build 18414 ChrClassesXPowerTypes.dbc")
+        slots = {}
+        for _, row in sorted(table.records.items()):
+            types = slots.setdefault(table.number(row, 1), {})
+            types[table.number(row, 2)] = len(types)
+        return slots
+
+    def spell_power(self, spell_id, class_id):
+        """One direct cost and its spell family bits, in server power units."""
+        row = self._spell_power_rows.get(spell_id)
+        if row is None:
+            return None
+        powers, _ = self._table("spell-power")
+        if any(powers.number(row, i) for i in (5, 6, 10, 11)):
+            return None
+        power = powers.number(row, 3)
+        slot = self._power_slots.get(class_id, {}).get(power)
+        fixed, percent = powers.signed_number(row, 4), powers.float(row, 9)
+        if (slot is None or slot >= 5 or fixed < 0 or not 0. <= percent <= 100.
+                or (percent and power not in (0, 1, 2, 3, 15))):
+            return None
+        spells, _ = self._table("spell")
+        options, _ = self._table("spell-class-options")
+        if spells.fields < 15 or options.fields < 7:
+            raise ValueError("invalid spell family layout")
+        spell = spells.records.get(spell_id)
+        if spell is None:
+            return None
+        family = options.records.get(spells.number(spell, 14))
+        if family is None:
+            return None
+        mask = sum(options.number(family, i + 2) << (32 * i) for i in range(4))
+        flags = tuple(bit for bit in range(128) if mask & (1 << bit))
+        return slot, power, fixed, percent, flags
 
     def spell_global_recovery(self, spell_id):
         spell, _ = self._table("spell")

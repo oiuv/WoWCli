@@ -1,0 +1,116 @@
+import json
+import struct
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli import cli
+from wowcli.client_data import ClientCatalog, ClientTable
+from wowcli.gameplay import spell_costs as costs
+
+
+def modifier(opcode, operation, *pairs):
+    header = cli.BitWriter()
+    header.bits(1, 22)
+    header.bits(len(pairs), 21)
+    values = b"".join(struct.pack("<fB", *pair) for pair in pairs)
+    op = bytes([operation])
+    return header.flush() + (op + values if opcode == costs.FLAT else values + op)
+
+
+class SpellCostTests(unittest.TestCase):
+    def setUp(self):
+        self.catalog = ClientCatalog()
+        self.world = world = SimpleNamespace(char_guid=1, client_catalog=self.catalog, emit=Mock())
+        world.play = self.play = cli.PlayState(world)
+        self.play.char_class = 2
+        self.play.known_spells = {35395}
+        self.play.objs[1] = self.me = cli.TrackedObject(1, 4)
+        self.me.fields = {cli.UF_UNIT_POWER: 3500, cli.UF_UNIT_MAX_POWER: 120000,
+                          cli.UF_OBJECT_END + 0x076: 60000}
+        self.costs = self.play.combat.spell_costs
+        self.row = [0] * 13
+        self.row[1] = 35395
+        self.row[9] = struct.unpack("<I", struct.pack("<f", 15.))[0]
+        self.put("spell-power", self.row)
+        self.put("class-powers", [0, 2, 0], [0, 2, 9])
+        self.put("spell", [35395] + [0] * 13 + [42])
+        self.put("spell-class-options", [42, 0, 0, 1 << 15, 0, 0, 10])
+
+    def put(self, key, *rows):
+        size = len(rows[0])
+        data = struct.pack("<4s4I", b"WDBC", len(rows), size, size * 4, 0)
+        for i, row in enumerate(rows):
+            data += struct.pack(f"<{size}I", row[0] or i + 1, *row[1:])
+        self.catalog.tables[key] = ClientTable(data), key
+
+    def query(self, spell=35395):
+        cli.run_verb(self.world, None, f"spell-cost {spell}")
+        event, = self.world.emit.call_args.args
+        self.assertEqual(event, "spell_cost")
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def update(self, opcode, *values, operation=14):
+        self.play.on_packet(opcode, modifier(opcode, operation, *values))
+        self.assertNotIn(opcode, self.play.errors)
+
+    def test_mana_uses_base_mana_and_latest_flat_then_multiplier(self):
+        result = self.query()
+        self.assertEqual((result["base_cost"], result["cost"], result["sufficient"]), (9000, 9000, False))
+        self.update(costs.FLAT, (-1000, 47), (-200, 10))
+        self.update(costs.PERCENT, (.25, 47))
+        self.update(costs.FLAT, (150, 47), operation=2)
+        self.assertEqual(self.query()["cost"], 2000)
+        self.update(costs.PERCENT, (.125, 47))
+        self.assertTrue(self.query()["sufficient"])
+        self.assertEqual(self.query()["cost"], 1000)
+        self.update(costs.FLAT, (0, 47))
+        self.update(costs.PERCENT, (1, 47))
+        self.assertEqual(self.query()["cost"], 9000)
+
+    def test_fractional_base_mana_and_multiplier_use_realm_precision(self):
+        self.row[9] = struct.unpack("<I", struct.pack("<f", 16.4))[0]
+        self.put("spell-power", self.row)
+        self.assertEqual(self.query()["cost"], 9840)
+        self.update(costs.PERCENT, (.7, 47))
+        self.assertEqual(self.query()["cost"], 6888)
+        self.update(costs.PERCENT, (.19999998807907104, 47))
+        self.assertEqual(self.query()["cost"], 1967)
+
+    def test_missing_and_unsupported_data_do_not_suggest_a_free_cast(self):
+        self.assertEqual(self.query(99)["status"], "not_known")
+        self.put("spell-power", self.row, self.row)
+        self.assertEqual(self.query()["status"], "unsupported_cost")
+        self.catalog.spell_power = Mock(side_effect=FileNotFoundError)
+        self.play.known_spells.add(99)
+        self.assertEqual(self.query(99)["status"], "data_unavailable")
+        with self.assertRaises(ValueError):
+            self.query("bad")
+
+    def test_unknown_resource_and_unrelated_modifiers(self):
+        self.me.fields.pop(cli.UF_UNIT_POWER)
+        self.update(costs.PERCENT, (.1, 0))
+        result = self.query()
+        self.assertIsNone(result["sufficient"])
+        self.assertEqual(result["cost"], 9000)
+        self.me.fields.pop(cli.UF_OBJECT_END + 0x076)
+        self.assertEqual(self.query()["status"], "power_unavailable")
+
+    def test_direct_power_slot_and_ambiguous_modifiers(self):
+        self.row[3], self.row[4], self.row[9] = 9, 3, 0
+        self.put("spell-power", self.row)
+        self.put("spell-class-options", [42, 0, 8, 1 << 15, 0, 0, 10])
+        self.me.fields.update({cli.UF_UNIT_POWER + 1: 3, cli.UF_UNIT_MAX_POWER + 1: 5})
+        self.assertEqual(self.query()["resource"], "holy_power")
+        self.update(costs.FLAT, (-1, 3), (-1, 47))
+        self.assertEqual(self.query()["cost"], 2)
+        self.update(costs.FLAT, (-2, 47))
+        self.assertEqual(self.query()["status"], "ambiguous_modifiers")
+
+    def test_invalid_packet_leaves_previous_modifiers_intact(self):
+        self.update(costs.FLAT, (-10, 47))
+        for payload in (modifier(costs.FLAT, 14, (5, 47))[:-1],
+                        modifier(costs.FLAT, 14, (2, 47), (float("nan"), 33))):
+            with self.assertRaises(ValueError):
+                self.costs.receive(costs.FLAT, cli.ByteReader(payload))
+        self.assertEqual(self.query()["cost"], 8990)
