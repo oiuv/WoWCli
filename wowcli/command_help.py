@@ -47,7 +47,7 @@ COMMAND_HELP = {
                    "fly-state", "fly-takeoff [HEIGHT] [timeout=SECONDS]", "fly-to X,Y,Z [timeout=SECONDS]",
                    "fly-land [timeout=SECONDS]", "fly-route [MAP_ID] X,Y",
                    "fly-travel [MAP_ID] X,Y [mount=SPELL_ID] [timeout=SECONDS]",
-                   "creature-info ENTRY", "object-info ENTRY", "objects [ENTRY]",
+                   "creature-info ENTRY", "object-info ENTRY", "object-read ENTRY|OBJECT_GUID", "objects [ENTRY]",
                    "goto-npc ENTRY [range=R] [near=X,Y,Z] [wait=S]",
                    "goto-go ENTRY [range=R] [near=X,Y,Z] [wait=S]", "swim-to X,Y,Z [timeout=SECONDS]",
                    "wait-map MAP_ID [timeout=SECONDS]", "face RADIANS",
@@ -239,7 +239,7 @@ _TOPIC_GUIDES = {
 }
 _COMMAND_GUIDES = {
     "session-recovery": ("resume", "relog"),
-    "quest-discovery": ("creature-info", "object-info"),
+    "quest-discovery": ("creature-info", "object-info", "object-read"),
     "plugins": ("plugin", "plugins"),
     "talents": ("talent", "glyph", "spec", "respec-", "loot-spec"),
     "professions": ("profession", "craft"),

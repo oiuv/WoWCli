@@ -84,7 +84,13 @@ def decode_game_object(reader):
     type_data_0 = reader.read_u32()
     if result["type"] in (3, 10):  # GAMEOBJECT_TYPE_CHEST and GAMEOBJECT_TYPE_GOOBER
         result["lock_id"] = type_data_0
-    _skip_words(reader, 31)
+    _skip_words(reader, 6)
+    type_data_7 = reader.read_u32()
+    _skip_words(reader, 24)
+    if result["type"] == 9:  # GAMEOBJECT_TYPE_TEXT
+        result["first_page"] = type_data_0 or None
+    elif result["type"] == 10:
+        result["first_page"] = type_data_7 or None
     result["scale"] = reader.read_f32()
     result["quest_items"] = [reader.read_u32() for _ in range(reader.read_u8())]
     reader.read_u32()

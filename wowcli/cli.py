@@ -4533,6 +4533,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in item_sockets.COMMANDS:
         w.item_sockets.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_ENCHANTMENT, verb, rest, level_field=UF_UNIT_LEVEL)
         return
+    if verb == "object-read":
+        session.emit_data(w, "object_read", w.reading.read_object(w, packed_guid, rest))
+        return
     if verb == "item-read":
         w.reading.execute(w, BitWriter, packed_guid, rest)
         return

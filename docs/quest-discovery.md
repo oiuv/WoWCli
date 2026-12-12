@@ -168,6 +168,25 @@ Separately, test spells started scenes 77 and 79 together. Stopping 77 left
 79 active, and 79 rejected a skip. Completing scene 46 as Horde moved the
 character to Orgrimmar on map 1.
 
+## Read a book or sign in the world
+
+Use `nearby 60 kind=go` to list visible objects. Check `object-info ENTRY`
+for a `first_page`. Run `object-read ENTRY` to approach the closest visible
+copy, or supply the full object GUID to choose a particular copy. For a
+book in your bags use [item-read](bags.md#read-a-book-or-letter).
+
+The character walks to interaction range and reports the use of the
+object. For an interactive book the client activates it and waits for a
+page notification matching its GUID. This interaction can advance a
+quest. Locked, busy and unselectable objects report `unavailable`.
+Read `object_read.pages` in order and check for `status=read` before
+treating the text as complete.
+
+On a local build 18414 realm, two characters read Stormwind objects
+179706 and 212212, one plain book and one interactive book. All 14 page
+hashes matched the realm records. The warrior then walked from about
+26 yards away to read the single-page sign 201518.
+
 ## Collect quest objects
 
 Use `use-go` to loot one object and `collect` for a target count in the
