@@ -15,6 +15,26 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Convert a party or raid
+
+The leader can run `raid` to form a raid and `raid group` to return to
+a party with up to five members. Both require at least two members.
+Use `group-state` to check the current leader and `group.raid`.
+
+`group_action.requested_raid` records the target mode. The client reports
+`converted` when the same group's roster confirms the change. If the
+current mode already matches, it returns `unchanged` without sending a
+request. The other local results are `not_grouped`, `not_leader`,
+`too_few_members`, `too_many_members`, `battleground_group` and `lfg_group`.
+Check `group-state` after `group_changed` or `unconfirmed`.
+
+On the isolated 18414 realm, a leader switched a raid to a party, back to
+a raid and then to a party again. Both members saw the roster and
+[quest credit warning](quest-discovery.md#quest-journal-and-rewards)
+change together. They then received credit for quest 30143 as a party.
+A member's conversion requests returned `not_leader`, a solo player's
+returned `not_grouped`, and repeat requests returned `unchanged`.
+
 ## Ready checks
 
 Run `ready-check` to start a check. The realm sends the initiator and time

@@ -1,10 +1,64 @@
+import json
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, run_verb
 from wowcli.gameplay import party, party_packets as packets
+
+
+class GroupConversionTests(unittest.TestCase):
+    def setUp(self):
+        self.state = party.Party()
+        self.group = {"guid": "40", "leader_guid": "10", "group_type": 0, "raid": False,
+                      "lfg": False, "members": [{"guid": "10"}, {"guid": "20"}]}
+        self.state.rosters[0] = self.group
+        self.world = SimpleNamespace(char_guid=10, party=self.state, group_raid_convert=Mock(), emit=Mock(),
+                                     play=SimpleNamespace(_wait=Mock(side_effect=lambda check, _: check())))
+
+    def command(self, line):
+        run_verb(self.world, None, line, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("group_action",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_raid_and_group_report_the_new_roster_and_avoid_duplicate_requests(self):
+        def convert(to_raid):
+            self.state.rosters[0] = dict(self.group, raid=to_raid, group_type=2 if to_raid else 0)
+
+        self.world.group_raid_convert.side_effect = convert
+        for command, target in (("raid", True), ("raid group", False)):
+            result = self.command(command)
+            self.assertEqual((result["status"], result["requested_raid"], result["group"]["raid"]),
+                             ("converted", target, target))
+            self.assertEqual(self.command(command)["status"], "unchanged")
+        self.assertEqual(self.world.group_raid_convert.call_args_list, [call(True), call(False)])
+
+    def test_party_success_and_unrelated_rosters_cannot_confirm_a_conversion(self):
+        self.state.results[party.INVITE_OPERATION] = {"result": 0}
+        self.assertEqual(self.command("raid")["status"], "unconfirmed")
+        self.world.group_raid_convert.side_effect = lambda _: self.state.rosters.update({
+            0: dict(self.group, guid="41", raid=True)
+        })
+        self.assertEqual(self.command("raid")["status"], "group_changed")
+
+    def test_invalid_requests_leave_the_group_untouched(self):
+        for command, changes, status in (
+            ("raid", {"leader_guid": "20"}, "not_leader"),
+            ("raid", {"members": [{"guid": "10"}]}, "too_few_members"),
+            ("raid", {"lfg": True}, "lfg_group"),
+            ("raid group", {"raid": True, "group_type": 3}, "battleground_group"),
+            ("raid group", {"raid": True, "members": [{}] * 6}, "too_many_members"),
+        ):
+            with self.subTest(status=status):
+                self.state.rosters[0] = dict(self.group, **changes)
+                self.assertEqual(self.command(command)["status"], status)
+        self.state.rosters.clear()
+        self.assertEqual(self.command("raid")["status"], "not_grouped")
+        for command in ("raid grup", "raid group extra"):
+            with self.assertRaises(ValueError):
+                self.command(command)
+        self.world.group_raid_convert.assert_not_called()
 
 
 class PartyTests(unittest.TestCase):

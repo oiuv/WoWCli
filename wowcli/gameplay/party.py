@@ -4,7 +4,7 @@ from wowcli.gameplay import party_packets as packets
 from wowcli.session import emit_data
 
 
-COMMANDS = {"group-state", "invite", "accept", "decline", "leader", "leave", "disband", "ready-check", "ready"}
+COMMANDS = {"group-state", "invite", "accept", "decline", "leader", "leave", "disband", "raid", "ready-check", "ready"}
 REPLIES = {packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
@@ -177,6 +177,37 @@ def _leader(world, state, target):
     return {"status": "leader_changed" if changed else "unconfirmed", "leader_guid": str(guid)}
 
 
+def _convert(world, state, to_raid):
+    group = state.group
+    if group is None:
+        return "not_grouped"
+    if group["raid"] == to_raid:
+        return "unchanged"
+    if group["group_type"] & 0x01:  # GROUPTYPE_BG
+        return "battleground_group"
+    if group["lfg"]:
+        return "lfg_group"
+    if group["leader_guid"] != str(world.char_guid):
+        return "not_leader"
+    if len(group["members"]) < 2:
+        return "too_few_members"
+    if not to_raid and len(group["members"]) > 5:
+        return "too_many_members"
+
+    # The realm sends PARTY_OP_INVITE success before ConvertToGroup checks
+    # the party size. Only the same group's new roster confirms conversion.
+    def changed():
+        current = state.group
+        return current is None or current["guid"] != group["guid"] or current["raid"] == to_raid
+
+    world.group_raid_convert(to_raid)
+    if not world.play._wait(changed, 5.0):
+        return "unconfirmed"
+    if state.group is None or state.group["guid"] != group["guid"]:
+        return "group_changed"
+    return "converted"
+
+
 def _start_check(world, state):
     if state.group is None:
         raise ValueError("join a group first")
@@ -209,6 +240,8 @@ def execute(world, command, args):
     state = world.party
     if command in {"invite", "leader"}:
         valid = len(args) == 1
+    elif command == "raid":
+        valid = not args or (len(args) == 1 and args[0].lower() in {"raid", "group"})
     elif command in {"accept", "decline", "ready"}:
         valid = len(args) <= 1
     else:
@@ -227,6 +260,9 @@ def execute(world, command, args):
         result = _leave(world, state)
     elif command == "leader":
         result = _leader(world, state, args[0])
+    elif command == "raid":
+        to_raid = not args or args[0].lower() == "raid"
+        result = {"requested_raid": to_raid, "status": _convert(world, state, to_raid)}
     elif command == "ready-check":
         result = _start_check(world, state)
     else:

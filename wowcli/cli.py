@@ -4847,8 +4847,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             if tok.startswith("timeout="):
                 tmo = float(tok.split("=", 1)[1])
         w.set_dungeon_difficulty(mode, tmo)
-    elif verb == "raid":
-        w.group_raid_convert(rest[0].lower() != "group" if rest else True)
     elif verb == "icon":
         symbol = 0xFF if rest[0] in ("clear", "list") else int(rest[0])
         target = resolve(rest[1]) if len(rest) > 1 else None
