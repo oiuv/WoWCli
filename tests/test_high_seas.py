@@ -1,3 +1,4 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -29,3 +30,83 @@ class HighSeasPathTests(unittest.TestCase):
         terrain.find_path.side_effect = RuntimeError("no mesh")
         self.assertEqual(high_seas.path(terrain, self.start, self.end, None, .5), self.blocked)
         self.assertEqual(high_seas.path(None, self.start, self.end, None, .5), self.blocked)
+
+
+class HighSeasRideTests(unittest.TestCase):
+    def setUp(self):
+        self.go = SimpleNamespace(guid=17, entry=216076, go_flags=32, kind="go",
+                                  position=lambda: (2440.59, -4083.18, .78))
+        self.events = []
+        self.world = w = SimpleNamespace(
+            char_guid=12, map_id=1099, pos=(2440.59, -4083.18, .04), on_transport=False,
+            _mguid=lambda: 12, gameobject_use=Mock(),
+            emit=lambda event, data: self.events.append((event, json.loads(data))),
+        )
+        self.play = w.play = SimpleNamespace(
+            vehicle=False, vehicle_guid=None, vehicle_seat=None, pending_worldport=None,
+            me=lambda: True, is_dead=lambda: False, on_taxi=lambda: False,
+            flight=SimpleNamespace(airborne=False), rooted=False, own_spline=None,
+            objs={17: self.go, 22: SimpleNamespace(entry=67331)},
+            objects_of=lambda entry, kinds: [self.go] if self.go.entry == entry else [],
+            _wait=self.wait,
+        )
+        self.landing = (2444.25, -4082.86, 8.79)
+
+    def wait(self, check, timeout, step):
+        if self.play.vehicle:
+            self.play.vehicle = False
+            self.world.pos = self.landing
+        else:
+            self.play.vehicle = True
+            self.play.vehicle_guid, self.play.vehicle_seat = 22, 0
+        return check()
+
+    def call(self, line):
+        cli.run_verb(self.world, None, "high-seas " + line)
+        event, result = self.events[-1]
+        self.assertEqual(event, "high_seas_result")
+        return result
+
+    def test_status_and_confirmed_climb(self):
+        net = self.call("status")["nets"][0]
+        self.assertEqual((net["entry"], net["blocks"], net["in_range"]), (216076, [], True))
+        self.world.gameobject_use.assert_not_called()
+        result = self.call("climb 216076 timeout=8")
+        self.world.gameobject_use.assert_called_once_with(17)
+        self.assertEqual(self.events[-2][1]["vehicle_entry"], 67331)
+        self.assertEqual(result["status"], "arrived")
+
+    def test_ladders_share_an_entry_but_land_on_different_ships(self):
+        self.go.entry = 216077
+        for pt, landing in (((2349., -4097., -4.3), (2343.30, -4103.92, 21.85)),
+                            ((2155., -4201., -4.), (2165.21, -4201.07, 21.80))):
+            self.go.position = lambda: pt
+            self.world.pos, self.landing = (*pt[:2], 0.), landing
+            self.assertEqual(self.call("climb")["status"], "arrived")
+
+    def test_no_request_when_unavailable_or_blocked(self):
+        self.assertEqual(self.call("climb 216078")["status"], "net_unavailable")
+        self.go.go_flags |= 16
+        self.assertEqual(self.call("climb")["status"], "interaction_blocked")
+        self.go.go_flags = 32
+        self.world.pos = self.landing
+        self.assertEqual(self.call("climb")["status"], "out_of_range")
+        self.play.vehicle = True
+        self.assertEqual(self.call("climb")["status"], "movement_unavailable")
+        self.play.is_dead = lambda: True
+        self.assertEqual(self.call("climb")["status"], "character_unavailable")
+        self.world.map_id = 1
+        self.assertEqual(self.call("status")["status"], "outside_scenario")
+        self.world.gameobject_use.assert_not_called()
+
+    def test_wrong_vehicle_or_position_cannot_confirm_a_ride(self):
+        self.landing = self.world.pos
+        self.assertEqual(self.call("climb")["status"], "landing_unconfirmed")
+        self.play.objs[22].entry = 1
+        self.assertEqual(self.call("climb")["status"], "boarding_unconfirmed")
+
+    def test_invalid_input(self):
+        for args in ("", "status 1", "climb 1", "climb foo", "climb timeout=nan", "climb timeout=0"):
+            with self.assertRaises(ValueError):
+                self.call(args)
+        self.world.gameobject_use.assert_not_called()

@@ -1,9 +1,15 @@
 """Movement on and between the ships in Battle on the High Seas."""
 
 import math
+import time
+
+from wowcli.gameplay.world_view import interaction_blocks
+from wowcli.session import emit_data
 
 
 MAP = 1099
+DEFAULT_TIMEOUT = 20.
+NETS = (216076, 216077, 216078)
 
 
 def path(terrain, start, goal, step, lift):
@@ -22,3 +28,109 @@ def path(terrain, start, goal, step, lift):
     if math.dist(lifted[-1], goal) > 2.:
         return blocked
     return lifted, "ok"
+
+
+def _landing(entry, x):
+    # netScalePos in battle_on_the_high_seas.h. The two rope ladders share an entry.
+    if entry == 216076:
+        return (2444.25, -4082.86, 8.78)
+    if entry == 216078:
+        return (2312.62, -4221.86, 11.28)
+    return (2165.21, -4201.07, 21.80) if x < 2200 else (2343.30, -4103.92, 21.85)
+
+
+def _nets(world, entry):
+    rows = []
+    for key in NETS if entry is None else (entry,):
+        for obj in world.play.objects_of(key, ("go",)):
+            point = obj.position()
+            distance = math.dist(world.pos, point)
+            rows.append({
+                "guid": str(obj.guid), "entry": key, "position": point,
+                "landing": _landing(key, point[0]), "distance_yards": round(distance, 2),
+                "in_range": distance <= 5., "blocks": interaction_blocks(obj.go_flags),
+            })
+    return sorted(rows, key=lambda row: row["distance_yards"])
+
+
+def _unavailable(world):
+    play = world.play
+    if world.map_id != MAP:
+        return "outside_scenario"
+    if world.pos is None or play.pending_worldport is not None or not play.me() or play.is_dead():
+        return "character_unavailable"
+    return None
+
+
+def _busy(world):
+    play = world.play
+    return (play.vehicle or play.on_taxi() or world.on_transport or play.flight.airborne
+            or play.rooted or play.own_spline is not None or world._mguid() != world.char_guid)
+
+
+def _ride(world, action, target, vehicle, deadline):
+    play = world.play
+
+    def seated():
+        unit = play.objs.get(play.vehicle_guid)
+        return play.vehicle and play.vehicle_seat is not None and unit and unit.entry == vehicle
+
+    def arrived():
+        return (not play.vehicle and play.own_spline is None and world._mguid() == world.char_guid
+                and math.dist(world.pos, target["landing"]) <= 2.)
+
+    def wait_for(condition, failure):
+        remaining = max(0., deadline - time.monotonic())
+        seen = play._wait(lambda: _unavailable(world) or condition(), remaining, step=.1)
+        return _unavailable(world) or (None if seen else failure)
+
+    error = wait_for(seated, "boarding_unconfirmed")
+    if error:
+        return error
+    emit_data(world, "high_seas_progress", {
+        "action": action, "status": "boarded", "guid": target["guid"],
+        "vehicle_guid": str(play.vehicle_guid), "vehicle_entry": vehicle, "seat": play.vehicle_seat,
+    })
+    return wait_for(arrived, "landing_unconfirmed") or "arrived"
+
+
+def _parse(args):
+    if args == ["status"]:
+        return "status", None, DEFAULT_TIMEOUT
+    parts = list(args)
+    timeout = DEFAULT_TIMEOUT
+    if parts and parts[-1].startswith("timeout="):
+        timeout = float(parts.pop().partition("=")[2])
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be finite and positive")
+    if not (1 <= len(parts) <= 2 and parts[0] == "climb" and (len(parts) == 1 or parts[1].isdecimal())):
+        raise ValueError("usage: high-seas status | climb [ENTRY] [timeout=SECONDS]")
+    entry = int(parts[1]) if len(parts) == 2 else None
+    if entry is not None and entry not in NETS:
+        raise ValueError("expected a net or ladder entry (216076, 216077, 216078)")
+    return parts[0], entry, timeout
+
+
+def execute(world, args):
+    action, entry, timeout = _parse(args)
+    status = _unavailable(world)
+    result = {"action": action}
+    if not status:
+        nets = _nets(world, entry)
+        if action == "status":
+            result["nets"] = nets
+            status = "observed"
+        elif _busy(world):
+            status = "movement_unavailable"
+        elif not nets:
+            status = "net_unavailable"
+        else:
+            net = result["target"] = nets[0]
+            if net["blocks"]:
+                status = "interaction_blocked"
+            elif not net["in_range"]:
+                status = "out_of_range"
+            else:
+                world.gameobject_use(int(net["guid"]))
+                status = _ride(world, action, net, 67331, time.monotonic() + timeout)
+    emit_data(world, "high_seas_result", dict(result, status=status, map_id=world.map_id, position=world.pos))

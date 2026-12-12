@@ -41,6 +41,33 @@ water stopped in place. A test character placed back at the ship entrance
 reclaimed the corpse and walked upstairs and back. A direct walk to a
 different ship stopped on the upper deck.
 
+#### Climb back aboard
+
+After [returning across the water](death-recovery.md#returning-across-the-water)
+and reclaiming the body, use the net next to the starting ship.
+
+```text
+high-seas status
+high-seas climb
+```
+
+`high-seas status` lists visible nets and rope ladders by distance. Each
+row has its GUID, entry, position, interaction blocks and expected landing.
+`high-seas climb [ENTRY] [timeout=SECONDS]` uses the nearest match once.
+Move within five yards first. An unavailable or blocked object leaves the
+character in place. The two ladders with entry `216077` lead to different
+decks. Check the coordinates in `landing` to distinguish them.
+
+`high_seas_progress` reports `boarded` after the character takes a seat.
+The final `high_seas_result` reports `arrived` after leaving the vehicle
+within two yards of the expected landing. If the wait expires, check
+`vehicle-state` and `state` before retrying.
+
+On a local Horde run of scenario `654`, a player climbed net `216076`
+from the water after reclaiming a corpse. A second player tested both
+nets (`216076` and `216078`) and both ladders from prepared water-level
+positions. Each ride confirmed a seat on vehicle `67331` and the expected deck.
+
 ### Proving Grounds
 
 Queue for the solo instance, accept the proposal, and select an available

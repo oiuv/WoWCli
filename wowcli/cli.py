@@ -4326,6 +4326,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-ride":
         quest_ride.execute(w, rest)
         return
+    if verb == "high-seas":
+        high_seas.execute(w, rest)
+        return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
         return
@@ -5266,6 +5269,7 @@ def _session_budget(args_cli, steps, catalog=None):
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
+                    "high-seas": high_seas.DEFAULT_TIMEOUT,
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,
                     "pvp-supplies": pvp_alterac_supplies.DEFAULT_TIMEOUT,
                     "bg-resurrect": battleground_revive.DEFAULT_TIMEOUT,
