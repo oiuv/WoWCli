@@ -762,6 +762,40 @@ INSERT INTO areatrigger_teleport VALUES
              "destination": [5.5, -2.25, 3.0]},
         ]})
 
+    def test_local_walk_in_portals_require_a_known_map_and_no_overriding_script(self):
+        dump = """INSERT INTO areatrigger_teleport VALUES
+(527,'Darnassus exit',1,8380.56,998.536,29.1294,3.4),
+(542,'Darnassus entrance',1,9946.25,2612.97,1316.49,4.7),
+(702,'Overridden tower',0,-9015.76,874.94,148.62,5.2),
+(704,'Unexpected map',1,-9018.56,887.664,29.63,5.3),
+(4917,'Arena recovery',559,53,45,39,0);
+INSERT INTO areatrigger_scripts VALUES (702,'realm_specific_transfer');
+"""
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            source = directory / "world.sql"
+            source.write_text(dump, encoding="utf-8")
+            (directory / FILENAME).write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            triggers = [edge(key, map_id, 0, map_id, 1).trigger
+                        for key, map_id in ((527, 1), (542, 1), (702, 0), (704, 1), (4917, 559))]
+            portals = load_portals(directory, triggers)
+        self.assertEqual([p.trigger.id for p in portals], [527, 542])
+        self.assertEqual(portals[0].destination, (8380.56, 998.536, 29.1294))
+
+    def test_local_trigger_uses_the_actual_volume_at_the_end_of_the_path(self):
+        trigger = AreaTrigger(702, 0, (5., 0., 32.), 1, 0., (6., 9., 13.), 0.)
+        tower = Portal(trigger, "Mage Tower", 0, (20., 0., 148.62))
+        floor = (5., 0., 29.82)
+
+        def path(start, end, *, allow_partial):
+            self.assertFalse(allow_partial)
+            return ([floor], "ok") if end == tower.entrance else (None, "nopath")
+
+        world = SimpleNamespace(pos=(0., 0., 30.), map_id=0, play=SimpleNamespace(nav_path=path))
+        self.assertEqual(travel.plan_ground_route(world, [tower], 0, tower.destination), [tower])
+        floor = (5., 0., 22.)
+        self.assertIsNone(travel.plan_ground_route(world, [tower], 0, tower.destination))
+
     def test_spire_imports_the_native_script_destination_and_standard_exit(self):
         dump = """INSERT INTO areatrigger_teleport VALUES
 (5698,'Spire entrance',631,4138.76,2769,351,0),

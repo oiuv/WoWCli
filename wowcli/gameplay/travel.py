@@ -13,7 +13,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import bastion, game_error, gossip, molten_core, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
-from wowcli.portal_data import GameObjectPortal
+from wowcli.portal_data import GameObjectPortal, Portal
 from wowcli.session import emit_data
 
 
@@ -246,7 +246,9 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         and math.dist(source, edge.entrance) <= 100 and math.dist(destination, edge.destination) <= 100
         for edge in edges
     )
-    if not scripted_links and not devices and not nearby_transport:
+    local_triggers = {edge.entrance: edge.trigger for edge in edges if isinstance(edge, Portal)
+                      and edge.source_map == edge.target_map == target_map}
+    if not scripted_links and not devices and not nearby_transport and not local_triggers:
         return plan_route(*args)
     interactions = {edge.approach_point or edge.entrance for edge in local_npcs} if scripted_links else set()
     if devices:
@@ -263,8 +265,12 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         if status in {"nonav", "error"}:
             return direct
         tolerance = INTERACTION_RANGE if end in interactions else 2.0
-        if not path or math.dist(path[-1], end) > tolerance:
+        if not path:
             return math.inf
+        if math.dist(path[-1], end) > tolerance:
+            # The mesh can reach the entrance floor well below a tall trigger's centre.
+            if end not in local_triggers or not local_triggers[end].contains(path[-1]):
+                return math.inf
         points = (start, *path, end)
         return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
 

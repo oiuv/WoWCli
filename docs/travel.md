@@ -105,6 +105,46 @@ with argument `3` at Well of Eternity and `map_not_allowed` at End Time
 with the heroic entrance temporarily disabled. A permitted character then
 entered Well of Eternity successfully.
 
+## Walk through a local portal
+
+Re-export `travel-portals.json` to add local area triggers. Give the map
+and destination coordinates, even on the current map. From Darnassus near
+the portal, preview the trip to Rut'theran Village, take it, then
+walk back through the village portal.
+
+```text
+travel-route 1 8380.56,998.536,29.1294
+travel-to 1 8380.56,998.536,29.1294
+travel-to 1 9946.25,2612.97,1316.49
+```
+
+The planner checks the entrance volume when the walkable floor is below
+its center. A successful leg requires a fresh `same_map` transfer near
+the expected exit. The exporter skips any of the following entrances
+when the realm binds a custom area trigger script to it.
+
+| Passage | Map | First destination | Return destination |
+| --- | ---: | --- | --- |
+| Darnassus to Rut'theran Village | 1 | `8380.56,998.536,29.1294` | `9946.25,2612.97,1316.49` |
+| Stormwind Mage Tower | 0 | `-9015.76,874.94,148.62` | `-9018.56,887.664,29.63` |
+| Garm's Rise to K3 | 571 | `6153.08,-1074.07,403.478` | `6313.44,-1762.44,457.645` |
+| Badlands dock to cliff | 0 | `-6547.88,-4443.24,332.079` | `-6519.82,-4608.52,28.4842` |
+| Bleak Hollow | 1064 | `7257.04,5055.65,76.1677` | `6904.85,5503.34,3.43991` |
+| Firelands Forgeworks | 1 | `5036.41,-2045.99,1368.39` | `5029.45,-2029.36,1148.97` |
+| The Inner Spire | 1 | `3946.9,-2811.49,618.747` | `4309.55,-3278.11,1035.11` |
+| The Crucible of Flame | 1 | `4679.1,-3675.53,696.452` | `4653.99,-3688.44,955.265` |
+
+On the isolated 18414 realm, four characters verified all 16 directions
+from starting positions set near the respective entrances. For Bleak
+Hollow, a Horde character was sent back to Pandaria before accepting
+The Storm Gathers (32680). After turning in Thunder Calls (32678) and
+accepting 32680, both directions worked. Alliance uses 32681.
+
+From Rut'theran Village, `travel-to 530 -4029.93,-11572.2,-138.296`
+also took an Alliance character through trigger 542, walked across
+Darnassus, and used portal 207995 to reach the Exodar. The two arrivals
+were reported as `same_map` and `cross_map`, in that order.
+
 ## Acherus floor transfers
 
 Re-export `travel-portals.json` to include the two pads on map 609.

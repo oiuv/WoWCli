@@ -20,6 +20,18 @@ BUILD = 18414
 ICECROWN_SPIRE_ENTRANCE = 5698
 ICECROWN_SPIRE_EXIT = 5700
 LEGION_TELEPORTER = 4560
+# Static, walk-in area triggers with known landings on the source map.
+# Other local rows can be arena recovery points or scripted quest transitions.
+LOCAL_TRIGGER_MAPS = {
+    527: 1, 542: 1,          # Darnassus and Rut'theran Village
+    702: 0, 704: 0,          # Stormwind Mage Tower
+    5187: 571, 5190: 571,    # Garm's Rise and K3
+    5879: 1, 5880: 1,        # Firelands Forgeworks
+    5893: 1, 5895: 1,        # The Inner Spire
+    5931: 1, 5937: 1,        # The Crucible of Flame
+    6321: 0, 6322: 0,        # Badlands cliff and dock
+    8886: 1064, 8887: 1064,  # Bleak Hollow
+}
 # AreaTrigger_at_legion_teleporter checks these quest and spell IDs.
 LEGION_RETURNS = {"alliance": (10589, 37387), "horde": (10604, 37389)}
 INSERT = re.compile(rb"^\s*INSERT\s+INTO\s+\x60?areatrigger_teleport\x60?\s+VALUES\b", re.I)
@@ -115,9 +127,7 @@ def _scripted_trigger_data(lines):
     spell_ids = {spell for _, spell in LEGION_RETURNS.values()}
     for table, fields in iter_insert_rows(lines, {b"areatrigger_scripts", b"spell_target_position"}):
         if table == b"areatrigger_scripts":
-            trigger = int(fields[0])
-            if trigger in {ICECROWN_SPIRE_ENTRANCE, ICECROWN_SPIRE_EXIT, LEGION_TELEPORTER}:
-                scripts[trigger] = fields[1]
+            scripts[int(fields[0])] = fields[1]
         else:
             spell = int(fields[0])
             if spell in spell_ids and fields[1] == "0":
@@ -127,11 +137,13 @@ def _scripted_trigger_data(lines):
     return scripts, positions
 
 
-def _export_spire_transfers(portals, scripts):
+def _export_local_transfers(portals, scripts):
     for portal in portals:
+        trigger = portal["trigger_id"]
+        if LOCAL_TRIGGER_MAPS.get(trigger) == portal["target_map"] and trigger not in scripts:
+            portal["same_map"] = True
         if portal["target_map"] != 631:
             continue
-        trigger = portal["trigger_id"]
         if trigger == ICECROWN_SPIRE_ENTRANCE and scripts.get(trigger) == "at_icc_saurfang_portal":
             # The script takes precedence over areatrigger_teleport.
             portal.update(same_map=True, destination=(4126.35, 2769.23, 350.963),
@@ -156,7 +168,7 @@ def _export_legion_returns(portals, scripts, positions):
 def read_dump(path):
     result = read_world_dump(path, export_portals)
     scripts, positions = read_world_dump(path, _scripted_trigger_data)
-    _export_spire_transfers(result["portals"], scripts)
+    _export_local_transfers(result["portals"], scripts)
     _export_legion_returns(result["portals"], scripts, positions)
     result["gameobjects"] = read_world_dump(path, export_objects)
     result["gossip"] = read_world_dump(path, export_gossip_portals)
