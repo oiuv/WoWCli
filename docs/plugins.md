@@ -58,8 +58,22 @@ factory that returns a fresh `Plugin` for the session. Commands register a help
 line and a handler. The handler receives a `PluginContext` and a list of
 arguments, then returns a JSON-serializable dictionary.
 
-Save this example as `character_preview.py` in the repository root, start
-WoWCli with `--plugin character_preview`, and run `plugin character-preview level`.
+### Personal plugins
+
+From the repository root, create the Git-ignored directory if needed.
+
+```powershell
+New-Item -ItemType Directory -Force plugins_local
+```
+
+Save this example as `plugins_local/character_preview.py`. Start WoWCli
+from the repository root and explicitly enable the plugin by its dotted name.
+
+```powershell
+python -m wowcli --cmd play --interactive --plugin plugins_local.character_preview
+```
+
+In the session, run `plugin character-preview level`.
 
 ```python
 from wowcli.plugins import Plugin, PluginCommand
