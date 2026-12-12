@@ -4,9 +4,12 @@ from wowcli.gameplay import party_packets as packets
 from wowcli.session import emit_data
 
 
-COMMANDS = {"group-state", "invite", "accept", "decline", "leader", "leave", "disband", "raid", "ready-check", "ready"}
+DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
+DUTY_MASK = sum(DUTIES.values())
+DUTIES["none"] = 0
+COMMANDS = {"group-state", "group-role", "invite", "accept", "decline", "leader", "leave", "disband", "raid", "ready-check", "ready"}
 REPLIES = {packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
-           packets.READY_START, packets.READY_REPLY, packets.READY_END}
+           packets.ROLE_CHANGE, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
 RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
                   4: "group_full", 5: "already_in_group", 6: "not_in_group", 7: "not_leader",
@@ -102,6 +105,8 @@ class Party:
             result["reason"] = RESULT_REASONS.get(result["result_code"], "unknown")
             self.results[result["operation"]] = result
             emit_data(world, "group_command_result", result)
+        elif opcode == packets.ROLE_CHANGE:
+            emit_data(world, "group_role_changed", packets.decode_role_change(reader))
         elif opcode == packets.READY_START:
             self._ready_start(world, *packets.decode_ready_start(reader))
         elif opcode == packets.READY_REPLY:
@@ -177,6 +182,36 @@ def _leader(world, state, target):
     return {"status": "leader_changed" if changed else "unconfirmed", "leader_guid": str(guid)}
 
 
+def _set_role(world, state, role):
+    group = state.group
+    result = {"requested_role": role, "request_sent": False}
+    if group is None:
+        return dict(result, status="not_grouped")
+    if group["lfg"] or group["group_type"] & 0x01:
+        return dict(result, status="managed_group")
+
+    def current_roles():
+        current = state.group
+        if not current or current["guid"] != group["guid"]:
+            return None
+        return next((row["roles"] for row in current["members"] if row["guid"] == str(world.char_guid)), None)
+
+    previous = current_roles()
+    if previous is None:
+        return dict(result, status="group_changed")
+    # The roster also carries the Dungeon Finder leader bit.
+    mask = (previous & ~DUTY_MASK) | DUTIES[role]
+    if previous == mask:
+        return dict(result, status="unchanged")
+    world.group_set_role(group["slot"], mask)
+    result["request_sent"] = True
+    world.play._wait(lambda: current_roles() in (mask, None), 5.0)
+    actual = current_roles()
+    if actual is None:
+        return dict(result, status="group_changed")
+    return dict(result, status="changed" if actual == mask else "unconfirmed")
+
+
 def _convert(world, state, to_raid):
     group = state.group
     if group is None:
@@ -240,6 +275,8 @@ def execute(world, command, args):
     state = world.party
     if command in {"invite", "leader"}:
         valid = len(args) == 1
+    elif command == "group-role":
+        valid = len(args) == 1 and args[0].casefold() in DUTIES
     elif command == "raid":
         valid = not args or (len(args) == 1 and args[0].lower() in {"raid", "group"})
     elif command in {"accept", "decline", "ready"}:
@@ -260,6 +297,8 @@ def execute(world, command, args):
         result = _leave(world, state)
     elif command == "leader":
         result = _leader(world, state, args[0])
+    elif command == "group-role":
+        result = _set_role(world, state, args[0].casefold())
     elif command == "raid":
         to_raid = not args or args[0].lower() == "raid"
         result = {"requested_raid": to_raid, "status": _convert(world, state, to_raid)}

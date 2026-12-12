@@ -286,7 +286,7 @@ verb in `wowcli/cli.py`.
 | Area | Verbs |
 |---|---|
 | Waiting and control | `wait-for group members=N \| map=ID \| evt=KIND [timeout=S]`, `wait-for-server-pos NAME x,y,z [tol=] [timeout=]`, `wait-file PATH [timeout=S]`, `soap COMMAND...` |
-| Targeting and group | `select`, `target GUID`, `group-state`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid-difficulty [10-normal\|25-normal\|10-heroic\|25-heroic]`, `raid`, `raid group`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
+| Targeting and group | `select`, `target GUID`, `group-state`, `group-role tank\|healer\|dps\|none`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid-difficulty [10-normal\|25-normal\|10-heroic\|25-heroic]`, `raid`, `raid group`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
 | Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/challenge-mode.md) |
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. Use `671 checkpoint` in the Bastion of Twilight, `409 window` at the [Molten Core window](docs/travel.md#molten-core-window), or `631 throne` for [the Frozen Throne](docs/travel.md#the-frozen-throne). [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |

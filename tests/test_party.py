@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
-from wowcli.cli import BitWriter, ByteReader, run_verb
+from wowcli.cli import BitWriter, ByteReader, WorldClient, run_verb
 from wowcli.gameplay import party, party_packets as packets
 
 
@@ -59,6 +59,61 @@ class GroupConversionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.command(command)
         self.world.group_raid_convert.assert_not_called()
+
+
+class GroupRoleTests(unittest.TestCase):
+    def setUp(self):
+        self.state = party.Party()
+        self.members = [{"guid": "10", "roles": 1}, {"guid": "20", "roles": 4}]
+        self.group = {"guid": "40", "slot": 0, "group_type": 0, "lfg": False, "members": self.members}
+        self.state.rosters[0] = self.group
+        self.world = SimpleNamespace(char_guid=10, party=self.state, group_set_role=Mock(), emit=Mock(),
+                                     play=SimpleNamespace(_wait=lambda check, _: check()))
+
+    def command(self, line):
+        run_verb(self.world, None, line, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("group_action",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_select_and_clear_only_my_combat_role(self):
+        self.world.group_set_role.side_effect = lambda slot, mask: self.members[0].update(roles=mask)
+        self.assertEqual(self.command("group-role tank")["status"], "changed")
+        self.assertEqual(self.command("group-role tank")["status"], "unchanged")
+        self.assertEqual(self.command("group-role healer")["status"], "changed")
+        self.assertEqual(self.command("group-role none")["status"], "changed")
+        self.assertEqual(self.world.group_set_role.call_args_list, [call(0, 3), call(0, 5), call(0, 1)])
+        self.assertEqual(self.members[1]["roles"], 4)
+
+    def test_same_group_roster_required(self):
+        self.assertEqual(self.command("group-role healer")["status"], "unconfirmed")
+        self.world.group_set_role.side_effect = lambda *_: self.state.rosters.update(
+            {0: dict(self.group, guid="41", members=[{"guid": "10", "roles": 9}])})
+        self.assertEqual(self.command("group-role dps")["status"], "group_changed")
+
+    def test_invalid_and_managed_groups_do_not_send(self):
+        for command in ("group-role leader", "group-role", "group-role tank dps"):
+            with self.assertRaises(ValueError):
+                self.command(command)
+        for changes in ({"lfg": True}, {"group_type": 1}):
+            self.state.rosters[0] = dict(self.group, **changes)
+            self.assertEqual(self.command("group-role dps")["status"], "managed_group")
+        self.state.rosters.clear()
+        self.assertEqual(self.command("group-role dps")["status"], "not_grouped")
+        self.world.group_set_role.assert_not_called()
+
+    def test_role_request_and_broadcast_use_distinct_guids_and_old_mask(self):
+        self.world.char_guid = (7 << 56) + 10
+        self.world.send_packet = Mock()
+        WorldClient.group_set_role(self.world, 0, 8)
+        self.world.send_packet.assert_called_once_with(0x1A92, bytes.fromhex("00 08000000 60 06 0b"))
+        packet = bytes.fromhex("4700 04000000 060615 00 0b 08000000")
+        self.state.receive(self.world, 0x1E1F, ByteReader(packet))
+        self.assertEqual(self.world.emit.call_args.args, ("group_role_changed",))
+        event = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(event, {"assigner_guid": str(self.world.char_guid), "member_guid": str((7 << 56) + 20),
+                                 "previous_roles": 4, "roles": 8, "role_names": ["dps"]})
+        with self.assertRaises(ValueError):
+            packets.decode_role_change(ByteReader(packet + b"X"))
 
 
 class PartyTests(unittest.TestCase):

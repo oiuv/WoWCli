@@ -190,6 +190,7 @@ SMSG_MESSAGECHAT = 0x1A9A
 CMSG_GROUP_INVITE_RESPONSE = 0x0D61
 CMSG_GROUP_UNINVITE_GUID = 0x0CE1
 CMSG_GROUP_SET_LEADER = 0x15BB
+CMSG_GROUP_SET_ROLES = 0x1A92
 CMSG_GROUP_DISBAND = 0x1798
 # #373: dungeon difficulty (Opcodes.h:459 CMSG, :1050 SMSG; handler MiscHandler.cpp:1950 reads one uint32 = Difficulty enum,
 # DBCEnums.h:409-412: 1 = DUNGEON_DIFFICULTY_NORMAL, 2 = DUNGEON_DIFFICULTY_HEROIC). The server answers with
@@ -3144,6 +3145,10 @@ class WorldClient:
         body += guid_byte_seq(target_guid, (5, 6, 1, 4, 3, 2, 7, 0))
         self.send_packet(CMSG_GROUP_UNINVITE_GUID, body)
         log("sent CMSG_GROUP_UNINVITE_GUID -> %s" % target_guid)
+
+    def group_set_role(self, slot, role):
+        guid = packed_guid(self.char_guid, (2, 0, 7, 4, 1, 3, 6, 5), (1, 5, 2, 6, 7, 0, 4, 3))
+        self.send_packet(CMSG_GROUP_SET_ROLES, struct.pack("<BI", slot, role) + guid)
 
     def group_set_leader(self, target_guid):
         """CMSG_GROUP_SET_LEADER (GroupHandler.cpp:444-483): bits

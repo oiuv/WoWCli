@@ -106,7 +106,7 @@ COMMAND_HELP = {
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
-    "Group": ["group-state", "invite NAME", "accept [INVITER]", "decline [INVITER]",
+    "Group": ["group-state", "group-role tank|healer|dps|none", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "raid [raid|group]", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
               "raid-difficulty [10-normal|25-normal|10-heroic|25-heroic]",
               "instance-lock-warning", "instance-lock-response accept|decline confirm=1", "instance-reset confirm=1",

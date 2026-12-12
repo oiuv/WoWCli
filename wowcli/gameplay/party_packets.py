@@ -3,11 +3,17 @@
 from wowcli.packet import PacketGuid
 
 
+ROLE_CHANGE = 0x1E1F
+ROLE_BITS = {"leader": 1, "tank": 2, "healer": 4, "dps": 8}
 INVITE = 0x0A8F
 DECLINE = 0x17A3
 ROSTER = 0x0CBB
 PARTY_RESULT = 0x0F86
 READY_START, READY_REPLY, READY_END = 0x1C8E, 0x02AF, 0x15C2
+
+
+def role_names(mask):
+    return [name for name, bit in ROLE_BITS.items() if mask & bit]
 
 
 def _finished(reader):
@@ -77,8 +83,8 @@ def _member(reader, header):
     subgroup = reader.read_u8()
     guid.seqs(reader, (0,))
     flags = reader.read_u8()
-    return {"guid": str(guid.value()), "name": name, "roles": roles, "online": bool(status & 1),
-            "subgroup": subgroup, "flags": flags}
+    return {"guid": str(guid.value()), "name": name, "roles": roles, "role_names": role_names(roles),
+            "online": bool(status & 1), "subgroup": subgroup, "flags": flags}
 
 
 def decode_roster(reader):
@@ -146,14 +152,30 @@ def decode_roster(reader):
                   "members": members}
 
 
-def _read_pair(reader, group, player, order, *, bits=False):
+def _read_pair(reader, first, player, order, *, bits=False):
     for token in order.split():
-        guid = group if token[0] == "g" else player
+        guid = player if token[0] == "p" else first
         index = int(token[1])
         if bits:
             guid.masks(reader, (index,))
         else:
             guid.seqs(reader, (index,))
+
+
+def decode_role_change(reader):
+    assigner, member = PacketGuid(), PacketGuid()
+    _read_pair(reader, assigner, member, "a1 p7 p6 p4 p1 p0 a0 a7 p3 a6 p2 a4 a5 a2 p5 a3", bits=True)
+    _read_pair(reader, assigner, member, "a1 a6 a2 p3")
+    old = reader.read_u32()
+    _read_pair(reader, assigner, member, "a7 p5 a3 p4 p7 a5 p6 p2 p1 p0 a4")
+    reader.skip(1)
+    assigner.seqs(reader, (0,))
+    new = reader.read_u32()
+    _finished(reader)
+    if not assigner.value() or not member.value():
+        raise ValueError("missing role change participant")
+    return {"assigner_guid": str(assigner.value()), "member_guid": str(member.value()),
+            "previous_roles": old, "roles": new, "role_names": role_names(new)}
 
 
 def decode_ready_start(reader):

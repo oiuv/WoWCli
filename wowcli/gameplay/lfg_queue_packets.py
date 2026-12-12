@@ -3,11 +3,11 @@
 import struct
 
 from wowcli.gameplay.lfg_eligibility import LOCK_REASONS
+from wowcli.gameplay.party_packets import ROLE_BITS, role_names
 from wowcli.packet import PacketGuid
 
 
 UPDATE, WAIT, JOIN_RESULT, ROLE_CHECK = 0x0C2E, 0x1006, 0x18E3, 0x12BB
-ROLE_BITS = {"leader": 1, "tank": 2, "healer": 4, "dps": 8}
 ROLE_STATES = {0: "none", 1: "finished", 2: "choosing", 3: "missing_role",
                4: "wrong_roles", 5: "aborted", 6: "no_role"}
 JOIN_REASONS = {
@@ -18,10 +18,6 @@ JOIN_REASONS = {
     42: "too_many_members", 43: "in_battleground", 44: "role_check_failed",
     50: "not_enough_members", 51: "too_many_queues", 53: "mixed_realm_restrictions",
 }
-
-
-def role_names(mask):
-    return [name for name, bit in ROLE_BITS.items() if mask & bit]
 
 
 def _dungeon_ids(reader, count):

@@ -15,6 +15,29 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Choose your group role
+
+```text
+group-role tank
+group-state
+group-role none
+```
+
+Use `tank`, `healer` or `dps` for your own role in an ordinary party or raid.
+`none` clears the combat role. The command preserves the leader bit, leaves
+specialization and loot preferences alone, and skips managed groups. Use
+`lfg-roles` during a [Dungeon Finder role check](dungeon-finder.md).
+
+Members expose both the numeric `roles` mask and `role_names`. A
+`group_role_changed` event identifies the assigner and recipient. Only a
+matching roster for the same group confirms `changed`. Check `group-state`
+if the command returns `unconfirmed`.
+
+Two characters on an isolated build 18414 realm confirmed each other's tank
+and healer roles. A duplicate selection sent no request. After switching to
+a raid they observed a change to DPS and a cleared role, then returned to a
+party and cleared the remaining role.
+
 ## Convert a party or raid
 
 The leader can run `raid` to form a raid and `raid group` to return to
