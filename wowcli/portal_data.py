@@ -7,7 +7,7 @@ import re
 
 from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameobject_portals import LOCAL_DEVICES, export_objects
+from wowcli.gameobject_portals import CRYSTAL_QUESTS, LOCAL_DEVICES, export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import iter_insert_rows, read_world_dump
@@ -63,6 +63,8 @@ class GameObjectPortal:
     entrance: tuple[float, float, float]
     target_map: int
     destination: tuple[float, float, float]
+    required_quest: int | None = None
+    quest_states: tuple[str, ...] = ()
 
     @property
     def key(self):
@@ -146,11 +148,12 @@ def read_dump(path):
     return result
 
 
-def _gameobject_portals(rows, teleport_effects):
+def _gameobject_portals(rows, teleport_effects, script_effects=()):
     for row in rows:
         spell, map_id = row["spell_id"], row["map_id"]
+        effects = script_effects if row["entry"] == 191230 else teleport_effects
         destinations = {(target["target_map"], tuple(target["destination"])) for target in row["targets"]
-                        if (spell, target["effect_index"]) in teleport_effects}
+                        if (spell, target["effect_index"]) in effects}
         if len(destinations) != 1:
             continue
         target_map, destination = destinations.pop()
@@ -160,11 +163,12 @@ def _gameobject_portals(rows, teleport_effects):
             destination = device.landing or destination
         elif target_map == map_id:
             continue
+        quest, states = CRYSTAL_QUESTS.get(row["entry"], (None, ()))
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
-                               tuple(row["entrance"]), target_map, destination)
+                               tuple(row["entrance"]), target_map, destination, quest, states)
 
 
-def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None):
+def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=()):
     try:
         data = json.loads((directory / FILENAME).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -201,7 +205,7 @@ def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None):
         if trigger_id > 0 and trigger is not None and (trigger.map_id != map_id or row.get("same_map") is True):
             portals.append(Portal(trigger, name, map_id, coordinates, blocked, faction, quest, spell))
     try:
-        portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects))
+        portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects, script_effects))
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid gameobject portal row in {FILENAME}") from exc
     try:

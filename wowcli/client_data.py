@@ -450,14 +450,25 @@ class ClientCatalog:
         return factions
 
     @cached_property
-    def teleport_effects(self):
+    def _portal_effects(self):
         table, _ = self._table("spell-effects")
         if table.fields != 30:
             raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
-        # SPELL_EFFECT_TELEPORT_UNITS with TARGET_DEST_DB.
-        return {(table.number(row, 27), table.number(row, 28)) for row in table.records.values()
-                if table.number(row, 1) == 0 and table.number(row, 2) == 5
-                and 17 in (table.number(row, 25), table.number(row, 26))}
+        direct, scripted = set(), set()
+        for row in table.records.values():
+            effect = table.number(row, 2)
+            if effect not in (5, 77) or table.number(row, 1) != 0:
+                continue
+            targets = table.number(row, 25), table.number(row, 26)
+            if effect == 5 and 17 in targets:  # SPELL_EFFECT_TELEPORT_UNITS with TARGET_DEST_DB
+                direct.add((table.number(row, 27), table.number(row, 28)))
+            elif effect == 77 and 25 in targets:  # SCRIPT_EFFECT on the selected unit
+                scripted.add((table.number(row, 27), table.number(row, 28)))
+        return direct, scripted
+
+    @property
+    def teleport_effects(self):
+        return self._portal_effects[0]
 
     def _spell_flights(self, spells):
         try:
@@ -477,14 +488,14 @@ class ClientCatalog:
     @cached_property
     def travel_portals(self):
         try:
-            effects = self.teleport_effects
+            effects, scripts = self._portal_effects
         except (OSError, ValueError, struct.error):
-            effects = set()
+            effects, scripts = set(), set()
         try:
             triggers = self.area_triggers()
         except (OSError, ValueError, struct.error):
             triggers = []
-        return portal_data.load_portals(self.directory, triggers, effects, self._spell_flights)
+        return portal_data.load_portals(self.directory, triggers, effects, self._spell_flights, script_effects=scripts)
 
     @cached_property
     def transport_routes(self):

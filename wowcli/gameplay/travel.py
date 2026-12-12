@@ -101,6 +101,11 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             if map_id == target_map and changes_map:
                 continue
             entrance = getattr(edge, "approach_point", None) or edge.entrance
+            # Even a straight walk to a distant device may already cost more than finishing here.
+            if map_id == target_map and finish in best:
+                earliest = seconds + math.dist(position, entrance) / GROUND_SPEED_ESTIMATE
+                if (hops, earliest) >= best[finish]:
+                    continue
             walking = walk_distance(position, entrance)
             if not math.isfinite(walking):
                 continue
@@ -192,7 +197,10 @@ def describe_leg(portal):
                     estimated_seconds=round(portal.estimated_seconds, 1),
                     schedule_budget_seconds=portal.schedule_budget)
     if isinstance(portal, GameObjectPortal):
-        return dict(result, entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+        result.update(entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+        if portal.required_quest is not None:
+            result.update(required_quest_id=portal.required_quest, allowed_quest_states=portal.quest_states)
+        return result
     if isinstance(portal, CreaturePortal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id)
         if portal.activation_spell is not None:
@@ -435,6 +443,11 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
 
 
 def _cross_click(world, portal, remaining):
+    if isinstance(portal, GameObjectPortal) and portal.required_quest is not None:
+        quest = portal.required_quest
+        status = world.play.quest_status(quest)
+        if status not in portal.quest_states and (status != "none" or world.quest_progress.completed(quest) is False):
+            return {"status": "quest_required", "quest_status": status}
     creature = isinstance(portal, CreaturePortal)
     ride = creature and portal.interaction == "vehicle_ride"
     flight = creature and portal.interaction == "taxi_ride"

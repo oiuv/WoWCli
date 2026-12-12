@@ -18,8 +18,16 @@ class LocalDevice(NamedTuple):
 # Accept only verified local links. go_nexus_portal teleports before the spell
 # fires, so its C++ landing takes precedence over spell_target_position.
 LOCAL_DEVICES = {
+    191229: LocalDevice(571, 10, 42953, "go_tele_to_violet_stand"),
+    191230: LocalDevice(571, 10, 54620, "go_tele_to_dalaran_crystal"),
     189985: LocalDevice(578, 22, 49305, "go_nexus_portal", (985.33, 1057.04, 359.97)),
     204979: LocalDevice(644, 10, 82916, "go_halls_of_origination_transit_device_2"),
+}
+
+# go_scripts.cpp checks quest status on the way down and the hidden reward on the way up.
+CRYSTAL_QUESTS = {
+    191229: (12790, ("incomplete", "rewarded")),
+    191230: (12845, ("rewarded",)),
 }
 
 # go_orb_of_command casts this spell after quest 7761 has been rewarded.
@@ -43,13 +51,21 @@ def _spellcaster(template):
 def export_objects(lines):
     templates, targets = {}, defaultdict(list)
     spawns = []
-    for table, fields in iter_insert_rows(lines, {b"gameobject", b"gameobject_template", b"spell_target_position"}):
+    tables = {b"gameobject", b"gameobject_template", b"spell_target_position", b"spell_scripts"}
+    crystal_returns = []
+    for table, fields in iter_insert_rows(lines, tables):
         if table == b"gameobject_template":
             if len(fields) < 50:
                 raise ValueError("expected positional 18414 gameobject_template rows")
             spell = _spellcaster(fields)
             if spell:
                 templates[int(fields[0])] = (fields[3], spell)
+        elif table == b"spell_scripts":
+            # Effect 0 of 54620 uses an immediate SCRIPT_COMMAND_TELEPORT_TO for the player.
+            if fields[:7] == ["54620", "0", "0", "6", "571", "0", "0"] and len(fields) == 11:
+                point = list(map(float, fields[7:10]))
+                if any(point) and all(map(math.isfinite, point)):
+                    crystal_returns.append({"effect_index": 0, "target_map": 571, "destination": point})
         elif table == b"spell_target_position":
             if len(fields) != 7:
                 raise ValueError("expected positional 18414 spell_target_position rows")
@@ -67,7 +83,7 @@ def export_objects(lines):
     for spawn, entry, map_id, entrance in spawns:
         if entry in templates:
             name, spell = templates[entry]
-            spell_targets = targets.get(spell, ())
+            spell_targets = crystal_returns if entry == 191230 else targets.get(spell, ())
             device = LOCAL_DEVICES.get(entry)
             if device:
                 if (map_id, spell) != (device.map_id, device.spell) or not spell_targets:

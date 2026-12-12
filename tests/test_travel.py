@@ -744,6 +744,58 @@ class ClickablePortalTests(unittest.TestCase):
         world.play.nav_path = lambda a, b, **kwargs: ([a, b], "ok")
         self.assertEqual(travel.plan_ground_route(world, [portal], 578, end), [])
 
+    def test_dalaran_crystals_read_direct_and_scripted_destinations_separately(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        records = []
+        for entry, spell, script in ((191229, 42953, "go_tele_to_violet_stand"),
+                                     (191230, 54620, "go_tele_to_dalaran_crystal")):
+            template = [0] * 50
+            template[0], template[1], template[3], template[24], template[48] = entry, 10, "Crystal", spell, script
+            spawn = [0] * 22
+            spawn[:3], spawn[9:12], spawn[20] = [entry + 1, entry, 571], [3, 4, 5], ""
+            records.extend([sql("gameobject_template", template), sql("gameobject", spawn)])
+        records.extend([sql("spell_target_position", [42953, 0, 571, 5, 6, 7, 0]),
+                        sql("spell_target_position", [54620, 0, 571, 0, 0, 1, 0])])
+        command = [54620, 0, 0, 6, 571, 0, 0, 11, 12, 13, 0]
+        rows = export_objects([*records, sql("spell_scripts", command)])
+        direct = {(42953, 0), (54620, 0)}
+        down, up = _gameobject_portals(rows, direct, {(54620, 0)})
+        self.assertEqual((down.destination, down.required_quest, down.quest_states),
+                         ((5, 6, 7), 12790, ("incomplete", "rewarded")))
+        self.assertEqual((up.destination, up.required_quest, up.quest_states), ((11, 12, 13), 12845, ("rewarded",)))
+        self.assertEqual(list(_gameobject_portals(rows, direct)), [down])
+        self.assertEqual(list(_gameobject_portals(rows, (), {(54620, 0)})), [up])
+        for index, value in ((1, 2), (2, 3), (3, 7), (4, 0), (5, 1)):
+            invalid = command.copy()
+            invalid[index] = value
+            self.assertEqual(export_objects([*records, sql("spell_scripts", invalid)]), [rows[0]])
+
+    def test_crystal_requirements_distinguish_complete_and_rewarded_and_preserve_unknown(self):
+        portal = GameObjectPortal(9, 191229, 42953, "Crystal", 571, (0, 0, 0), 571, (1, 2, 3),
+                                  12790, ("incomplete", "rewarded"))
+        report = travel.describe_leg(portal)
+        self.assertEqual(report["required_quest_id"], 12790)
+        self.assertEqual(report["allowed_quest_states"], ("incomplete", "rewarded"))
+        for status, bit, blocked in (("none", False, True), ("complete", False, True), ("incomplete", False, False),
+                                     ("rewarded", True, False), ("none", None, False)):
+            with self.subTest(status=status, bit=bit):
+                world = SimpleNamespace(play=SimpleNamespace(quest_status=lambda _: status),
+                                        quest_progress=SimpleNamespace(completed=lambda _: bit), gameobject_use=Mock())
+                with patch.object(travel, "_approach_interactive", return_value=(None, {"status": "portal_unavailable"})) as walk:
+                    result = travel._cross_click(world, portal, lambda: 10)
+                self.assertEqual(result["status"], "quest_required" if blocked else "portal_unavailable")
+                self.assertEqual(walk.called, not blocked)
+                world.gameobject_use.assert_not_called()
+
+    def test_short_walk_does_not_query_the_mesh_for_distant_crystals(self):
+        gate = GameObjectPortal(7, 191230, 54620, "Crystal", 571, (1000, 0, 0), 571, (1, 2, 3))
+        a, b = (0, 0, 0), (3, 4, 0)
+        world = SimpleNamespace(map_id=571, pos=a, play=SimpleNamespace(nav_path=Mock(return_value=([a, b], "ok"))))
+        self.assertEqual(travel.plan_ground_route(world, [gate], 571, b), [])
+        world.play.nav_path.assert_called_once_with(a, b, allow_partial=False)
+
     def test_halls_blocks_both_devices_before_using_them_in_combat(self):
         for entry in (204972, 204979):
             with self.subTest(entry=entry):

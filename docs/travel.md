@@ -651,6 +651,38 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Dalaran teleport crystals
+
+Re-export the portal data and start with Archmage Celindra (`29156`)
+at the Violet Gate. If she does not offer quest 12790, complete
+*The Magical Kingdom of Dalaran* first. The isolated realm tests
+used 12794 for Alliance and 12791 for Horde.
+
+```text
+accept 29156 12790
+travel-route 571 5731.77,1014.64,174.48
+travel-to 571 5731.77,1014.64,174.48
+quest-journal 12790
+travel-to 571 5807.75,588.063,660.939
+quest-journal 12790
+turnin 29156 12790
+```
+
+The first trip down grants the return flag. Check it with
+`quest-journal 12845`. Both ground crystals use the same return
+command. The portal leg includes `spawn_id`, `required_quest_id` and
+`allowed_quest_states`. If the client knows the requirement is unmet,
+`travel-to` stops with `quest_required` and the leg reports
+`quest_status`. With no reward history yet, the server decides.
+
+The downward crystal is usable during quest 12790 and after its reward.
+If both objectives are complete, turn the quest in before going down
+again. The return crystal reads the hidden reward for quest 12845.
+
+Ordinary characters verified the two objective counters, the hidden flag,
+quest hand-in, travel after the reward and both return spawns on a local
+realm. Two other characters verified the initial locks.
+
 ### Nexus Portal in the Oculus
 
 From the entrance on the first ring, run the following commands.
