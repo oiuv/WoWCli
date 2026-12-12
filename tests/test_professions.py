@@ -1,7 +1,10 @@
+import json
+import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from wowcli.gameplay import professions
 from wowcli.gameplay.professions import craft, skill_ranks
 
 
@@ -21,6 +24,65 @@ class ProfessionTests(unittest.TestCase):
             {"skill_id": 164, "tier": 2, "rank": 100, "max_rank": 150},
         ])
 
+    def test_secondary_list_keeps_professions_but_skips_riding_and_racials(self):
+        values = {0: 754 | (129 << 16), 1: 762 | (975 << 16), 2: 356 | (185 << 16), 3: 794}
+        catalog = Mock()
+        catalog.lookup.return_value = {"category": 9, "name": "skill"}
+        player = SimpleNamespace(u32=lambda field: values.get(field, 0))
+        self.assertEqual([row["skill_id"] for row in professions.snapshot(player, 0, catalog)],
+                         [129, 185, 356, 794, 975])
+
+    def test_profession_preview_and_confirmation_require_a_primary_skill(self):
+        world = Mock()
+        world.play.spellbook_seen = True
+        world.play.known_spells = {2329, 2330, 28672}
+        values = {0: 129 | (171 << 16), 128: 10 | (400 << 16)}
+        world.play.me.return_value.u32.side_effect = lambda field: values.get(field, 0)
+        world.client_catalog.lookup.side_effect = lambda kind, sid: {
+            "category": 11 if sid == 171 else 9, "name": str(sid)}
+        world.client_catalog.profession_recipes.return_value = [{"spell_id": 2329}, {"spell_id": 2330}]
+
+        def execute(*args):
+            professions.execute(world, 0, "profession-unlearn", list(args))
+            self.assertEqual(world.emit.call_args.args, ("profession_unlearn",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        def wait(check, _timeout):
+            self.assertFalse(check())
+            world.play.me.return_value = None
+            self.assertFalse(check())
+            values[0] = 129
+            world.play.me.return_value = SimpleNamespace(u32=lambda field: values.get(field, 0))
+            world.play.known_spells.clear()
+            return check()
+
+        world.play._wait.side_effect = wait
+        preview = execute("171")
+        self.assertEqual(preview["status"], "preview")
+        self.assertEqual(preview["skill"]["rank"], 400)
+        self.assertEqual(preview["recipe_count"], 2)
+        self.assertEqual(preview["active_specialization_ids"], [28672])
+        for args in ([], ["171", "force"], ["171", "confirm=0"], ["129", "confirm=1"], ["202", "confirm=1"]):
+            with self.assertRaises(ValueError):
+                execute(*args)
+        world.send_packet.assert_not_called()
+        result = execute("171", "confirm=1")
+        world.send_packet.assert_called_once_with(0x0268, struct.pack("<I", 171))
+        self.assertEqual((result["status"], result["observed_removed_recipes"]), ("unlearned", 2))
+
+    def test_profession_timeout_does_not_repeat_the_request(self):
+        world = Mock()
+        world.play.known_spells = set()
+        world.play.spellbook_seen = False
+        skill = {"skill_id": 171, "category": "primary"}
+        with self.assertRaisesRegex(ValueError, "spellbook"):
+            professions.unlearn(world, 0, skill, True)
+        world.send_packet.assert_not_called()
+        world.play.spellbook_seen = True
+        world.play._wait.return_value = False
+        world.client_catalog.profession_recipes.return_value = []
+        self.assertEqual(professions.unlearn(world, 0, skill, True)["status"], "unconfirmed")
+        world.send_packet.assert_called_once()
 
     def test_craft_confirms_each_product_before_sending_the_next_cast(self):
         recipe = {"spell_id": 3275, "product_item_ids": [1251],

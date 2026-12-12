@@ -322,6 +322,7 @@ verb in `wowcli/cli.py`.
 | Reputation | `reputation [NAME_OR_ID\|index=N\|all=1]`, [`reputation-watch`](docs/reputation.md#watch-a-faction), [`reputation-flag`](docs/reputation.md#change-faction-flags). |
 | Currencies | `currencies [NAME_OR_ID]`. [Currency balances](docs/currencies.md) |
 | Death recovery | `death-state`, [`self-res [SPELL_ID]`](docs/death-recovery.md#resurrect-in-place), `release-spirit`, [`graveyard-return`](docs/death-recovery.md#return-to-a-graveyard), `corpse-location`, `corpse-return [via=water] [timeout=SECONDS]`, `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |
+| Professions | `professions`, `profession-specializations [SKILL_ID]`, `profession-recipes SKILL_ID [spell=ID]`, `craft SPELL_ID [count=N]`, [`profession-unlearn`](docs/professions.md#unlearn-a-primary-profession) |
 | Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
 | Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |
 | Archaeology | `archaeology-state`, `archaeology-survey`, `archaeology-loot`, `archaeology-solve PROJECT_ID [keystones=N]`, `archaeology-history`. [Archaeology guide](docs/archaeology.md) |

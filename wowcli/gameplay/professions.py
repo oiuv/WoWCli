@@ -7,9 +7,12 @@ from wowcli.gameplay.inventory import carried_counts
 from wowcli.session import emit_data
 
 
-COMMANDS = {"professions", "profession-recipes", "profession-specializations", "craft"}
+COMMANDS = {"professions", "profession-unlearn", "profession-recipes", "profession-specializations", "craft"}
 PRIMARY = 11
 SECONDARY = 9
+# SkillLine category 9 also contains riding and racial traits.
+SECONDARY_SKILLS = {129, 185, 356, 794, *range(975, 981)}
+UNLEARN_SKILL = 0x0268
 SPELL_FAILED_NOT_READY = 70
 _SKILL_WORDS = 64
 _SKILL_TIER = 64
@@ -37,7 +40,8 @@ def snapshot(player, base, catalog):
     skills = []
     for rank in skill_ranks(player, base):
         record = catalog.lookup("skill", rank["skill_id"])
-        if record and record["category"] in (PRIMARY, SECONDARY):
+        if record and (record["category"] == PRIMARY
+                       or record["category"] == SECONDARY and rank["skill_id"] in SECONDARY_SKILLS):
             category = "primary" if record["category"] == PRIMARY else "secondary"
             skills.append(dict(rank, name=record["name"], category=category))
     return sorted(skills, key=lambda skill: skill["skill_id"])
@@ -56,6 +60,31 @@ def specializations(world, skills):
         if options:
             rows.append({"skill": skill, "specializations": options})
     return {"spellbook_received": world.play.spellbook_seen, "professions": rows}
+
+
+def unlearn(world, base, skill, confirm):
+    if skill["category"] != "primary":
+        raise ValueError("only primary professions can be unlearned")
+    if not world.play.spellbook_seen:
+        raise ValueError("wait for the spellbook")
+    skill_id = skill["skill_id"]
+    known = world.play.known_spells
+    recipes = world.client_catalog.profession_recipes(skill_id, known)
+    recipe_ids = sorted(row["spell_id"] for row in recipes)
+    specialties = sorted(known.intersection(profession_data.SPECIALIZATIONS.get(skill_id, ())))
+    result = {"skill": skill, "recipe_count": len(recipe_ids), "active_specialization_ids": specialties,
+              "warning": "Unlearning a primary profession removes its ranks and learned recipes."}
+    if not confirm:
+        return dict(result, status="preview", command=f"profession-unlearn {skill_id} confirm=1")
+
+    def removed():
+        player = world.play.me()
+        return player is not None and all(row["skill_id"] != skill_id for row in skill_ranks(player, base))
+
+    world.send_packet(UNLEARN_SKILL, struct.pack("<I", skill_id))
+    confirmed = world.play._wait(removed, 5.0)
+    return dict(result, status="unlearned" if confirmed else "unconfirmed",
+                observed_removed_recipes=sum(s not in world.play.known_spells for s in recipe_ids))
 
 
 def _cooldown(world, spell_id):
@@ -144,6 +173,8 @@ def execute(world, base, command, args):
         raise ValueError("player state has not arrived yet")
     if command == "professions" and args:
         raise ValueError("usage: professions")
+    if command == "profession-unlearn" and (not args or list(args[1:]) not in ([], ["confirm=1"])):
+        raise ValueError("usage: profession-unlearn SKILL_ID [confirm=1]")
     if command == "profession-recipes" and (not 1 <= len(args) <= 2
                                             or len(args) == 2 and not args[1].startswith("spell=")):
         raise ValueError("usage: profession-recipes SKILL_ID [spell=ID]")
@@ -167,6 +198,9 @@ def execute(world, base, command, args):
         skill = next((row for row in skills if row["skill_id"] == skill_id), None)
         if skill is None:
             raise ValueError(f"no learned profession with skill ID {skill_id}")
+        if command == "profession-unlearn":
+            emit_data(world, "profession_unlearn", unlearn(world, base, skill, len(args) == 2))
+            return
         if command == "profession-specializations":
             emit_data(world, "profession_specializations", specializations(world, [skill]))
             return

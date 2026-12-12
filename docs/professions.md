@@ -2,12 +2,34 @@
 
 Run `professions` in an interactive player session to see learned primary and
 secondary professions. Each entry contains the live skill ID, tier, rank, and
-maximum rank. Names and categories come from `SkillLine.dbc`.
+maximum rank. Names and categories come from `SkillLine.dbc`. The secondary
+list includes First Aid, Cooking and its six paths, Fishing and Archaeology.
+Racial traits and riding skills are excluded.
 
 Run `profession-recipes SKILL_ID [spell=ID]` for learned item-creation,
 research and enchanting recipes. The list reports skill requirements, current
 bag materials, fixed or variable products, possible recipe discovery, and
 cooldowns observed from the realm. Recipe data comes from the extracted 18414 tables.
+
+## Unlearn a primary profession
+
+Use `professions` to find the skill ID. Run `profession-unlearn 171` to
+preview the effect on Alchemy. Check the skill name, current rank,
+specialization IDs and number of recipes visible in the learned spellbook.
+See `profession-recipes 171` for the individual recipes.
+
+**Unlearning removes ranks and recipes.** Only send the preview's
+`profession-unlearn 171 confirm=1` command when you intend to give up
+the entire profession. The command rejects secondary skills. It reports
+`unlearned` after the skill disappears from the character and counts
+observed recipe removals separately. For `unconfirmed`, check
+`professions` again before deciding whether to retry.
+
+On an isolated 18414 realm a character learned Alchemy and First Aid
+from Stormwind trainers. The preview showed three recipes and left both
+skills intact. Confirmation removed Alchemy and all three recipes.
+After login the character still had First Aid and relearned Alchemy
+from the trainer.
 
 ## Professional specialties
 
