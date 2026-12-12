@@ -6,6 +6,7 @@ Use these commands in an ordinary player session.
 | --- | --- |
 | `death-state` | Shows whether the character is alive, dead, or a ghost. Also shows the observed graveyard, corpse distance, and remaining reclaim delay when available. |
 | `release-spirit` | Releases a dead character and waits for the realm to mark it as a ghost. |
+| `graveyard-return` | As a ghost, return to the graveyard selected by the realm. The character normally remains a ghost. |
 | `corpse-location` | Queries the realm for the corpse. The reply includes coordinates and both map IDs. For an instance corpse, the displayed map can be the entrance map. |
 | `corpse-return [via=water] [timeout=SECONDS]` | As a ghost, uses normal path movement to reach reclaim range on the same map. A corpse on another map is reported with its location. |
 | `corpse-reclaim` | Requests resurrection in range after the reported delay has elapsed. It returns `resurrected` when the character is observed alive. |
@@ -48,6 +49,25 @@ On a local Horde run of scenario `654`, one ghost went from 303.48 to
 21.82 yards from the body in 36.52 seconds. A second ghost timed out
 192.1 yards away. Repeating the same command resumed from the water.
 Both received `resurrected` after `corpse-reclaim`.
+
+## Return to a graveyard
+
+If you get stuck as a ghost, use `graveyard-return`. The realm picks a
+graveyard for your current location. To walk back to your body instead,
+use `corpse-return`.
+
+`graveyard_return_result` reports `returned` only after a fresh graveyard
+marker and a completed teleport agree with the character's map and position
+within two yards. Check `death-state` and `location` after `unconfirmed`.
+If the realm revives the character automatically, the result is
+`resurrected`. The command leaves living and unreleased characters alone.
+
+An isolated 18414 test used an operator to set up a death in Stormwind.
+An ordinary character released, walked 36.76 yards and requested a return.
+The realm selected a different graveyard. The distance to the body went
+from 332.18 to 576.51 yards. After relogging as a ghost, a second walk
+and return succeeded in Elwynn Forest. Repeating the command there also
+confirmed the same graveyard.
 
 ## Battleground resurrection
 

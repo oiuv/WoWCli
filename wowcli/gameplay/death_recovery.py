@@ -11,9 +11,10 @@ from wowcli.session import emit_data
 CORPSE_QUERY_REQUEST = 0x1FBE
 CORPSE_QUERY_REPLY = 0x0E0B
 DEATH_RELEASE_LOCATION = 0x1063
+RETURN_TO_GRAVEYARD = 0x12EA
 CORPSE_RECLAIM_DELAY = 0x022A
 REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY}
-COMMANDS = {"death-state", "release-spirit", "corpse-location", "corpse-return", "corpse-reclaim"}
+COMMANDS = {"death-state", "release-spirit", "graveyard-return", "corpse-location", "corpse-return", "corpse-reclaim"}
 WATER_WALKING = 0x04000000
 RECLAIM_RADIUS = 39.0
 RETURN_RANGE = 30.0
@@ -49,6 +50,7 @@ class DeathRecovery:
         self.corpse = None
         self.graveyard = None
         self.query_revision = 0
+        self.graveyard_revision = 0
         self.reclaim_until = None
 
     def receive(self, world, opcode, reader):
@@ -58,6 +60,9 @@ class DeathRecovery:
         elif opcode == DEATH_RELEASE_LOCATION:
             map_id = reader.read_u32()
             y, x, z = reader.read_f32(), reader.read_f32(), reader.read_f32()
+            if reader.remaining():
+                raise ValueError("unexpected graveyard location trailer")
+            self.graveyard_revision += 1
             self.graveyard = None if map_id == 0xFFFFFFFF else (map_id, x, y, z)
             if self.graveyard is None:
                 self.corpse = None
@@ -114,6 +119,29 @@ class DeathRecovery:
             return "timed_out"
         return "released" if self.state(world) == "ghost" else "resurrected"
 
+    def return_to_graveyard(self, world):
+        state = self.state(world)
+        if state != "ghost":
+            return state
+        play = world.play
+        arrival = play.teleport_arrival
+        revision = self.graveyard_revision
+
+        def returned():
+            if self.state(world) == "alive":
+                return True
+            # The marker and teleport can arrive in either order, including
+            # a new marker at exactly the same coordinates as the last one.
+            return (self.state(world) == "ghost" and self.graveyard_revision != revision
+                    and self.graveyard is not None and play.teleport_arrival is not arrival
+                    and play.pending_worldport is None and world.map_id == self.graveyard[0]
+                    and world.pos is not None and math.dist(world.pos, self.graveyard[1:]) < 2.0)
+
+        world.send_packet(RETURN_TO_GRAVEYARD, b"")
+        if not play._wait(returned, 12.0):
+            return "unconfirmed"
+        return "resurrected" if self.state(world) == "alive" else "returned"
+
     def return_or_reclaim(self, world, verb, timeout, *, via=None):
         state = self.state(world)
         if state != "ghost":
@@ -165,6 +193,8 @@ class DeathRecovery:
             return
         if verb == "release-spirit":
             status = self.release(world)
+        elif verb == "graveyard-return":
+            status = self.return_to_graveyard(world)
         elif verb == "corpse-location":
             status = self.query(world)
         else:

@@ -16,11 +16,12 @@ class DeathRecoveryTests(unittest.TestCase):
     def setUp(self):
         self.recovery = death_recovery.DeathRecovery()
         self.play = SimpleNamespace(
+            teleport_arrival=None, pending_worldport=None,
             me=Mock(), is_ghost=Mock(return_value=True), is_dead=Mock(return_value=True),
             corpse_query=Mock(), _wait=lambda predicate, timeout: predicate(), walk_to=Mock(),
         )
         self.world = SimpleNamespace(play=self.play, char_guid=123, map_id=0, pos=(100.0, -24.0, 17.0),
-                                     emit=Mock(), release_spirit=Mock(), reclaim_corpse=Mock())
+                                     send_packet=Mock(), emit=Mock(), release_spirit=Mock(), reclaim_corpse=Mock())
 
     def test_query_distinguishes_an_entrance_from_an_absent_corpse(self):
         self.play.corpse_query.side_effect = lambda: self.recovery.receive(
@@ -69,6 +70,55 @@ class DeathRecoveryTests(unittest.TestCase):
         self.play.walk_to.return_value = "no_path"
         self.assertEqual(self.recovery.return_or_reclaim(self.world, "corpse-return", 20), "no_path")
         self.world.reclaim_corpse.assert_not_called()
+
+    def test_graveyard_return_requires_a_ghost(self):
+        self.play.is_ghost.return_value = False
+        for dead, expected in ((False, "alive"), (True, "dead")):
+            self.play.is_dead.return_value = dead
+            self.assertEqual(self.recovery.return_to_graveyard(self.world), expected)
+        with self.assertRaises(ValueError):
+            self.recovery.execute(self.world, "graveyard-return", ["123"], {})
+        self.world.send_packet.assert_not_called()
+        self.world.reclaim_corpse.assert_not_called()
+
+    def marker(self):
+        self.recovery.receive(self.world, death_recovery.DEATH_RELEASE_LOCATION,
+                              ByteReader(struct.pack("<Ifff", 0, -24, 100, 17)))
+
+    def test_graveyard_return_needs_a_fresh_marker_and_arrival_at_the_destination(self):
+        self.marker()
+        self.assertEqual(self.recovery.return_to_graveyard(self.world), "unconfirmed")
+        self.world.send_packet.side_effect = lambda *_: self.marker()
+        self.assertEqual(self.recovery.return_to_graveyard(self.world), "unconfirmed")
+
+        def teleport(*_):
+            self.play.teleport_arrival = {"map_id": 0}
+            self.marker()
+
+        self.world.send_packet.side_effect = teleport
+        self.world.map_id = 1
+        self.assertEqual(self.recovery.return_to_graveyard(self.world), "unconfirmed")
+        self.world.map_id = 0
+        self.world.pos = (50.0, -24.0, 17.0)
+        self.assertEqual(self.recovery.return_to_graveyard(self.world), "unconfirmed")
+        self.world.pos = (100.0, -24.0, 17.0)
+        self.play.pending_worldport = (0, self.world.pos)
+        self.assertEqual(self.recovery.return_to_graveyard(self.world), "unconfirmed")
+        self.play.pending_worldport = None
+        self.recovery.execute(self.world, "graveyard-return", [], {})
+        self.world.send_packet.assert_called_with(0x12EA, b"")
+        data = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((data["status"], data["state"]), ("returned", "ghost"))
+        self.assertEqual(data["graveyard"], {"map_id": 0, "position": [100.0, -24.0, 17.0]})
+        self.world.reclaim_corpse.assert_not_called()
+
+    def test_graveyard_return_detects_automatic_resurrection(self):
+        def revive(*_):
+            self.play.is_ghost.return_value = False
+            self.play.is_dead.return_value = False
+
+        self.world.send_packet.side_effect = revive
+        self.assertEqual(self.recovery.return_to_graveyard(self.world), "resurrected")
 
     def test_zero_delay_replaces_an_active_reclaim_timer(self):
         for payload in (b"", b"\x80"):
