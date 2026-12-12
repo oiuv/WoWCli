@@ -50,6 +50,16 @@ def approach_path(collision, display_id, scale, start, target):
     return supported_path(model_ray(collision, display_id, scale), start, target, _STOP_RANGE)
 
 
+def in_reach(world, objects, radius, pred=None, exclude=()):
+    """Compare passenger offsets. World coordinates may predate the ship's departure."""
+    def distance(obj):
+        return math.dist(world.transport_local[:3], obj.deck_attachment[1][:3])
+
+    aboard = (obj for obj in objects if obj.deck_attachment and obj.deck_attachment[0] == world.transport_guid
+              and obj.guid not in exclude and (pred is None or pred(obj)) and distance(obj) <= radius)
+    return min(aboard, key=distance, default=None)
+
+
 def world_frame(position, orientation, offset):
     """Derive a transport pose from a passenger's paired world and local sample."""
     heading = (orientation - offset[3]) % math.tau

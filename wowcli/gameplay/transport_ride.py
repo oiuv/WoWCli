@@ -10,7 +10,7 @@ from navpath import nav
 from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import (
-    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, LOCAL_TRANSPORT_MODELS, UNDERCITY_GATES, Dock, Route,
+    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, LOCAL_TRANSPORT_MODELS, SISTER_MERCY, UNDERCITY_GATES, Dock, Route,
     world_point as _world_point,
 )
 
@@ -241,7 +241,7 @@ def _quest_leg(route, selector):
 
 
 def _valid_selector(selector):
-    return any(selector.removeprefix(prefix).isdecimal() for prefix in ("dock=", "quest="))
+    return any(selector.removeprefix(prefix).isdecimal() for prefix in ("dock=", "quest=", "npc="))
 
 
 def script_budget(catalog, entry, selector):
@@ -249,6 +249,8 @@ def script_budget(catalog, entry, selector):
     if not entry.isdecimal() or not _valid_selector(selector):
         return 0
     entry = int(entry)
+    if selector.startswith("npc="):
+        return DEFAULT_TIMEOUT if entry == SISTER_MERCY else 0
     if selector.startswith("quest="):
         route = next((route for route in available_routes(catalog) if route.entry == entry), None)
         if route is None:
@@ -379,7 +381,7 @@ def _move_segments(world, dock, points, speed, allowed, swap, swim):
 
 def _report(world, route, status, **details):
     data = {"status": status, "entry": route.entry, "spawn_id": route.spawn_id,
-            "map_id": world.map_id, "position": world.pos, **details}
+            "map_id": world.map_id, "position": world.pos, **transports.passenger_fields(world), **details}
     emit_data(world, "transport_ride_result", data)
 
 
@@ -526,7 +528,7 @@ def execute(world, args):
     if (len(positional) != 2 or not positional[0].isdecimal()
             or not _valid_selector(positional[1])
             or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
-        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID [timeout=SECONDS]")
+        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY [timeout=SECONDS]")
     entry, selector = int(positional[0]), positional[1]
     route = next((route for route in available_routes(world.client_catalog) if route.entry == entry), None)
     if route is None:
@@ -538,6 +540,15 @@ def execute(world, args):
         return
     if selector.startswith("quest="):
         _take_quest_voyage(world, route, selector, timeout)
+        return
+    if entry == SISTER_MERCY:
+        from wowcli.gameplay import sister_mercy
+        seconds = DEFAULT_TIMEOUT if timeout is None else timeout
+        result = sister_mercy.visit(world, route, selector, time.monotonic() + seconds)
+        _report(world, route, timeout_seconds=seconds, **result)
+        return
+    if selector.startswith("npc="):
+        _report(world, route, "npc_route_unavailable", npc_entry=int(selector[4:]))
         return
     docks = usable_docks(route)
     targets = _target_docks(docks, selector)

@@ -900,6 +900,56 @@ connecting movement, then continues on foot after disembarkation. Its
 explicit `timeout=SECONDS` remains fixed. `transports` lists additional
 routes and schedules.
 
+### Visiting Captain Ellis on the Sister Mercy
+
+A small island in Howling Fjord has a gangway called Stairway to Mercy.
+From the island, use the following commands to check the sailing, walk
+aboard and find Captain Ellis on the upper deck. The route uses the
+world transport export, ground navigation and both collision models
+in `vmaps/`. Allow up to a full sailing for the next stop.
+
+```text
+transports 187038
+transport-take 187038 npc=24910
+quest-list 24910
+```
+
+Node 10 includes `boarding_position` and `onboard_npcs`. The ship stays
+for 60 seconds. WoWCli waits for another stop if the remaining time is
+too short to reach the captain. An `arrived` result includes the ship
+GUID, the captain's GUID and your deck position. A second Captain Ellis
+stands on the island. The client checks passenger offsets on the same
+ship so quest interactions stay with the captain you walked to.
+
+If *The Lost Shield of the Aesirites* is ready to turn in, inspect the
+offer and claim the reward before returning to the island.
+
+```text
+quest-offer 24910 11519
+quest-claim 11519
+transport-take 187038 dock=10
+```
+
+While the ship moves, `state` and `transport_ride_result` report a world
+`position` with `position_source=transport_estimate`. The client combines
+your fixed `deck_position` with the last observed sailing time and the
+route in the extracted client data. Use `transports 187038` to compare
+`observation.sample_position` and `observation.estimated_position`.
+
+The return starts at the captain's station. Leave the ship from there
+while docked, or wait there for the next island stop. The other stops
+are at sea. Use `transport-take` for this visit.
+
+On an isolated 5.4.8 realm, four ordinary characters boarded from
+the island with quest 11519 ready to turn in. Two claimed their reward
+while docked and two after departure. Each received 9,000 copper and
+saw *Mutiny on the Mercy* (11527). The two at sea logged out, rejoined
+on the same deck and rode back to the island. An observer sampled their
+positions 14 times, including after login. Each server position was within
+0.73 yards of the segment joining the two surrounding client estimates.
+All four logged out on the pier with no transport attached. The test used
+prepared quest progress and disabled creature aggro.
+
 ### Deeprun Tram
 
 Re-export `travel-transports.json` and include `TransportAnimation.dbc`

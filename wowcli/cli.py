@@ -4178,6 +4178,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise SystemExit("player state has not arrived yet")
         session.emit_data(w, "player_state", {
             "character": w.char_name, "guid": str(w.char_guid), "map": w.map_id, "position": w.pos,
+            **transports.passenger_fields(w),
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
             "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
             "money_copper": w.play.money_copper(),
@@ -8360,6 +8361,13 @@ class PlayState:
         t0 = time.time()
         target = None
         used = self.used_targets.get(fresh_key, set()) if fresh_key else set()
+        if w.on_transport and w.transport_local is not None:
+            from wowcli.gameplay.transport_deck import in_reach
+            target = in_reach(w, self.objects_of(entry, kinds), rng, pred, set(exclude) | used)
+            if target is not None:
+                if fresh_key:
+                    self.used_targets.setdefault(fresh_key, set()).add(target.guid)
+                return target
         while time.time() - t0 < wait_s:
             target = self.nearest(entry, kinds, pred, set(exclude) | used)
             if target is None and used and time.time() - t0 > min(3.0, wait_s / 2):

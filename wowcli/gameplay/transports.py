@@ -4,8 +4,12 @@ import math
 import struct
 import time
 
+from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
-from wowcli.transport_data import FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, world_point
+from wowcli.transport_data import (
+    CAPTAIN_ELLIS, FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, MERCY_ISLAND, MERCY_PIER,
+    SISTER_MERCY, world_point,
+)
 
 
 MO_TRANSPORT_HIGH_GUID = 0x1FC
@@ -44,7 +48,30 @@ def _observation(world, route, now):
     result = {"status": "observed", "guid": str(obj.guid), "sample_map_id": world.map_id,
               "sample_position": obj.pos, "sample_progress_ms": progress, "sample_age_seconds": round(elapsed, 2),
               "sample_dock_node": sample_dock.node.index if sample_dock else None, "estimated_progress_ms": phase}
+    if route.track is not None:
+        position, heading = route.track.pose(phase)
+        result.update(estimated_position=position, estimated_heading=heading)
     return result
+
+
+def passenger_fields(world):
+    """Project a current passenger position without changing the last movement sample."""
+    if not getattr(world, "on_transport", False) or world.transport_local is None or world.play.vehicle:
+        return {}
+    obj = world.play.objs.get(world.transport_guid)
+    if obj is None or obj.transport_progress is None:
+        return {}
+    try:
+        routes = world.client_catalog.transport_routes
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        return {}
+    route = next((r for r in routes if r.track is not None and matches(r, obj)), None)
+    if route is None or route.docks[0].node.map_id != world.map_id:
+        return {}
+    observed = _observation(world, route, time.monotonic())
+    position, _ = passenger_pose(observed["estimated_position"], observed["estimated_heading"], world.transport_local)
+    return {"position": position, "position_source": "transport_estimate",
+            "transport_guid": str(obj.guid), "deck_position": world.transport_local[:3]}
 
 
 def snapshot(world, routes, entry=None):
@@ -65,6 +92,8 @@ def snapshot(world, routes, entry=None):
                     "departure_ms": dock.departure_ms}
             if dock.station is not None:
                 item["station"] = dock.station
+                if route.entry == SISTER_MERCY and route.display_id == 7570 and node.index == MERCY_ISLAND:
+                    item.update(boarding_position=world_point(dock, MERCY_PIER), onboard_npcs=[CAPTAIN_ELLIS])
                 if route.entry == HORDE_SUBMARINE and route.display_id == 9583 and node.index in HORDE_SUBMARINE_STOPS:
                     board, exit_point = HORDE_SUBMARINE_STOPS[node.index]
                     item.update(boarding_position=world_point(dock, board), exit_position=world_point(dock, exit_point))

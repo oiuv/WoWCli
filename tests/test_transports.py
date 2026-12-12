@@ -28,6 +28,21 @@ class TransportScheduleTests(unittest.TestCase):
         self.assertAlmostEqual(heading, math.pi)
         self.assertEqual(track.pose(track.period_ms + 3_000), track.pose(3_000))
 
+    def test_heading_tracks_the_tangent_while_turning_away_from_the_dock(self):
+        # Sister Mercy, around the stop at Stairway to Mercy. The bow faces
+        # opposite to the direction of travel, including between keyframes.
+        points = [(125.56, -3513.69), (81.62, -3673.60), (-3.95, -3699.11),
+                  (-123.08, -3773.78), (-215.77, -3952.29)]
+        nodes = [PathNode(i, 571, (x, y, 0.65), 2 if i in (1, 3) else 0, 60 if i in (1, 3) else 0)
+                 for i, (x, y) in enumerate(points)]
+        track = build_track(nodes, 20, 1)
+        for t in (65_000, 70_000, 74_000, 78_000):
+            (x0, y0, _), _ = track.pose(t - 1)
+            (x1, y1, _), _ = track.pose(t + 1)
+            _, heading = track.pose(t)
+            expected = math.atan2(y0 - y1, x0 - x1)
+            self.assertAlmostEqual(math.remainder(heading - expected, math.tau), 0, places=5)
+
     def test_phase_respects_ready_state_and_wraps_while_active(self):
         period = 100_000
         sample = (32768, 10)

@@ -2,7 +2,7 @@
 
 from bisect import bisect_right
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import math
 
@@ -10,6 +10,10 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 FILENAME = "travel-transports.json"
+SISTER_MERCY = 187038
+MERCY_ISLAND = 10
+MERCY_PIER = (1.0, -24.3, 1.788)
+CAPTAIN_ELLIS = 24910
 HORDE_SUBMARINE = 203621
 # Pairs of boarding and exit positions in the docked vessel's local frame.
 HORDE_SUBMARINE_STOPS = {
@@ -40,6 +44,7 @@ ROUTE_NAMES = {
     (206328, 2477): "Dragonmaw Port and Krazzworks",
 }
 ROUTE_STATIONS = {
+    (SISTER_MERCY, 778): {MERCY_ISLAND: "Stairway to Mercy"},
     (HORDE_SUBMARINE, 2209): {2: "Stygian Bounty", 23: "Tenebrous Cavern"},
     (203620, 2208): {2: "Vashj'ir waters", 17: "Leviathan Cave"},
     (206329, 2480): {2: "Dragonmaw Port", 13: "Krazzworks"},
@@ -82,6 +87,7 @@ class Route:
     period_ms: int
     docks: tuple[Dock, ...]
     local: bool = False
+    track: 'TransportTrack | None' = field(default=None, compare=False, repr=False)
 
 
 def world_point(dock, local):
@@ -285,7 +291,7 @@ class TransportTrack:
 def _spline_tangent(axis, t):
     a, b, c, d = axis
     return 0.5 * (c - a + 2 * (2 * a - 5 * b + 4 * c - d) * t
-                  + 3 * (3 * b - a + 3 * c - d) * t * t)
+                  + 3 * (3 * b - a - 3 * c + d) * t * t)
 
 
 def build_track(nodes, speed, acceleration):
@@ -448,8 +454,11 @@ def load_routes(path, table, animation=None):
         period, docks = _schedule(nodes, row["speed"], row["acceleration"], station_names=ROUTE_STATIONS.get(key))
         if period and len(docks) > 1:
             name = ROUTE_NAMES.get(key, row["name"])
+            track = None
+            if key == (SISTER_MERCY, 778) and all(node.map_id == 571 for node in nodes):
+                track = build_track(nodes, row["speed"], row["acceleration"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
-                                row["display_id"], period, docks))
+                                row["display_id"], period, docks, track=track))
     if animation is not None:
         routes.extend(_local_routes(data.get("local_routes", ()), animation))
     return tuple(routes)
