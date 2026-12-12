@@ -213,6 +213,49 @@ class CreaturePortalTests(unittest.TestCase):
             (329698, 51397, (1313.26, 1236.83, 247.286), (853.575, 999.710, 317.326)),
         ))
 
+    def test_firelands_baleroc_teleporters(self):
+        self.check_spellclick_pair(720, "Circle of Thorns Portal", "npc_firelands_instance_portal", (
+            (341047, 54348, (-359.944, 206.012, 52.32), (362.498, -97.7795, 78.3288)),
+            (341048, 54367, (362.498, -97.7795, 78.3288), (-359.944, 206.012, 52.32)),
+        ))
+
+    def test_firelands_event_uses_gossip_and_distinguishes_the_two_platforms(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 82
+        template[0], template[8], template[80] = 54247, "Circle of Thorns Portal", "npc_firelands_circle_of_thorns_portal"
+        rows = [sql("creature_template", template), sql("npc_spellclick_spells", [54247, 90102, 1, 0])]
+        for spawn, height, override in ((580217, 246.768, ""), (580218, 85.7451, ""), (580219, 90, "unrelated")):
+            row = [0] * 30
+            row[:6] = [spawn, 54247, 720, 0, 0, 120]
+            row[13], row[27] = height, override
+            rows.append(sql("creature", row))
+        routes = export_creature_portals(rows)
+        self.assertEqual(routes["spellclick"], [])
+        portals = load_creature_portals(routes["gossip_hello"], "gossip_hello")
+        self.assertEqual({p.spawn_id: p.destination for p in portals}, {
+            580217: (173.153091, 283.155334, 84.603622),
+            580218: (504.063416, 476.256317, 246.745483),
+        })
+
+    def test_firelands_route_avoids_the_gap_between_the_two_portals(self):
+        west, east, grove, upper = (-360, 206, 52), (362, -98, 78), (183, 288, 86), (504, 476, 247)
+        across = CreaturePortal(341047, 54348, "Portal", 720, west, east, "spellclick")
+        back = CreaturePortal(341048, 54367, "Portal", 720, east, west, "spellclick")
+        up = CreaturePortal(580218, 54247, "Portal", 720, grove, upper, "gossip_hello")
+
+        def path(start, goal, *, allow_partial):
+            self.assertFalse(allow_partial)
+            return ([start, goal], "ok") if {start, goal} == {west, grove} else (None, "nopath")
+
+        world = SimpleNamespace(map_id=720, pos=west, play=SimpleNamespace(nav_path=path))
+        edges = [across, back, up]
+        self.assertEqual(travel.plan_ground_route(world, edges, 720, upper), [up])
+        world.pos = east
+        self.assertEqual(travel.plan_ground_route(world, edges, 720, upper), [back, up])
+        self.assertIsNone(travel.plan_ground_route(world, edges, 720, upper, {back.key}))
+
     def check_spellclick_pair(self, map_id, name, script, layout):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});"

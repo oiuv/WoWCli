@@ -16,12 +16,17 @@ TAXI_SPEED = 32.0  # PLAYER_FLIGHT_SPEED in WaypointMovementGenerator.cpp
 
 THRONE_SCRIPT = "npc_throne_of_the_tides_teleporter"
 STONECORE_SCRIPT = "npc_stonecore_instance_portal"
+FIRELANDS_SCRIPT = "npc_firelands_instance_portal"
+CIRCLE_OF_THORNS = 54247
+THORNS_SCRIPT = "npc_firelands_circle_of_thorns_portal"
 # OnSpellClick defines each landing in C++. The realm checks boss progress.
 SPELLCLICK_DESTINATIONS = {
     (643, THRONE_SCRIPT, 51391): (-14.72, 796.57, 808.12),
     (643, THRONE_SCRIPT, 51395): (-560.25, 819.19, 245.28),
     (725, STONECORE_SCRIPT, 51396): (1313.197, 1236.351, 246.957),
     (725, STONECORE_SCRIPT, 51397): (853.575, 999.710, 317.326),
+    (720, FIRELANDS_SCRIPT, 54348): (362.498, -97.7795, 78.3288),
+    (720, FIRELANDS_SCRIPT, 54367): (-359.944, 206.012, 52.32),
 }
 
 
@@ -132,7 +137,7 @@ class CreaturePortal:
 
 def export_creature_portals(lines):
     entries = ({entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys()
-               | {57328, 57882, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING}
+               | {57328, 57882, CIRCLE_OF_THORNS, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING}
                | {entry for _, entry in SPELL_AREAS} | ACHERUS_PADS.keys() | ACHERUS_GRYPHONS.keys())
     templates, clickable, spawns = {}, set(), []
     flights, conditions = set(), {}
@@ -203,7 +208,12 @@ def export_creature_portals(lines):
             routes["spell_area"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
                                          "entrance": entrance, "destination": destination, "activation_spell": spell})
             continue
-        if map_id == 967 and script == DRAGON_SOUL_SCRIPT:
+        if map_id == 720 and entry == CIRCLE_OF_THORNS and script == THORNS_SCRIPT:
+            # Both spawns have a spell click, but firelands.cpp teleports on gossip after the event.
+            interaction = "gossip_hello"
+            destination = ((504.063416, 476.256317, 246.745483) if entrance[2] <= 100.0
+                           else (173.153091, 283.155334, 84.603622))
+        elif map_id == 967 and script == DRAGON_SOUL_SCRIPT:
             interaction = "gossip_hello"
             destination = _dragon_soul_landing(entry, entrance[2])
         elif vortex_instance and map_id == VORTEX_MAP and script == SLIPSTREAM_SCRIPT and spawn in VORTEX_RIDES:

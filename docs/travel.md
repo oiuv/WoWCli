@@ -365,6 +365,41 @@ One tested the locked entrance. The other two used prepared normal and
 heroic saves and received a same-map teleport in both directions. The
 test disabled creature aggro to isolate navigation.
 
+### Firelands portals
+
+Re-export `travel-portals.json` for map 720. Four NPCs share the name
+*Circle of Thorns Portal*. Check the route's `entry`, `spawn_id` and
+`kind` to see which one WoWCli will use. The two pairs unlock separately.
+
+| Destination | Command | Unlock |
+| --- | --- | --- |
+| East of the entrance portal | `travel-to 720 362.498,-97.7795,78.3288` | Defeat Baleroc |
+| Western portal | `travel-to 720 -359.944,206.012,52.32` | Defeat Baleroc |
+| Upper platform | `travel-to 720 504.063416,476.256317,246.745483` | Complete the Circle of Thorns portal event |
+| Lower platform | `travel-to 720 173.153091,283.155334,84.603622` | Complete the same event |
+
+Use `travel-route 720 504.063416,476.256317,246.745483` to preview
+the way up. With navigation data, WoWCli checks walking paths between
+the portals. From the east it can take the `spellclick` portal west,
+walk to the lower platform and use `gossip_hello` to reach the upper
+platform. From the west it walks straight to the second pair. Clear
+nearby enemies before travelling. The route does not fight for you.
+
+Without Baleroc's defeat, the first pair accepts the click but no
+teleport arrives. The result is `portal_unconfirmed`. Before the portal
+event the second pair lacks the gossip flag. Look for `portal_locked`
+on that leg and the spawn ID in `unavailable_portal_spawns`.
+
+Four ordinary characters tested 10-player normal on an isolated realm
+with neither, either or both unlocks. They verified the separate locks
+and both round trips. One crossed back from the east and walked about
+622 yards to the second pair. These tests used prepared raid saves.
+After a Molten Lord killed the test characters, the observer raised
+their health for the walking and event checks. Shannox's
+Crystal Prison Trap (99837) stopped one character on the way. The
+observer moved that character to the lower platform and cleared the
+trap before the locked portal check.
+
 ### Dragon Soul teleporters
 
 Re-export `travel-portals.json` for Dragon Soul (map 967). Use

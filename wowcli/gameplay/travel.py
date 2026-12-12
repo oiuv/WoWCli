@@ -132,7 +132,8 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         return plan_route(*args)
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
-    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area", "proximity", "taxi_ride"}
+    # A short line between two portals can cross a gap, as at Baleroc's bridge.
+    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area", "proximity", "taxi_ride", "spellclick"}
                          for edge in local_npcs)
     nearby_transport = abs(source[2] - destination[2]) >= 20 and any(
         isinstance(edge, transport_ride.TransportLeg)
