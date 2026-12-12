@@ -796,6 +796,47 @@ INSERT INTO areatrigger_scripts VALUES (702,'realm_specific_transfer');
         floor = (5., 0., 22.)
         self.assertIsNone(travel.plan_ground_route(world, [tower], 0, tower.destination))
 
+    def test_naxxanar_uses_final_sql_landings_only_on_known_bindings(self):
+        dump = """INSERT INTO areatrigger_teleport VALUES
+(5332,'Lower',571,3734.47,3563.81,290.806,0),
+(5334,'Ground',571,3801.91,3587.51,49.309,0),
+(5338,'Return',571,3737.85,3559.91,298.52,0),
+(5339,'Return',571,3737.85,3559.91,298.52,0),
+(5340,'Last Rites',571,3688.66,3577.32,473.338,0),
+(5341,'Breaking Through',571,3744.32,3567.88,341.6,0);
+INSERT INTO areatrigger_scripts VALUES
+(5332,'at_last_rites'),(5334,'another_script'),(5338,'at_last_rites'),(5340,'at_last_rites');
+"""
+        with TemporaryDirectory() as root:
+            source = Path(root) / "world.sql"
+            source.write_text(dump, encoding="utf-8")
+            rows = {row["trigger_id"]: row for row in read_dump(source)["portals"] if row.get("same_map")}
+        self.assertEqual(set(rows), {5332, 5338, 5339, 5340, 5341})
+        self.assertEqual(rows[5340]["destination"][2], 473.338)
+        self.assertEqual(rows[5341]["destination"][2], 341.6)
+
+    def test_naxxanar_lower_platform_walk_avoids_the_adjacent_upper_portal(self):
+        start = (3737.85, 3559.91, 298.52)
+        wrong = AreaTrigger(5340, 571, (3738.64, 3567.67, 298.52), 1, 0, (1.38, 8.5, 1.4), 0)
+        target = AreaTrigger(5341, 571, (3740.32, 3567.88, 298.52), 1, 0, (1.23, 7.86, 2.04), 0)
+        catalog = SimpleNamespace(area_triggers=lambda: [target, wrong])
+        play = SimpleNamespace(nav_path=lambda a, b, **kw: ([a, b], "ok"))
+        world = SimpleNamespace(play=play, client_catalog=catalog)
+        path, status = travel._trigger_pathfinder(world, target)(start, target.center)
+        self.assertEqual(status, "ok")
+        self.assertTrue(wrong.crosses_path([start, target.center]))
+        self.assertFalse(wrong.crosses_path(path))
+        self.assertTrue(target.contains(path[-1]))
+
+    def test_unplanned_local_transfer_interrupts_the_final_walk(self):
+        def walk(*args, **kwargs):
+            self.assertTrue(kwargs["stop_on_transfer"])
+            return "transfer"
+
+        world = SimpleNamespace(pos=(0, 0, 0), map_id=571, play=SimpleNamespace(walk_to=walk))
+        result = travel.follow_route(world, [], 571, (5, 0, 0), travel.TravelDeadline(30))
+        self.assertEqual(result["status"], "unexpected_arrival")
+
     def test_spire_imports_the_native_script_destination_and_standard_exit(self):
         dump = """INSERT INTO areatrigger_teleport VALUES
 (5698,'Spire entrance',631,4138.76,2769,351,0),

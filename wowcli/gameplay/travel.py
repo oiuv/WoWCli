@@ -381,7 +381,18 @@ def _near_side(trigger, position):
     return x + dx * ratio, y + dy * ratio
 
 
-def _trigger_pathfinder(play, trigger):
+def _trigger_pathfinder(world, trigger):
+    play = world.play
+    if trigger.map_id == 571 and trigger.id in (5340, 5341):
+        # Naxxanar's narrow upper portals are side by side. Approaching one
+        # diagonally from the landing can activate the other floor first.
+        other_id = 5341 if trigger.id == 5340 else 5340
+        other = next((t for t in world.client_catalog.area_triggers()
+                      if t.map_id == trigger.map_id and t.id == other_id), None)
+        if other is not None:
+            x, y, z = trigger.center
+            waypoint = (x, y - trigger.box[1] / 2 - 2, z)
+            return lambda start, end: _path_around_trigger(play.nav_path, other, start, end, waypoint)
     if trigger.shape != 1 or not 0 < trigger.box[2] < 1.0:
         return None
     # A regular navigation lift can place the character above a shallow trigger.
@@ -390,7 +401,7 @@ def _trigger_pathfinder(play, trigger):
 
 
 def reachable_trigger(world, trigger, position):
-    pathfinder = _trigger_pathfinder(world.play, trigger)
+    pathfinder = _trigger_pathfinder(world, trigger)
     for x, y in dict.fromkeys((_near_side(trigger, position), trigger.center[:2])):
         for height in dict.fromkeys((position[2], trigger.center[2])):
             goal = (x, y, height)
@@ -512,7 +523,7 @@ def _cross(world, portal, remaining):
             return {"status": "timed_out"}
         if goal is None:
             return {"status": "entrance_unreachable"}
-        pathfinder = _trigger_pathfinder(play, trigger)
+        pathfinder = _trigger_pathfinder(world, trigger)
         options = {"pathfinder": pathfinder, "allow_ground_links": False} if pathfinder else {}
         if portal.spell_id is not None:
             options["defer_area_trigger"] = trigger.id
@@ -844,8 +855,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
     start_map = world.map_id
     outcome = world.play.walk_to(lambda: destination, 1.0, "travel-to", [], timeout=remaining(),
                                  abort_fn=lambda: world.play.is_dead() or world.play.pending_worldport is not None or not remaining(),
-                                 fail="return", require_path=True)
-    if world.map_id != start_map or world.play.pending_worldport is not None:
+                                 fail="return", require_path=True, stop_on_transfer=True)
+    if outcome == "transfer" or world.map_id != start_map or world.play.pending_worldport is not None:
         status = "unexpected_arrival"
     elif world.play.is_dead():
         status = "character_unavailable"

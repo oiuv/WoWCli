@@ -21,12 +21,14 @@ BUILD = 18414
 ICECROWN_SPIRE_ENTRANCE = 5698
 ICECROWN_SPIRE_EXIT = 5700
 LEGION_TELEPORTER = 4560
+LAST_RITES_TRIGGERS = {5332, 5334, 5338, 5340}
 # Static, walk-in area triggers with known landings on the source map.
 # Other local rows can be arena recovery points or scripted quest transitions.
 LOCAL_TRIGGER_MAPS = {
     527: 1, 542: 1,          # Darnassus and Rut'theran Village
     702: 0, 704: 0,          # Stormwind Mage Tower
     5187: 571, 5190: 571,    # Garm's Rise and K3
+    5339: 571, 5341: 571,    # Naxxanar, Breaking Through
     5879: 1, 5880: 1,        # Firelands Forgeworks
     5893: 1, 5895: 1,        # The Inner Spire
     5931: 1, 5937: 1,        # The Crucible of Flame
@@ -149,6 +151,9 @@ def _export_local_transfers(portals, scripts, positions):
     for portal in portals:
         trigger = portal["trigger_id"]
         if LOCAL_TRIGGER_MAPS.get(trigger) == portal["target_map"] and trigger not in scripts:
+            portal["same_map"] = True
+        if portal["target_map"] == 571 and trigger in LAST_RITES_TRIGGERS and scripts.get(trigger) == "at_last_rites":
+            # The quest script returns false after TeleportTo. The static transfer sets the final landing.
             portal["same_map"] = True
         if portal["target_map"] != 631:
             continue

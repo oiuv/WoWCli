@@ -164,6 +164,25 @@ also took an Alliance character through trigger 542, walked across
 Darnassus, and used portal 207995 to reach the Exodar. The two arrivals
 were reported as `same_map` and `cross_map`, in that order.
 
+## Naxxanar
+
+Re-export `travel-portals.json` to use the three pairs of pads on map 571.
+Give the landing coordinates to `travel-route` or `travel-to`. These examples
+start near each pair, with the two upper portals sharing the same platform.
+
+| Passage | Up | Down |
+| --- | --- | --- |
+| Ground to lower floor | `travel-to 571 3734.47,3563.81,290.806` | `travel-to 571 3801.91,3587.51,49.309` |
+| Breaking Through (11898) | `travel-to 571 3744.32,3567.88,341.6` | `travel-to 571 3737.85,3559.91,298.52` |
+| Last Rites (12019) | `travel-to 571 3688.66,3577.32,473.338` | `travel-to 571 3737.85,3559.91,298.52` |
+
+The upper entrances are only 1.7 yards apart. The approach checks for
+the neighboring trigger and turns before it if needed. On the isolated
+18414 realm, trigger 5340 with only quest 11898 active sent two transfers,
+first to Z=341.58 and then to Z=473.338. Use the 341.6 landing for 11898.
+Its route uses trigger 5341. All six directions were verified, including
+the two upper round trips with the respective quests in progress.
+
 ## Acherus floor transfers
 
 Re-export `travel-portals.json` to include the two pads on map 609.
