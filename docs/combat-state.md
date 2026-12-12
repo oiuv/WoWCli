@@ -245,6 +245,8 @@ Selecting both options at the experience eliminator toggled
 
 ## Spellbook and action bar
 
+For shaman summons, see [inspect and recall individual totems](gameplay/totems.md).
+
 Run `spellbook [NAME_OR_ID]` to list learned spells or search by name or ID.
 Names and passive flags come from the extracted `Spell.dbc` and
 `SpellMisc.dbc`. Each spell lists its slots in the latest observed action bar.

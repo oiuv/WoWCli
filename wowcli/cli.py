@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_refunds, vendor_sales
+from wowcli.gameplay import object_opening, pvp_sewers, reading, totems, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -4657,6 +4657,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise ValueError("cooldown filter IDs must be positive")
         session.emit_data(w, "cooldowns", w.play.combat.cooldown_snapshot(w.char_guid, **ids))
         return
+    if verb in totems.COMMANDS:
+        w.play.totems.execute(w, packed_guid, verb, rest)
+        return
     if verb == "aura-cancel":
         aura_cancel.execute(w, BitWriter, rest)
         return
@@ -7178,6 +7181,7 @@ class PlayState:
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
+        self.totems = totems.Totems()
         self.cast_control = cast_control.CastControl()
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
@@ -7299,6 +7303,7 @@ class PlayState:
     def _forget(self, guid, *, out_of_range=False):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
         self.combat.forget(guid)
+        self.totems.forget(guid)
         o = self.objs.pop(guid, None)
         if o is not None and o.kind in ("unit", "go") and o.position():
             per = self.last_seen.setdefault((o.kind, o.entry), {})
@@ -7633,6 +7638,8 @@ class PlayState:
         elif op in spell_charges.REPLIES:
             if w.spell_charges.receive(w.char_guid, op, ByteReader(body)):
                 session.emit_data(w, "spell_charges_changed", w.spell_charges.snapshot())
+        elif op == totems.CREATED:
+            self.totems.receive(w, ByteReader(body))
         elif op == combat_state.SPELL_HISTORY:
             self.combat.receive_history(w.char_guid, ByteReader(body))
         elif op in combat_state.OPCODES:
@@ -7696,6 +7703,7 @@ class PlayState:
             self.pending_worldport = mapid
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
             self.objs = keep
+            self.totems.slots.clear()
             log("[MOVE] worldport map=%d pos=(%.1f, %.1f, %.1f)" % (mapid, x, y, z))
         elif op == game_error.OPCODE:
             record = game_error.decode(ByteReader(body))
