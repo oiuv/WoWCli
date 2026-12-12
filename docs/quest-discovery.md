@@ -162,6 +162,35 @@ were still ready to turn in after relogging. The realm rejected quest
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
 
+## Choose an Isle of Thunder assignment
+
+At your [faction base](travel.md#return-visits-to-the-isle-of-thunder),
+approach the Assignment Map. Use `spellclick 70561 fresh=0` for Alliance
+or `spellclick 70567 fresh=0` for Horde. Read `quest_choice_offer` or run
+`quest-choice` to inspect the current prompt and reward previews.
+
+| Command | Effect |
+| --- | --- |
+| `quest-choice` | Report `no_offer`, `available` or the completed route and hidden quest ID. |
+| `quest-choice pve` | Choose the offered PvE route. |
+| `quest-choice pvp confirm=1` | Choose the offered PvP route. **This flags your character for PvP.** |
+
+Use `route` and `command` for each option. This realm sends the label
+`PvE` for both responses. The client preserves the labels and identifies
+the routes by response ID. It sends one response per offer while the
+character is near the map. The preview describes the offer only.
+
+A `confirmed` result in `quest_choice_result` requires the hidden daily
+quest's completion bit. This check needs `QuestV2.dbc`. If the result is
+`unconfirmed`, check `quest-choice` and `quest-journal QUEST_ID` before
+trying again. The daily quest does not occupy a normal quest log slot.
+
+With the prerequisite story quests marked complete on an isolated 5.4.8
+realm, two level 90 characters clicked their faction's map. Alliance PvE
+(response 64, quest 32260) and Horde PvP (55, quest 32258) both showed
+`rewarded` and survived a new login. The Horde character's `pvp-flag`
+changed from inactive to active. Both clients declined a duplicate choice.
+
 ## Scripted quest scenes
 
 A conversation or spell can start a scripted scene. WoWCli reports

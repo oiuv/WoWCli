@@ -2210,6 +2210,9 @@ the garrison portals were unavailable before turn-in. The second pair
 used saved assault rewards in the test database to verify the later
 landings and return trips. The assault scenarios were not played through.
 
+At an established base, click the Assignment Map to [choose the day's
+PvE or PvP route](quest-discovery.md#choose-an-isle-of-thunder-assignment).
+
 ### From the ships to the shore
 
 Before completing the faction assault, supply the landing coordinates to
