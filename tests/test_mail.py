@@ -55,6 +55,31 @@ class MailTests(unittest.TestCase):
             self.assertEqual(mail._mark_read(world, packed_guid, box, message)["status"], "already_read")
             self.assertEqual(world.send_packet.call_count, 2)
 
+    def test_copy_requires_both_realm_success_and_one_new_letter(self):
+        old = [(255, 23, 15, mail.LETTER_ENTRY, 1)]
+        world = SimpleNamespace(play=SimpleNamespace(inventory=lambda: old, _wait=lambda check, _: check()))
+        box = SimpleNamespace(entry=41, guid=0x0807060504030201)
+        message = {"mail_id": 27, "flags": 0, "subject": "test", "body": "hello", "template_id": 0}
+
+        def copy(confirm=True, **overrides):
+            return mail._copy_letter(world, packed_guid, box, dict(message, **overrides), confirm)
+
+        with patch.object(mail, "request_result") as request:
+            self.assertEqual(copy(False)["command"], "mail-copy 41 27 confirm=1")
+            self.assertEqual(copy(body="")["status"], "no_text")
+            self.assertEqual(copy(flags=5)["status"], "already_copied")
+            request.assert_not_called()
+            request.return_value = {"error_code": 0}
+            self.assertEqual(copy()["status"], "unconfirmed")
+            request.assert_called_once_with(world, 0x1270, bytes.fromhex("1b000000 ff0607040500090203"), 27, 5)
+
+            def add(*_):
+                old.append((255, 24, 19, mail.LETTER_ENTRY, 1))
+                return {"error_code": 0}
+
+            request.side_effect = add
+            self.assertEqual(copy()["command"], "item-read 19")
+
     def test_empty_mailbox(self):
         result = mail.decode_list(ByteReader(bytes(7)))
         self.assertEqual(result, {"total": 0, "returned": 0, "messages": []})

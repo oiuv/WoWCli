@@ -2,6 +2,7 @@
 
 import struct
 
+from wowcli.gameplay.reading import LETTER_ENTRY
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -9,12 +10,13 @@ from wowcli.session import emit_data
 MAILBOX_TYPE = 19
 BLACK_MARKET_MAIL = 6
 UNREAD_REQUEST, UNREAD_RESULT, ARRIVAL, MARK_READ = 0x077B, 0x089B, 0x182B, 0x0241
-READ_FLAG = 0x01
+COPY, MADE_PERMANENT = 0x1270, 5
+READ_FLAG, COPIED_FLAG = 0x01, 0x04
 LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
 TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
 MONEY_TAKEN, ITEM_TAKEN = 1, 2
 MAX_COD_COPPER = 2_147_483_647
-COMMANDS = {"mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
+COMMANDS = {"mail-copy", "mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
 
 
 def _decode_attachment(reader, unlocked):
@@ -132,6 +134,7 @@ def decode_list(reader):
             "mail_id": mail_id, "type": message_type, "subject": subject, "body": body,
             "sender_guid": str(guid.value()) if guid.value() else None, "sender_id": sender_id,
             "template_id": template, "stationery": stationery, "flags": flags, "read": bool(flags & READ_FLAG),
+            "copied": bool(flags & COPIED_FLAG),
             "cod_copper": cod, "money_copper": money, "days_left": days_left, "attachments": attachments,
         })
         if message_type == BLACK_MARKET_MAIL:
@@ -232,6 +235,35 @@ def _take_money(world, encode_guid, box, message, money_field):
     return {"mail_id": mail_id, "money_copper": amount, **status}
 
 
+def _copy_letter(world, encode_guid, box, message, confirm):
+    mail_id = message["mail_id"]
+    result = {"mail_id": mail_id, "subject": message["subject"], "request_sent": False}
+    if message["flags"] & COPIED_FLAG:
+        return dict(result, status="already_copied")
+    if not message["body"] and not message["template_id"]:
+        return dict(result, status="no_text")
+    if not confirm:
+        return dict(result, status="preview", command=f"mail-copy {box.entry} {mail_id} confirm=1")
+
+    def letters():
+        return {guid for _, _, guid, entry, _ in world.play.inventory() if entry == LETTER_ENTRY}
+
+    before = letters()
+    guid = encode_guid(box.guid, (4, 1, 6, 2, 5, 3, 0, 7), (6, 5, 4, 3, 0, 7, 2, 1))
+    reply = request_result(world, COPY, struct.pack("<I", mail_id) + guid, mail_id, MADE_PERMANENT)
+    result["request_sent"] = True
+    if reply is None:
+        return dict(result, status="unconfirmed")
+    if reply["error_code"]:
+        return dict(result, status="rejected", error_code=reply["error_code"], inventory_error=reply["inventory_error"])
+    world.play._wait(lambda: bool(letters() - before), 5.0)
+    added = letters() - before
+    if len(added) != 1:
+        return dict(result, status="unconfirmed")
+    letter = str(added.pop())
+    return dict(result, status="copied", item_guid=letter, command=f"item-read {letter}")
+
+
 def mark_read_packet(encode_guid, mailbox, mail_id):
     packed = encode_guid(mailbox, (0, 2, 3, 4, 6, 7, 1, 5), (1, 7, 2, 5, 6, 3, 4, 0))
     # The realm skips one bit between the third and fourth GUID mask bits.
@@ -276,7 +308,11 @@ def execute(world, encode_guid, command, pos, options, money_field):
     taking_item = command == "mail-take"
     suffix = "" if listing else " MAIL_ID ATTACHMENT_ID [cod=N]" if taking_item else " MAIL_ID"
     count = 1 if listing else 3 if taking_item else 2
-    if len(pos) != count or set(options) - ({"cod"} if taking_item else set()):
+    copying = command == "mail-copy"
+    if copying:
+        suffix += " [confirm=1]"
+    invalid = options not in ({}, {"confirm": "1"}) if copying else set(options) - ({"cod"} if taking_item else set())
+    if len(pos) != count or invalid:
         raise ValueError(f"usage: {command} MAILBOX_ENTRY{suffix}")
     identifiers = [int(value) for value in pos]
     if any(not 0 < value <= 0xFFFFFFFF for value in identifiers):
@@ -289,7 +325,9 @@ def execute(world, encode_guid, command, pos, options, money_field):
         message = next((row for row in result["messages"] if row["mail_id"] == mail_id), None)
         if message is None:
             raise ValueError("the message is not present in the mailbox")
-        if command == "mail-mark-read":
+        if copying:
+            result = _copy_letter(world, encode_guid, box, message, bool(options))
+        elif command == "mail-mark-read":
             result = _mark_read(world, encode_guid, box, message)
         elif taking_item:
             attachment_id = identifiers[2]

@@ -31,6 +31,25 @@ class ReadingTests(unittest.TestCase):
         self.world = SimpleNamespace(play=self.play, emit=Mock(), item_templates=self.templates,
                                      reading=self.reading, send_packet=Mock())
 
+    def test_saved_letters_use_the_exact_guid_instead_of_a_page_template(self):
+        self.bag[0] = (255, 23, GUID, 8383, 1)
+        self.templates.records[8383] = item_templates.ItemTemplate("Plain Letter", (0, 0, 0), 0, 0, first_page=0)
+
+        def respond(op, body):
+            self.assertEqual((op, body), (0x0123, struct.pack("<Q", GUID)))
+            for guid in (GUID, GUID + 1):
+                packet = struct.pack("<BQ", 0, guid) + ("信件" if guid == GUID else "other").encode() + b"\0"
+                self.reading.receive(0x1134, cli.ByteReader(packet))
+
+        self.world.send_packet.side_effect = respond
+        result = self.read(str(GUID))
+        self.assertEqual(result["status"], "read")
+        self.assertEqual(result["pages"][0]["text"], "信件")
+        self.world.send_packet.side_effect = lambda *_: self.reading.receive(0x1134, cli.ByteReader(b"\x01"))
+        self.assertEqual(self.read("255 23")["status"], "rejected")
+        self.world.send_packet.side_effect = None
+        self.assertEqual(self.read("8383")["status"], "unconfirmed")
+
     def read(self, target="889"):
         cli.run_verb(self.world, None, "item-read " + target, strict=True)
         self.assertEqual(self.world.emit.call_args.args, ("item_read",))

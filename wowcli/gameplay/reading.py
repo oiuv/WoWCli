@@ -7,15 +7,30 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
+LETTER_ENTRY = 8383
+TEXT_QUERY, TEXT_RESULT = 0x0123, 0x1134
 READ_ITEM, READ_OK, READ_FAILED = 0x0D00, 0x0305, 0x0E8B
 PAGE_QUERY, PAGE_REPLY = 0x1022, 0x081E
 OBJECT_PAGE = 0x14AF
 UNAVAILABLE = 0x01 | 0x02 | 0x10  # In use, locked or not selectable.
-REPLIES = {READ_OK, READ_FAILED, PAGE_REPLY, OBJECT_PAGE}
+REPLIES = {TEXT_RESULT, READ_OK, READ_FAILED, PAGE_REPLY, OBJECT_PAGE}
 
 
 def page_request(encode, page, guid):
     return struct.pack("<I", page) + encode(guid, (2, 1, 3, 7, 6, 4, 0, 5), (0, 6, 3, 5, 1, 7, 4, 2))
+
+
+def decode_text(reader):
+    status = reader.read_u8()
+    if status == 1 and not reader.remaining():
+        return None, None
+    if status:
+        raise ValueError("invalid item text result")
+    guid = reader.read_u64()
+    text = reader.read_cstr().decode("utf-8", errors="replace")
+    if reader.remaining():
+        raise ValueError("unexpected item text trailer")
+    return guid, text
 
 
 def decode_page(reader):
@@ -36,6 +51,7 @@ def decode_page(reader):
 class Reading:
     def __init__(self):
         self.pending = None
+        self.letter_guid = self.letter = None
         self.permission = None
         self.expected = None
         self.pages = []
@@ -43,7 +59,13 @@ class Reading:
         self.error = None
 
     def receive(self, op, reader):
-        if op in (READ_OK, READ_FAILED):
+        if op == TEXT_RESULT and self.letter_guid is not None:
+            guid, text = decode_text(reader)
+            if guid is None:
+                self.letter = False
+            elif guid == self.letter_guid:
+                self.letter = text
+        elif op in (READ_OK, READ_FAILED):
             if reader.remaining() != 8:
                 raise ValueError("invalid read-item reply")
             if reader.read_u64() == self.pending:
@@ -79,6 +101,18 @@ class Reading:
         finally:
             self.expected = None
 
+    def _letter(self, world, guid, result):
+        self.letter_guid, self.letter = guid, None
+        try:
+            world.send_packet(TEXT_QUERY, struct.pack("<Q", guid))
+            if not world.play._wait(lambda: self.letter is not None, 5.0):
+                return dict(result, status="unconfirmed")
+            if self.letter is False:
+                return dict(result, status="rejected")
+            return dict(result, status="read", pages=[{"id": None, "next": 0, "text": self.letter}])
+        finally:
+            self.letter_guid = self.letter = None
+
     def read_item(self, world, writer, encode, args):
         play = world.play
         item = inventory.find_carried(play, args, allow_entry=True)
@@ -86,10 +120,12 @@ class Reading:
         world.item_templates.fetch(world, writer, [(guid, entry)])
         template = world.item_templates.records[entry]
         result = {"entry": entry, "guid": str(guid), "name": template.name, "bag": bag, "slot": slot, "pages": []}
-        if not template.first_page:
-            return dict(result, status="not_readable")
         if item not in play.inventory():
             return dict(result, status="inventory_changed")
+        if entry == LETTER_ENTRY:
+            return self._letter(world, guid, result)
+        if not template.first_page:
+            return dict(result, status="not_readable")
         self.pending, self.permission = guid, None
         try:
             world.send_packet(READ_ITEM, bytes((bag, slot)))

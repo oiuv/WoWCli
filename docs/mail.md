@@ -47,6 +47,29 @@ After cancelling a test auction, the character opened the Stormwind mailbox
 The receipt's attachment list was empty and the original carried stack was
 restored. Both observations persisted after login.
 
+## Save a letter
+
+```text
+mail-list 197134
+mail-copy 197134 MAIL_ID
+mail-copy 197134 MAIL_ID confirm=1
+item-read ITEM_GUID
+```
+
+At a mailbox, preview the subject and use the confirmation command to
+save the body as a Plain Letter. This uses one bag slot. The client skips
+messages with no text or template and messages already marked `copied`.
+It reports `copied` only after a successful mail reply and exactly one new
+letter GUID. If unconfirmed, inspect the mailbox and bags before retrying.
+
+Run the returned `item-read` command anywhere. The realm stores the text
+per item, so use its GUID or bag and slot to distinguish letters. A saved
+letter returns a single page with a null page ID.
+
+An isolated 18414 character saved two test letters at Stormwind mailbox
+197134. Attempts to copy them twice stopped before sending a request.
+The copy flags and each letter's distinct text survived a fresh login.
+
 ## Collect money
 
 Run `mail-money MAILBOX_ENTRY MAIL_ID` to claim the copper shown on that message.
