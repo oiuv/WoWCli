@@ -21,7 +21,7 @@ COMMAND_HELP = {
                "turnin-go ENTRY QUEST_ID [reward=INDEX]", "choose-reward [INDEX]",
                "collect ITEM_ENTRY count=N [from=ENTRY|go=ENTRY] [quest=ID]", "quest-log",
                "wait-quest QUEST_ID complete|rewarded|accepted [timeout=SECONDS]"],
-    "Character": ["character-stats", "played-time", "experience [limit=N]", "inventory-state", "talents", "talent-learn TALENT_ID",
+    "Character": ["character-stats", "played-time", "server-time", "experience [limit=N]", "inventory-state", "talents", "talent-learn TALENT_ID",
                   "talent-unlearn TALENT_ID [confirm=1]", "glyphs", "glyph-learn ITEM_ID",
                   "glyph-apply SPELL_ID [SLOT]", "glyph-clear SLOT [confirm=1]", "professions", "profession-specializations [SKILL_ID]", "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]", "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]",
                   "kill ENTRY [guid=GUID] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",

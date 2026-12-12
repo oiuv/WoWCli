@@ -1243,6 +1243,7 @@ class WorldClient:
         self.emperor_observations = emperor.Observations()
         self.unsok_observations = unsok.Observations()
         self.played_time_reply = None
+        self.server_time_reply = None
         self.experience = experience.ExperienceLog()
         self.player_actions = spellbook.ActionBar()
         self.gear_sets = gear_sets.EquipmentSets()
@@ -1869,6 +1870,11 @@ class WorldClient:
                 self.experience.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("experience decode failed for 0x%04X: %s" % (op, exc))
+        elif op == character_stats.SERVER_TIME_REPLY:
+            try:
+                self.server_time_reply = character_stats.decode_server_time(body)
+            except ValueError as exc:
+                log("server time decode failed: %s" % exc)
         elif op == character_stats.PLAYED_TIME_REPLY:
             try:
                 self.played_time_reply = character_stats.decode_played_time(body)
@@ -4258,6 +4264,11 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "experience":
         fields = (UF_PLAYER_FLAGS, UF_PLAYER_XP, UF_PLAYER_NEXT_XP, UF_PLAYER_REST_XP, UF_PLAYER_MAX_LEVEL)
         session.emit_data(w, "experience", w.experience.query(w, fields, rest))
+        return
+    if verb == "server-time":
+        if rest:
+            raise ValueError("usage: server-time")
+        session.emit_data(w, "server_time", character_stats.server_time(w))
         return
     if verb == "played-time":
         if rest:

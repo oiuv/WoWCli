@@ -193,6 +193,19 @@ played in seconds (`total_seconds`) and time played at that level
 from the saved values after two characters reconnected to a local
 build 18414 realm.
 
+## Server time and the daily quest reset
+
+Run `server-time` to ask the realm when daily quests reset. The
+`server_time` event gives the current time and next reset as Unix seconds
+(`server_time_unix`, `daily_reset_unix`) and UTC timestamps
+(`server_time_utc`, `daily_reset_utc`). Use `daily_reset_in_seconds`
+for a countdown independent of the client clock. If the realm sends an
+out-of-range countdown, the reset fields are null. Query again after the
+reset. Raid lockouts and the character's played time have separate clocks.
+
+On a local 18414 realm, consecutive queries two seconds apart reduced the
+countdown by two seconds. The reset timestamp stayed the same after login.
+
 ## Experience and level gains
 
 Run `experience` to see the level cap, current XP, next threshold, XP

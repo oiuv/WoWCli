@@ -1,10 +1,40 @@
-"""Character sheet values and played time observed on build 18414."""
+"""Character sheet, played time and daily reset clock observed on build 18414."""
 
+from datetime import datetime, timezone
 import math
 import struct
 
 
 PLAYED_TIME_REQUEST, PLAYED_TIME_REPLY = 0x03F6, 0x11E2
+SERVER_TIME_REQUEST, SERVER_TIME_REPLY = 0x0640, 0x100F
+
+
+def _utc(timestamp):
+    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def decode_server_time(body):
+    if len(body) != 8:
+        raise ValueError("invalid server time reply size")
+    now, remaining = struct.unpack("<II", body)
+    # The realm subtracts time() from its deadline and serializes an unsigned
+    # value. Do not report an overdue reset as a date many decades away.
+    if remaining > 25 * 3600:
+        remaining = None
+    reset = now + remaining if remaining is not None else None
+    return {"server_time_unix": now, "server_time_utc": _utc(now),
+            "daily_reset_in_seconds": remaining, "daily_reset_unix": reset,
+            "daily_reset_utc": _utc(reset) if reset is not None else None}
+
+
+def server_time(world):
+    if world.play.me() is None:
+        raise ValueError("wait for the character")
+    world.server_time_reply = None
+    world.send_packet(SERVER_TIME_REQUEST, b"")
+    if not world.play._wait(lambda: world.server_time_reply is not None, 5.0):
+        raise ValueError("server time not confirmed")
+    return world.server_time_reply
 
 
 def decode_played_time(body):
