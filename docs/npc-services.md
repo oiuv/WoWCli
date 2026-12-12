@@ -99,6 +99,17 @@ preview and `flight_result` list the resulting waypoints and the detected
 obstacle. A manual `fly-to` keeps the requested straight segment and reports
 `model_clearance` if a model blocks it.
 
+Some extractors leave assembled M2 collision files in `vmaps/` with the
+extension `.m2`. WoWCli prefers `.m2.vmo`. Only when that file is missing
+does it check the shorter filename. Both names require the assembled
+`VMAP_4.3` model header and mesh data. Keep raw client models out of
+`vmaps/`.
+
+At Dragonmaw Port, `fly-route -3900,-6590` from the air near
+`-3941.65,-6790.73,234.47` previously reported
+`collision_data_unavailable` with this file layout. The same character
+can now plan the route with `collision=vmaps`, land and walk on the dock.
+
 A preview with `collision=terrain_only` uses terrain samples. Static model
 checks cover the structures and objects stored in the extracted VMAP tiles.
 Choose an open landing point, especially around moving objects or vehicles.

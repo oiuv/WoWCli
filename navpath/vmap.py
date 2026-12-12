@@ -298,7 +298,13 @@ class VMapCollision:
         return tuple(placements)
 
     def _read_model(self, name):
-        reader = _Reader(self.directory / (name + ".vmo"))
+        try:
+            reader = _Reader(self.directory / (name + ".vmo"))
+        except FileNotFoundError:
+            # Some assembled M2 collision models keep their original filename.
+            if not name.lower().endswith(".m2"):
+                raise
+            reader = _Reader(self.directory / name)
         reader.tag(MAGIC + b"WMOD")
         if reader.uint() != 8:
             raise ValueError("invalid VMAP model header")

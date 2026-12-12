@@ -23,6 +23,36 @@ def _model():
 
 
 class VMapTests(unittest.TestCase):
+    def test_assembled_m2_without_vmo_suffix_is_used_for_collision(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            name = b"pole.M2\x00"
+            entry = pack("<IBI", 42, 0, len(name)) + name + pack("<6f", 0, -2, 0, 0, 2, 10)
+            data.joinpath("GameObjectModels.dtree").write_bytes(MAGIC + entry)
+            data.joinpath("pole.M2").write_bytes(_model())
+            collision = VMapCollision(data)
+            hit = collision.object_surface_hit(42, (0, 0, 0), 0, 1, (-4, 0, 2), (4, 0, 2))
+            self.assertAlmostEqual(hit, 4)
+
+    def test_bare_model_must_be_an_assembled_m2(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            collision = VMapCollision(data)
+            data.joinpath("pole.m2").write_bytes(b"MD20" + bytes(32))
+            with self.assertRaisesRegex(ValueError, "expected VMAP chunk"):
+                collision._read_model("pole.m2")
+            data.joinpath("roof.wmo").write_bytes(_model())
+            with self.assertRaises(FileNotFoundError):
+                collision._read_model("roof.wmo")
+
+    def test_bad_vmo_is_not_hidden_by_a_valid_bare_m2(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            data.joinpath("pole.m2").write_bytes(_model())
+            data.joinpath("pole.m2.vmo").write_bytes(b"invalid" + bytes(24))
+            with self.assertRaisesRegex(ValueError, "expected VMAP chunk"):
+                VMapCollision(data)._read_model("pole.m2")
+
     def test_right_only_native_node_can_store_its_own_index_for_the_empty_left_side(self):
         tree = pack("<I2f3I", 0, -float("inf"), 0.0, 3 << 30, 1, 0)
         tree = _Hierarchy((-3, -2, 0, 3, 2, 10), memoryview(tree), memoryview(pack("<I", 7)))
