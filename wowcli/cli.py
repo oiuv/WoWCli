@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import gear_up, glyphs, item_destroy, item_info, knockback, npc_approach
+from wowcli.gameplay import experience, gear_up, glyphs, item_destroy, item_info, knockback, npc_approach
 from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1241,6 +1241,7 @@ class WorldClient:
         self.emperor_observations = emperor.Observations()
         self.unsok_observations = unsok.Observations()
         self.played_time_reply = None
+        self.experience = experience.ExperienceLog()
         self.player_actions = spellbook.ActionBar()
         self.gear_sets = gear_sets.EquipmentSets()
         self.spell_charges = spell_charges.SpellCharges(self.client_catalog)
@@ -1855,6 +1856,11 @@ class WorldClient:
                 self.gear_sets.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("equipment sets decode failed for 0x%04X: %s" % (op, exc))
+        elif op in experience.DECODERS:
+            try:
+                self.experience.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("experience decode failed for 0x%04X: %s" % (op, exc))
         elif op == character_stats.PLAYED_TIME_REPLY:
             try:
                 self.played_time_reply = character_stats.decode_played_time(body)
@@ -4231,6 +4237,10 @@ def run_verb(w, args_cli, line, *, strict=False):
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
+        return
+    if verb == "experience":
+        fields = (UF_PLAYER_FLAGS, UF_PLAYER_XP, UF_PLAYER_NEXT_XP, UF_PLAYER_REST_XP, UF_PLAYER_MAX_LEVEL)
+        session.emit_data(w, "experience", w.experience.query(w, fields, rest))
         return
     if verb == "played-time":
         if rest:
@@ -6824,6 +6834,8 @@ UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
+UF_PLAYER_REST_XP = UF_UNIT_END + 0x683
+UF_PLAYER_MAX_LEVEL = UF_UNIT_END + 0x6F7
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2

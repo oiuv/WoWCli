@@ -193,6 +193,43 @@ played in seconds (`total_seconds`) and time played at that level
 from the saved values after two characters reconnected to a local
 build 18414 realm.
 
+## Experience and level gains
+
+Run `experience` to see the level cap, current XP, next threshold, XP
+remaining, rested pool, and whether the character is resting or has XP
+gains disabled. At the level cap, `remaining` is null. `state` keeps its
+compact pair of current and next-level values.
+
+```text
+experience limit=0
+kill 49871 count=1
+experience limit=3
+```
+
+The default report includes the last 10 notifications in chronological
+order. Set `limit` from 0 to 50. Only `xp_gain.amount` increases
+`session_xp`. This total continues when older entries leave the list
+and starts over on login or a character switch.
+
+- `xp_gain` includes the total award. Kill awards include the victim GUID,
+  base XP and bonus XP. Other sources omit the breakdown on the wire and
+  those fields are null in the event.
+- `area_discovered` carries the area ID and the exploration notice's
+  `reported_xp`. The same award may already appear in `xp_gain`.
+- `level_up` carries the new level and changes to base health, mana and
+  the five primary attributes. Read `character-stats` for current values
+  with gear and modifiers.
+
+On an isolated build 18414 realm, eight 50 XP kills in Northshire raised
+a paladin from level 1 to 2. The realm reported +31 base health and +1
+to each primary attribute. The next threshold was 900 XP. A level 90
+character reported no remaining XP.
+Walking into Goldshire (area 87) generated an XP award of 45 and a
+discovery notice for 45. The running total went from 400 to 445. After
+relogin the level bar still read 45 of 900 and the session total was 0.
+Selecting both options at the experience eliminator toggled
+`xp_disabled` on and back off. Each change cost 10 gold on this realm.
+
 ## Spellbook and action bar
 
 Run `spellbook [NAME_OR_ID]` to list learned spells or search by name or ID.
