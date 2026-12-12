@@ -550,6 +550,46 @@ both explosion casts, consumed the pool left by the Living Amber,
 and broke free. Willpower rose from 83 to 99 after the pool was
 consumed. The opening tank swap remains a separate live scenario.
 
+## Grand Empress Shek'zeer's fields and resin traps
+
+`shekzeer status` shows the boss's observed energy and target, party
+members with Eyes of the Empress or Cry of Terror, and the positions of
+fields, resin, traps, and royal guards.
+
+```text
+shekzeer status
+shekzeer shelter [FIELD_GUID]
+shekzeer pickup [POOL_GUID]
+shekzeer merge ALLY
+shekzeer deposit [RESIN_GUID]
+shekzeer lure GUARD_GUID [TRAP_GUID]
+```
+
+`shelter` walks a character affected by Cry of Terror into a visible
+Dissonance Field and verifies that the character reached the field
+while still carrying the debuff. A field's health and corruption
+appear in the status output.
+
+Use `pickup` to walk onto a Sticky Resin pool. Two carriers can use
+`merge ALLY`, where `ALLY` is the other party member's name or GUID,
+to form Bubbling Resin. Both players lose their carrying aura when
+the new resin appears. Use `deposit` with additional resin to build
+its stacks until the Amber Trap becomes active.
+
+`lure` moves past a trap while the specified guard is targeting you.
+The result checks the guard's Trapped aura near the trap. All actions
+accept `timeout=SECONDS`.
+
+Two ordinary group members tested the commands in an isolated
+5.4.8 10-player Normal instance. In the encounter they observed Eyes
+of the Empress, both fields, and the retreat with royal guards. The
+fixture also placed native encounter objects and applied the Cry of
+Terror aura for a controlled comparison. The same Cry damaged a
+nearby ally before entering the field and after leaving. No damage
+from that Cry was recorded during 4.4 seconds inside while the aura
+was active. The pair picked up and merged resin, armed the trap, and
+lured a Reaver until the server applied the Trapped aura.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
