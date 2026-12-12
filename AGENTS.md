@@ -7,7 +7,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - Run `python -m wowcli` from the repository root. `wowcli/__main__.py` is the package entry point.
 - `wowcli/cli.py` currently hosts authentication, the world session, command dispatch, and gameplay actions that have yet to move into their own modules.
 - `wowcli/session.py` provides persistent stdin commands. `wowcli/client_data.py` reads extracted tables.
-- `wowcli/gameplay/quests.py` handles discovery and quest queries. `wowcli/gameplay/combat_state.py` tracks observed resources, auras, and cooldowns.
+- `wowcli/gameplay/quests.py` handles discovery and quest queries. `wowcli/gameplay/combat_state.py` tracks observed resources, auras, and cooldowns. `wowcli/gameplay/rotation.py` defines the starter class rotations and their spell selection rules.
 - `wowcli/gameplay/services.py` handles trainer and flight master interactions. `wowcli/gameplay/inventory.py` provides bag and equipment observations.
 - `wowcli/gameplay/pets/` contains the built-in Battle Pet Journal and wild pet battle modules.
 - `wowcli/plugins/` contains the opt-in extension API and bundled plugins. Keep personal plugins in `plugins_local/` at the repository root. Git tracks only its ignore rules, [quick start](plugins_local/README.md) and the shipped example. See the [plugin guide](docs/plugins.md).

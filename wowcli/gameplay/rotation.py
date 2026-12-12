@@ -1,0 +1,56 @@
+"""Starter class rotations and their spell selection rules for build 18414."""
+
+import time
+
+
+# A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
+# kind: m = melee (5 yd), r = ranged (30 yd), dot = ranged, re-applied after `cooldown` on the same target,
+# auto = start once per target (Auto Shot). Only spells the character knows (SMSG_INITIAL_SPELLS /
+# SMSG_LEARNED_SPELL) are used; a failed cast (SMSG_CAST_FAILED) backs the spell off for a few seconds.
+# rage costs (5.4.8) of the warrior rotation spells that spend rage; UF_UNIT_POWER holds rage x10
+WARRIOR_RAGE_COST = {78: 30, 1464: 25, 5308: 30}
+
+CLASS_ROTATIONS = {
+    1: [(12294, "m", 0, 6), (23881, "m", 0, 4.5), (23922, "m", 0, 6), (34428, "m", 0, 2), (6572, "m", 0, 9),
+        (20243, "m", 0, 1.5), (5308, "m", 0, 1.5), (78, "m", 0, 1.5), (88161, "m", 0, 1.5), (1464, "m", 0, 1.5)],
+    2: [(35395, "m", 0, 4.5), (20271, "r", 0, 6), (24275, "r", 0, 6), (53595, "m", 0, 4.5), (85256, "m", 0, 1.5),
+        (879, "r", 0, 15)],
+    3: [(75, "auto", 0, 0), (34026, "r", 0, 6), (53351, "r", 0, 10), (3044, "r", 0, 1.5), (77767, "r", 2.0, 1.5),
+        (56641, "r", 2.0, 1.5)],
+    4: [(2098, "m", 0, 1.5), (1329, "m", 0, 1.5), (84617, "m", 0, 1.5), (1752, "m", 0, 1.5)],
+    5: [(589, "dot", 0, 15), (8092, "r", 1.5, 8), (47540, "r", 2.0, 9), (14914, "r", 1.5, 10), (15407, "r", 3.0, 1.5),
+        (585, "r", 1.5, 1.5)],
+    6: [(45477, "r", 0, 3), (45462, "m", 0, 3), (49998, "m", 0, 3), (55050, "m", 0, 3), (49020, "m", 0, 3),
+        (49143, "m", 0, 1.5), (47541, "r", 0, 1.5)],
+    7: [(8050, "dot", 0, 18), (73899, "m", 0, 8), (17364, "m", 0, 8), (8042, "r", 0, 6), (51505, "r", 2.0, 8),
+        (403, "r", 2.0, 1.5)],
+    8: [(2136, "r", 0, 8), (30455, "r", 0, 1.5), (44614, "r", 2.75, 1.5), (133, "r", 2.25, 1.5), (116, "r", 2.0, 1.5),
+        (30451, "r", 2.25, 1.5)],
+    9: [(172, "dot", 0, 18), (348, "dot", 1.5, 15), (29722, "r", 2.0, 1.5), (686, "r", 2.0, 1.5), (77799, "r", 0, 1.5)],
+    10: [(107428, "m", 0, 8), (100784, "m", 0, 1.5), (100787, "m", 0, 1.5), (100780, "m", 0, 1.5)],
+    11: [(8921, "dot", 0, 15), (2912, "r", 2.7, 1.5), (5176, "r", 2.0, 1.5)],
+}
+
+
+# SpellAuraRestrictions.dbc, build 18414. TargetAuraState 2 is the server's
+# below-20% flag. Bits in UNIT_FIELD_AURA_STATE are indexed from state 1.
+_LOW_HEALTH = 1 << (2 - 1)
+_LOW_HEALTH_SPELLS = {5308, 24275, 53351}  # Execute, Hammer of Wrath, Kill Shot
+# SpellEffect.dbc: SPELL_AURA_ABILITY_IGNORE_AURASTATE, spell and effect index.
+_OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging Wrath
+
+
+def target_ready(spell, target_state, caster_auras):
+    """Choose a starter rotation spell using the last state sent by the realm."""
+    if spell not in _LOW_HEALTH_SPELLS or target_state & _LOW_HEALTH:
+        return True
+    if spell not in _OVERRIDES:
+        return False
+    buff, index = _OVERRIDES[spell]
+    for observed, aura in caster_auras.values():
+        if aura["spell_id"] != buff or not aura["effect_mask"] & (1 << index):
+            continue
+        duration = aura["remaining_ms"]
+        if duration is None or (time.monotonic() - observed) * 1000 < duration:
+            return True
+    return False

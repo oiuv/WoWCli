@@ -18,6 +18,24 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
+## Automatic combat and target health
+
+In the built-in `kill` and `collect` rotations, the client waits for the
+target's low-health flag before using Execute (`5308`), Hammer of Wrath
+(`24275`) or Kill Shot (`53351`). Until then, it can choose another
+known spell without starting a cooldown for the skipped spell. Death
+Sentence and Avenging Wrath can lift the restriction when the corresponding
+aura effect is active on the player.
+
+Build 18414 reports the target flag in `UNIT_FIELD_AURA_STATE` (state 2).
+The rule applies to automatic selection. Use `cast-confirm` to request a
+specific spell manually and inspect the realm's response. Use
+`combat-log type=damage` to check which spells actually dealt damage.
+
+Local checks on a warrior, paladin and hunter recorded damage from all
+three spells without a target aura state rejection (result 114). Unit
+tests cover the two temporary aura exceptions.
+
 ## Cancel a beneficial aura
 
 Run `aura-cancel SPELL_ID_OR_NAME` to request removal of a beneficial aura

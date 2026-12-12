@@ -62,6 +62,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay.rotation import CLASS_ROTATIONS, WARRIOR_RAGE_COST, target_ready
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -6725,6 +6726,7 @@ UF_UNIT_LEVEL = UF_OBJECT_END + 0x02F
 UF_UNIT_FACTION = UF_OBJECT_END + 0x031
 UF_UNIT_FLAGS = UF_OBJECT_END + 0x035
 UF_UNIT_FLAGS2 = UF_OBJECT_END + 0x036
+UF_UNIT_AURA_STATE = UF_OBJECT_END + 0x037
 UF_UNIT_COMBAT_REACH = UF_OBJECT_END + 0x03C
 UF_UNIT_MOUNT_DISPLAY = UF_OBJECT_END + 0x03F
 UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
@@ -6781,33 +6783,6 @@ SPLINEFLAG_TRANSPORT_EXIT = 0x10000
 TYPEID_NAMES = {0: "object", 1: "item", 2: "container", 3: "unit", 4: "player", 5: "gameobject",
                 6: "dynobj", 7: "corpse", 8: "areatrigger", 9: "sceneobject"}
 
-# A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
-# kind: m = melee (5 yd), r = ranged (30 yd), dot = ranged, re-applied after `cooldown` on the same target,
-# auto = start once per target (Auto Shot). Only spells the character knows (SMSG_INITIAL_SPELLS /
-# SMSG_LEARNED_SPELL) are used; a failed cast (SMSG_CAST_FAILED) backs the spell off for a few seconds.
-# rage costs (5.4.8) of the warrior rotation spells that spend rage; UF_UNIT_POWER holds rage x10
-WARRIOR_RAGE_COST = {78: 30, 1464: 25, 5308: 30}
-
-CLASS_ROTATIONS = {
-    1: [(12294, "m", 0, 6), (23881, "m", 0, 4.5), (23922, "m", 0, 6), (34428, "m", 0, 2), (6572, "m", 0, 9),
-        (20243, "m", 0, 1.5), (5308, "m", 0, 1.5), (78, "m", 0, 1.5), (88161, "m", 0, 1.5), (1464, "m", 0, 1.5)],
-    2: [(35395, "m", 0, 4.5), (20271, "r", 0, 6), (24275, "r", 0, 6), (53595, "m", 0, 4.5), (85256, "m", 0, 1.5),
-        (879, "r", 0, 15)],
-    3: [(75, "auto", 0, 0), (34026, "r", 0, 6), (53351, "r", 0, 10), (3044, "r", 0, 1.5), (77767, "r", 2.0, 1.5),
-        (56641, "r", 2.0, 1.5)],
-    4: [(2098, "m", 0, 1.5), (1329, "m", 0, 1.5), (84617, "m", 0, 1.5), (1752, "m", 0, 1.5)],
-    5: [(589, "dot", 0, 15), (8092, "r", 1.5, 8), (47540, "r", 2.0, 9), (14914, "r", 1.5, 10), (15407, "r", 3.0, 1.5),
-        (585, "r", 1.5, 1.5)],
-    6: [(45477, "r", 0, 3), (45462, "m", 0, 3), (49998, "m", 0, 3), (55050, "m", 0, 3), (49020, "m", 0, 3),
-        (49143, "m", 0, 1.5), (47541, "r", 0, 1.5)],
-    7: [(8050, "dot", 0, 18), (73899, "m", 0, 8), (17364, "m", 0, 8), (8042, "r", 0, 6), (51505, "r", 2.0, 8),
-        (403, "r", 2.0, 1.5)],
-    8: [(2136, "r", 0, 8), (30455, "r", 0, 1.5), (44614, "r", 2.75, 1.5), (133, "r", 2.25, 1.5), (116, "r", 2.0, 1.5),
-        (30451, "r", 2.25, 1.5)],
-    9: [(172, "dot", 0, 18), (348, "dot", 1.5, 15), (29722, "r", 2.0, 1.5), (686, "r", 2.0, 1.5), (77799, "r", 0, 1.5)],
-    10: [(107428, "m", 0, 8), (100784, "m", 0, 1.5), (100787, "m", 0, 1.5), (100780, "m", 0, 1.5)],
-    11: [(8921, "dot", 0, 15), (2912, "r", 2.7, 1.5), (5176, "r", 2.0, 1.5)],
-}
 RANGED_CLASSES = {3, 5, 7, 8, 9, 11}
 MELEE_RANGE = 4.5
 NAV_Z_LIFT = 0.5
@@ -8564,6 +8539,8 @@ class PlayState:
             rot_list = pref or rot_list
         for spell, kind, cast_s, cd_s in rot_list:
             if spell not in self.known_spells or self.spell_cd.get(spell, 0) > now:
+                continue
+            if not target_ready(spell, tgt.u32(UF_UNIT_AURA_STATE), self.combat.auras.get(self.w.char_guid, {})):
                 continue
             rng = MELEE_RANGE if kind == "m" else SPELL_RANGE
             if dist > rng + 0.5:

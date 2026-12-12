@@ -1,0 +1,63 @@
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli import cli
+from wowcli.gameplay import rotation
+
+
+class RotationTests(unittest.TestCase):
+    def setUp(self):
+        self.world = SimpleNamespace(char_guid=12, cast=Mock())
+        self.play = cli.PlayState(self.world)
+        self.play.objs[12] = cli.TrackedObject(12, 4)
+        self.play.me().fields[cli.UF_UNIT_POWER] = 700
+        self.target = cli.TrackedObject(24, 3)
+        self.target.fields[cli.UF_UNIT_MAX_HEALTH] = 100
+        self.play._cast_result = Mock(return_value=None)
+
+    def test_each_class_uses_a_fallback_until_the_realm_marks_the_target(self):
+        for cls, finisher, fallback in ((1, 5308, 78), (2, 24275, 879), (3, 53351, 3044)):
+            with self.subTest(cls=cls):
+                self.play.char_class = cls
+                self.play.known_spells = {finisher, fallback}
+                self.play.gcd_until = 0.
+                self.target.fields[cli.UF_UNIT_HEALTH] = 20
+                self.target.fields[cli.UF_UNIT_AURA_STATE] = 4
+                self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", fallback))
+                self.assertNotIn(finisher, self.play.spell_cd)
+                self.play.gcd_until = 0.
+                self.target.fields[cli.UF_UNIT_HEALTH] = 18
+                self.target.fields[cli.UF_UNIT_AURA_STATE] = 6
+                self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", finisher))
+
+    def test_only_the_corresponding_active_effect_relaxes_the_target_requirement(self):
+        for spell, buff, bit in ((5308, 144442, 1), (24275, 31884, 4)):
+            aura = {"spell_id": buff, "effect_mask": bit, "remaining_ms": 2000}
+            active = {1: (time.monotonic(), aura)}
+            self.assertTrue(rotation.target_ready(spell, 0, active))
+            self.assertFalse(rotation.target_ready(53351, 0, active))
+            self.assertFalse(rotation.target_ready(spell, 0, {1: (time.monotonic() - 3, aura)}))
+            aura["effect_mask"] = 2
+            self.assertFalse(rotation.target_ready(spell, 0, active))
+
+    def test_missing_state_does_not_create_rejected_casts_or_a_local_cooldown(self):
+        self.play.char_class = 1
+        self.play.known_spells = {5308}
+        self.target.fields[cli.UF_UNIT_HEALTH] = 19
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.world.cast.assert_not_called()
+        self.assertNotIn(5308, self.play.spell_cd)
+        self.play.combat.auras[12] = {2: (time.monotonic(), {
+            "spell_id": 144442, "effect_mask": 1, "remaining_ms": 8000,
+        })}
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 5308))
+
+    def test_target_eligibility_preserves_the_rage_check(self):
+        self.play.char_class = 1
+        self.play.known_spells = {5308}
+        self.target.fields[cli.UF_UNIT_AURA_STATE] = 2
+        self.play.me().fields[cli.UF_UNIT_POWER] = 0
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.world.cast.assert_not_called()
