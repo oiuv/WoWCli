@@ -9,7 +9,7 @@ import time
 
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import gossip, spell_areas, transport_ride, transports, vehicle_ride
+from wowcli.gameplay import gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
@@ -108,7 +108,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             interaction = 0.0
             if isinstance(edge, transport_ride.TransportLeg):
                 interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
-            elif isinstance(edge, CreaturePortal) and edge.interaction == "vehicle_ride":
+            elif isinstance(edge, CreaturePortal) and edge.ride_seconds:
                 interaction = edge.ride_seconds
             elif isinstance(edge, (GossipPortal, CreaturePortal)) and not changes_map:
                 interaction = CHECKPOINT_INTERACTION_SECONDS
@@ -132,7 +132,8 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         return plan_route(*args)
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
-    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area", "proximity"} for edge in local_npcs)
+    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area", "proximity", "taxi_ride"}
+                         for edge in local_npcs)
     nearby_transport = abs(source[2] - destination[2]) >= 20 and any(
         isinstance(edge, transport_ride.TransportLeg)
         and edge.source_map == edge.target_map == target_map and edge.key not in excluded
@@ -189,6 +190,12 @@ def describe_leg(portal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id)
         if portal.activation_spell is not None:
             result["spell_id"] = portal.activation_spell
+        if portal.taxi_path_id is not None:
+            result["taxi_path_id"] = portal.taxi_path_id
+        if portal.required_quest is not None:
+            result["required_quest_id"] = portal.required_quest
+        if portal.required_class is not None:
+            result["required_class_id"] = portal.required_class
         if portal.ride_seconds:
             result["estimated_seconds"] = portal.ride_seconds
             if portal.ride_trigger == "spellclick":
@@ -409,7 +416,8 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
 def _cross_click(world, portal, remaining):
     creature = isinstance(portal, CreaturePortal)
     ride = creature and portal.interaction == "vehicle_ride"
-    click_ride = ride and portal.ride_trigger == "spellclick"
+    flight = creature and portal.interaction == "taxi_ride"
+    click_ride = flight or (ride and portal.ride_trigger == "spellclick")
     obj, failure = _approach_interactive(world, portal, "unit" if creature else "go", remaining,
                                          stop_at_contact=creature and portal.interaction != "spellclick",
                                          npc_flag=NPC_GOSSIP_FLAG if ride and not click_ride else 0)
@@ -421,6 +429,8 @@ def _cross_click(world, portal, remaining):
     elif portal.interaction == "spellclick" or click_ride:
         if click_ride and not obj.npc_flags & NPC_SPELLCLICK_FLAG:
             return {"status": "portal_locked"}
+        if flight:
+            return taxi_ride.take_flight(world, portal, obj.guid, remaining)
         world.spellclick(obj.guid)
     elif not obj.npc_flags & NPC_GOSSIP_FLAG:
         return {"status": "portal_locked"}
@@ -546,6 +556,10 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         budget.include(route)
         if not remaining():
             return dict(report, status="timed_out")
+        for ride in route:
+            if isinstance(ride, CreaturePortal) and ride.interaction == "taxi_ride":
+                if reason := taxi_ride.requirement(world, ride):
+                    return dict(report, status=reason, blocked_leg=describe_leg(ride))
         edge = route[0]
         leg = describe_leg(edge)
         if approach is not None:

@@ -86,6 +86,37 @@ Death Knights each traveled in both directions. An independent observer
 confirmed all six endpoints. A separate trip to Instructor Razuvious
 stayed on the upper floor.
 
+### Scourge Gryphons to Death's Breach
+
+Re-export the same file with the gryphon spawns and spell clicks. Keep
+`SpellEffect.dbc` and `TaxiPathNode.dbc` in `dbc/` to resolve the flight
+path and landing. From the upper floor, travel to Salanar and back with
+
+```text
+travel-route 609 2351.8,-5701.3,154
+travel-to 609 2351.8,-5701.3,154
+travel-to 609 2355.84,-5664.77,426.03
+```
+
+The outbound route walks onto the pad, approaches a gryphon and takes
+flight 1053 to the ground. Quest 12657 must be complete or rewarded.
+The return uses flight 1054 and the lower pad. Only Death Knights can
+use the return gryphon. `travel-route` includes the `taxi_path_id` and
+the applicable `required_quest_id` or `required_class_id` on the `taxi_ride`
+leg. A known missing requirement stops `travel-to` before the first walk.
+Look for `quest_required` or `class_required` and inspect `blocked_leg`.
+When completion history is missing, the live interaction remains authoritative.
+
+WoWCli checks the new flight spline, landing and end of taxi movement
+before continuing on foot. A click without a flight returns
+`flight_unconfirmed`. An explicit refusal returns `flight_rejected`.
+
+On the isolated realm, a Horde character with the quest ready to turn
+in and an Alliance character with the reward collected both made the
+round trip. A separate observer checked their positions after each
+direction. A fresh Death Knight and a warrior stayed in place when
+the quest and class restrictions applied.
+
 ## Blackwing Lair
 
 Re-export `travel-portals.json` to include the Orb of Command in Blackrock

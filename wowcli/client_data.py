@@ -459,6 +459,21 @@ class ClientCatalog:
                 if table.number(row, 1) == 0 and table.number(row, 2) == 5
                 and 17 in (table.number(row, 25), table.number(row, 26))}
 
+    def _spell_flights(self, spells):
+        try:
+            effects, _ = self._table("spell-effects")
+            nodes, _ = self._table("taxi-path-node")
+            if effects.fields != 30:
+                return {}
+            # SPELL_EFFECT_SEND_TAXI targeting the caster, default difficulty.
+            paths = {effects.number(row, 27): effects.number(row, 13) for row in effects.records.values()
+                     if effects.number(row, 2) == 123 and effects.number(row, 1) == 0
+                     and effects.number(row, 25) == 1 and effects.number(row, 27) in spells}
+            points = transport_data.path_nodes(nodes, set(paths.values()))
+        except (OSError, ValueError, struct.error):
+            return {}
+        return {spell: (path, points[path]) for spell, path in paths.items() if path in points}
+
     @cached_property
     def travel_portals(self):
         try:
@@ -469,7 +484,7 @@ class ClientCatalog:
             triggers = self.area_triggers()
         except (OSError, ValueError, struct.error):
             triggers = []
-        return portal_data.load_portals(self.directory, triggers, effects)
+        return portal_data.load_portals(self.directory, triggers, effects, self._spell_flights)
 
     @cached_property
     def transport_routes(self):

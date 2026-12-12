@@ -4,10 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.creature_portals import CreaturePortal, export_creature_portals
-from wowcli.gameplay import travel
+from wowcli.gameplay import taxi_ride, travel
+from wowcli.gameplay.services import TAXI_REPLY
 from wowcli.portal_data import FILENAME, load_portals
 
 
@@ -85,3 +86,92 @@ class AcherusTests(unittest.TestCase):
         play.walk_to.side_effect = walk
         result = travel._cross_spell_area(world, portal, lambda: 9)
         self.assertEqual(result, {"status": "arrived", "arrival": arrival})
+
+
+class ScourgeGryphonTests(unittest.TestCase):
+    down = CreaturePortal(114476, 29488, "Gryphon", 609, (2348.7, -5694.9, 384.1),
+                          (2430.4, -5730.0, 158.1), "taxi_ride", ride_seconds=12,
+                          ride_trigger="spellclick", activation_spell=54568, taxi_path_id=1053, required_quest=12657)
+    up = CreaturePortal(114334, 29501, "Gryphon", 609, (2409.1, -5722.4, 154.1),
+                        (2356.1, -5664.3, 383.7), "taxi_ride", ride_seconds=21,
+                        ride_trigger="spellclick", activation_spell=54575, taxi_path_id=1054, required_class=6)
+
+    def test_only_load_a_matching_spell_click_and_single_map_flight(self):
+        rows = creature_rows(29488, 114476, self.down.entrance) + creature_rows(29501, 114334, self.up.entrance)
+        rows += [insert("npc_spellclick_spells", [29488, 54568, 3, 0]),
+                 insert("npc_spellclick_spells", [29501, 54575, 3, 0]),
+                 insert("conditions", [18, 29488, 54568, 0, 1, 8, 0, 12657, 0, 0, 0]),
+                 insert("conditions", [18, 29488, 54568, 0, 2, 28, 0, 12657, 0, 0, 0]),
+                 insert("conditions", [18, 29501, 54575, 0, 0, 15, 0, 32, 0, 0, 0])]
+        self.assertEqual(export_creature_portals(rows[:4])["taxi_ride"], [])
+        data = export_creature_portals(rows)
+        self.assertEqual(len(data["taxi_ride"]), 2)
+        flights = {leg.activation_spell: (leg.taxi_path_id, [SimpleNamespace(map_id=609, position=pt)
+                   for pt in (leg.entrance, leg.destination)]) for leg in (self.down, self.up)}
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / FILENAME).write_text(json.dumps(dict(build=18414, portals=[], **data)), encoding="utf-8")
+            self.assertEqual(load_portals(path, []), [])
+            lookup = Mock(return_value=flights)
+            down, up = load_portals(path, [], flight_lookup=lookup)
+            lookup.assert_called_once_with({54568, 54575})
+            self.assertEqual((down.required_quest, down.destination, down.taxi_path_id), (12657, self.down.destination, 1053))
+            self.assertEqual((up.required_class, up.destination, up.taxi_path_id), (6, self.up.destination, 1054))
+            flights[54568][1][0].map_id = 0
+            del flights[54575]
+            self.assertEqual(load_portals(path, [], flight_lookup=lookup), [])
+
+    def test_quest_preflight_before_walking_to_the_pad(self):
+        play = SimpleNamespace(quest_status=Mock(return_value="none"), walk_to=Mock())
+        world = SimpleNamespace(play=play, char_class=6, map_id=609,
+                                quest_progress=SimpleNamespace(completed=Mock(return_value=False)))
+        pad = CreaturePortal(11, 29581, "Down", 609, UPPER, HALL, "proximity", activation_spell=54725)
+        with patch.object(travel, "plan_ground_route", return_value=[pad, self.down]):
+            result = travel.follow_route(world, [], 609, self.down.destination, travel.TravelDeadline(60))
+        self.assertEqual(result["status"], "quest_required")
+        self.assertEqual(result["legs"], [])
+        self.assertEqual(result["blocked_leg"]["required_quest_id"], 12657)
+        play.walk_to.assert_not_called()
+        for state in ("complete", "rewarded"):
+            play.quest_status.return_value = state
+            self.assertIsNone(taxi_ride.requirement(world, self.down))
+        play.quest_status.return_value = "none"
+        world.quest_progress.completed.return_value = None
+        self.assertIsNone(taxi_ride.requirement(world, self.down))
+        self.assertIsNone(taxi_ride.requirement(world, self.up))
+        world.char_class = 1
+        self.assertEqual(taxi_ride.requirement(world, self.up), "class_required")
+
+    def flight(self, event):
+        play = SimpleNamespace(is_dead=lambda: False, pending_worldport=None, teleport_arrival=None,
+                               taxi_spline=None, on_taxi=lambda: play.taxi_spline is not None)
+        services = SimpleNamespace(replies={TAXI_REPLY: 2})
+        world = SimpleNamespace(map_id=609, pos=self.down.entrance, play=play, npc_services=services, spellclick=Mock())
+
+        def wait(ready, seconds):
+            if play.taxi_spline is None:
+                self.assertFalse(ready())
+                if event == "rejected":
+                    services.replies[TAXI_REPLY] = 2
+                elif event != "silent":
+                    play.taxi_spline = 99, 609, 52, self.down.destination
+            elif event != "stuck":
+                self.assertFalse(ready())
+                play.taxi_spline = None
+                if event == "landed":
+                    world.pos = self.down.destination
+            return ready()
+
+        play._wait = wait
+        result = taxi_ride.take_flight(world, self.down, 123, lambda: 30)
+        world.spellclick.assert_called_once_with(123)
+        return result
+
+    def test_wait_for_a_new_flight_and_the_actual_landing(self):
+        self.assertEqual(self.flight("rejected")["status"], "flight_rejected")
+        self.assertEqual(self.flight("silent")["status"], "flight_unconfirmed")
+        self.assertEqual(self.flight("stuck")["status"], "timed_out")
+        self.assertEqual(self.flight("diverted")["status"], "unexpected_arrival")
+        result = self.flight("landed")
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(result["arrival"]["spline_id"], 52)

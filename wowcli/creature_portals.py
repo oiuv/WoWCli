@@ -10,6 +10,8 @@ from wowcli.world_dump import iter_insert_rows
 # Values are (creature_template_addon aura, SpellEffect trigger spell).
 ACHERUS_MAP = 609
 ACHERUS_PADS = {29580: (54700, 54699), 29581: (54724, 54725)}
+ACHERUS_GRYPHONS = {29488: 54568, 29501: 54575}
+TAXI_SPEED = 32.0  # PLAYER_FLIGHT_SPEED in WaypointMovementGenerator.cpp
 
 
 THRONE_SCRIPT = "npc_throne_of_the_tides_teleporter"
@@ -110,6 +112,9 @@ class CreaturePortal:
     ride_trigger: str = "gossip_hello"
     ride_carrier_entry: int | None = None
     activation_spell: int | None = None
+    taxi_path_id: int | None = None
+    required_quest: int | None = None
+    required_class: int | None = None
 
     @property
     def target_map(self):
@@ -125,14 +130,21 @@ class CreaturePortal:
 def export_creature_portals(lines):
     entries = ({entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys()
                | {57328, 57882, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING}
-               | {entry for _, entry in SPELL_AREAS} | ACHERUS_PADS.keys())
+               | {entry for _, entry in SPELL_AREAS} | ACHERUS_PADS.keys() | ACHERUS_GRYPHONS.keys())
     templates, clickable, spawns = {}, set(), []
+    flights, conditions = set(), {}
     vortex_instance = False
     pad_casters, pad_targets = set(), {}
     pad_spells = {spell for _, spell in ACHERUS_PADS.values()}
     tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template",
-              b"creature_template_addon", b"spell_target_position"}
+              b"creature_template_addon", b"spell_target_position", b"conditions"}
     for table, fields in iter_insert_rows(lines, tables):
+        if table == b"conditions":
+            # Only record positive conditions on the player for these two spell clicks.
+            if fields[0] == "18" and ACHERUS_GRYPHONS.get(int(fields[1])) == int(fields[2]):
+                if fields[6] == "0" and fields[10] == "0":
+                    conditions.setdefault(int(fields[1]), set()).add((int(fields[5]), int(fields[7])))
+            continue
         if table == b"instance_template":
             if fields[0] == str(VORTEX_MAP):
                 vortex_instance = fields[2] == "instance_the_vortex_pinnacle"
@@ -152,10 +164,13 @@ def export_creature_portals(lines):
             templates[entry] = fields[8], fields[80]
         elif table == b"npc_spellclick_spells":
             clickable.add(entry)
+            if ACHERUS_GRYPHONS.get(entry) == int(fields[1]) and fields[2] == "3":
+                flights.add(entry)
         elif int(fields[5]):
             spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14], fields[14]))
 
-    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": [], "spell_area": [], "proximity": []}
+    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": [], "spell_area": [],
+              "proximity": [], "taxi_ride": []}
     jump_landings = [_point(position) for _, entry, map_id, _, position, _ in spawns
                      if map_id == GATE_MAP and entry == GATE_JUMP_LANDING]
     for spawn, entry, map_id, spawn_script, position, orientation in spawns:
@@ -164,6 +179,15 @@ def export_creature_portals(lines):
         name, template_script = templates[entry]
         script = spawn_script or template_script
         entrance = _point(position)
+        if map_id == ACHERUS_MAP and entry in flights:
+            row = {"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
+                   "entrance": entrance, "activation_spell": ACHERUS_GRYPHONS[entry]}
+            if conditions.get(entry) == {(8, 12657), (28, 12657)}:
+                row["required_quest"] = 12657  # Rewarded or complete, pending turn-in.
+            if conditions.get(entry) == {(15, 32)}:
+                row["required_class"] = 6
+            routes["taxi_ride"].append(row)
+            continue
         if map_id == ACHERUS_MAP and entry in pad_casters:
             spell = ACHERUS_PADS[entry][1]
             if spell in pad_targets:
@@ -212,6 +236,25 @@ def _point(values):
     if len(coordinates) != 3 or not all(map(math.isfinite, coordinates)):
         raise ValueError("invalid creature portal position")
     return coordinates
+
+
+def load_taxi_rides(rows, flights):
+    """Join realm spell clicks to the client's actual single-map taxi paths."""
+    for row in rows:
+        entry, spell = row["entry"], row["activation_spell"]
+        if (row["map_id"] != ACHERUS_MAP or entry not in ACHERUS_GRYPHONS
+                or ACHERUS_GRYPHONS[entry] != spell or spell not in flights):
+            continue
+        path_id, nodes = flights[spell]
+        if len(nodes) < 2 or any(node.map_id != row["map_id"] for node in nodes):
+            continue
+        entrance = _point(row["entrance"])
+        points = [entrance, *(_point(node.position) for node in nodes)]
+        length = sum(math.dist(start, end) for start, end in zip(points, points[1:]))
+        yield CreaturePortal(int(row["spawn_id"]), entry, str(row["name"]), ACHERUS_MAP, entrance,
+                             points[-1], "taxi_ride", ride_seconds=round(length / TAXI_SPEED, 1),
+                             ride_trigger="spellclick", activation_spell=spell, taxi_path_id=path_id,
+                             required_quest=row.get("required_quest"), required_class=row.get("required_class"))
 
 
 def load_creature_portals(rows, interaction):

@@ -5,7 +5,7 @@ import json
 import math
 import re
 
-from wowcli.creature_portals import export_creature_portals, load_creature_portals
+from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameobject_portals import export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
@@ -158,7 +158,7 @@ def _gameobject_portals(rows, teleport_effects):
                                        tuple(row["entrance"]), target_map, destination)
 
 
-def load_portals(directory, triggers, teleport_effects=()):
+def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None):
     try:
         data = json.loads((directory / FILENAME).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -205,6 +205,9 @@ def load_portals(directory, triggers, teleport_effects=()):
     try:
         for interaction in ("spellclick", "gossip_hello", "vehicle_ride", "spell_area"):
             portals.extend(load_creature_portals(data.get(interaction, ()), interaction))
+        if flight_lookup and (rides := data.get("taxi_ride")):
+            flights = flight_lookup({row["activation_spell"] for row in rides})
+            portals.extend(load_taxi_rides(rides, flights))
         pads = load_creature_portals(data.get("proximity", ()), "proximity")
         portals.extend(pad for pad in pads if (pad.activation_spell, 0) in teleport_effects)
     except (KeyError, TypeError, ValueError) as exc:
