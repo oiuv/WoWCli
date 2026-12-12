@@ -681,6 +681,44 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Capitals and Pandaria
+
+Re-export `travel-portals.json` for these routes. Supply coordinates to
+select a landing on a continent with several destinations. For example,
+in Stormwind an Alliance character can preview the journey, use the
+portal to Paw'don Village, then return through the nearby portal.
+
+```text
+travel-route 870 -305.28,-1772.07,62.02
+travel-to 870 -305.28,-1772.07,62.02
+travel-to 0 -8998.14,861.254,29.6206
+```
+
+| From | Destination | Command |
+| --- | --- | --- |
+| Orgrimmar | Honeydew Village | `travel-to 870 3004.54,-543.62,248.15` |
+| Honeydew Village | Orgrimmar | `travel-to 1 2025.91,-4705.53,28.3764` |
+| Either faction's shrine | Dalaran | `travel-to 571 5807.75,588.24,661.93` |
+| Darnassus | The Exodar | `travel-to 530 -4029.93,-11572.2,-138.296` |
+| Stormwind or Orgrimmar | Tol Barad Peninsula | `travel-to 732` |
+
+The planner uses your faction's portals, including the ones in the
+Vale, Shattrath, Dalaran and Hellfire Peninsula. A force-cast leg checks
+the actual arrival within three yards of the expected landing.
+
+Stormwind's portal appears when **The King's Command** (29547) is
+complete or rewarded. Sky Admiral Rogers can take you to the Jade Forest
+after turn-in while **The Mission** (29548) is in progress. If both
+routes are locked, check `quest_required` and `blocked_leg` before
+walking. The portal reports `required_quest_id` and
+`allowed_quest_states`. The conversation lists `quest_options`.
+
+Four ordinary characters on an isolated realm used 32 portal spawns
+across both factions. An Alliance character also verified the Stormwind
+portal before and after turn-in and used Rogers's dialogue after accepting
+The Mission. A second character with 29547 in progress stayed put for
+both a map-only request and a request for the exact Paw'don landing.
+
 ### Shado-Pan Garrison and Shan'ze Dao
 
 Re-export `travel-portals.json` to include portals that make the

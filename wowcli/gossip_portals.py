@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import cache
 import math
 
+from wowcli.portal_visibility import QuestState
 from wowcli.world_dump import iter_insert_rows
 
 
@@ -120,6 +121,8 @@ class GossipPortal:
     checkpoint_network: str | None = None
     possible_arrivals: tuple[tuple[float, float, float], ...] = ()
     approach_detour: tuple[int, tuple[float, float, float]] | None = None
+    required_faction: str | None = None
+    visibility: tuple[tuple[QuestState, ...], ...] = ()
 
     @property
     def key(self):
@@ -356,5 +359,12 @@ def load_gossip_portals(rows, teleport_effects):
             if possible_arrivals and math.dist(entrance, position) <= 2.0:
                 continue
             if map_id >= 0 and (map_id == source) == checkpoint:
+                faction, visibility = None, ()
+                if (kind, source, entry, map_id) == ("unit", 0, 66292, 870) and choices[0][0] == 14971:
+                    # Sky Admiral Rogers is in phase 1686. Both menu paths end
+                    # in a choice that requires The Mission in progress.
+                    faction = "alliance"
+                    visibility = ((QuestState(29547, ("rewarded",)), QuestState(29548, ("incomplete",))),)
                 yield GossipPortal(kind, spawn, entry, str(row["name"]), source, entrance,
-                                   choices, map_id, position, race, network, possible_arrivals, approach_detour)
+                                   choices, map_id, position, race, network, possible_arrivals, approach_detour,
+                                   required_faction=faction, visibility=visibility)

@@ -139,10 +139,14 @@ def _below_level(world, edge):
 
 
 def _missing_quests(world, edge):
-    if not isinstance(edge, CreaturePortal) or not edge.visibility:
+    if isinstance(edge, GameObjectPortal) and edge.required_quest is not None:
+        return not portal_visibility.QuestState(edge.required_quest, edge.quest_states).allows(world)
+    if not isinstance(edge, (CreaturePortal, GossipPortal)) or not edge.visibility:
         return False
     if any(all(condition.allows(world) for condition in option) for option in edge.visibility):
         return False
+    if isinstance(edge, GossipPortal):
+        return True  # Seeing an NPC does not prove the menu choice is available.
     # A clickable spawn in view takes precedence over the exported phase rules.
     return (world.map_id != edge.source_map
             or _visible_interactive(world.play, edge, "unit", NPC_SPELLCLICK_FLAG) is None)
@@ -167,7 +171,10 @@ def _route_failure(world, route, target_map, destination):
         if _below_level(world, edge):
             return {"status": "level_required", "level": world.play.player_level(), "blocked_leg": describe_leg(edge)}
         if _missing_quests(world, edge):
-            return {"status": "quest_required", "blocked_leg": describe_leg(edge)}
+            failure = {"status": "quest_required", "blocked_leg": describe_leg(edge)}
+            if isinstance(edge, GameObjectPortal):
+                failure["quest_status"] = world.play.quest_status(edge.required_quest)
+            return failure
     if route and isinstance(route[0], GameObjectPortal) and _direct_landing(route[0], target_map, destination):
         obj = _visible_interactive(world.play, route[0], "go")
         if block := _object_block(world.play, route[0], obj):
@@ -181,9 +188,10 @@ def _blocked_gate_keys(world, edges, target_map, destination):
     blocked, blocked_direct = set(), set()
     open_direct = False
     for edge in edges:
-        phase_gate = isinstance(edge, CreaturePortal) and edge.visibility
-        level_gate = isinstance(edge, GameObjectPortal) and edge.required_level is not None
-        if not phase_gate and not level_gate:
+        phase_gate = isinstance(edge, (CreaturePortal, GossipPortal)) and edge.visibility
+        object_gate = isinstance(edge, GameObjectPortal) and (
+            edge.required_level is not None or edge.required_quest is not None)
+        if not phase_gate and not object_gate:
             continue
         direct = _direct_landing(edge, target_map, destination)
         if _below_level(world, edge) or _missing_quests(world, edge):
@@ -198,6 +206,7 @@ def _blocked_gate_keys(world, edges, target_map, destination):
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
     blocked = _blocked_gate_keys(world, edges, target_map, destination)
+    attempted = excluded
     if blocked:
         excluded = blocked.union(excluded)
     source = world.pos
@@ -205,7 +214,12 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
              or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))]
     args = edges, world.map_id, source, target_map, destination, excluded
     if world.map_id != target_map or destination is None or len(destination) != 3:
-        return plan_route(*args)
+        route = plan_route(*args)
+        if route is None and blocked and world.map_id != target_map:
+            # No usable crossing. Retain the missing prerequisite for a map-only
+            # or nearby destination without retrying any previously failed leg.
+            return plan_route(edges, world.map_id, source, target_map, destination, attempted)
+        return route
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
     devices = {edge.entrance for edge in edges if isinstance(edge, GameObjectPortal)
@@ -267,6 +281,10 @@ def describe_leg(portal):
                     departure_node=portal.origin.node.index, arrival_node=portal.target.node.index,
                     estimated_seconds=round(portal.estimated_seconds, 1),
                     schedule_budget_seconds=portal.schedule_budget)
+    if isinstance(portal, (CreaturePortal, GossipPortal)) and portal.visibility:
+        result["quest_options"] = portal_visibility.describe(portal.visibility)
+    if isinstance(portal, (GameObjectPortal, GossipPortal)) and portal.required_faction is not None:
+        result["required_faction"] = portal.required_faction
     if isinstance(portal, GameObjectPortal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
         if portal.teleport_spell_id is not None:
@@ -280,8 +298,6 @@ def describe_leg(portal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id)
         if portal.activation_spell is not None:
             result["spell_id"] = portal.activation_spell
-        if portal.visibility:
-            result["quest_options"] = portal_visibility.describe(portal.visibility)
         if portal.taxi_path_id is not None:
             result["taxi_path_id"] = portal.taxi_path_id
         if portal.required_quest is not None:
@@ -410,6 +426,8 @@ def _wait_arrival(world, portal, previous, remaining):
         if same_map and not expected and isinstance(portal, (GossipPortal, CreaturePortal)):
             if any(math.dist(arrival["position"], point) <= CHECKPOINT_ARRIVAL_RADIUS for point in portal.possible_arrivals):
                 return {"status": "arrived", "arrival": arrival, "alternate_landing": True}
+    elif expected and isinstance(portal, GameObjectPortal) and portal.teleport_spell_id is not None:
+        expected = math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
 
@@ -568,11 +586,8 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
 
 
 def _cross_click(world, portal, remaining):
-    if isinstance(portal, GameObjectPortal) and portal.required_quest is not None:
-        quest = portal.required_quest
-        status = world.play.quest_status(quest)
-        if status not in portal.quest_states and (status != "none" or world.quest_progress.completed(quest) is False):
-            return {"status": "quest_required", "quest_status": status}
+    if isinstance(portal, GameObjectPortal) and _missing_quests(world, portal):
+        return {"status": "quest_required", "quest_status": world.play.quest_status(portal.required_quest)}
     creature = isinstance(portal, CreaturePortal)
     ride = creature and portal.interaction == "vehicle_ride"
     flight = creature and portal.interaction == "taxi_ride"

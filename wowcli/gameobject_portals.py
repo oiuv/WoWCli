@@ -11,6 +11,7 @@ class ForcedPortal(NamedTuple):
     cast_spell: int
     teleport_spell: int
     target_map: int
+    required_faction: str | None = None
 
 
 # The object makes its user cast a second spell (SPELL_EFFECT_FORCE_CAST).
@@ -18,6 +19,42 @@ class ForcedPortal(NamedTuple):
 FORCED_PORTALS = {
     (870, 212558): ForcedPortal(122716, 122717, 870),
     (870, 212634): ForcedPortal(122727, 122726, 870),
+    # Eastern Kingdoms
+    (0, 206594): ForcedPortal(88339, 121860, 732, "alliance"),
+    (0, 215457): ForcedPortal(130703, 130702, 870, "alliance"),
+    # Kalimdor
+    (1, 206595): ForcedPortal(88341, 121861, 732, "horde"),
+    (1, 207995): ForcedPortal(32268, 121850, 530, "alliance"),
+    (1, 215424): ForcedPortal(130698, 130696, 870, "horde"),
+    # Outland and the Exodar
+    (530, 183323): ForcedPortal(17609, 121852, 1, "horde"),
+    (530, 183325): ForcedPortal(17334, 121857, 0, "alliance"),
+    (530, 195139): ForcedPortal(17334, 121857, 0, "alliance"),
+    (530, 195140): ForcedPortal(17609, 121852, 1, "horde"),
+    (530, 207996): ForcedPortal(17608, 121849, 1, "alliance"),
+    # Dalaran
+    (571, 190960): ForcedPortal(17334, 121857, 0, "alliance"),
+    (571, 191009): ForcedPortal(17609, 121852, 1, "horde"),
+    # Pandaria
+    (870, 183317): ForcedPortal(17608, 121849, 1, "alliance"),
+    (870, 183325): ForcedPortal(17334, 121857, 0, "alliance"),
+    (870, 190960): ForcedPortal(17334, 121857, 0, "alliance"),
+    (870, 207995): ForcedPortal(32268, 121850, 530, "alliance"),
+    (870, 207996): ForcedPortal(17608, 121849, 1, "alliance"),
+    (870, 210804): ForcedPortal(123074, 123073, 1, "horde"),
+    (870, 210805): ForcedPortal(123072, 123071, 0, "alliance"),
+    (870, 215112): ForcedPortal(53141, 121847, 571, "horde"),
+    (870, 215113): ForcedPortal(35718, 121854, 530, "horde"),
+    (870, 215116): ForcedPortal(17608, 121849, 1, "alliance"),
+    (870, 215117): ForcedPortal(32268, 121850, 530, "alliance"),
+    (870, 215118): ForcedPortal(44089, 121851, 0, "alliance"),
+    (870, 215119): ForcedPortal(17334, 121857, 0, "alliance"),
+    (870, 215120): ForcedPortal(33728, 121853, 530, "alliance"),
+    (870, 215121): ForcedPortal(53141, 121847, 571, "alliance"),
+    (870, 215124): ForcedPortal(17611, 121862, 0, "horde"),
+    (870, 215125): ForcedPortal(17610, 121859, 1, "horde"),
+    (870, 215126): ForcedPortal(32270, 121855, 530, "horde"),
+    (870, 215127): ForcedPortal(123074, 123073, 1, "horde"),
 }
 
 
@@ -68,10 +105,12 @@ LOCAL_DEVICES = {
     223664: LocalDevice(1136, 10, 149407),
 }
 
-# go_scripts.cpp checks quest status on the way down and the hidden reward on the way up.
-CRYSTAL_QUESTS = {
+OBJECT_QUESTS = {
+    # Dalaran checks quest status on the way down and the hidden reward on the way up.
     191229: (12790, ("incomplete", "rewarded")),
     191230: (12845, ("rewarded",)),
+    # Stormwind phase 1706 requires The King's Command, including before turn-in.
+    215457: (29547, ("complete", "rewarded")),
 }
 
 # go_orb_of_command casts this spell after quest 7761 has been rewarded.

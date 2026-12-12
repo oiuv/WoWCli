@@ -7,7 +7,7 @@ import re
 
 from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameobject_portals import CRYSTAL_QUESTS, FORCED_PORTALS, LOCAL_DEVICES, export_objects
+from wowcli.gameobject_portals import FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import iter_insert_rows, read_world_dump
@@ -67,6 +67,7 @@ class GameObjectPortal:
     quest_states: tuple[str, ...] = ()
     required_level: int | None = None
     teleport_spell_id: int | None = None
+    required_faction: str | None = None
 
     @property
     def key(self):
@@ -178,9 +179,10 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         level = row.get("required_level")
         if level is not None and (type(level) is not int or level <= 0):
             raise ValueError("invalid portal level")
-        quest, states = CRYSTAL_QUESTS.get(row["entry"], (None, ()))
+        quest, states = OBJECT_QUESTS.get(row["entry"], (None, ()))
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
-                               tuple(row["entrance"]), target_map, destination, quest, states, level, teleport)
+                               tuple(row["entrance"]), target_map, destination, quest, states, level, teleport,
+                               required_faction=link.required_faction if link else None)
 
 
 def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=(), force_casts=()):
