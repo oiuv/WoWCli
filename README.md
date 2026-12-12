@@ -12,7 +12,7 @@ It can run scripted gameplay actions such as quests, grouping, LFG, and duels. N
 the included `navpath` tool and separately extracted `mmaps`. Login, entry into the world,
 and clean logout have been verified on a live realm. Route generation has been validated offline.
 
-[Feature list](FEATURES.md)
+[Documentation by topic](docs/README.md) · [Feature list](FEATURES.md)
 
 ## Project scope
 

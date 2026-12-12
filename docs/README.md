@@ -1,0 +1,50 @@
+# WoWCli documentation
+
+Start with the [quick start](../README.md#quick-start) and
+[connection settings](../README.md#pointing-it-at-a-server). For an active
+character, enter `help` to list commands. The [feature list](../FEATURES.md)
+tracks verified behavior and known realm issues.
+
+## Client and plugins
+
+- [Interactive commands](../README.md#interactive-gameplay) · [Script steps](../README.md#step-verbs) · [Connection recovery](session-recovery.md)
+- [Plugin development](plugins.md) · [个人插件入门与示例](../plugins_local/README.md)
+- [Static client data](../README.md#static-client-data) · [Navigation data](../README.md#prepare-navigation-data) · [Detour tools](../navpath/README.md)
+
+## Gameplay
+
+- [Find and complete quests](quest-discovery.md) · [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
+- [Character sheet](combat-state.md#character-sheet) · [Talents and specializations](talents.md) · [Achievements](achievements.md) · [Reputation](reputation.md)
+- [Combat](combat-state.md) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar) · [Hunter pets](hunter-pets.md) · [Death and recovery](death-recovery.md)
+- [Battle Pet Journal](battle-pet-journal.md) · [Wild pet battles and capture](wild-pet-battle.md)
+- [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
+
+## Travel
+
+- [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement)
+- [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
+- [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)
+
+## Groups, instances and PvP
+
+- [Groups and raids](group.md) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md)
+- [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds) · [PvP](pvp.md)
+
+## Items and equipment
+
+- [Loot and rewards](loot.md) · [Bags](bags.md) · [Personal bank](bank.md) · [Void storage](void-storage.md)
+- [Equipment](equipment.md) · [Sockets](item-sockets.md) · [Enchantments](enchantments.md) · [Reforging](reforging.md) · [Upgrades](item-upgrades.md) · [Transmogrification](transmog.md)
+
+## Economy
+
+- [Currencies](currencies.md) · [Merchants](npc-services.md#merchants) · [Player trading](trade.md) · [Mail](mail.md)
+- [Auction house](auction-house.md) · [Black market](black-market.md)
+
+## Social and guilds
+
+- [Contacts and chat](contacts.md) · [Calendar](calendar.md) · [Guild Finder](guild-finder.md)
+- [Guild charters](guild-charter.md) · [Guild administration](guild-administration.md) · [Guild bank](guild-bank.md)
+
+## Playtests
+
+- [Aldric's player session](playtests/2026-12-08-aldric.md) · [Wild pet capture and relog](wild-pet-battle.md#live-check--2026-12-08)
