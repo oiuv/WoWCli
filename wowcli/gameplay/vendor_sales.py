@@ -3,12 +3,12 @@
 from dataclasses import dataclass
 
 from wowcli.gameplay import merchant
+from wowcli.gameplay.inventory import REFUNDABLE
 from wowcli.session import emit_data
 
 
 USAGE = "usage: sell VENDOR_ENTRY junk|items=A,B|all [except=A,B] [preview=1]"
 WRAPPED = 0x8
-REFUNDABLE = 0x1000
 QUEST_CLASS = 12
 
 

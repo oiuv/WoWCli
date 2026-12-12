@@ -74,7 +74,7 @@ COMMAND_HELP = {
                           "talk ENTRY [option=TEXT] [go=1]", "use-go ENTRY [loot=1] [quest=ID]"],
     "Merchants": ["vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]",
                   "vendor-sell NPC_ENTRY BAG SLOT COUNT", "vendor-buyback-list NPC_ENTRY",
-                  "vendor-buyback NPC_ENTRY SLOT",
+                  "vendor-buyback NPC_ENTRY SLOT", "vendor-refund ITEM_GUID [confirm=1]",
                   "sell VENDOR_ENTRY junk [except=A,B] [preview=1]",
                   "sell VENDOR_ENTRY items=A,B [except=A,B] [preview=1]",
                   "sell VENDOR_ENTRY all [except=A,B] [preview=1]"],

@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, black_market, flight_routes, item_upgrades, mail, merchant, reforging, repair, transmog, void_storage
+from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, black_market, flight_routes, item_upgrades, mail, merchant, reforging, repair, transmog, vendor_refunds, void_storage
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -131,6 +131,7 @@ DECODERS = {
     auction_buyer.BIDS_RESULT: auction.decode_listings,
     mail.LIST_RESULT: mail.decode_list, mail.RESULT: mail.decode_result,
     **merchant.DECODERS,
+    **vendor_refunds.DECODERS,
 }
 
 

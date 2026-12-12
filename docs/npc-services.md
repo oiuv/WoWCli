@@ -238,6 +238,35 @@ for the innkeeper confirmation.
 If a transaction reports `unconfirmed`, review the bag, wallet and buyback
 state before retrying.
 
+### Return an extended-cost purchase
+
+Use `inventory-state` to find the purchased item's GUID. Check
+`item-info ITEM_GUID` for `instance.refundable`. Only single carried
+purchases with the refund flag qualify.
+
+```text
+vendor-refund ITEM_GUID
+vendor-refund ITEM_GUID confirm=1
+```
+
+The first command requests the original payment and estimates the time left
+in the two-hour window using the character's played time. Logging out pauses
+that clock. Confirmation repeats the quote and checks the same bag slot,
+GUID and refund flag before sending a single return request.
+
+The `vendor_refund` event reports `refunded` after the receipt, removal of
+the purchased item, and all item, copper and currency changes agree. A
+currency receipt uses raw units. The client uses the local currency table
+to compare these with the displayed quote and wallet balance. Missing
+precision or an incomplete change yields `unverified`. For either
+`unverified` or `unconfirmed`, check the bag and balance before trying
+again. `rejected` includes the realm's reason code.
+
+On build 18414 an ordinary character returned item 76985 for token 78178.
+After separate relogs, returning 77088 restored 1,250 Justice Points and
+returning 93896 restored both item 42991 and 1,090 Justice Points. The
+character's hearthstone was ineligible.
+
 ### Selling whole stacks
 
 Start with a preview. The command reads item records from the realm and

@@ -128,6 +128,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
     if item:
         instance = {"guid": str(item.guid), "count": item.count, "bag": item.bag, "slot": item.slot,
                     "soulbound": bool(item.obj.u32(dynamic_flags) & SOULBOUND),
+                    "refundable": bool(item.obj.u32(dynamic_flags) & inventory.REFUNDABLE),
                     "upgrade_id": item.obj.item_modifier(item_upgrades.UPGRADE_MODIFIER)}
     emit_data(world, "item_info", {
         "entry": entry, "name": template.name, "description": template.description,

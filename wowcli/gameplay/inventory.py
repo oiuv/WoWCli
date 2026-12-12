@@ -7,6 +7,7 @@ from wowcli.packet import PacketGuid
 
 
 BACKPACK = 255
+REFUNDABLE = 0x1000
 PACK_SLOTS = range(23, 39)
 SWAP_ITEM = 0x035D
 CARRIED_BAG_SLOTS = range(19, 23)

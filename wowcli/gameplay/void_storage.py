@@ -98,7 +98,7 @@ def lost_enhancements(item, enchantments, dynamic_flags):
             losses.append(name)
     if item.u32(dynamic_flags) & 0x100:
         losses.append("trade_window")
-    if item.u32(dynamic_flags) & 0x1000:
+    if item.u32(dynamic_flags) & inventory.REFUNDABLE:
         losses.append("refund")
     return losses
 

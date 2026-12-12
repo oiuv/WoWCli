@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import gear_up, glyphs, item_destroy, item_info, knockback, npc_approach
-from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_sales
+from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -4684,6 +4684,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in auction_sales.COMMANDS:
         positional, options = _kv_split(rest)
         auction_sales.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, verb, positional, options)
+        return
+    if verb in vendor_refunds.COMMANDS:
+        vendor_refunds.execute(w, packed_guid, UF_ITEM_DYNAMIC_FLAGS, rest)
         return
     if verb in merchant.COMMANDS:
         merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
