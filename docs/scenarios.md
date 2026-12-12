@@ -152,6 +152,38 @@ Both clients saw each other at `2176.30,-4230.66,14.13` after dismounting.
 A third player tried `71331` from the same starting point, received
 `approach_failed` without moving and then joined them via `71167`.
 
+### Assault on Zan'vess
+
+Use `zanvess status` at the starting deck of scenario `537` (Horde) or
+`593` (Alliance). Each row of `aircraft` includes a GUID and a `reachable`
+flag. Routes use complete paths on map `1050`. With no navigation data,
+move into boarding range before using the command.
+
+```text
+zanvess status
+zanvess board
+vehicle-state
+```
+
+`zanvess board [GUID] [timeout=SECONDS]` chooses the nearest reachable
+aircraft unless you specify a GUID. An explicit unreachable choice returns
+`deck_unreachable` without selecting another vehicle. The default 75 seconds
+cover walking, boarding and the flight to Kyparite Quarry.
+
+The realm creates a separate aircraft when the player boards. The
+`zanvess_progress` event reports the original GUID and the vehicle GUID
+after the player takes the driver's seat. `zanvess_result` reports
+`arrived` when that vehicle reaches the first patrol area. If the budget
+expires in flight, `flight_pending` leaves the player aboard. Check
+`zanvess status` for `patrol: "quarry"` before continuing.
+
+In isolated three-player runs, Horde entry `67275` was reachable at
+30.36 yards and Alliance entry `68849` at 36.93 yards. The first patrol
+took 31.23 and 38.09 seconds respectively. A 13-second timeout preserved
+the flight and a later status check showed the quarry. On re-entry the
+tested realm sent stage zero even when a teammate was at stage one.
+The patrol label uses the player's current vehicle and position.
+
 ### Proving Grounds
 
 Queue for the solo instance, accept the proposal, and select an available

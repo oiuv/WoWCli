@@ -1,0 +1,116 @@
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli import cli
+from wowcli.gameplay import high_seas, zanvess
+
+
+class ZanvessTests(unittest.TestCase):
+    def setUp(self):
+        self.events = []
+        self.world = SimpleNamespace(
+            char_guid=10, map_id=1050, pos=(-1437., 3934., 6.5), on_transport=False,
+            _mguid=lambda: 10, spellclick=Mock(),
+            emit=lambda event, data: self.events.append((event, json.loads(data))),
+        )
+        self.play = self.world.play = SimpleNamespace(
+            vehicle=False, vehicle_guid=None, vehicle_seat=None, vehicle_control_guid=None,
+            me=lambda: True, is_dead=lambda: False, on_taxi=lambda: False, control_bar=None,
+            flight=SimpleNamespace(airborne=False), rooted=False, own_spline=None, pending_worldport=None,
+            objs={}, face=Mock(), walk_to=Mock(side_effect=self.walk), _wait=Mock(side_effect=self.wait),
+            nav_path=lambda a, b, allow_partial: (None, "nopath") if b == self.near.position() else ([a, b], "ok"),
+            objects_of=lambda entry, kinds: [o for o in self.play.objs.values() if o.entry == entry],
+        )
+        self.near = self.aircraft(31, (-1424., 3948., 5.8))
+        self.far = self.aircraft(32, (-1409., 3923., 11.))
+        self.seat = 0
+        self.destination = (-1741., 4570., 118.87)
+
+    def aircraft(self, guid, point, entry=67275):
+        unit = SimpleNamespace(guid=guid, entry=entry, kind="unit", seated_transport=None, spline=None,
+                               npc_flags=0x1000000, unit_flags=0, alive=lambda: True, position=lambda: point)
+        self.play.objs[guid] = unit
+        return unit
+
+    def walk(self, goal, *args, **kwargs):
+        self.assertTrue(kwargs["require_path"])
+        self.assertFalse(kwargs["allow_ground_links"])
+        self.world.pos = goal()
+        return "ok"
+
+    def wait(self, check, timeout, step):
+        if not self.play.vehicle:
+            self.play.vehicle = True
+            self.aircraft(41, self.world.pos, self.far.entry)
+            self.play.vehicle_guid = self.play.vehicle_control_guid = 41
+            self.play.vehicle_seat = self.seat
+        else:
+            self.world.pos = self.destination
+        return check()
+
+    def call(self, args):
+        cli.run_verb(self.world, None, "zanvess " + args)
+        event, data = self.events[-1]
+        self.assertEqual(event, "zanvess_result")
+        return data
+
+    def test_read_only_status_skips_occupied_aircraft_and_marks_incomplete_routes(self):
+        self.aircraft(40, self.world.pos)
+        self.aircraft(51, self.world.pos, 68831).seated_transport = (40, 2)
+        rows = self.call("status")["aircraft"]
+        self.assertEqual([(r["guid"], r["reachable"]) for r in rows], [("31", False), ("32", True)])
+        self.world.spellclick.assert_not_called()
+        self.play.walk_to.assert_not_called()
+
+    def test_flight_to_first_patrol_tracks_summoned_vehicle(self):
+        result = self.call("board")
+        self.world.spellclick.assert_called_once_with(32)
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(result["patrol"], "quarry")
+        self.assertEqual(result["vehicle"]["vehicle_guid"], "41")
+        self.assertEqual(self.events[-2][1]["status"], "boarded")
+        self.assertEqual(self.call("board")["status"], "movement_unavailable")
+        self.world.spellclick.assert_called_once()
+
+    def test_specific_guid_does_not_silently_switch_aircraft(self):
+        self.assertEqual(self.call("board 31")["status"], "deck_unreachable")
+        self.assertEqual(self.call("board 55")["status"], "aircraft_unavailable")
+        self.world.spellclick.assert_not_called()
+        self.far.entry = 68849
+        self.assertEqual(self.call("board 32")["status"], "arrived")
+        self.world.spellclick.assert_called_once_with(32)
+
+    def test_wrong_seat_or_unfinished_flight_cannot_confirm_arrival(self):
+        self.seat = 2
+        self.assertEqual(self.call("board")["status"], "boarding_unconfirmed")
+        self.assertNotIn("zanvess_progress", [event for event, _ in self.events])
+
+    def test_timeout_in_flight_preserves_the_vehicle(self):
+        self.destination = (-1797., 4425., 62.)
+        result = self.call("board timeout=9")
+        self.assertEqual(result["status"], "flight_pending")
+        self.assertIsNone(result["patrol"])
+        self.assertTrue(self.play.vehicle)
+        self.world.pos = zanvess.QUARRY
+        self.assertEqual(self.call("status")["patrol"], "quarry")
+
+    def test_disappearing_aircraft_stops_the_approach(self):
+        self.play.walk_to.side_effect = lambda *args, **kwargs: self.play.objs.pop(32) and "ok"
+        self.assertEqual(self.call("board")["status"], "aircraft_unavailable")
+        self.world.spellclick.assert_not_called()
+
+    def test_unavailable_and_invalid_requests(self):
+        self.world.map_id = 0
+        self.assertEqual(self.call("status")["status"], "outside_scenario")
+        for text in ("", "board 0", "board 1 2", "board timeout=nan", "board timeout=0", "status 1"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                self.call(text)
+        self.world.spellclick.assert_not_called()
+
+    def test_scenario_script_budgets_include_the_whole_ride(self):
+        args = SimpleNamespace(hold=0)
+        steps = ["high-seas zip 216074", "zanvess board", "zanvess board 32 timeout=120"]
+        expected = 60. + len(steps) * 4. + high_seas.ZIP_TIMEOUT + zanvess.BOARD_TIMEOUT + 120.
+        self.assertEqual(cli._session_budget(args, steps), expected)

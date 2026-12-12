@@ -11,6 +11,21 @@ LANDING_WINDOW = 62.0  # The Vortex carrier has a 60-second realm fallback.
 LANDING_RADIUS = 3.0
 
 
+def scenario_unavailable(world, map_id):
+    play = world.play
+    if world.map_id != map_id:
+        return "outside_scenario"
+    if world.pos is None or play.pending_worldport is not None or not play.me() or play.is_dead():
+        return "character_unavailable"
+    return None
+
+
+def movement_busy(world):
+    play = world.play
+    return (play.vehicle or play.on_taxi() or world.on_transport or play.flight.airborne
+            or play.rooted or play.own_spline is not None or world._mguid() != world.char_guid)
+
+
 def descend_to_deck(world, map_id, floor, *, deadline=None):
     """Finish a short vertical drop onto a known deck after a passenger exit."""
     start = world.pos

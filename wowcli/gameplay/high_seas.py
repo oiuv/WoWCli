@@ -70,18 +70,7 @@ def _nets(world, entry):
 
 
 def _unavailable(world):
-    play = world.play
-    if world.map_id != MAP:
-        return "outside_scenario"
-    if world.pos is None or play.pending_worldport is not None or not play.me() or play.is_dead():
-        return "character_unavailable"
-    return None
-
-
-def _busy(world):
-    play = world.play
-    return (play.vehicle or play.on_taxi() or world.on_transport or play.flight.airborne
-            or play.rooted or play.own_spline is not None or world._mguid() != world.char_guid)
+    return vehicle_ride.scenario_unavailable(world, MAP)
 
 
 def _ride(world, action, target, vehicle, deadline):
@@ -179,7 +168,7 @@ def _cross(world, action, entry, deadline, result):
         return obj.position() if _selectable(obj) else None
 
     def blocked():
-        return _unavailable(world) or _busy(world)
+        return _unavailable(world) or vehicle_ride.movement_busy(world)
 
     if math.dist(world.pos, target["position"]) > BOARDING_RANGE:
         outcome = play.walk_to(destination, BOARDING_RANGE, "high-seas", [action],
@@ -257,9 +246,9 @@ def execute(world, args):
         if action == "status":
             result.update(nets=_nets(world, None), transfers=_routes(world, None),
                           ziplines=_routes(world, None, "zip"),
-                          landing_pending=None if _busy(world) else _pending_zip(world.pos))
+                          landing_pending=None if vehicle_ride.movement_busy(world) else _pending_zip(world.pos))
             status = "observed"
-        elif _busy(world):
+        elif vehicle_ride.movement_busy(world):
             status = "movement_unavailable"
         else:
             deadline = time.monotonic() + timeout
