@@ -104,3 +104,88 @@ class EquipmentSetTests(unittest.TestCase):
         self.world.send_packet.assert_called_once_with(packets.DELETE, bytes.fromhex("14 36 28"))
         self.sets.receive(packets.LOAD, ByteReader(bytes(3)))
         self.assertEqual(self.command("gear-sets")["sets"], [])
+
+    def prepare_use(self):
+        self.load()
+        self.worn.pop(0)
+        self.worn.pop(19)  # This fixture has only a backpack.
+        self.worn[4] = ITEM + 3
+        self.carried = [(255, 25, ITEM, 42, 1)]
+        self.world.play.inventory = lambda: self.carried
+        self.world.play.carried_slot_range = lambda bag: range(23, 39)
+        self.world.play.is_dead = self.world.play.in_combat = lambda: False
+        self.world.play.pending_worldport = None
+        self.world.wild_battle = SimpleNamespace(active=False)
+
+    def test_use_packet_and_preview_keep_ignored_items_untouched(self):
+        self.prepare_use()
+        expected = (bytes((25, 255)) + bytes((255, 0)) * 18
+                    + bytes.fromhex("62 02") + bytes(18) + bytes.fromhex("41 35 13 00"))
+        preview = self.command("gear-set-use 2 preview=1")
+        self.assertEqual((preview["status"], preview["planned_slots"]), ("preview", ["head", "chest"]))
+        self.world.send_packet.assert_not_called()
+
+        def equip(opcode, payload):
+            self.assertEqual((opcode, payload), (0x036E, expected))
+            self.sets.receive(packets.USE_RESULT, ByteReader(bytes([0])))
+
+        def wait(done, timeout):
+            self.assertFalse(done())
+            self.worn[0] = ITEM
+            self.assertFalse(done())
+            del self.worn[4]
+            return done()
+
+        self.world.send_packet.side_effect = equip
+        self.world.play._wait = wait
+        result = self.command("gear-set-use 雨")
+        self.assertEqual((result["status"], result["changed_slots"]), ("equipped", ["head", "chest"]))
+        self.assertEqual(self.command("gear-set-use 2")["status"], "already_equipped")
+        self.world.send_packet.assert_called_once()
+
+    def test_missing_banked_or_ignored_items_and_full_bags_do_not_trigger_a_swap(self):
+        self.prepare_use()
+        self.carried.clear()
+        result = self.command("gear-set-use 2")
+        self.assertEqual((result["status"], result["missing_items"]),
+                         ("missing_items", [{"slot": "head", "guid": str(ITEM)}]))
+        self.worn[1] = ITEM
+        self.assertEqual(self.command("gear-set-use 2")["status"], "ignored_slot_conflict")
+        self.carried = [(255, slot, ITEM + slot, 40, 1) for slot in range(23, 39)]
+        self.assertEqual(self.command("gear-set-use 4")["status"], "bag_full")
+        self.world.send_packet.assert_not_called()
+
+    def test_an_early_clear_needs_space_even_if_a_later_slot_will_free_it(self):
+        self.prepare_use()
+        self.worn = {0: ITEM + 4}
+        self.carried += [(255, slot, ITEM + slot, 40, 1) for slot in range(23, 39) if slot != 25]
+        self.sets.sets[4] = packets.GearSet(4, 4, "Test", "", (0, ITEM) + (0,) * 17)
+        result = self.command("gear-set-use 4")
+        self.assertEqual((result["status"], result["extra_bag_slots_needed"]), ("bag_full", 1))
+        self.world.send_packet.assert_not_called()
+
+    def test_partial_result_even_when_the_realm_returns_success(self):
+        self.prepare_use()
+
+        def swap(*args):
+            self.worn[0] = ITEM
+            self.world.inventory_failure = (50, (ITEM + 3, 0))
+            self.sets.receive(packets.USE_RESULT, ByteReader(bytes([0])))
+
+        self.world.send_packet.side_effect = swap
+        result = self.command("gear-set-use 2")
+        self.assertEqual((result["status"], result["result_code"], result["inventory_reason"]),
+                         ("partial", 0, "inventory_full"))
+        self.assertEqual(result["different_slots"], ["chest"])
+
+    def test_ignore_stale_result_and_block_changes_in_combat(self):
+        self.prepare_use()
+        self.world.play.in_combat = lambda: True
+        self.assertEqual(self.command("gear-set-use 2")["status"], "character_unavailable")
+        self.world.send_packet.assert_not_called()
+        self.world.play.in_combat = lambda: False
+        self.sets.use_result = 0
+        self.assertEqual(self.command("gear-set-use 2")["status"], "unconfirmed")
+        self.assertIsNone(self.sets.use_result)
+        self.world.send_packet.side_effect = lambda *_: self.sets.receive(packets.USE_RESULT, ByteReader(bytes([4])))
+        self.assertEqual(self.command("gear-set-use 2")["status"], "rejected")

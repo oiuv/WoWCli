@@ -28,7 +28,8 @@ A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 ## Gear sets
 
 Use `gear-sets` to list up to ten sets saved on this character. Each
-set reports the slots that differ from your current gear. Inspect a set by its zero-based index or quoted name.
+set reports the slots that differ from your current gear. Inspect a set
+by its zero-based index or quoted name.
 The detailed view shows each target item, its GUID and the current GUID.
 
 ```text
@@ -60,6 +61,31 @@ On the isolated realm, a warrior and a paladin each saved three sets,
 updated one and deleted another. After relogging both still had the
 original four items and two sets, including the Chinese name and ignored
 slots of the updated set.
+
+## Switch gear sets
+
+```text
+gear-sets
+gear-set-use "Field gear" preview=1
+gear-set-use "Field gear"
+gear-sets "Field gear"
+```
+
+Preview the affected slots and bag space before switching. A saved
+item must be worn or carried. Retrieve banked items first. The client
+stops for missing items, a conflict with an ignored slot, or too little
+bag space. A slot saved empty will move the current item to a bag.
+
+The `gear_set_use` event reports `equipped` once the server accepts the
+request and all 19 slots match, including any slots left untouched.
+For `partial` or `unconfirmed` results, inspect `changed_slots`,
+`different_slots` and `inventory-state` before retrying. A zero result
+code alone does not establish that every item moved.
+
+A warrior and paladin switched between two saved sets on the isolated
+realm. The warrior's banked chest item blocked the request until restored.
+The paladin needed two bag spaces. With one space the client left all
+items in place. With two spaces the switch and return both succeeded.
 
 ## Repairs
 

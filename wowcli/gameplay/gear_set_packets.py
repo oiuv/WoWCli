@@ -9,6 +9,7 @@ from wowcli.packet import PacketGuid
 
 LOAD, ASSIGNED_ID = 0x18E2, 0x0006
 SAVE, DELETE = 0x0669, 0x02E8
+USE, USE_RESULT = 0x036E, 0x0A2B
 MAX_SETS = 10
 IGNORE = 1
 
@@ -96,6 +97,24 @@ def encode_save(writer_type, gear):
     for item in items:
         body.extend(_seq(item, (1, 0, 7, 3, 6, 2, 4, 5)))
     body.extend(icon + _seq(guid, (7, 2)) + name + _seq(guid, (6, 1, 5, 3)))
+    return bytes(body)
+
+
+def encode_use(writer_type, items, locations):
+    if len(items) != len(GEAR_NAMES):
+        raise ValueError("an equipment set must cover every wearable slot")
+    writer = writer_type()
+    body = bytearray()
+    parts = []
+    for item in items:
+        bag, slot = locations[item] if item > IGNORE else (0, 255)
+        body.extend((slot, bag))
+        parts.append(item.to_bytes(8, "little"))
+        _masks(writer, parts[-1], (3, 1, 7, 4, 5, 6, 0, 2))
+    writer.bits(0, 2)  # No extra inventory overrides.
+    body.extend(writer.flush())
+    for item in parts:
+        body.extend(_seq(item, (4, 7, 0, 3, 2, 5, 1, 6)))
     return bytes(body)
 
 

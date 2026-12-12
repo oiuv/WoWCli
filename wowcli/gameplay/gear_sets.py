@@ -7,8 +7,8 @@ from wowcli.gameplay import equipment, gear_set_packets as packets, inventory
 from wowcli.session import emit_data
 
 
-COMMANDS = {"gear-sets", "gear-set-save", "gear-set-delete"}
-REPLIES = {packets.LOAD, packets.ASSIGNED_ID}
+COMMANDS = {"gear-sets", "gear-set-save", "gear-set-use", "gear-set-delete"}
+REPLIES = {packets.LOAD, packets.ASSIGNED_ID, packets.USE_RESULT}
 SLOTS = inventory.GEAR_NAMES
 
 
@@ -41,15 +41,55 @@ def _details(world, gear, worn):
     return rows
 
 
+def _plan(play, gear, worn):
+    carried = list(play.inventory())
+    locations = {item: (bag, slot) for bag, slot, item, _, _ in carried}
+    locations.update({item: (inventory.BACKPACK, slot) for slot, item in worn.items() if slot < len(SLOTS)})
+    missing, blocked = [], []
+    for slot, item in enumerate(gear.items):
+        if item <= packets.IGNORE:
+            continue
+        # A missing item would be interpreted by the server as "clear".
+        if item not in locations:
+            missing.append({"slot": SLOTS[slot], "guid": str(item)})
+            continue
+        bag, source = locations[item]
+        if bag == inventory.BACKPACK and source < len(SLOTS) and gear.items[source] == packets.IGNORE:
+            blocked.append(SLOTS[source])
+    free = inventory.carried_space(play, carried, worn)["free"]
+    # The realm processes slots in order. An early removal may require
+    # space even when a later equip would release a bag slot.
+    slots = [worn.get(i, 0) for i in range(len(SLOTS))]
+    used = needed = 0
+    for i, item in enumerate(gear.items):
+        if item == packets.IGNORE or slots[i] == item:
+            continue
+        if not item:
+            used += 1
+            needed = max(needed, used)
+        elif item in slots:
+            slots[slots.index(item)] = slots[i]
+        elif not slots[i]:
+            used -= 1
+        slots[i] = item
+    return locations, {"missing_items": missing, "blocked_slots": blocked,
+                       "free_bag_slots": free, "extra_bag_slots_needed": needed}
+
+
 class EquipmentSets:
     def __init__(self):
         self.sets = None
         self.pending = {}
+        self.use_result = None
 
     def receive(self, opcode, reader):
         if opcode == packets.LOAD:
             self.sets = packets.decode_sets(reader)
             self.pending.clear()
+        elif opcode == packets.USE_RESULT:
+            if reader.remaining() != 1:
+                raise ValueError("invalid equipment set response")
+            self.use_result = reader.read_u8()
         elif opcode == packets.ASSIGNED_ID:
             index, guid = packets.decode_id(reader)
             if self.pending.get(index) == "create":
@@ -104,6 +144,61 @@ class EquipmentSets:
             status = "saved" if saved else "unconfirmed"
         return dict(_summary(self.sets.get(index, gear), worn, self.pending.get(index)), status=status)
 
+    def _use(self, world, writer, field, gear, worn, flags):
+        if flags and flags != {"preview": "1"}:
+            raise ValueError("usage: gear-set-use NAME_OR_INDEX [preview=1]")
+        result = _summary(gear, worn, self.pending.get(gear.index))
+        if result["pending"] in ("create", "delete"):
+            return dict(result, status="pending")
+        play = world.play
+        locations, plan = _plan(play, gear, worn)
+        result.update(plan, planned_slots=result["different_slots"])
+        if result["matches"]:
+            return dict(result, status="already_equipped")
+        if plan["missing_items"]:
+            return dict(result, status="missing_items")
+        if plan["blocked_slots"]:
+            return dict(result, status="ignored_slot_conflict")
+        if plan["free_bag_slots"] is not None and plan["extra_bag_slots_needed"] > plan["free_bag_slots"]:
+            return dict(result, status="bag_full")
+        if flags:
+            return dict(result, status="preview")
+        if play.is_dead() or play.in_combat() or play.pending_worldport is not None or world.wild_battle.active:
+            return dict(result, status="character_unavailable")
+
+        expected = tuple(worn.get(i, 0) if item == packets.IGNORE else item for i, item in enumerate(gear.items))
+
+        def actual():
+            slots = inventory.equipment_slots(play, field)
+            return tuple(slots.get(i, 0) for i in range(len(SLOTS)))
+
+        affected = (set(gear.items) | set(worn.values())) - {0, packets.IGNORE}
+
+        def failed():
+            failure = world.inventory_failure
+            return bool(failure and failure[0] and affected.intersection(failure[1]))
+
+        # HandleEquipmentSetUse can return zero after an individual swap failed.
+        self.use_result = world.inventory_failure = None
+        world.send_packet(packets.USE, packets.encode_use(writer, gear.items, locations))
+        play._wait(lambda: self.use_result is not None and
+                   (self.use_result or failed() or actual() == expected), 6.0)
+        current = actual()
+        changed = [SLOTS[i] for i, item in enumerate(current) if item != worn.get(i, 0)]
+        remaining = [SLOTS[i] for i, item in enumerate(current) if item != expected[i]]
+        if failed():
+            result.update(inventory.failure_details(world.inventory_failure[0]))
+        if not remaining and self.use_result == 0:
+            status = "equipped"
+        elif changed and remaining:
+            status = "partial"
+        elif self.use_result or failed():
+            status = "rejected"
+        else:
+            status = "unconfirmed"
+        return dict(result, status=status, result_code=self.use_result, matches=not remaining,
+                    changed_slots=changed, different_slots=remaining)
+
     def _delete(self, world, packed, gear, worn, flags):
         if flags and flags != {"confirm": "1"}:
             raise ValueError("usage: gear-set-delete NAME_OR_INDEX [confirm=1]")
@@ -147,5 +242,8 @@ class EquipmentSets:
             info = _summary(gear, worn, self.pending.get(gear.index))
             emit_data(world, "gear_sets", {"sets": [dict(info, slots=_details(world, gear, worn))],
                                            "limit": packets.MAX_SETS})
+            return
+        if verb == "gear-set-use":
+            emit_data(world, "gear_set_use", self._use(world, writer, field, gear, worn, flags))
             return
         emit_data(world, "gear_set_delete", self._delete(world, packed, gear, worn, flags))
