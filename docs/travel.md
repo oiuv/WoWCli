@@ -343,6 +343,28 @@ to the lower teleporter. A fresh copy confirmed the locked interaction.
 Prepared Lady Naz'jar saves confirmed both landings on normal and heroic.
 Creature aggro was disabled to isolate the travel check.
 
+### The Stonecore teleporters
+
+After Slabhide is defeated, the two Stonecore teleporters connect the
+entrance and the passage beyond the boss. Re-export `travel-portals.json`
+to include both spawns on map 725. From inside the entrance, preview the
+trip and use the same commands on normal or heroic difficulty.
+
+```text
+travel-route 725 1313.197,1236.351,246.957
+travel-to 725 1313.197,1236.351,246.957
+travel-to 725 853.575,999.710,317.326
+```
+
+The plan includes a `spellclick` leg. A fresh instance still shows the
+teleporter, but the server ignores the click. WoWCli reports
+`portal_unconfirmed` if no teleport arrives in the confirmation window.
+
+Three ordinary characters entered from Deepholm on an isolated realm.
+One tested the locked entrance. The other two used prepared normal and
+heroic saves and received a same-map teleport in both directions. The
+test disabled creature aggro to isolate navigation.
+
 ### Dragon Soul teleporters
 
 Re-export `travel-portals.json` for Dragon Soul (map 967). Use

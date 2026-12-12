@@ -201,21 +201,29 @@ class TravelTimeoutTests(unittest.TestCase):
 
 
 class CreaturePortalTests(unittest.TestCase):
-    def test_exports_physical_spell_click_spawns_and_loads_both_directions(self):
+    def test_throne_of_the_tides_teleporters(self):
+        self.check_spellclick_pair(643, "Throne of Tides Teleporter", "npc_throne_of_the_tides_teleporter", (
+            (331778, 51391, (-560.247, 819.2, 245.397), (-14.72, 796.57, 808.12)),
+            (331779, 51395, (-14.5399, 796.316, 808.236), (-560.25, 819.19, 245.28)),
+        ))
+
+    def test_stonecore_teleporters(self):
+        self.check_spellclick_pair(725, "Stonecore Teleporter", "npc_stonecore_instance_portal", (
+            (329699, 51396, (853.858, 999.752, 317.399), (1313.197, 1236.351, 246.957)),
+            (329698, 51397, (1313.26, 1236.83, 247.286), (853.575, 999.710, 317.326)),
+        ))
+
+    def check_spellclick_pair(self, map_id, name, script, layout):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});"
 
-        layout = (
-            (331778, 51391, (-560.247, 819.2, 245.397), (-14.72, 796.57, 808.12)),
-            (331779, 51395, (-14.5399, 796.316, 808.236), (-560.25, 819.19, 245.28)),
-        )
         rows = [sql("areatrigger_teleport", [6201, "Entrance", 643, -601.151, 809.526, 244.809, 0])]
         for spawn, entry, position, _ in layout:
             template = [0] * 82
-            template[0], template[8], template[80] = entry, "Throne of Tides Teleporter", "npc_throne_of_the_tides_teleporter"
+            template[0], template[8], template[80] = entry, name, script
             template[60] = ""
             row = [0] * 30
-            row[:6] = [spawn, entry, 643, 5004, 5004, 6]
+            row[:6] = [spawn, entry, map_id, 5004, 5004, 6]
             row[11:14], row[27] = position, ""
             rows.extend((sql("creature_template", template), sql("creature", row),
                          sql("npc_spellclick_spells", [entry, 75045, 1, 0])))
@@ -229,10 +237,10 @@ class CreaturePortalTests(unittest.TestCase):
             result = read_dump(dump)
             (folder / FILENAME).write_text(json.dumps(result), encoding="utf-8")
             portals = load_portals(folder, ())
-        self.assertEqual(portals, [CreaturePortal(spawn, entry, "Throne of Tides Teleporter", 643, position, landing, "spellclick")
+        self.assertEqual(portals, [CreaturePortal(spawn, entry, name, map_id, position, landing, "spellclick")
                                   for spawn, entry, position, landing in layout])
         for portal in portals:
-            self.assertEqual(travel.plan_route(portals, 643, portal.entrance, 643, portal.destination), [portal])
+            self.assertEqual(travel.plan_route(portals, map_id, portal.entrance, map_id, portal.destination), [portal])
 
     def test_clicks_the_nearby_unit_and_requires_a_fresh_same_map_landing(self):
         entrance, destination = (-560.247, 819.2, 245.397), (-14.72, 796.57, 808.12)

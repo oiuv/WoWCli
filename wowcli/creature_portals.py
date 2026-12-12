@@ -15,10 +15,13 @@ TAXI_SPEED = 32.0  # PLAYER_FLIGHT_SPEED in WaypointMovementGenerator.cpp
 
 
 THRONE_SCRIPT = "npc_throne_of_the_tides_teleporter"
-# OnSpellClick in throne_of_the_tides.cpp defines both landings in map 643.
+STONECORE_SCRIPT = "npc_stonecore_instance_portal"
+# OnSpellClick defines each landing in C++. The realm checks boss progress.
 SPELLCLICK_DESTINATIONS = {
     (643, THRONE_SCRIPT, 51391): (-14.72, 796.57, 808.12),
     (643, THRONE_SCRIPT, 51395): (-560.25, 819.19, 245.28),
+    (725, STONECORE_SCRIPT, 51396): (1313.197, 1236.351, 246.957),
+    (725, STONECORE_SCRIPT, 51397): (853.575, 999.710, 317.326),
 }
 
 
