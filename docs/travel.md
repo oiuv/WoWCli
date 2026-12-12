@@ -1288,6 +1288,22 @@ realm coordinates were within 1.2 yards at the sampling midpoints.
 Both players got off at the tower and walked back to Harrowmeiser.
 Boarding by itself does not complete the quest.
 
+### Finding targets while on deck
+
+On a ship with a known track, `nearby` measures distance from the same
+moving position used by `state`. Check `position_source=transport_estimate`
+and the top-level `position` for the origin used to filter and sort that
+batch. The ship and its visible passengers use the same sample. A passenger
+row also reports `transport_guid` and `deck_position`. The ground coordinates
+of stationary targets stay unchanged.
+
+For example, use `nearby 128 kind=unit` in flight or `nearby 7 kind=player`
+to check who is on deck. After disembarking, ordinary ground distances
+resume. A second Westguard trip verified both quest target types across
+three samples, the other passenger at the same deck offset, and ground distances
+after both characters walked off. One character used two observed target
+positions. The quest log advanced to 2/25 and 1/10.
+
 ### Visiting Captain Ellis on the Sister Mercy
 
 A small island in Howling Fjord has a gangway called Stairway to Mercy.

@@ -3,7 +3,7 @@
 import math
 from typing import NamedTuple
 
-from wowcli.gameplay import spell_areas
+from wowcli.gameplay import spell_areas, transports
 from wowcli.session import emit_data
 
 
@@ -24,6 +24,9 @@ def interaction_blocks(flags):
 
 
 def nearby(world, fields, radius, kind=None, entry=None, limit=20):
+    frame = transports.passenger_frame(world)
+    observer = frame.fields(world.transport_local) if frame else {}
+    origin = observer.get("position", world.pos)
     matches = []
     kinds = (kind,) if kind else KINDS
     for obj in world.play.objs.values():
@@ -31,19 +34,20 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
             continue
         if entry is not None and obj.entry != entry:
             continue
-        position = obj.position()
+        projected = frame.project(obj) if frame else {}
+        position = projected["position"] if projected else obj.position()
         if position is None:
             continue
-        distance = math.dist(world.pos, position)
+        distance = math.dist(origin, position)
         if distance <= radius:
-            matches.append((distance, obj, position))
+            matches.append((distance, obj, position, projected))
 
     matches.sort(key=lambda match: (match[0], match[1].guid))
     names = {guid: name for name, guid in world.group_members.items()}
     rows = []
-    for distance, obj, position in matches[:limit]:
+    for distance, obj, position, projected in matches[:limit]:
         row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
-               "distance": round(distance, 2), "position": position}
+               "distance": round(distance, 2), "position": position, **projected}
         if obj.vehicle_id:
             row["vehicle_id"] = obj.vehicle_id
         if obj.kind == AREA_KIND:
@@ -61,7 +65,7 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
             row.update(go_type=obj.go_type, go_state=obj.go_state, go_flags=obj.go_flags,
                        interaction_blocks=interaction_blocks(obj.go_flags))
         rows.append(row)
-    return {"map": world.map_id, "matched": len(matches), "objects": rows}
+    return {"map": world.map_id, **observer, "matched": len(matches), "objects": rows}
 
 
 def execute(world, fields, positional, options):

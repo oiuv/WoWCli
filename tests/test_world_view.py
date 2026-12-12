@@ -2,7 +2,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import TrackedObject, UF_ENTRY, UF_GO_BYTES_1, UF_GO_FLAGS
+from wowcli.cli import (MV_SEQ_PLAYER_MOVE, PlayState, SMSG_PLAYER_MOVE, TrackedObject, UF_ENTRY,
+                        UF_GO_BYTES_1, UF_GO_FLAGS, build_movement_body)
+from wowcli.transport_data import Dock, PathNode, Route
 from wowcli.gameplay.world_view import UnitFields, nearby
 
 
@@ -45,6 +47,58 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(read()["interaction_blocks"], [])
         del gate.fields[UF_GO_FLAGS]
         self.assertEqual(read()["go_flags"], 0)
+
+    def test_passenger_uses_one_ship_pose_for_world_targets_ship_and_other_players(self):
+        ship = TrackedObject(0x1FC000000000001E, 5)
+        ship.fields.update({UF_ENTRY: 186371})
+        ship.pos = (0., 0., 100.)
+        ship.transport_progress = (5000, 1.0)
+        dock = Dock(PathNode(1, 571, ship.pos, 2, 60), 0, 60000, 0)
+        track = SimpleNamespace(pose=Mock(return_value=((600., 0., 100.), 0)))
+        route = Route(30, 186371, "Stolen Zeppelin", "", 3031, 483414, (dock,), track=track)
+        passenger = TrackedObject(2, 4)
+        passenger.pos = (1., 0., 80.)
+        passenger.deck_attachment = (ship.guid, (3., 0., -20., 0.))
+        ground = TrackedObject(3, 3)
+        ground.pos = (601., 0., 0.)
+        ground.fields.update({UF_ENTRY: 23755})
+        pier = TrackedObject(4, 3)
+        pier.pos = (0., 1., 80.)
+        sample = (1., 0., 80.)
+        world = SimpleNamespace(on_transport=True, transport_local=(1., 0., -20., 0.),
+                                transport_guid=ship.guid, pos=sample, char_guid=99, map_id=571, group_members={},
+                                client_catalog=SimpleNamespace(transport_routes=(route,)), quest_discovery=Mock(),
+                                play=SimpleNamespace(vehicle=False, objs={o.guid: o for o in (ship, passenger, ground, pier)}))
+        world.quest_discovery.game_object.return_value = None
+        world.quest_discovery.creature.return_value = None
+        result = nearby(world, UnitFields(1, 2, 3), radius=100)
+        track.pose.assert_called_once()
+        self.assertEqual((result["position"], result["position_source"]), ((601., 0., 80.), "transport_estimate"))
+        peer, hull, target = result["objects"]
+        self.assertEqual((peer["guid"], peer["position"], peer["distance"]), ("2", (603., 0., 80.), 2))
+        self.assertEqual(peer["transport_guid"], str(ship.guid))
+        self.assertEqual(hull["position"], (600., 0., 100.))
+        self.assertEqual((target["entry"], target["distance"]), (23755, 80))
+        self.assertNotIn("position_source", target)
+        self.assertEqual((world.pos, ship.pos, passenger.pos), (sample, dock.node.position, sample))
+
+    def test_movement_keeps_the_latest_offset_until_a_passenger_steps_off(self):
+        player = TrackedObject(2, 4)
+        play = SimpleNamespace(w=SimpleNamespace(), objs={player.guid: player})
+        ship = 0x1FC000000000001E
+
+        def send(data):
+            body = build_movement_body(MV_SEQ_PLAYER_MOVE, player.guid, 11., -2., 1., 0., transport=data)
+            PlayState._on_packet(play, SMSG_PLAYER_MOVE, body)
+
+        for x in (1., 3.):
+            offset = (x, -0.5, -17.75, 1.25)
+            send((ship, *offset, 20, -1))
+            self.assertEqual(player.deck_attachment, (ship, offset))
+            self.assertIsNone(player.seated_transport)
+        send(None)
+        self.assertIsNone(player.deck_attachment)
+        self.assertEqual(player.position(), (11., -2., 1.))
 
     def test_dynamic_area_reports_spell_caster_duration_and_position(self):
         area = TrackedObject(12, 8)

@@ -5677,6 +5677,7 @@ def mv_read_status(body, seq):
     st = dict(mf=False, mf2=False, ts=False, orient=False, trans=False, t2=False, t3=False, pitch=False,
               fall=False, fdir=False, selev=False, counter=False)
     out = dict(x=0.0, y=0.0, z=0.0, o=0.0, mflags=0, ts=None, extra=None, transport=0)
+    offset = {}
     for el in seq:
         if el.startswith("HasGuidByte"):
             g.mask(r, int(el[-1]))
@@ -5738,7 +5739,7 @@ def mv_read_status(body, seq):
                 out["o"] = r.f32()
         elif el in ("TransportPositionX", "TransportPositionY", "TransportPositionZ", "TransportOrientation"):
             if st["trans"]:
-                r.f32()
+                offset[el] = r.f32()
         elif el == "TransportSeat":
             if st["trans"]:
                 out["transport_seat"] = r.i8()
@@ -5776,6 +5777,9 @@ def mv_read_status(body, seq):
     out["guid"] = g.value()
     if st["trans"]:
         out["transport"] = tg.value()
+        if len(offset) == 4:
+            out["transport_local"] = (offset["TransportPositionX"], offset["TransportPositionY"],
+                                      offset["TransportPositionZ"], offset["TransportOrientation"])
     return out
 
 
@@ -5832,20 +5836,20 @@ def mv_read_move_update_teleport(body):
         raise MvParseError("teleport unk188")
     if flight:
         r.f32()
-    seat = None
+    seat = offset = None
     if trans:
         tg.seqs(r, (3, 5))
         r.u32()
-        r.f32(); r.f32()
+        tz, facing = r.f32(), r.f32()
         tg.seqs(r, (4, 1, 7))
-        r.f32()
+        ty = r.f32()
         if t2:
             r.u32()
         tg.seqs(r, (0, 2))
         if t3:
             r.u32()
         seat = r.i8()
-        r.f32()
+        offset = (r.f32(), ty, tz, facing)
         tg.seq(r, 6)
     g.seq(r, 3)
     if fall:
@@ -5888,7 +5892,7 @@ def mv_read_move_update_teleport(body):
     if u228:
         r.f32()
     return dict(guid=g.value(), x=x, y=y, z=z, o=o, mflags=mflags,
-                transport=tg.value() if trans else 0, transport_seat=seat)
+                transport=tg.value() if trans else 0, transport_seat=seat, transport_local=offset)
 
 
 def mv_name_query_body(guid):
@@ -6933,6 +6937,13 @@ class TrackedObject:
         self.speeds = {}
         self.seen = time.time()
 
+    def observe_transport(self, movement):
+        transport = movement.get("transport")
+        self.observe_seat(transport, movement.get("transport_seat"))
+        offset = movement.get("transport_local")
+        self.deck_attachment = ((transport, offset)
+                                if transport and transports.is_world_transport(transport) and offset else None)
+
     def observe_seat(self, transport, seat):
         self.seated_transport = ((transport, seat)
                                  if transport and seat is not None and 0 <= seat < vehicles.SEAT_COUNT else None)
@@ -7534,6 +7545,8 @@ class PlayState:
                 self._own_spline(mm)
             o = self.objs.get(g)
             if o is not None:
+                if not mm["transport"] or mm["flags"] & SPLINEFLAG_TRANSPORT_EXIT:
+                    o.deck_attachment = None
                 if mm["flags"] & SPLINEFLAG_TRANSPORT_EXIT:
                     o.seated_transport = None
                 elif mm["seat"] is not None or (o.seated_transport and mm["transport"] != o.seated_transport[0]):
@@ -7551,14 +7564,14 @@ class PlayState:
             mi = mv_read_status(body, MV_SEQ_PLAYER_MOVE)
             o = self.objs.get(mi["guid"])
             if o is not None:
-                o.observe_seat(mi["transport"], mi.get("transport_seat"))
+                o.observe_transport(mi)
                 if not mi["transport"]:
                     o.pos, o.o, o.spline = (mi["x"], mi["y"], mi["z"]), mi["o"], None
         elif op == SMSG_MOVE_UPDATE_TELEPORT:
             mi = mv_read_move_update_teleport(body)
             o = self.objs.get(mi["guid"])
             if o is not None:
-                o.observe_seat(mi["transport"], mi["transport_seat"])
+                o.observe_transport(mi)
                 o.pos, o.o, o.spline = (mi["x"], mi["y"], mi["z"]), mi["o"], None
         elif op == SMSG_MOVE_TELEPORT:
             self._move_teleport(body)
@@ -7916,9 +7929,7 @@ class PlayState:
         self.objs[g] = o
         o.vehicle_id = mv.get("vehicle_id")
         o.movement_flags = mv.get("mflags", 0)
-        o.observe_seat(mv.get("transport"), mv.get("transport_seat"))
-        if mv.get("transport") and transports.is_world_transport(mv["transport"]) and "transport_local" in mv:
-            o.deck_attachment = (mv["transport"], mv["transport_local"])
+        o.observe_transport(mv)
         if tid == 5 and transports.is_world_transport(g) and "transport_progress" in mv:
             o.transport_progress = (mv["transport_progress"], time.monotonic())
         if mv.get("pos") is not None:

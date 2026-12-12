@@ -3,6 +3,7 @@
 import math
 import struct
 import time
+from typing import NamedTuple
 
 from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
@@ -54,24 +55,46 @@ def _observation(world, route, now):
     return result
 
 
-def passenger_fields(world):
-    """Project a current passenger position without changing the last movement sample."""
-    if not getattr(world, "on_transport", False) or world.transport_local is None or world.play.vehicle:
+class PassengerFrame(NamedTuple):
+    """One sample shared by the ship and everyone attached to it."""
+    guid: int
+    origin: tuple[float, float, float]
+    heading: float
+
+    def fields(self, offset):
+        position, _ = passenger_pose(self.origin, self.heading, offset)
+        return {"position": position, "position_source": "transport_estimate",
+                "transport_guid": str(self.guid), "deck_position": offset[:3]}
+
+    def project(self, obj):
+        if obj.guid == self.guid:
+            return {"position": self.origin, "position_source": "transport_estimate"}
+        if obj.deck_attachment and obj.deck_attachment[0] == self.guid:
+            return self.fields(obj.deck_attachment[1])
         return {}
+
+
+def passenger_frame(world):
+    if not getattr(world, "on_transport", False) or world.transport_local is None or world.play.vehicle:
+        return None
     obj = world.play.objs.get(world.transport_guid)
     if obj is None or obj.transport_progress is None:
-        return {}
+        return None
     try:
         routes = world.client_catalog.transport_routes
     except (OSError, ValueError, KeyError, TypeError, struct.error):
-        return {}
+        return None
     route = next((r for r in routes if r.track is not None and matches(r, obj)), None)
     if route is None or route.docks[0].node.map_id != world.map_id:
-        return {}
+        return None
     observed = _observation(world, route, time.monotonic())
-    position, _ = passenger_pose(observed["estimated_position"], observed["estimated_heading"], world.transport_local)
-    return {"position": position, "position_source": "transport_estimate",
-            "transport_guid": str(obj.guid), "deck_position": world.transport_local[:3]}
+    return PassengerFrame(obj.guid, observed["estimated_position"], observed["estimated_heading"])
+
+
+def passenger_fields(world):
+    """Project a current passenger position without changing the last movement sample."""
+    frame = passenger_frame(world)
+    return frame.fields(world.transport_local) if frame else {}
 
 
 def snapshot(world, routes, entry=None):
