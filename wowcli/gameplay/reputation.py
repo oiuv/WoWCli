@@ -9,6 +9,8 @@ from wowcli.session import emit_data
 
 INITIALIZE, STANDING, VISIBLE = 0x0AAA, 0x10AA, 0x1E8E
 REPLIES = {INITIALIZE, STANDING, VISIBLE}
+SET_WATCHED = 0x06C9
+NO_WATCH = 0xFFFFFFFF
 SLOT_COUNT = 256
 VISIBLE_FLAG, HIDDEN_FLAGS = 1, 0x04 | 0x08
 RANK_NAMES = ("Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted")
@@ -117,6 +119,44 @@ class Reputation:
             if faction["faction_id"] == faction_id and index in self.standings:
                 return self._describe(index, catalog)
         return None
+
+    def _select(self, world, args):
+        if not args or not self.received:
+            raise ValueError("choose a faction after reputation data has arrived")
+        if args == ["all=1"]:
+            raise ValueError("choose a single faction")
+        rows = self.query(world, args)["factions"]
+        if len(rows) != 1 or not rows[0]["visible"]:
+            raise ValueError("choose one visible faction from reputation by ID, name or index=N")
+        return rows[0]
+
+    def watch(self, world, field, args):
+        def current():
+            player = world.play.me()
+            return player.u32(field) if player is not None else None
+
+        before = current()
+        if before is None:
+            raise ValueError("wait for the character")
+        target = None
+        status = "ok"
+        if args:
+            target = NO_WATCH if args == ["off"] else self._select(world, args)["index"]
+            if before == target:
+                status = "unchanged"
+            else:
+                world.send_packet(SET_WATCHED, struct.pack("<I", target))
+                if world.play._wait(lambda: current() == target, 5.0):
+                    status = "cleared" if target == NO_WATCH else "changed"
+                else:
+                    status = "unconfirmed"
+
+        index = current()
+        if index == NO_WATCH:
+            index = None
+        faction = self._describe(index, self._catalog(world)) if index in self.standings else None
+        return {"status": status, "index": index, "faction": faction,
+                "requested_index": target if target != NO_WATCH else None}
 
     def query(self, world, args):
         catalog = self._catalog(world)

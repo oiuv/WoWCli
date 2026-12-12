@@ -4505,6 +4505,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "currencies":
         session.emit_data(w, "currencies", w.currency_wallet.query(w, rest))
         return
+    if verb == "reputation-watch":
+        session.emit_data(w, "reputation_watch", w.reputation.watch(w, UF_PLAYER_WATCHED_FACTION_INDEX, rest))
+        return
     if verb == "reputation":
         session.emit_data(w, "reputation", w.reputation.query(w, rest))
         return
@@ -6851,6 +6854,7 @@ UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_SELF_RES_SPELL = UF_UNIT_END + 0x6A7
 UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
+UF_PLAYER_WATCHED_FACTION_INDEX = UF_UNIT_END + 0x6C3
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_EXPLORED_ZONES = UF_UNIT_END + 0x5BB

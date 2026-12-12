@@ -28,6 +28,28 @@ standings require the client data.
 `change`, the difference from the last observed offset for that faction.
 A visibility update is reported separately as `reputation_visibility`.
 
+## Watch a faction
+
+```text
+reputation Stormwind
+reputation-watch 72
+reputation-watch
+reputation-watch index=19
+reputation-watch off
+```
+
+Use `reputation-watch` alone to read the current selection, or supply
+a visible faction's ID, an unambiguous name, or its list index.
+The client sends the list index and checks the character's watched
+faction field. `reputation_watch` reports `changed`, `cleared` or
+`unchanged`. If the result is `unconfirmed`, check the selection again
+before retrying. A null index means no faction is selected.
+
+On an isolated build 18414 realm, an Alliance character selected
+Stormwind (ID 72, index 19). A hidden faction and an ambiguous search
+left the choice intact. The index survived a relog. Switching to
+Ironforge and clearing the selection left it empty on the next login.
+
 ## Live check
 
 A human character on the 5.4.8 test realm started with 6,475 Stormwind

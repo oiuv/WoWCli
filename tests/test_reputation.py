@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, TrackedObject, UF_PLAYER_WATCHED_FACTION_INDEX, run_verb
 from wowcli.client_data import ClientCatalog, ClientTable
 from wowcli.gameplay import reputation
 
@@ -84,6 +84,43 @@ class ReputationTests(unittest.TestCase):
         tracker.receive(world, reputation.VISIBLE, ByteReader(struct.pack("<I", 24)))
         self.assertEqual([row["index"] for row in tracker.query(world, [])["factions"]], [19, 24])
         self.assertEqual(tracker.query(world, ["index=24"])["factions"][0]["standing_offset"], 0)
+
+    def watch_world(self):
+        me = TrackedObject(2, 4)
+        me.fields[UF_PLAYER_WATCHED_FACTION_INDEX] = 0xFFFFFFFF
+        play = SimpleNamespace(me=lambda: me, _wait=lambda predicate, seconds: predicate())
+        world = SimpleNamespace(play=play, client_catalog=_catalog_with_factions(), char_race=1, char_class=1,
+                                reputation=reputation.Reputation(), send_packet=Mock(), emit=Mock())
+        world.reputation.receive(world, reputation.INITIALIZE, _initial())
+        return world, me
+
+    def test_watch_uses_the_reputation_index_and_confirms_the_player_field(self):
+        world, me = self.watch_world()
+
+        def reply(opcode, data):
+            me.fields[UF_PLAYER_WATCHED_FACTION_INDEX] = struct.unpack("<I", data)[0]
+
+        world.send_packet.side_effect = reply
+        run_verb(world, None, "reputation-watch 72", strict=True)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["index"], result["faction"]["name"]), ("changed", 19, "Stormwind"))
+        for args in (["index=19"], ["Stormwind"]):
+            self.assertEqual(world.reputation.watch(world, UF_PLAYER_WATCHED_FACTION_INDEX, args)["status"], "unchanged")
+        world.send_packet.assert_called_once_with(0x06C9, struct.pack("<I", 19))
+        result = world.reputation.watch(world, UF_PLAYER_WATCHED_FACTION_INDEX, ["off"])
+        self.assertEqual((result["status"], result["index"], result["faction"]), ("cleared", None, None))
+        world.send_packet.assert_called_with(0x06C9, bytes.fromhex("ffffffff"))
+
+    def test_watch_never_changes_unknown_hidden_or_ambiguous_factions(self):
+        world, me = self.watch_world()
+        for arg in ("100", "index=255", "all=1", "Other", "999999"):
+            with self.assertRaises(ValueError):
+                world.reputation.watch(world, UF_PLAYER_WATCHED_FACTION_INDEX, [arg])
+        world.send_packet.assert_not_called()
+        result = world.reputation.watch(world, UF_PLAYER_WATCHED_FACTION_INDEX, ["72"])
+        self.assertEqual((result["status"], result["index"], result["requested_index"]), ("unconfirmed", None, 19))
+        me.fields[UF_PLAYER_WATCHED_FACTION_INDEX] = 0
+        self.assertEqual(world.reputation.watch(world, UF_PLAYER_WATCHED_FACTION_INDEX, [])["index"], 0)
 
     def test_rank_thresholds_match_the_server(self):
         for standing, expected in ((-42000, "Hated"), (-6001, "Hated"), (-6000, "Hostile"), (-1, "Unfriendly"),
