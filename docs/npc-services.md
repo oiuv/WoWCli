@@ -90,6 +90,13 @@ Acherus (5128) stopped at their same-map destinations. Descending through
 6215 also triggered the transfer. Entering the Halls of Stone (5010)
 reported map 599 and the dungeon entrance coordinates.
 
+If a transfer leaves the mount airborne at floor level, use `fly-land`
+before walking. The client checks for a walkable polygon and contact
+with a static model (`vmaps/`) or the outdoor terrain (`maps/`). A floor
+confirmed at the character's feet allows landing in place below a higher
+platform. On the test realm both Acherus platforms (5128 and 5135) and
+the outdoor exit (5138) returned `landed` without a position change.
+
 For steep slopes and cliffs without a walkable polygon, the flight
 planner and manual `fly-to` read the outdoor height tile in `maps/`.
 This also works for a character already airborne above a gap. Takeoff

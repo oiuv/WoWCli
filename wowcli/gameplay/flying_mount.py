@@ -259,8 +259,17 @@ class Flight:
                 return "takeoff_surface_unavailable"
             if goal[2] <= start[2]:
                 return "invalid_takeoff_height"
-        if verb == "fly-land" and goal[2] > start[2] + LANDING_LIFT:
-            return "landing_surface_unavailable"
+        if verb == "fly-land" and ground > start[2]:
+            # A transfer can leave a flying mount on a lower platform.
+            try:
+                if local_floor or not flight_route.standing_on_surface(terrain, collision, world.map_id, start):
+                    return "landing_surface_unavailable"
+            except RuntimeError:
+                return "terrain_unavailable"
+            except flight_route.COLLISION_ERRORS:
+                return "collision_data_unavailable"
+            self._set_airborne(world, False)
+            return "landed"
         try:
             if flight_route.model_hit(collision, world.map_id, start, goal) is not None:
                 return "model_clearance"

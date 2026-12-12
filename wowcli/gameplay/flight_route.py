@@ -38,9 +38,13 @@ def _surface(terrain, map_id, point, *, ceiling=None, cruise=False):
     if levels:
         return max(levels)
     # A steep cliff can have terrain but no walkable Detour polygon. Raw
-    # height is only clearance evidence for an outdoor flight segment.
+    # height alone is only clearance evidence for an outdoor flight segment.
     if not cruise or ceiling is not None:
         return None
+    return _outdoor_height(terrain, map_id, point)
+
+
+def _outdoor_height(terrain, map_id, point):
     directory = getattr(terrain, "data_dir", None)
     if not directory and hasattr(terrain, "default_data_dir"):
         directory = terrain.default_data_dir()
@@ -51,6 +55,21 @@ def _surface(terrain, map_id, point, *, ceiling=None, cruise=False):
     except (OSError, ValueError, struct.error):
         return None
     return ground if ground is not None and math.isfinite(ground) else None
+
+
+def standing_on_surface(terrain, collision, map_id, point):
+    """Require both a walkable level and physical contact at the character's feet."""
+    x, y, z = point
+    # Detour can put a platform polygon a few tenths above the model.
+    level = _surface(terrain, map_id, point, ceiling=z + 0.5)
+    if level is None or abs(level - z) > 0.5:
+        return False
+    if collision is not None:
+        hit = collision.first_hit(map_id, (x, y, z + 0.2), (x, y, z - 0.2))
+        if hit is not None:
+            return abs(hit.point[2] - z) <= LANDING_LIFT
+    ground = _outdoor_height(terrain, map_id, point)
+    return ground is not None and abs(ground - z) <= LANDING_LIFT
 
 
 def _terrain_profile(terrain, map_id, start, goal, *, local_floor=False):

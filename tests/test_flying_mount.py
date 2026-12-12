@@ -26,8 +26,8 @@ class FlightTriggerTests(unittest.TestCase):
         gate = cli.AreaTrigger(6215, 1, (x, 0., z), 0, radius, (0., 0., 0.), 0.)
         self.world._walk_trigger_tracker = cli.AreaTriggerTracker([gate])
 
-    def fly(self, verb, args):
-        self.world.play.flight.command(self.world, verb, args, lambda: {"mounted": True}, self.terrain)
+    def fly(self, verb, args, collision=None):
+        self.world.play.flight.command(self.world, verb, args, lambda: {"mounted": True}, self.terrain, collision)
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
     def test_fast_flight_crosses_a_small_volume_once_without_replaying_an_old_arrival(self):
@@ -60,6 +60,35 @@ class FlightTriggerTests(unittest.TestCase):
                 self.assertEqual(result["position"], [4., 3., 2.])
                 world.areatrigger.assert_called_once_with(6215, entered=True)
         world.move_stop.assert_not_called()
+
+    def test_landing_on_a_transferred_platform_never_ascends_to_the_roof(self):
+        world = self.world
+        world.flight_packet = Mock()
+        self.terrain.height = lambda *args, **kwargs: [1., 10.4, 132.]
+        collision = Mock()
+        collision.first_hit.return_value = VMapHit("Platform.wmo", (0., 0., 10.006), None)
+        result = self.fly("fly-land", [], collision)
+        self.assertEqual((result["status"], result["airborne"], result["mounted"]), ("landed", False, True))
+        self.assertEqual(result["position"], [0., 0., 10.])
+        world.flight_packet.assert_called_once_with(flight.FALL_LAND, flight.packets.FALL_LAND_FIELDS,
+                                                    flags=flight.CAN_FLY)
+
+    def test_landing_on_terrain_below_a_bridge_needs_walkability_and_ground_contact(self):
+        self.world.flight_packet = Mock()
+        self.terrain.data_dir = "assets"
+        for floor, height in ((10.3, None), (10.3, 9.), (9., 10.)):
+            with self.subTest(floor=floor, height=height):
+                self.terrain.height = lambda *args, **kwargs: [floor, 35.]
+                with patch.object(flight.flight_route.water, "ground_at", return_value=height):
+                    result = self.fly("fly-land", [])
+                self.assertEqual(result["status"], "landing_surface_unavailable")
+                self.assertTrue(result["airborne"])
+                self.world.flight_packet.assert_not_called()
+
+        self.terrain.height = lambda *args, **kwargs: [10.3, 35.]
+        with patch.object(flight.flight_route.water, "ground_at", return_value=10.):
+            self.assertEqual(self.fly("fly-land", [])["status"], "landed")
+        self.world.flight_packet.assert_called_once()
 
     def test_vertical_flight_stops_before_landing_when_a_world_transfer_starts(self):
         world = self.world
