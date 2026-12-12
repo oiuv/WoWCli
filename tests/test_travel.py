@@ -87,6 +87,54 @@ class TravelPlannerTests(unittest.TestCase):
         self.assertEqual(travel._cross(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
         world._observe_walk_area_triggers.assert_called_once_with()
 
+    def test_voltarus_exit_walks_out_only_if_entry_did_not_already_transfer(self):
+        portal = edge(5061, 571, 0, 571, 20)
+        self.assertEqual(travel.describe_leg(portal)["movement"], "enter_then_leave")
+        for on_entry in (True, False):
+            with self.subTest(on_entry=on_entry):
+                tracker = AreaTriggerTracker([portal.trigger])
+                moves = []
+                play = SimpleNamespace(teleport_arrival=None, pending_worldport=None, transfer_aborts={},
+                                       is_dead=lambda: False, nav_path=lambda a, b, **kw: ([a, b], "ok"))
+                world = SimpleNamespace(map_id=571, pos=(0, 0, 0), play=play, _walk_trigger_tracker=tracker)
+
+                def observe():
+                    moves.extend(tracker.observe(world.map_id, world.pos))
+
+                def transfer():
+                    world.pos = portal.destination
+                    play.teleport_arrival = {"map_id": 571, "kind": "same_map", "position": world.pos}
+
+                def walk(goal, *args, **kwargs):
+                    self.assertTrue(kwargs["require_path"])
+                    world.pos = goal()
+                    observe()
+                    transfer()
+                    return "abort"
+
+                world._observe_walk_area_triggers = observe
+                world.pump = lambda dt: transfer() if on_entry else None
+                play.walk_to = walk
+                self.assertEqual(travel._cross(world, portal, lambda: 12)["status"], "arrived")
+                self.assertEqual(moves, [(5061, True)] if on_entry else [(5061, True), (5061, False)])
+
+    def test_voltarus_downward_route_requires_the_verified_entry_script(self):
+        dump = """INSERT INTO areatrigger_teleport VALUES
+(5051,'Up',571,6183.08,-2012.55,404.264,0),
+(5061,'Down',571,6179.99,-2023.06,245.26,0),
+(5079,'Up',571,6173.23,-2028.86,455.793,0),
+(5080,'Down',571,6166.97,-2016.03,411.954,0);
+INSERT INTO areatrigger_scripts VALUES (5061,'SmartTrigger'),(5080,'another_script');
+"""
+        with TemporaryDirectory() as root:
+            source = Path(root) / "world.sql"
+            source.write_text(dump, encoding="utf-8")
+            (Path(root) / FILENAME).write_text(json.dumps(read_dump(source)), encoding="utf-8")
+            triggers = [edge(i, 571, 0, 571, 5).trigger for i in (5051, 5061, 5079, 5080)]
+            portals = load_portals(Path(root), triggers)
+        self.assertEqual([(p.trigger.id, p.transfer_on_exit) for p in portals],
+                         [(5051, False), (5061, True), (5079, False)])
+
     def test_retry_inside_a_portal_walks_out_and_only_returns_when_needed(self):
         portal = edge(12, 0, 0, 939, 5)
         for transfer_on_leave in (True, False):

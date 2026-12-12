@@ -183,6 +183,26 @@ first to Z=341.58 and then to Z=473.338. Use the 341.6 landing for 11898.
 Its route uses trigger 5341. All six directions were verified, including
 the two upper round trips with the respective quests in progress.
 
+## Voltarus
+
+From the ground entrance in Zul'Drak, preview and take the route to
+the top floor. The last command returns to the ground.
+
+```text
+travel-route 571 6173.23,-2028.86,455.793
+travel-to 571 6173.23,-2028.86,455.793
+travel-to 571 6179.99,-2023.06,245.26
+```
+
+The trip up uses triggers 5051 and 5079, with a walk between them.
+The trip down uses 5080 and 5061. These two return pads use
+`movement=enter_then_leave`. If entering leaves you on the platform,
+the client finds a walkable point outside the pad and steps off to
+trigger the transfer. Each leg needs a fresh arrival on its target floor.
+
+Two characters completed the ground-to-top round trip on the isolated
+18414 realm. Two others tested the pairs separately.
+
 ## Acherus floor transfers
 
 Re-export `travel-portals.json` to include the two pads on map 609.

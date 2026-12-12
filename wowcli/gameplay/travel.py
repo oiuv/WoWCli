@@ -358,6 +358,8 @@ def describe_leg(portal):
     result["trigger_id"] = portal.trigger.id
     if molten_core.is_window(portal):
         result["movement"] = "jump"
+    elif portal.transfer_on_exit:
+        result["movement"] = "enter_then_leave"
     if portal.spell_id is not None:
         result["spell_id"] = portal.spell_id
     if portal.required_faction is not None:
@@ -489,12 +491,7 @@ def _cross(world, portal, remaining):
     def resolved():
         return any(_portal_response(play, portal, previous))
 
-    tracker = getattr(world, "_walk_trigger_tracker", None)
-    retry = (tracker is not None and tracker.map_id == trigger.map_id and trigger.id in tracker.inside
-             and portal.source_map != portal.target_map and trigger.contains(world.pos))
-    if retry:
-        # Ordinary movement emits the leave/enter edges. Some realms transfer
-        # on the leave packet itself, so check for a reply before walking back.
+    def leave_trigger():
         goal = _retry_exit(play, trigger, world.pos)
         if not remaining():
             return {"status": "timed_out"}
@@ -507,6 +504,15 @@ def _cross(world, portal, remaining):
             return {"status": "character_unavailable"}
         if not resolved() and play.pending_worldport is None and trigger.contains(world.pos):
             return {"status": _walk_failure(play, outcome, remaining, "trigger_exit_unreachable")}
+        return None
+
+    tracker = getattr(world, "_walk_trigger_tracker", None)
+    retry = (tracker is not None and tracker.map_id == trigger.map_id and trigger.id in tracker.inside
+             and portal.source_map != portal.target_map and trigger.contains(world.pos))
+    if retry:
+        # Some realms transfer on the leave packet itself. Check before walking back.
+        if failure := leave_trigger():
+            return failure
         if not resolved() and remaining():
             play._wait(resolved, min(1.0, remaining()))
         if resolved() or play.pending_worldport is not None or not remaining():
@@ -543,6 +549,12 @@ def _cross(world, portal, remaining):
             return block
     if remaining() and world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
         world._observe_walk_area_triggers()
+        if portal.transfer_on_exit and trigger.contains(world.pos):
+            # Walk back out only if the entry script left the character inside.
+            world.pump(min(0.25, remaining()))
+            if not resolved() and play.pending_worldport is None and remaining() and trigger.contains(world.pos):
+                if failure := leave_trigger():
+                    return failure
     return _wait_arrival(world, portal, previous, remaining)
 
 
