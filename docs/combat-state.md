@@ -41,6 +41,12 @@ The same rotation checks the player's `UNIT_FIELD_AURA_STATE` for Judgment
 has no seal. It uses Victory Rush only when the warrior receives the
 required state, which can end as soon as the spell is used.
 
+Automatic combat stops its own repeated cast when a fight ends. This
+also applies on target loss, retreat or timeout. A hunter can continue
+to another target without a separate cancellation command. On the local
+realm, two fights each recorded Auto Shot damage. Neither six-second
+wait after combat produced the previous stream of `BAD_TARGETS` errors.
+
 ## Cancel a beneficial aura
 
 Run `aura-cancel SPELL_ID_OR_NAME` to request removal of a beneficial aura

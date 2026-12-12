@@ -8560,6 +8560,9 @@ class PlayState:
                     continue
             t0 = time.time()
             self.w.cast(spell, tgt.guid)
+            if kind == "auto":
+                # Own the repeat before waiting. A command timeout can interrupt the wait.
+                self.auto_shot.add(tgt.guid)
             res = self._cast_result(spell, t0, max(0.35, cast_s + 0.35))
             if res is None:
                 if self.char_class == 10:
@@ -8567,8 +8570,6 @@ class PlayState:
                                       else max(0, getattr(self, "_monk_chi", 0) - {100787: 1, 100784: 2, 107428: 2}.get(spell, 0)))
                 self.spell_cd[spell] = t0 + max(cd_s, 0.5)
                 self.gcd_until = t0 + (0.2 if kind == "auto" else 1.5)
-                if kind == "auto":
-                    self.auto_shot.add(tgt.guid)
                 if kind == "dot":
                     self.dot_until[(spell, tgt.guid)] = t0 + cd_s
                 return ("cast", spell)
@@ -8577,11 +8578,23 @@ class PlayState:
             backoff = {70: 1.5, 88: 2.5, 100: 1.0, 50: 1.0, 138: 0.5}.get(res, 5.0)
             self.spell_cd[spell] = time.time() + backoff
             if kind == "auto":
-                self.w.cancel_auto_repeat()
+                self._stop_repeat(tgt.guid)
             return ("fail", spell, res)
         return None
 
+    def _stop_repeat(self, guid):
+        if guid in self.auto_shot:
+            self.auto_shot.remove(guid)
+            self.w.cancel_auto_repeat()
+
     def fight(self, verb, args, guid, stuck_s, quest=None, *, abort_fn=None):
+        """Stop this fight's automatic repeat even if the unit disappears or the action times out."""
+        try:
+            return self._fight_target(verb, args, guid, stuck_s, quest, abort_fn=abort_fn)
+        finally:
+            self._stop_repeat(guid)
+
+    def _fight_target(self, verb, args, guid, stuck_s, quest=None, *, abort_fn=None):
         """Fight one unit until it dies: approach (melee or spell range by class), face it, auto-attack, pet attack,
         class rotation. Returns dead | gone | died | tapped | evade."""
         w = self.w
@@ -8647,8 +8660,7 @@ class PlayState:
             if guid in self.auto_shot:
                 bad = [r for t, s_, r in self.cast_fail if t >= t_fight and s_ in AUTO_REPEAT_SPELLS]
                 if bad:
-                    self.auto_shot.discard(guid)
-                    w.cancel_auto_repeat()
+                    self._stop_repeat(guid)
                     t_fight = time.time()
                     if bad[-1] in (SPELL_FAILED_OUT_OF_RANGE, SPELL_FAILED_LINE_OF_SIGHT) and engage > 5:
                         engage = max(5.0, engage - 8.0)

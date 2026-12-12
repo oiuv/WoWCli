@@ -76,6 +76,46 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(self.play.rotation_step(self.target, 15.), ("cast", 879))
         self.world.cast.assert_called_once_with(879, self.target.guid)
 
+    def test_each_exit_cancels_the_automatic_repeat_owned_by_that_fight(self):
+        self.world.cancel_auto_repeat = Mock()
+        for outcome in ("dead", "gone", "died", "evade", "abort", "tapped", "yielded"):
+            with self.subTest(outcome=outcome):
+                self.play._fight_target = Mock(return_value=outcome)
+                self.play.auto_shot.add(self.target.guid)
+                self.assertEqual(self.play.fight("kill", [], self.target.guid, 10), outcome)
+                self.world.cancel_auto_repeat.assert_called_once_with()
+                self.world.cancel_auto_repeat.reset_mock()
+                self.assertFalse(self.play.auto_shot)
+                self.play.fight("kill", [], self.target.guid, 10)
+                self.world.cancel_auto_repeat.assert_not_called()
+
+    def test_timeout_during_initial_auto_cast_also_cancels_it(self):
+        self.world.cancel_auto_repeat = Mock()
+        self.play.char_class = 3
+        self.play.known_spells = {75}
+        self.play._cast_result.side_effect = cli._ActionDeadlineExceeded
+        self.play._fight_target = lambda *args, **kwargs: self.play.rotation_step(self.target, 10.)
+        with self.assertRaises(cli._ActionDeadlineExceeded):
+            self.play.fight("kill", [], self.target.guid, 10)
+        self.world.cast.assert_called_once_with(75, self.target.guid)
+        self.world.cancel_auto_repeat.assert_called_once_with()
+        self.assertFalse(self.play.auto_shot)
+
+    def test_failed_auto_spell_is_cancelled_only_once_and_can_be_retried(self):
+        self.world.cancel_auto_repeat = Mock()
+        self.play.char_class = 3
+        self.play.known_spells = {75}
+        self.play._cast_result.return_value = 13
+        self.play._fight_target = lambda *args, **kwargs: self.play.rotation_step(self.target, 14.)
+        self.assertEqual(self.play.fight("kill", [], self.target.guid, 10), ("fail", 75, 13))
+        self.world.cancel_auto_repeat.assert_called_once_with()
+        self.assertFalse(self.play.auto_shot)
+        self.play._cast_result.return_value = None
+        self.play.gcd_until = self.play.spell_cd[75] = 0
+        self.assertEqual(self.play.fight("kill", [], self.target.guid, 10), ("cast", 75))
+        self.assertEqual(self.world.cancel_auto_repeat.call_count, 2)
+        self.assertFalse(self.play.auto_shot)
+
     def test_target_eligibility_preserves_the_rage_check(self):
         self.play.char_class = 1
         self.play.known_spells = {5308}
