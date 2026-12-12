@@ -54,6 +54,7 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
             row.update(spell_areas.describe(obj))
         elif obj.kind == "player":
             row["name"] = names.get(obj.guid)
+            row["ghost"] = obj.is_ghost()
         else:
             query = world.quest_discovery.creature if obj.kind == "unit" else world.quest_discovery.game_object
             row["name"] = (query(world, obj.entry) or {}).get("name")

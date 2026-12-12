@@ -4,7 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli.cli import (BitWriter, MV_SEQ_PLAYER_MOVE, MvReader, PlayState, SMSG_PLAYER_MOVE, TrackedObject,
-                        UF_ENTRY, UF_GO_BYTES_1, UF_GO_FLAGS, build_movement_body, mv_read_create_movement)
+                        PLAYER_FLAGS_GHOST, UF_ENTRY, UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_FLAGS, UF_UNIT_HEALTH,
+                        build_movement_body, mv_read_create_movement)
 from wowcli.transport_data import Dock, PathNode, Route
 from wowcli.gameplay.world_view import UnitFields, nearby
 
@@ -27,6 +28,25 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(result["objects"][0]["name"], "Sample")
         self.assertEqual(result["objects"][0]["vehicle_id"], 509)
         creature.assert_called_once_with(world, 300)
+
+    def test_nearby_player_distinguishes_a_ghost_from_a_survivor_at_one_health(self):
+        player = TrackedObject(42, 4)
+        player.pos = (2., 0., 0.)
+        world = SimpleNamespace(play=SimpleNamespace(objs={42: player}), char_guid=99,
+                                pos=(0., 0., 0.), map_id=1050, group_members={"ally": 42})
+        for hp, flags, expected in ((0, 0, (False, False)), (1, PLAYER_FLAGS_GHOST | 1, (False, True)),
+                                    (1, 1, (True, False)), (900, 0, (True, False))):
+            with self.subTest(hp=hp, flags=flags):
+                player.fields.update({UF_UNIT_HEALTH: hp, UF_PLAYER_FLAGS: flags})
+                row = nearby(world, UnitFields(1, 2, 3), radius=10, kind="player")["objects"][0]
+                self.assertEqual((row["alive"], row["ghost"]), expected)
+                self.assertEqual(row["health"], hp)
+
+    def test_player_ghost_flag_only_applies_to_players(self):
+        creature = TrackedObject(43, 3)
+        creature.fields.update({UF_UNIT_HEALTH: 1, UF_PLAYER_FLAGS: PLAYER_FLAGS_GHOST})
+        self.assertFalse(creature.is_ghost())
+        self.assertTrue(creature.alive())
 
     def test_nearby_updates_game_object_state_and_distinguishes_interaction_flags(self):
         gate = TrackedObject(12, 5)

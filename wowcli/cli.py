@@ -7010,8 +7010,12 @@ class TrackedObject:
     def combat_reach(self):
         return struct.unpack("<f", struct.pack("<I", self.u32(UF_UNIT_COMBAT_REACH)))[0]
 
+    def is_ghost(self):
+        return self.typeid == 4 and bool(self.u32(UF_PLAYER_FLAGS) & PLAYER_FLAGS_GHOST)
+
     def alive(self):
-        return self.health > 0 and not (self.dynflags & UNIT_DYNFLAG_DEAD)
+        # Released players can have one hit point while the ghost flag is set.
+        return self.health > 0 and not (self.dynflags & UNIT_DYNFLAG_DEAD) and not self.is_ghost()
 
     def attackable(self):
         f = self.unit_flags
@@ -7176,11 +7180,11 @@ class PlayState:
         me = self.me()
         if me is None:
             return False
-        return (me.max_health > 0 and me.health == 0) or bool(me.u32(UF_PLAYER_FLAGS) & PLAYER_FLAGS_GHOST)
+        return (me.max_health > 0 and me.health == 0) or me.is_ghost()
 
     def is_ghost(self):
         me = self.me()
-        return bool(me and me.u32(UF_PLAYER_FLAGS) & PLAYER_FLAGS_GHOST)
+        return bool(me and me.is_ghost())
 
     def _forget(self, guid, *, out_of_range=False):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""

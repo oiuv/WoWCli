@@ -10,6 +10,11 @@ Use these commands in an ordinary player session.
 | `corpse-return [via=water] [timeout=SECONDS]` | As a ghost, uses normal path movement to reach reclaim range on the same map. A corpse on another map is reported with its location. |
 | `corpse-reclaim` | Requests resurrection in range after the reported delay has elapsed. It returns `resurrected` when the character is observed alive. |
 
+Use `nearby 60 kind=player` to check visible teammates. A released player
+can have one hit point. The player flag sets `ghost: true` and
+`alive: false` even at that health. Before spirit release a dead player's
+`ghost` flag is false. For your own character, use `death-state`.
+
 After releasing, run `corpse-location` and `corpse-return`. If `corpse-reclaim`
 reports `waiting`, use `reclaim_remaining_ms` to decide when to retry. If the
 realm has sent no timer, that field is null. A zero-delay notification is
