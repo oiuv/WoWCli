@@ -73,16 +73,45 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
     origin, finish = ("origin", 0), ("finish", 0)
     best = {origin: (0, 0.0)}
     previous = {}
-    pending = [(0, 0.0, origin)]
+    pending = [(0, 0.0, origin, ())]
 
-    def enqueue(node, parent, cost):
+    def enqueue(node, parent, hops, arrival):
+        edge = by_id.get(node)
+        if isinstance(edge, transport_ride.TransportLeg):
+            arrival += edge.estimated_seconds if ride_time is None else ride_time(edge, arrival)
+        elif isinstance(edge, CreaturePortal) and edge.ride_seconds:
+            arrival += edge.ride_seconds
+        elif isinstance(edge, (GameObjectPortal, GossipPortal, CreaturePortal)) and edge.source_map == edge.target_map:
+            arrival += CHECKPOINT_INTERACTION_SECONDS
+        cost = (hops, arrival)
         if node not in best or cost < best[node]:
             best[node] = cost
             previous[node] = parent
-            heappush(pending, (*cost, node))
+            heappush(pending, (*cost, node, ()))
+
+    def competitive(node, bound):
+        return (node not in best or bound < best[node]) and (finish not in best or bound < best[finish])
+
+    def offer_walk(parent, node, start, end, hops):
+        # A mesh walk, including its two endpoints, cannot beat the straight line.
+        # Delay the native query until this approach could be the next leg.
+        earliest = best[parent][1] + math.dist(start, end) / GROUND_SPEED_ESTIMATE
+        if not competitive(node, (hops, earliest)):
+            return
+        if walk_distance is math.dist:
+            enqueue(node, parent, hops, earliest)
+        else:
+            heappush(pending, (hops, earliest, node, (parent, start, end)))
 
     while pending:
-        hops, seconds, node = heappop(pending)
+        hops, seconds, node, walk = heappop(pending)
+        if walk:
+            if competitive(node, (hops, seconds)):
+                parent, start, end = walk
+                distance = walk_distance(start, end)
+                if math.isfinite(distance):
+                    enqueue(node, parent, hops, best[parent][1] + distance / GROUND_SPEED_ESTIMATE)
+            continue
         if (hops, seconds) != best[node]:
             continue
         if node == finish:
@@ -95,35 +124,16 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
         previous_edge = by_id.get(node)
         map_id, position = (previous_edge.target_map, previous_edge.destination) if previous_edge else (source_map, source)
         if map_id == target_map:
-            tail = walk_distance(position[:len(destination)], destination) if destination is not None else 0.0
-            if math.isfinite(tail):
-                enqueue(finish, node, (hops, seconds + tail / GROUND_SPEED_ESTIMATE))
             if destination is None:
+                enqueue(finish, node, hops, seconds)
                 continue
+            offer_walk(node, finish, position[:len(destination)], destination, hops)
         for edge in departures[map_id]:
             changes_map = edge.target_map != map_id
             if map_id == target_map and changes_map:
                 continue
             entrance = getattr(edge, "approach_point", None) or edge.entrance
-            # Skip mesh queries that cannot improve this leg or the trip as a whole.
-            earliest = seconds + math.dist(position, entrance) / GROUND_SPEED_ESTIMATE
-            lower_bound = (hops + changes_map, earliest)
-            if edge.key in best and lower_bound >= best[edge.key]:
-                continue
-            if finish in best and lower_bound >= best[finish]:
-                continue
-            walking = walk_distance(position, entrance)
-            if not math.isfinite(walking):
-                continue
-            approach = walking / GROUND_SPEED_ESTIMATE
-            interaction = 0.0
-            if isinstance(edge, transport_ride.TransportLeg):
-                interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
-            elif isinstance(edge, CreaturePortal) and edge.ride_seconds:
-                interaction = edge.ride_seconds
-            elif isinstance(edge, (GameObjectPortal, GossipPortal, CreaturePortal)) and not changes_map:
-                interaction = CHECKPOINT_INTERACTION_SECONDS
-            enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
+            offer_walk(node, edge.key, position, entrance, hops + changes_map)
     return None
 
 

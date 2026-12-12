@@ -27,6 +27,9 @@ For a destination on the current map, the planner compares the estimated
 walk to trips on supported local transports, including the estimated wait.
 A route that stays on the current map can combine walking and a sailing.
 An on-map request without coordinates completes at the current position.
+For same-map trips with mesh data, the planner ranks possible approaches
+by straight-line distance first. It checks actual paths in that order
+and skips approaches that can no longer improve the trip.
 
 ```text
 travel-route 530

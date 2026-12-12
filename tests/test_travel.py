@@ -44,6 +44,44 @@ class TravelPlannerTests(unittest.TestCase):
         alternate = travel.plan_route(portals, 0, (0, 0, 0), 2, excluded={("area_trigger", 2)})
         self.assertEqual([portal.trigger.id for portal in alternate], [1, 3])
 
+    def test_nearby_gate_prunes_remote_mesh_queries_and_long_direct_walk(self):
+        close = edge(1, 571, 5, 571, 500)
+        far = [edge(n, 571, 1000 + n, 571, 500) for n in range(2, 22)]
+        calls = []
+
+        def distance(a, b):
+            calls.append((a[0], b[0]))
+            return abs(a[0] - b[0])
+
+        route = travel.plan_route([*far, close], 571, (0, 0, 0), 571, (504, 0, 0), walk_distance=distance)
+        self.assertEqual(route, [close])
+        self.assertEqual(calls, [(0, 5), (500, 504)])
+
+    def test_shorter_estimate_cannot_hide_a_better_walkable_gate(self):
+        first = edge(1, 571, 3, 571, 99)
+        second = edge(2, 571, 6, 571, 96)
+        for detour in (float("inf"), 35):
+            def distance(a, b):
+                if b == first.entrance:
+                    return detour
+                return abs(a[0] - b[0])
+
+            route = travel.plan_route([first, second], 571, (0, 0, 0), 571, (100, 0, 0), walk_distance=distance)
+            self.assertEqual(route, [second])
+
+    def test_only_confirmed_approach_can_price_a_connecting_leg(self):
+        first = edge(1, 571, 3, 571, 50)
+        second = edge(2, 571, 8, 571, 90)
+        final = edge(3, 571, 51, 571, 200)
+
+        def distance(a, b):
+            if a == first.destination and b == final.entrance:
+                return float("inf")
+            return abs(a[0] - b[0])
+
+        route = travel.plan_route([first, second, final], 571, (0, 0, 0), 571, (201, 0, 0), walk_distance=distance)
+        self.assertEqual(route, [second, final])
+
     def test_last_hop_cost_includes_requested_destination(self):
         portals = [edge(1, 0, 4, 2, 900), edge(2, 0, 7, 2, 100)]
         route = travel.plan_route(portals, 0, (0, 0, 0), 2, destination=(101, 0, 0))
