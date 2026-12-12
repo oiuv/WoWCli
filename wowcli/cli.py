@@ -1240,6 +1240,7 @@ class WorldClient:
         self.casts = casting.CastConfirmation()
         self.emperor_observations = emperor.Observations()
         self.unsok_observations = unsok.Observations()
+        self.played_time_reply = None
         self.player_actions = spellbook.ActionBar()
         self.gear_sets = gear_sets.EquipmentSets()
         self.spell_charges = spell_charges.SpellCharges(self.client_catalog)
@@ -1854,6 +1855,11 @@ class WorldClient:
                 self.gear_sets.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("equipment sets decode failed for 0x%04X: %s" % (op, exc))
+        elif op == character_stats.PLAYED_TIME_REPLY:
+            try:
+                self.played_time_reply = character_stats.decode_played_time(body)
+            except ValueError as exc:
+                log("played time decode failed: %s" % exc)
         elif op == spellbook.ACTION_BUTTONS:
             try:
                 self.player_actions.receive(self, ByteReader(body))
@@ -4225,6 +4231,11 @@ def run_verb(w, args_cli, line, *, strict=False):
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
+        return
+    if verb == "played-time":
+        if rest:
+            raise ValueError("usage: played-time")
+        session.emit_data(w, "played_time", character_stats.played_time(w, display=True))
         return
     if verb == "character-stats":
         if rest:

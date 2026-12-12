@@ -186,6 +186,13 @@ or gaining an aura to see the updated values.
 - `spells` shows the cast time multiplier, healing bonus, and per-school
   damage bonuses and crit chances. Combat ratings are raw rating points.
 
+Run `played-time` for a fresh pair of realm counters. The `played_time`
+event reports the active character, GUID, current level, total time
+played in seconds (`total_seconds`) and time played at that level
+(`level_seconds`). Both counters advanced while online and continued
+from the saved values after two characters reconnected to a local
+build 18414 realm.
+
 ## Spellbook and action bar
 
 Run `spellbook [NAME_OR_ID]` to list learned spells or search by name or ID.

@@ -1,7 +1,37 @@
-"""Character sheet values from the player's own 18414 update fields."""
+"""Character sheet values and played time observed on build 18414."""
 
 import math
 import struct
+
+
+PLAYED_TIME_REQUEST, PLAYED_TIME_REPLY = 0x03F6, 0x11E2
+
+
+def decode_played_time(body):
+    if len(body) != 9:
+        raise ValueError("invalid played time reply size")
+    total, level, display = struct.unpack("<IIB", body)
+    if display not in (0, 1):
+        raise ValueError("invalid played time display flag")
+    return total, level, display
+
+
+def played_time(world, *, display=False):
+    """Read both counters from the active realm, including for refund estimates."""
+    if world.play.me() is None:
+        raise ValueError("wait for the character")
+    guid = world.char_guid
+    world.played_time_reply = None
+    world.send_packet(PLAYED_TIME_REQUEST, bytes((int(display),)))
+
+    def matched():
+        return world.played_time_reply is not None and world.played_time_reply[2] == int(display)
+
+    if not world.play._wait(matched, 5.0) or world.char_guid != guid:
+        raise ValueError("played time not confirmed for this character")
+    total, current, _ = world.played_time_reply
+    return {"character": world.char_name, "guid": str(guid), "level": world.play.player_level(),
+            "total_seconds": total, "level_seconds": current}
 
 
 ATTRIBUTES = ("strength", "agility", "stamina", "intellect", "spirit")
