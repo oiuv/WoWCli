@@ -130,6 +130,49 @@ class TravelPlannerTests(unittest.TestCase):
 
 
 class TravelTimeoutTests(unittest.TestCase):
+    def test_root_stall_stops_the_trip_without_blacklisting_the_portal(self):
+        portal = GameObjectPortal(7, 195141, 65728, "Portal", 1, (12, 0, 0), 2, (3, 4, 5))
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, rooted=False,
+                               nearest=Mock(return_value=None))
+        world = SimpleNamespace(map_id=1, pos=(0, 0, 0), play=play, gameobject_use=Mock())
+
+        def trapped(*args, **kwargs):
+            play.rooted = True
+            return "stuck"
+
+        play.walk_to = Mock(side_effect=trapped)
+        report = travel.follow_route(world, [portal], 2, None, travel.TravelDeadline(60))
+        self.assertEqual(report["status"], "movement_locked")
+        self.assertEqual(report["legs"][0]["status"], "movement_locked")
+        self.assertEqual(report["unavailable_portal_spawns"], [])
+        play.walk_to.assert_called_once()
+        world.gameobject_use.assert_not_called()
+
+    def test_rooted_walks_respect_arrival_timeout_and_path_errors(self):
+        for left, outcome, expected in ((10, "stuck", "movement_locked"), (0, "stuck", "timed_out"),
+                                        (10, "no_path", "destination_unreachable"), (10, "ok", "arrived")):
+            with self.subTest(outcome=outcome, left=left):
+                budget = SimpleNamespace(remaining=Mock(return_value=10))
+                play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, rooted=True)
+                world = SimpleNamespace(map_id=1, pos=(0, 0, 0), play=play)
+
+                def walk(*args, **kwargs):
+                    budget.remaining.return_value = left
+                    return outcome
+
+                play.walk_to = walk
+                result = travel.follow_route(world, [], 1, (10, 0, 0), budget)
+                self.assertEqual(result["status"], expected)
+
+    def test_root_stall_before_a_trigger_never_tries_to_activate_it(self):
+        portal = edge(3, 0, 20, 1, 0)
+        play = SimpleNamespace(cross_map_arrival=None, transfer_aborts={}, pending_worldport=None,
+                               is_dead=lambda: False, rooted=True, walk_to=Mock(return_value="stuck"))
+        world = SimpleNamespace(map_id=0, pos=(0, 0, 0), play=play, _observe_walk_area_triggers=Mock())
+        with patch.object(travel, "reachable_trigger", return_value=portal.entrance):
+            self.assertEqual(travel._cross(world, portal, lambda: 30), {"status": "movement_locked"})
+        world._observe_walk_area_triggers.assert_not_called()
+
     def test_final_walk_distinguishes_the_deadline_from_an_unreachable_destination(self):
         destination = (100, 0, 0)
         for time_left, outcome, expected in ((0, "abort", "timed_out"),

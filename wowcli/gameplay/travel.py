@@ -308,6 +308,14 @@ def _wait_arrival(world, portal, previous, remaining):
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
 
+def _walk_failure(play, outcome, remaining, fallback="entrance_unreachable"):
+    if not remaining():
+        return "timed_out"
+    if outcome == "stuck" and play.rooted:
+        return "movement_locked"
+    return fallback
+
+
 def _cross(world, portal, remaining):
     if portal.required_quest is not None and world.quest_progress.completed(portal.required_quest) is False:
         return {"status": "quest_required"}
@@ -328,9 +336,12 @@ def _cross(world, portal, remaining):
         options = {"pathfinder": pathfinder, "allow_ground_links": False} if pathfinder else {}
         if portal.spell_id is not None:
             options["defer_area_trigger"] = trigger.id
-        play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
-                     abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
-                     fail="return", require_path=True, **options)
+        outcome = play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
+                               abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
+                               fail="return", require_path=True, **options)
+        if (outcome == "stuck" and not resolved() and play.pending_worldport is None
+                and not play.is_dead() and not trigger.contains(world.pos)):
+            return {"status": _walk_failure(play, outcome, remaining)}
         if portal.spell_id is not None and remaining() and world.map_id == trigger.map_id and trigger.contains(world.pos):
             # Movement and area triggers run on separate update queues. Let the stop reach the map thread first.
             world.pump(min(0.25, remaining()))
@@ -405,7 +416,7 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
         if play.is_dead():
             return None, {"status": "character_unavailable"}
         if outcome != "ok" and not in_contact() and math.dist(world.pos, goal()) > INTERACTION_RANGE:
-            return None, {"status": "entrance_unreachable" if remaining() else "timed_out"}
+            return None, {"status": _walk_failure(play, outcome, remaining)}
     obj = visible()
     if not remaining():
         return None, {"status": "timed_out"}
@@ -477,7 +488,9 @@ def _cross_spell_area(world, portal, remaining):
             return {"status": "timed_out"}
         if outcome == "ok":
             return _wait_arrival(world, portal, previous, remaining)
-    return {"status": "portal_locked" if locked() else "entrance_unreachable"}
+        if not locked():
+            return {"status": _walk_failure(play, outcome, remaining)}
+    return {"status": "portal_locked"}
 
 
 def _cross_gossip(world, portal, remaining):
@@ -627,7 +640,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
     elif outcome == "ok":
         status = "arrived"
     else:
-        status = "destination_unreachable" if remaining() else "timed_out"
+        status = _walk_failure(world.play, outcome, remaining, "destination_unreachable")
     return dict(report, status=status)
 
 
@@ -685,4 +698,6 @@ def execute(world, verb, args):
         budget = TravelDeadline(timeout)
         result.update(follow_route(world, edges, target_map, destination, budget),
                       map_id=world.map_id, position=world.pos, timeout_seconds=budget.seconds)
+    if verb == "travel-to":
+        result["rooted"] = world.play.rooted
     emit_data(world, event, result)

@@ -71,6 +71,15 @@ class TransportRideTests(unittest.TestCase):
         play.walk_to.assert_not_called()
         play._wait.assert_called_once()
 
+        def trapped(*args, **kwargs):
+            play.rooted = True
+            return "stuck"
+
+        play.rooted = False
+        play.walk_to.side_effect = trapped
+        self.assertEqual(transport_ride.ride(world, route, origin, target, time.monotonic() + 60), "movement_locked")
+        play.walk_to.assert_called_once()
+
     def test_same_map_route_selects_a_dock_and_reserves_the_voyage_time(self):
         bluff = Dock(PathNode(4, 1, (-1026.0, 376.0, 150.0), 2, 60), 40_192, 100_192, 0.13)
         orgrimmar = Dock(PathNode(27, 1, (1724.0, -4238.0, 151.0), 2, 60), 347_605, 407_605, 0.76)

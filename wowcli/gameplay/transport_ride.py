@@ -437,9 +437,11 @@ def _board(world, route, origin, target, deadline, arrival_allowance=12):
         approached = swimming.move_to(world, pier, deadline, nav)
         if approached != "arrived":
             return approached
-    elif play.walk_to(lambda: pier, 0.2, "transport-take", [], timeout=remaining(), fail="return",
-                      abort_fn=unavailable, require_path=True) != "ok":
-        return "pier_unreachable"
+    else:
+        outcome = play.walk_to(lambda: pier, 0.2, "transport-take", [], timeout=remaining(), fail="return",
+                               abort_fn=unavailable, require_path=True)
+        if outcome != "ok":
+            return "movement_locked" if outcome == "stuck" and play.rooted else "pier_unreachable"
     if math.dist(world.pos, pier) > 0.55:
         return "pier_unreachable"
 

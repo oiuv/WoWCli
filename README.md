@@ -230,7 +230,8 @@ JSON requests over the same stdin stream and wait for observations before sendin
 ```
 
 `state` includes the character's current experience, the next-level threshold,
-the live balance in copper, and `run_speed_yards_per_second`.
+the live balance in copper, `run_speed_yards_per_second`, and `rooted`.
+Check `rooted` before treating an unchanged position as a navigation failure.
 
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
 request ID in `command_result`. A `dispatched` result means the client processed the command.

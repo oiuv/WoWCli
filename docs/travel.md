@@ -43,6 +43,14 @@ The client can try other routes when an entrance is unreachable. A clickable
 leg has `kind=gameobject` and includes the object entry and spawn ID. The
 realm applies its usual level, quest, group and instance-entry rules.
 
+A run speed above zero does not guarantee freedom of movement. `state`
+reports `rooted` from the current mover's server updates. If a walk
+stalls for 30 seconds and the mover is still rooted, the trip reports
+`movement_locked` and leaves that entrance eligible for the next attempt.
+A shorter trip deadline can produce `timed_out` with `rooted=true`.
+Use `combat-state` to check active auras and retry after the root clears.
+Brief roots can clear during the walk without a retry.
+
 If the server returns a transfer abort for the attempted destination,
 `travel-to` ends that leg with `transfer_aborted`. The leg's `transfer_abort`
 includes `map_id`, `reason`, `reason_code`, and the optional server `argument`
