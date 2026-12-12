@@ -590,6 +590,52 @@ from that Cry was recorded during 4.4 seconds inside while the aura
 was active. The pair picked up and merged resin, armed the trap, and
 lured a Reaver until the server applied the Trapped aura.
 
+## Blade Lord Ta'yak's spread, shared strike, and storm
+
+`tayak status` reports the visible boss phase, the active storm end,
+the Unseen Strike target, visible party debuffs, and observed tornadoes.
+
+```text
+tayak status
+tayak spread
+tayak stack timeout=45
+tayak cross timeout=90
+```
+
+`spread` finds a walkable position at least ten yards from visible
+party members to limit Wind Step splash. It stops if an Unseen Strike
+mark appears or a Tempest Slash tornado approaches the route.
+
+`stack` waits for a party member to be marked by Unseen Strike. The
+marked player holds position while other players close in. The result
+is `strike_shared` once the server reports Ta'yak's strike damage to
+the local player and at least one visible teammate. Marks and hits
+from the instructors are ignored even when the spell ID matches.
+
+`cross` walks the storm hall in short steps and uses storm tornado
+trajectories to avoid occupied lanes. If a tornado catches the character,
+the command waits for the server to release the passenger and then
+replans. An observed reversal returns `storm_reversed` during a crossing.
+Run `cross` again to follow the storm to the new end. The client can
+use the winds and tornado trajectories while Ta'yak is out of sight.
+It reports `storm_crossed` only within seven yards of the destination
+with the boss present there and a storm aura active. If the server
+does not release a passenger, `vehicle_release_unconfirmed` includes
+the vehicle entry.
+
+Two ordinary characters tested these commands in an isolated 5.4.8
+10-player Normal instance. The fixture set the intro event to SPECIAL,
+cleared the instructors, raised player health, reduced creature damage,
+and advanced the boss to the two storm thresholds. The characters
+spread beyond ten yards and observed the self-applied Wind Step bleed.
+An independent client confirmed both endpoints in the same storm.
+
+During natural Unseen Strike attempts both players were alive when
+the instance changed to FAIL after the mark appeared. The clients
+reported `strike_unconfirmed`. For a separate check, the fixture made
+Ta'yak cast the mark (123017) and cone attack (122994) directly. Both
+clients observed the group stack and the same two damage events.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
