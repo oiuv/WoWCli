@@ -1,4 +1,5 @@
 import json
+import struct
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -56,6 +57,48 @@ class PetActionTests(unittest.TestCase):
         self.world.send_packet.side_effect = lambda *_: setattr(self.play, "control_bar", self.bar._replace(owner=99))
         result = self.command("pet-spells")
         self.assertEqual((result["status"], result["spells"]), ("unconfirmed", []))
+
+    def test_pet_bar_reads_empty_slots_and_protects_nonspell_buttons(self):
+        self.bar = self.bar._replace(buttons=self.buttons + ((0, 1), (0, 1), (3, 6), (1, 6), (0, 6)))
+        slots = self.command("pet-bar")["slots"]
+        self.assertEqual([(r["slot"], r["spell_id"]) for r in slots], [(4, 35290), (5, 2649), (6, None), (7, None)])
+        self.assertEqual(self.command("pet-bar 4 2649")["assigned_slot"], 5)
+        self.assertEqual(self.command("pet-bar 6 clear")["status"], "unchanged")
+        self.assertEqual(self.command("pet-bar 7 99999")["status"], "unknown_spell")
+        for line in ("pet-bar 8 2649", "pet-bar 1 clear", "pet-bar 4", "pet-bar 4 0"):
+            with self.assertRaisesRegex(ValueError, "usage"):
+                self.command(line)
+        self.assertTrue(all(c.args[0] == 0x135B for c in self.world.send_packet.call_args_list))
+
+    def test_pet_bar_preserves_autocast_and_checks_the_result(self):
+        self.bar = self.bar._replace(buttons=self.buttons[:4] + ((0, 1),) * 6)
+
+        def respond(op, data):
+            if op == 0x12E9:
+                self.assertEqual(data[8:], bytes.fromhex("40 14"))
+                index, action = struct.unpack("<II", data[:8])
+                self.assertEqual(index, 4)
+                buttons = list(self.bar.buttons)
+                buttons[index] = (action & 0xFFFFFF, action >> 24)
+                self.bar = self.bar._replace(buttons=tuple(buttons))
+            else:
+                self.play.control_bar = self.bar._replace()
+
+        self.world.send_packet.side_effect = respond
+        row = self.command("pet-bar 5 2649")
+        self.assertEqual(row["status"], "assigned")
+        self.assertTrue(row["slots"][1]["autocast"])
+        self.assertEqual(self.command("pet-bar 5 clear")["status"], "cleared")
+        self.assertEqual(self.command("pet-bar 5 61684")["status"], "assigned")
+
+    def test_pet_bar_distinguishes_manual_spells_and_true_passives(self):
+        self.bar = self.bar._replace(buttons=self.buttons + ((0, 1),) * 5)
+        self.world.client_catalog.spell_passive = lambda spell: True
+        self.assertEqual(self.command("pet-bar 4 61684")["status"], "passive_spell")
+        self.world.client_catalog.spell_passive = lambda spell: None
+        self.assertEqual(self.command("pet-bar 4 61684")["status"], "passive_unknown")
+        self.world.client_catalog.spell_passive = lambda spell: False
+        self.assertEqual(self.command("pet-bar 4 61684")["status"], "unconfirmed")
 
     def test_autocast_confirms_a_fresh_spell_and_button_update(self):
         def respond(op, data):

@@ -8,6 +8,7 @@ name and slot come from the observed pet roster.
 | --- | --- |
 | `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
 | `pet-autocast SPELL_ID on\|off` | Enable or disable automatic casting for a learned pet spell. |
+| `pet-bar [SLOT SPELL_ID\|clear]` | Inspect or change slots 4 to 7. |
 | `hunter-pets` | Read the observed pet roster and unlocked active slots. |
 | `hunter-spec [ferocity\|tenacity\|cunning]` | Inspect or change the active pet's specialization. |
 | `hunter-tame CREATURE_ENTRY` | Approach a living creature and cast Tame Beast. Dismiss the current pet first. |
@@ -72,6 +73,31 @@ An isolated hunter enabled Growl (2649) in slot 6 and Dash (61684)
 off the bar. Both remained enabled after relogging. Disabling them
 restored the original spellbook and button states.
 
+## Arrange pet spell slots
+
+```text
+pet-bar
+pet-spells 61684
+pet-bar 5 61684
+pet-bar 5 clear
+```
+
+`pet-bar` refreshes the four editable spell slots (4–7). Supplying a
+slot and spell ID replaces that button and preserves the learned spell's
+autocast setting. `clear` removes the button without unlearning the spell.
+The command leaves movement and behavior buttons alone. For a spell
+already assigned elsewhere, `already_assigned` identifies the existing
+slot. Clear that slot before moving the spell.
+
+For wire type 1, the client checks the passive flag in local spell data.
+It leaves the previous button in place on `passive_spell` or
+`passive_unknown`. `pet_bar.status` reports `assigned` or `cleared`
+only after the same pet's refreshed bar confirms the change.
+
+An isolated hunter replaced Cower in slot 5 with Dash. The slot and
+enabled autocast survived a relog. Clearing the slot kept Dash learned.
+The hunter then restored the previous button and autocast settings.
+
 ## Choose a pet specialization
 
 Run `hunter-spec` with a summoned pet to see the current choice and the
@@ -109,6 +135,7 @@ permanent pet still had Cunning (79).
 | Direction | Opcode | Observation |
 | --- | --- | --- |
 | Client → server | `CMSG_PET_SPELL_AUTOCAST` (`0x06F0`) | Spell ID, pet GUID mask, enabled bit and packed GUID bytes. |
+| Client → server | `CMSG_PET_SET_ACTION` (`0x12E9`) | Zero-based slot, packed action and packed pet GUID. |
 | Client → server | `CMSG_REQUEST_PET_INFO` (`0x135B`) | Empty payload. The response refreshes the active control bar. |
 | Client → server | `CMSG_LEARN_PET_SPECIALIZATION_GROUP` (`0x1463`) | Selection index 0, 1 or 2 followed by the packed pet GUID. |
 | Server → client | `SMSG_PET_SPELLS_MESSAGE` (`0x095A`) | The pet GUID, action bar, family and specialization identify the active choice. |

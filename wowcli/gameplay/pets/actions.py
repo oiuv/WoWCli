@@ -1,4 +1,4 @@
-"""Inspect the spellbook of the current combat pet using a fresh control bar."""
+"""Inspect and configure the current combat pet using a fresh control bar."""
 
 import struct
 
@@ -6,7 +6,8 @@ from wowcli.gameplay import spellbook
 from wowcli.session import emit_data
 
 
-COMMANDS = {"pet-spells", "pet-autocast"}
+COMMANDS = {"pet-spells", "pet-autocast", "pet-bar"}
+SET_ACTION = 0x12E9
 SET_AUTOCAST = 0x06F0
 REQUEST_PET_INFO = 0x135B
 PASSIVE, DISABLED, ENABLED = 0x01, 0x81, 0xC1
@@ -88,7 +89,64 @@ def autocast(world, fields, pack, args):
     return dict(result, status=status, autocast=value)
 
 
+def _slots(world, bar):
+    rows = []
+    for index in range(3, 7):
+        spell, kind = bar.buttons[index]
+        name = spellbook.describe_spell(world, spell, [index + 1])["name"] if spell else None
+        rows.append({"slot": index + 1, "spell_id": spell or None, "name": name,
+                     "autocast": {ENABLED: True, DISABLED: False}.get(kind) if spell else None})
+    return rows
+
+
+def action_bar(world, fields, pack, args):
+    if args and (len(args) != 2 or args[0] not in ("4", "5", "6", "7")
+                 or (args[1] != "clear" and (not args[1].isdecimal() or not 0 < int(args[1]) <= 0xFFFFFF))):
+        raise ValueError("usage: pet-bar [SLOT SPELL_ID|clear] (spell slots 4 to 7)")
+    status, pet, bar = refresh(world, fields)
+    result = {"pet_id": pet.get("pet_id"), "pet_guid": pet.get("guid")}
+    if status != "ok":
+        return dict(result, status=status)
+    result["slots"] = _slots(world, bar)
+    if not args:
+        return dict(result, status="ok")
+    slot = int(args[0])
+    spell = 0 if args[1] == "clear" else int(args[1])
+    previous, old_kind = bar.buttons[slot - 1]
+    result.update(slot=slot, previous_spell_id=previous or None, requested_spell_id=spell or None)
+    if old_kind not in SPELL_TYPES:
+        return dict(result, status="reserved_slot")
+    if previous == spell:
+        return dict(result, status="unchanged")
+    kind = PASSIVE
+    if spell:
+        kind = dict(bar.spells).get(spell)
+        if kind not in SPELL_TYPES:
+            return dict(result, status="unknown_spell")
+        if kind == PASSIVE:
+            # Manual-only spells and passives share the same wire type.
+            passive = spellbook.describe_spell(world, spell, [])["passive"]
+            if passive is not False:
+                return dict(result, status="passive_spell" if passive else "passive_unknown")
+        for row in result["slots"]:
+            if row["spell_id"] == spell:
+                return dict(result, status="already_assigned", assigned_slot=row["slot"])
+
+    guid = pack(bar.owner, (1, 0, 5, 3, 2, 7, 6, 4), (5, 6, 7, 3, 2, 1, 4, 0))
+    world.send_packet(SET_ACTION, struct.pack("<II", slot - 1, spell | (kind << 24)) + guid)
+    _, _, after = refresh(world, fields)
+    if not after or after.owner != bar.owner:
+        return dict(result, status="unconfirmed", slots=None)
+    status = "unconfirmed"
+    if after.buttons[slot - 1] == (spell, kind):
+        status = "assigned" if spell else "cleared"
+    return dict(result, status=status, slots=_slots(world, after))
+
+
 def execute(world, fields, pack, verb, args):
+    if verb == "pet-bar":
+        emit_data(world, "pet_bar", action_bar(world, fields, pack, args))
+        return
     if verb == "pet-autocast":
         emit_data(world, "pet_autocast", autocast(world, fields, pack, args))
         return
