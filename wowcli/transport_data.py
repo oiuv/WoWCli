@@ -10,6 +10,12 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 FILENAME = "travel-transports.json"
+HORDE_SUBMARINE = 203621
+# Pairs of boarding and exit positions in the docked vessel's local frame.
+HORDE_SUBMARINE_STOPS = {
+    2: ((0, -26, 10.73), (-8.10, 34.5, 1.80)),
+    23: ((1.30, 30, 2.69), (1.30, 30, 2.69)),
+}
 DEEPRUN_MAP = 369
 DEEPRUN_CARS = {218204, 218205}  # The middle car on each track.
 UNDERCITY_GATES = {20649: (20651, 20650), 20652: (20654, 20653), 20655: (20657, 20656)}
@@ -28,11 +34,13 @@ LOCAL_TRANSPORT_MODELS = (
 )
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
+    (HORDE_SUBMARINE, 2209): "Stygian Bounty and Tenebrous Cavern",
     (176310, 967): "Stormwind Harbor and Rut'theran Village",
     (206329, 2480): "Dragonmaw Port and Krazzworks",
     (206328, 2477): "Dragonmaw Port and Krazzworks",
 }
 ROUTE_STATIONS = {
+    (HORDE_SUBMARINE, 2209): {2: "Stygian Bounty", 23: "Tenebrous Cavern"},
     (203620, 2208): {2: "Vashj'ir waters", 17: "Leviathan Cave"},
     (206329, 2480): {2: "Dragonmaw Port", 13: "Krazzworks"},
     (206328, 2477): {2: "Krazzworks", 8: "Dragonmaw Port"},
@@ -74,6 +82,13 @@ class Route:
     period_ms: int
     docks: tuple[Dock, ...]
     local: bool = False
+
+
+def world_point(dock, local):
+    x, y, z = local
+    ax, ay, az = dock.node.position
+    cos, sin = math.cos(dock.orientation), math.sin(dock.orientation)
+    return ax + x * cos - y * sin, ay + x * sin + y * cos, az + z
 
 
 def _export(lines):

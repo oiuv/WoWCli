@@ -5,7 +5,7 @@ import struct
 import time
 
 from wowcli.session import emit_data
-from wowcli.transport_data import FILENAME
+from wowcli.transport_data import FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, world_point
 
 
 MO_TRANSPORT_HIGH_GUID = 0x1FC
@@ -65,6 +65,9 @@ def snapshot(world, routes, entry=None):
                     "departure_ms": dock.departure_ms}
             if dock.station is not None:
                 item["station"] = dock.station
+                if route.entry == HORDE_SUBMARINE and route.display_id == 9583 and node.index in HORDE_SUBMARINE_STOPS:
+                    board, exit_point = HORDE_SUBMARINE_STOPS[node.index]
+                    item.update(boarding_position=world_point(dock, board), exit_position=world_point(dock, exit_point))
             if phase is not None:
                 remaining = dock.remaining_ms(phase, route.period_ms)
                 eta = 0.0 if remaining else ((dock.arrival_ms - phase) % route.period_ms) / 1000

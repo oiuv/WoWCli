@@ -940,6 +940,40 @@ The command leaves the character in the water by the surface stop.
 Use the extracted terrain and collision data described in
 [Open-water movement](#open-water-movement).
 
+### Horde submarine to Tenebrous Cavern
+
+Use `transports 203621` to see the named stations and the time left
+until each stop. The transport row still has "Leviathan Cave" in its
+original `ship_name`. Taxi path 2209 actually reaches Tenebrous Cavern.
+Use a dock number because both ends are on map 0.
+
+| Start | Command | Where you finish |
+| --- | --- | --- |
+| By the boarding plank on the Stygian Bounty, near `-6902.82,4264.67,5.06` | `transport-take 203621 dock=23` | On the cavern floor near `-6565.79,6090.25,-676.46` |
+| On the cavern pier, near `-6565.79,6090.25,-676.46` | `transport-take 203621 dock=2` | In the water near `-6949.46,4225.30,-3.87` |
+
+The two named stops include `boarding_position` and `exit_position`.
+Use these to plan your approach and onward movement. The `anchor`
+is the submarine's origin. Pauses at nodes 1 and 20 have no boarding
+points.
+
+Start on foot, with normal running speed and the extracted terrain
+and collision data available. At the surface WoWCli walks across
+the visible ship and plank, boards the submarine and walks up its
+ramp. After docking it jumps across the dry gap and walks onto the
+cavern pier. In the other direction it jumps onto the lower fin,
+rides back and swims clear of the hull. The jumps use the modeled
+floors and check clearance over the whole arc.
+
+`waiting_at_pier`, `on_deck` and `at_destination_dock` are progress
+events. Wait for `transport_ride_result` with `status=arrived`.
+If the session ends while riding, log back in and repeat the same
+command on the same deck. A different deck reports
+`boarding_position_unconfirmed`. A speed reduction or an obstructed
+jump reports `running_speed_required` or `jump_clearance_unconfirmed`.
+This crossing is available through `transport-take` and stays out of
+automatic overland routes.
+
 ## The Maelstrom to Deepholm
 
 At the Maelstrom, accept quest `27123` (**Deepholm, Realm of Earth**)
@@ -983,6 +1017,15 @@ walked to Aronus and observed different vehicle GUIDs on maps 730 and
 646. The character dismounted at the Temple of Earth with the quest ready
 to hand in. The logout save confirmed the landing position and no active
 transport. A separate character without the quest stayed on the platform.
+
+Four ordinary Horde characters tested both directions of submarine
+203621 on an isolated build 18414 realm. The fixture placed riders near
+the boarding plank or on the cavern floor. A separate observer confirmed
+the deck positions and both exits. One passenger logged back in mid-trip
+and continued to the cave. All three riders checked after disembarking
+logged back in at the expected locations with no transport attachment.
+The last run started farther from the plank and inside the cavern.
+After the crossing, the riders continued on foot and by swimming.
 
 Two ordinary Alliance characters sailed in opposite directions on the
 isolated 5.4.8 realm. The fixture started one in open water by the surface

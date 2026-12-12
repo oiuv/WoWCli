@@ -9,7 +9,10 @@ import time
 from navpath import nav
 from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
-from wowcli.transport_data import LOCAL_TRANSPORT_MODELS, UNDERCITY_GATES, Dock, Route
+from wowcli.transport_data import (
+    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, LOCAL_TRANSPORT_MODELS, UNDERCITY_GATES, Dock, Route,
+    world_point as _world_point,
+)
 
 
 DEFAULT_TIMEOUT = 600.0
@@ -136,7 +139,7 @@ SHIP_MODELS = {
     20808: 3015, 176231: 3015, 176310: 3015,
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
-    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534, 203620: 9582,
+    187568: 7636, 188511: 7636, 197195: 9534, 203466: 9534, 203620: 9582, HORDE_SUBMARINE: 9583,
     206328: 3031, 206329: 3031,
     **LOCAL_TRANSPORT_MODELS,
 }
@@ -145,6 +148,10 @@ SHIP_MODELS = {
 def usable_docks(route):
     if SHIP_MODELS.get(route.entry) != route.display_id:
         return ()
+    if route.entry == HORDE_SUBMARINE:
+        stops = tuple(dock for dock in route.docks if dock.station and dock.node.map_id == 0
+                      and dock.node.index in HORDE_SUBMARINE_STOPS)
+        return stops if {d.node.index for d in stops} == HORDE_SUBMARINE_STOPS.keys() else ()
     return tuple(dock for dock in route.docks if (route.entry, dock.node.index) in GANGWAYS)
 
 
@@ -200,6 +207,9 @@ def available_routes(catalog):
 
 def ride_legs(routes):
     for route in routes:
+        # The two submarine crossings are not walkable links for the overland planner.
+        if route.entry == HORDE_SUBMARINE:
+            continue
         docks = usable_docks(route)
         if any(GANGWAYS[(route.entry, dock.node.index)].swim for dock in docks):
             continue
@@ -252,13 +262,6 @@ def script_budget(catalog, entry, selector):
             budgets.extend(TransportLeg(route, origin, target).schedule_budget
                            for target in _target_docks(docks, selector) for origin in docks if origin != target)
     return max(budgets, default=0)
-
-
-def _world_point(dock, local):
-    x, y, z = local
-    ax, ay, az = dock.node.position
-    cos, sin = math.cos(dock.orientation), math.sin(dock.orientation)
-    return ax + x * cos - y * sin, ay + x * sin + y * cos, az + z
 
 
 def _local_point(dock, position):
@@ -556,10 +559,13 @@ def execute(world, args):
         elif origin is not None and origin != target:
             timeout = max(timeout, TransportLeg(route, origin, target).schedule_budget)
     deadline = time.monotonic() + timeout
-    if aboard:
-        status = _step_off(world, route, target, GANGWAYS[(entry, target.node.index)], deadline)
-    elif origin is None or origin == target or world.on_transport:
+    if not aboard and (origin is None or origin == target or world.on_transport):
         status = "departure_dock_unavailable"
+    elif entry == HORDE_SUBMARINE:
+        from wowcli.gameplay import horde_submarine
+        status = horde_submarine.ride(world, route, origin, target, deadline)
+    elif aboard:
+        status = _step_off(world, route, target, GANGWAYS[(entry, target.node.index)], deadline)
     else:
         status = ride(world, route, origin, target, deadline)
     _report(world, route, status, target_map_id=target.node.map_id, arrival_node=target.node.index,
