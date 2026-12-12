@@ -29,7 +29,7 @@ class ItemSocketTests(unittest.TestCase):
                   + struct.pack("<8I", 2, 4, 0, 0, 0, 0, 4848, 0) + bytes(7 * 4))
         header = struct.pack("<4I", 86180, 0, item_templates.ITEM_SPARSE_HASH, len(record))
         self.assertEqual(item_templates.decode_template(ByteReader(header + record)),
-                         (86180, item_templates.ItemTemplate("测试护甲", (2, 4, 0), 4848, 0)))
+                         (86180, item_templates.ItemTemplate("测试护甲", (2, 4, 0), 4848, 0, description="abc")))
 
     def test_confirmation_requires_matching_socket_reply_and_stack_consumption(self):
         carried = [(255, 23, RED, 76692, 2), (255, 24, YELLOW, 76700, 1)]

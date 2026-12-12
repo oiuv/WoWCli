@@ -188,6 +188,7 @@ COMMAND_HELP = {
     "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]",
                   "gear-sets [NAME_OR_INDEX]", "gear-set-save NAME [ignore=SLOT,...|none] [replace=1]",
                   "gear-set-use NAME_OR_INDEX [preview=1]", "gear-set-delete NAME_OR_INDEX [confirm=1]",
+                  "item-info ENTRY|ITEM_GUID|EQUIPMENT_SLOT", "item-info BAG SLOT",
                   "item-sockets ITEM_GUID|EQUIPMENT_SLOT", "item-enchants ITEM_GUID|EQUIPMENT_SLOT",
                   "enchant-preview ENCHANT_ID|spell=SPELL_ID|scroll=ITEM_GUID [level=N]",
                   "enchant-spell SPELL_ID ITEM_GUID|EQUIPMENT_SLOT [replace=1]",

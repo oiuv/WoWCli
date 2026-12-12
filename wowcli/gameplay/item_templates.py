@@ -29,6 +29,18 @@ class ItemTemplate:
     flags: int = 0
     stack_size: int = 0
     use_spells: tuple[int, ...] = ()
+    class_mask: int = 0
+    race_mask: int = 0
+    required_level: int = 0
+    required_skill: int = 0
+    required_skill_rank: int = 0
+    required_spell: int = 0
+    required_faction: int = 0
+    required_reputation: int = 0
+    max_count: int = 0
+    container_slots: int = 0
+    bonding: int = 0
+    description: str = ""
 
     @property
     def has_stats(self):
@@ -67,11 +79,13 @@ def decode_template(reader):
     buy_count = reader.read_u32()
     reader.skip(4)  # Buy price.
     sell_price, inventory_type = reader.read_u32(), reader.read_u32()
-    reader.skip(8)  # Allowable class and race.
-    item_level = reader.read_u32()
-    reader.skip(9 * 4)  # Required level through MaxCount.
-    stack_size = reader.read_i32()
-    reader.skip(4)  # ContainerSlots.
+    class_mask, race_mask = reader.read_i32(), reader.read_i32()
+    item_level, required_level = reader.read_u32(), reader.read_u32()
+    skill, skill_rank, required_spell = (reader.read_u32() for _ in range(3))
+    reader.skip(8)  # Honor rank and city rank.
+    faction, reputation = reader.read_u32(), reader.read_u32()
+    max_count, stack_size = reader.read_i32(), reader.read_i32()
+    container_slots = reader.read_u32()
     stat_types = tuple(reader.read_u32() for _ in range(10))
     stat_values = tuple(reader.read_i32() for _ in range(10))
     stats = tuple((kind, value) for kind, value in zip(stat_types, stat_values) if kind or value)
@@ -79,7 +93,8 @@ def decode_template(reader):
     spell_ids = tuple(reader.read_i32() for _ in range(5))
     spell_triggers = tuple(reader.read_u32() for _ in range(5))
     use_spells = tuple(spell for spell, trigger in zip(spell_ids, spell_triggers) if spell > 0 and trigger in (0, 5))
-    reader.skip(21 * 4)  # Spell charges through Bonding.
+    reader.skip(20 * 4)  # Spell charges, cooldowns and categories.
+    bonding = reader.read_u32()
     strings = []
     for _ in range(5):
         size = reader.read_u16()
@@ -97,7 +112,12 @@ def decode_template(reader):
         raise ValueError("unexpected Item-sparse hotfix layout")
     return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats,
                                quality, flags2, price_variance, price_random, buy_count, sell_price, inventory_type,
-                               item_level, random_property, random_suffix, flags, stack_size, use_spells)
+                               item_level, random_property, random_suffix, flags, stack_size, use_spells,
+                               class_mask=class_mask, race_mask=race_mask, required_level=required_level,
+                               required_skill=skill, required_skill_rank=skill_rank, required_spell=required_spell,
+                               required_faction=faction, required_reputation=reputation, max_count=max_count,
+                               container_slots=container_slots, bonding=bonding,
+                               description=strings[4].decode("utf-8", errors="replace"))
 
 
 class ItemTemplates:

@@ -1,0 +1,88 @@
+from dataclasses import replace
+import json
+import struct
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli import cli
+from wowcli.gameplay import item_info, item_templates
+
+
+GUID = 0x4000004500230001
+
+
+class ItemInfoTests(unittest.TestCase):
+    def setUp(self):
+        templates = item_templates.ItemTemplates()
+        templates.fetch = Mock()
+        templates.records = {
+            100: item_templates.ItemTemplate("Ring", (0, 0, 0), 0, 0, inventory_type=11, item_level=44,
+                                             class_mask=-1, race_mask=-1, bonding=2, stats=((7, 10),)),
+        }
+        templates.records[101] = replace(templates.records[100], name="Old ring", item_level=39)
+        templates.appearances[100] = item_templates.ItemAppearance(4, 0, 23)
+        player = SimpleNamespace(u64=lambda i: GUID if i == 120 else 0, u32=lambda i: 0)
+        worn = SimpleNamespace(entry=101, item_modifier=lambda i: 0)
+        carried = SimpleNamespace(entry=100, u32=lambda i: 1, item_modifier=lambda i: 27)
+        play = SimpleNamespace(objs={GUID: worn, GUID + 1: carried}, char_class=1, known_spells=set(),
+                               player_level=lambda: 60, me=lambda: player,
+                               inventory=lambda: [(255, 23, GUID + 1, 100, 1)])
+        catalog = SimpleNamespace(item_upgrade_rules={27: SimpleNamespace(bonus=4)})
+        self.world = SimpleNamespace(play=play, item_templates=templates, char_race=1, client_catalog=catalog,
+                                     emit=Mock(), reputation=Mock())
+        self.records = templates.records
+
+    def info(self, *args):
+        item_info.execute(self.world, cli.BitWriter, 100, 1, 2, args)
+        self.assertEqual(self.world.emit.call_args.args, ("item_info",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_sparse_layout_preserves_signed_masks_and_restrictions(self):
+        record = bytearray(400)
+        struct.pack_into("<I", record, 0, 100)
+        struct.pack_into("<14i", record, 44, -1, 3, 60, 50, 165, 55, 312, 0, 0, 72, 5, -1, 20, 6)
+        struct.pack_into("<I", record, 396, 2)
+        record += bytes(10 + 29 * 4)
+        header = struct.pack("<4I", 100, 0, item_templates.ITEM_SPARSE_HASH, len(record))
+        _, t = item_templates.decode_template(cli.ByteReader(header + record))
+        self.assertEqual((t.class_mask, t.race_mask, t.item_level, t.required_level), (-1, 3, 60, 50))
+        self.assertEqual((t.required_skill, t.required_skill_rank, t.required_spell), (165, 55, 312))
+        self.assertEqual((t.required_faction, t.required_reputation), (72, 5))
+        self.assertEqual((t.max_count, t.stack_size, t.container_slots, t.bonding), (-1, 20, 6, 2))
+
+    def test_entry_keeps_base_level_and_both_alternative_slots(self):
+        info = self.info("100")
+        self.assertIsNone(info["instance"])
+        self.assertEqual(info["binding"], "equip")
+        self.assertEqual(info["base_stats"], [{"name": "stamina", "value": 10, "id": 7}])
+        a, b = info["comparison"]
+        self.assertEqual((a["level_delta"], a["equipped"]["guid"]), (5, str(GUID)))
+        self.assertIsNone(b["equipped"])
+
+    def test_instance_resolves_by_position_and_guid_and_includes_upgrade(self):
+        info = self.info("255", "23")
+        self.assertEqual(info, self.info(str(GUID + 1)))
+        self.assertTrue(info["instance"]["soulbound"])
+        self.assertEqual(info["comparison"][0]["level_delta"], 9)
+        self.world.client_catalog.item_upgrade_rules = {}
+        unknown = self.info(hex(GUID + 1))
+        self.assertIsNone(unknown["item_level"])
+        self.assertNotIn("level_delta", unknown["comparison"][0])
+
+    def test_reports_known_restrictions_and_distinguishes_unknown_reputation(self):
+        self.records[100] = replace(self.records[100], required_level=90, required_spell=123,
+                                    required_faction=72, required_reputation=5, required_skill=165,
+                                    class_mask=2, race_mask=2, flags2=1)
+        self.world.reputation.for_faction.return_value = None
+        req = self.info("100")["requirements"]
+        self.assertEqual(req["unmet"], ["level", "class", "race", "faction", "skill", "spell"])
+        self.assertIsNone(req["current_reputation_rank"])
+        self.world.reputation.for_faction.return_value = {"rank": item_info.reputation.RANK_NAMES[3]}
+        self.assertIn("reputation", self.info("100")["requirements"]["unmet"])
+
+    def test_invalid_position_or_guid_never_requests_a_template(self):
+        for args in ((), ("255", "39"), ("head",), ("bag", "two"), ("0",), (str(GUID + 3),)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.info(*args)
+        self.world.item_templates.fetch.assert_not_called()

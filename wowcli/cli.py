@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import glyphs, knockback, npc_approach, object_opening, pvp_sewers
+from wowcli.gameplay import glyphs, item_info, knockback, npc_approach, object_opening, pvp_sewers
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -4525,6 +4525,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in item_sockets.COMMANDS:
         w.item_sockets.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_ENCHANTMENT, verb, rest, level_field=UF_UNIT_LEVEL)
+        return
+    if verb == "item-info":
+        item_info.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_DYNAMIC_FLAGS, UF_PLAYER_SKILLS, rest)
         return
     if verb in gear_sets.COMMANDS:
         w.gear_sets.execute(w, BitWriter, packed_guid, UF_PLAYER_INV_SLOTS, verb, line)

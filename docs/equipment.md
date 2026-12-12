@@ -25,6 +25,37 @@ A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 | 15-18 | `main-hand`, `off-hand`, `ranged`, `tabard` |
 | 19-22 | `bag1`, `bag2`, `bag3`, `bag4` |
 
+## Inspect an item
+
+Use `item-info` to look up an item on the connected realm. No world database
+login is needed. The command leaves the character and inventory unchanged.
+
+| Example | Result |
+| --- | --- |
+| `item-info 10045` | Look up the template for Simple Linen Pants, even if you do not own a pair. |
+| `item-info chest` | Inspect the item in a named equipment slot. |
+| `item-info 255 23` | Inspect the first slot of the backpack. |
+| `item-info ITEM_GUID` | Use the full decimal or hexadecimal GUID from `inventory-state` to select one copy. |
+
+The `item_info` event reports the localized name and description, template
+stats, use spells, socket colors, binding rule and vendor price in copper.
+A template lookup leaves `instance` null. An owned item also includes the
+stack count, position, soulbound flag and upgrade ID. Its `item_level`
+includes known upgrade bonuses. An unresolved upgrade leaves that level null.
+
+Read `comparison` for the current item in each relevant slot and the
+difference in item level or bag capacity. An empty slot has `equipped: null`.
+For example, both ring slots are shown. Weapon comparisons use the primary
+slot for the item type. The `requirements.unmet` list covers observed level,
+class, race, faction, skill, spell and reputation restrictions. Unknown
+reputation stays null. The realm still checks proficiency, unique items and
+other equipment rules when you equip an item.
+
+On a local build 18414 realm, a warrior and a paladin each saw a six-level
+increase for item 10045 over their starting pants. Only the warrior saw a
+class restriction for White Tiger Legguards (85320). The GUID and slot
+lookups matched for each character's chest item.
+
 ## Gear sets
 
 Use `gear-sets` to list up to ten sets saved on this character. Each

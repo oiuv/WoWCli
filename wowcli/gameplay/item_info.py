@@ -1,0 +1,149 @@
+"""Read a realm item record and compare it with observed character equipment."""
+
+import struct
+
+from wowcli.factions import FACTION_BY_RACE
+from wowcli.gameplay import equipment, inventory, item_upgrades, professions, reforging, reputation
+from wowcli.session import emit_data
+
+
+# InventoryType to ordinary comparison positions in build 18414.
+SLOTS = {
+    1: (0,), 2: (1,), 3: (2,), 4: (3,), 5: (4,), 6: (5,), 7: (6,), 8: (7,), 9: (8,),
+    10: (9,), 11: (10, 11), 12: (12, 13), 13: (15,), 14: (16,), 15: (15,), 16: (14,),
+    17: (15,), 18: (19, 20, 21, 22), 19: (18,), 20: (4,), 21: (15,), 22: (16,),
+    23: (16,), 25: (15,), 26: (15,), 28: (15,),
+}
+BINDINGS = {0: "none", 1: "pickup", 2: "equip", 3: "use", 4: "quest"}
+QUALITY = ("poor", "common", "uncommon", "rare", "epic", "legendary", "artifact", "heirloom")
+STATS = {0: "mana", 1: "health", 3: "agility", 4: "strength", 5: "intellect", 7: "stamina",
+         38: "attack_power", 45: "spell_power", **reforging.STAT_NAMES}
+SOULBOUND = 1
+
+
+def item_level(world, template, obj):
+    if obj is None:
+        return template.item_level
+    upgrade = obj.item_modifier(item_upgrades.UPGRADE_MODIFIER)
+    if upgrade is None:
+        return None
+    if upgrade == 0:
+        return template.item_level
+    try:
+        rule = world.client_catalog.item_upgrade_rules.get(upgrade)
+    except (OSError, ValueError, struct.error):
+        return None
+    return template.item_level + rule.bonus if rule else None
+
+
+def requirements(world, template, skills_field):
+    play = world.play
+    level, cls, race = play.player_level(), play.char_class, world.char_race
+    unmet = []
+    if level is not None and level < template.required_level:
+        unmet.append("level")
+    if cls and not (template.class_mask & (1 << (cls - 1))):
+        unmet.append("class")
+    if race and not (template.race_mask & (1 << (race - 1))):
+        unmet.append("race")
+    team = FACTION_BY_RACE.get(race)
+    if ((template.flags2 & 1 and team != "horde") or
+            (template.flags2 & 2 and team != "alliance")):
+        unmet.append("faction")
+    rank = None
+    if template.required_skill:
+        rank = next((row["rank"] for row in professions.skill_ranks(play.me(), skills_field)
+                     if row["skill_id"] == template.required_skill), 0)
+        if not rank or rank < template.required_skill_rank:
+            unmet.append("skill")
+    if template.required_spell and template.required_spell not in play.known_spells:
+        unmet.append("spell")
+    rep_rank = None
+    if template.required_faction:
+        standing = world.reputation.for_faction(world, template.required_faction)
+        if standing and standing["rank"] is not None:
+            rep_rank = reputation.RANK_NAMES.index(standing["rank"])
+            if rep_rank < template.required_reputation:
+                unmet.append("reputation")
+    return {"level": template.required_level, "class_mask": template.class_mask, "race_mask": template.race_mask,
+            "skill_id": template.required_skill or None, "skill_rank": template.required_skill_rank,
+            "current_skill_rank": rank, "spell_id": template.required_spell or None,
+            "reputation_faction": template.required_faction or None, "reputation_rank": template.required_reputation,
+            "current_reputation_rank": rep_rank, "unmet": unmet}
+
+
+def _resolve(play, field, args):
+    if len(args) == 2:
+        if not all(value.isdecimal() for value in args):
+            raise ValueError("usage: item-info BAG SLOT")
+        bag, slot = map(int, args)
+        guid = next((guid for b, s, guid, _, _ in play.inventory() if (b, s) == (bag, slot)), None)
+        if not guid:
+            raise ValueError("no carried item there, use inventory-state to list bag positions")
+        target = str(guid)
+    elif len(args) == 1:
+        target = args[0]
+        if target.isdecimal() and 0 < int(target) <= 0xFFFFFFFF:
+            return int(target), None
+    else:
+        raise ValueError("usage: item-info ENTRY|ITEM_GUID|EQUIPMENT_SLOT or item-info BAG SLOT")
+    item = equipment.owned_item(play, field, target)
+    return item.obj.entry, item
+
+
+def _compare(world, writer, worn, slots, level, capacity):
+    current = {}
+    for slot in slots:
+        if slot in worn:
+            obj = world.play.objs.get(worn[slot])
+            if obj is None or not obj.entry:
+                raise ValueError("wait for equipped item details")
+            current[slot] = obj
+    if current:
+        world.item_templates.fetch(world, writer, [(worn[i], obj.entry) for i, obj in current.items()])
+    rows = []
+    for slot in slots:
+        row = {"slot": slot, "slot_name": inventory.SLOT_NAMES[slot], "equipped": None}
+        if slot in current:
+            obj = current[slot]
+            prior = world.item_templates.records[obj.entry]
+            old = item_level(world, prior, obj)
+            row["equipped"] = {"guid": str(worn[slot]), "entry": obj.entry, "name": prior.name,
+                               "item_level": old, "container_slots": prior.container_slots}
+            if capacity:
+                row["capacity_delta"] = capacity - prior.container_slots
+            elif level is not None and old is not None:
+                row["level_delta"] = level - old
+        rows.append(row)
+    return rows
+
+
+def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
+    play = world.play
+    if play.me() is None:
+        raise ValueError("wait for the character")
+    entry, item = _resolve(play, inventory_field, args)
+    world.item_templates.fetch(world, writer, [(item.guid if item else 0, entry)], appearance=True)
+    template = world.item_templates.records[entry]
+    base = world.item_templates.appearances[entry]
+    level = item_level(world, template, item.obj if item else None)
+    slots = SLOTS.get(template.inventory_type, ())
+    worn = inventory.equipment_slots(play, inventory_field)
+    comparison = _compare(world, writer, worn, slots, level, template.container_slots)
+    instance = None
+    if item:
+        instance = {"guid": str(item.guid), "count": item.count, "bag": item.bag, "slot": item.slot,
+                    "soulbound": bool(item.obj.u32(dynamic_flags) & SOULBOUND),
+                    "upgrade_id": item.obj.item_modifier(item_upgrades.UPGRADE_MODIFIER)}
+    emit_data(world, "item_info", {
+        "entry": entry, "name": template.name, "description": template.description,
+        "instance": instance, "class_id": base.item_class, "subclass_id": base.subclass,
+        "quality": template.quality, "quality_name": QUALITY[template.quality] if template.quality < len(QUALITY) else None,
+        "inventory_type": template.inventory_type, "base_item_level": template.item_level, "item_level": level,
+        "requirements": requirements(world, template, skills_field),
+        "binding": BINDINGS.get(template.bonding), "stack_size": template.stack_size,
+        "max_count": template.max_count, "container_slots": template.container_slots,
+        "sell_price_copper": template.sell_price, "use_spell_ids": template.use_spells,
+        "base_stats": [{"id": kind, "name": STATS.get(kind), "value": value} for kind, value in template.stats],
+        "socket_colors": template.colors, "socket_bonus": template.bonus or None, "comparison": comparison,
+    })
