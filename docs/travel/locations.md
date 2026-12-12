@@ -42,6 +42,35 @@ percentages follow world Y and vertical percentages follow world X.
 Zone names use `AreaTable.dbc`. The outdoor area and elevation use
 the extracted `maps/` tiles. See [data setup](../../README.md#prepare-navigation-data).
 
+## Check exploration progress
+
+```text
+exploration
+exploration 12 missing=1
+area-info 87
+exploration 616 chart=683
+```
+
+`exploration` reads the active character's exploration flags and the
+regional sections in `WorldMapOverlay.dbc`. With no arguments it uses your
+current zone. To check another zone, supply a zone ID from `map-zones`
+and, if necessary, `map=ID` for the physical map.
+
+Each `overlays` entry lists the areas that can reveal it. Visiting any
+one of these areas can uncover the section. Check each area's `explored`
+flag or use `area-info AREA_ID` to see whether this character has the
+specific flag. The area ID in an [exploration notification](../combat-state.md#experience-and-level-gains)
+works here too.
+
+- `missing=1` lists only sections known to be hidden. The counts still
+  describe the whole chart. Sections with missing area data count as
+  `unknown` when none of their known areas have been explored.
+- Some zones use different charts in different phases. The first chart
+  in `available_charts` is the default. Specify `chart=ID` for another
+  version. Check `world_map_area_id` in the reply.
+- `no_overlays` means the chart defines no revealable sections. Use
+  `area-info` to check an individual flag in a city or starting area.
+
 ## Live check
 
 Two ordinary characters on an isolated build 18414 realm reported their
@@ -51,3 +80,13 @@ within 0.002 yards of the starting coordinates. The character in Goldshire
 walked to the converted pin at `43.5,65.8` with a two-yard tolerance and
 stopped about 1.31 horizontal yards from the pin. The zone changed from 1519
 to 5785 and back to 1519 during a separate cross-map check.
+
+The Elwynn Forest chart first showed three of 15 sections revealed.
+Walking from Goldshire to Crystal Lake marked area 18 as explored and revealed
+section 131. After relogging, the fourth section remained visible.
+Reaching Fargodeep Mine revealed sections 124 and 126. Area 57 was
+explored and area 63, the Stonefield Farm, remained unexplored.
+
+On this data set, zone 6006 references area 6374, which is missing
+from `AreaTable.dbc`. Section 3336 is therefore unknown. The two charts
+for zone 616 reported 21 and 23 sections respectively.

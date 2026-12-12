@@ -31,6 +31,7 @@ TABLES = {
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
     "world-map-area": "WorldMapArea.dbc",
+    "world-map-overlay": "WorldMapOverlay.dbc",
     "research-site": "ResearchSite.dbc",
     "quest-poi-point": "QuestPOIPoint.dbc",
     "research-project": "ResearchProject.dbc",
@@ -180,7 +181,7 @@ class ClientCatalog:
 
     @cached_property
     def zone_maps(self):
-        """Index physical maps and chart bounds by zone ID, ignoring duplicate phases."""
+        """Index shared chart bounds and keep the overlay variants of phased zones."""
         table, source = self._table("world-map-area")
         if table.fields != 14:
             raise ValueError("expected the 14-column WorldMapArea.dbc from build 18414")
@@ -193,11 +194,30 @@ class ClientCatalog:
             if left == right or top == bottom:
                 continue
             physical_map = table.number(row, 1)
-            areas.setdefault((zone, physical_map), {
+            chart = areas.setdefault((zone, physical_map), {
                 "id": zone, "map_id": physical_map, "world_map_area_id": map_area,
-                "left": left, "right": right, "top": top, "bottom": bottom, "source": source,
+                "left": left, "right": right, "top": top, "bottom": bottom, "source": source, "chart_ids": [],
             })
+            chart["chart_ids"].append(map_area)
         return areas
+
+    @cached_property
+    def zone_overlays(self):
+        """Each revealable section of a chart can be linked to up to four areas."""
+        table, _ = self._table("world-map-overlay")
+        if table.fields != 16:
+            raise ValueError("expected the 16-column WorldMapOverlay.dbc from build 18414")
+        charts = {}
+        for overlay, row in table.records.items():
+            areas = []
+            for col in range(2, 6):
+                area = table.number(row, col)
+                if not area:
+                    break
+                areas.append(area)
+            if areas:
+                charts.setdefault(table.number(row, 1), []).append((overlay, tuple(dict.fromkeys(areas))))
+        return charts
 
     def vehicle_seats(self, vehicle_id):
         vehicle, vehicle_source = self._table("vehicle")
@@ -1153,7 +1173,8 @@ class ClientCatalog:
             result.update(category=table.number(row, 1), name=table.text(row, 2))
         elif kind == "area":
             result.update(name=table.text(row, 13), map=table.number(row, 1),
-                          parent_area_id=table.number(row, 2))
+                          parent_area_id=table.number(row, 2), exploration_bit=table.number(row, 3),
+                          area_level=table.signed_number(row, 12))
         elif kind == "map":
             if table.fields != 19:
                 raise ValueError("expected the 19-column Map.dbc from build 18414")

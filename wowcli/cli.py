@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import experience, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
+from wowcli.gameplay import experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
 from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -4241,6 +4241,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
         return
+    if verb in exploration.COMMANDS:
+        exploration.execute(w, UF_PLAYER_EXPLORED_ZONES, verb, rest)
+        return
     if verb in location.COMMANDS:
         location.execute(w, verb, rest)
         return
@@ -6840,6 +6843,7 @@ UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
+UF_PLAYER_EXPLORED_ZONES = UF_UNIT_END + 0x5BB
 UF_PLAYER_REST_XP = UF_UNIT_END + 0x683
 UF_PLAYER_MAX_LEVEL = UF_UNIT_END + 0x6F7
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1

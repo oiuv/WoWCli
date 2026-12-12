@@ -36,7 +36,7 @@ def _terrain(catalog, map_id, x, y):
     return {"id": area, "name": record.get("name"), "parent_area_id": record.get("parent_area_id")}
 
 
-def _summary(catalog, chart):
+def chart_summary(catalog, chart):
     return {"zone_id": chart["id"], "zone_name": _name(catalog, "area", chart["id"]),
             "map_id": chart["map_id"], "world_map_area_id": chart["world_map_area_id"]}
 
@@ -48,7 +48,7 @@ def zones(world, args):
     for (zone_id, map_id), chart in sorted(catalog.zone_maps.items()):
         if not search and map_id != world.map_id:
             continue
-        row = _summary(catalog, chart)
+        row = chart_summary(catalog, chart)
         if search and str(zone_id) != search and search not in (row["zone_name"] or "").casefold():
             continue
         rows.append(row)
@@ -85,6 +85,17 @@ def current(world):
     return result
 
 
+def select_chart(world, zone, map_id=None):
+    choices = {m: chart for (z, m), chart in world.client_catalog.zone_maps.items() if z == zone}
+    if not choices:
+        raise ValueError("unknown map zone, use map-zones NAME_OR_ID")
+    if map_id is None:
+        map_id = next(iter(choices)) if len(choices) == 1 else world.map_id
+    if map_id not in choices:
+        raise ValueError("specify the physical map using " + " or ".join(f"map={m}" for m in sorted(choices)))
+    return choices[map_id]
+
+
 def point(world, args):
     if len(args) not in (2, 3) or not args[0].isdecimal():
         raise ValueError(USAGE)
@@ -97,16 +108,8 @@ def point(world, args):
     if not (0 <= right <= 100 and 0 <= down <= 100):
         raise ValueError("both zone percentages must be in 0..100")
     catalog = world.client_catalog
-    zone = int(args[0])
-    choices = {m: chart for (z, m), chart in catalog.zone_maps.items() if z == zone}
-    if not choices:
-        raise ValueError("unknown map zone, use map-zones NAME_OR_ID")
-    selected = int(args[2][4:]) if len(args) == 3 else world.map_id
-    if len(args) == 2 and len(choices) == 1:
-        selected = next(iter(choices))
-    if selected not in choices:
-        raise ValueError("specify the physical map using " + " or ".join(f"map={m}" for m in sorted(choices)))
-    chart = choices[selected]
+    chart = select_chart(world, int(args[0]), int(args[2][4:]) if len(args) == 3 else None)
+    selected = chart["map_id"]
     x = chart["top"] + down * (chart["bottom"] - chart["top"]) / 100
     y = chart["left"] + right * (chart["right"] - chart["left"]) / 100
     if not math.isfinite(x) or not math.isfinite(y):
@@ -115,7 +118,7 @@ def point(world, args):
         z = water.ground_at(catalog.directory, selected, x, y)
     except DATA_ERRORS:
         z = None
-    return dict(_summary(catalog, chart), percent=[right, down], world_xy=[x, y],
+    return dict(chart_summary(catalog, chart), percent=[right, down], world_xy=[x, y],
                 terrain_z=z if z is not None and math.isfinite(z) else None,
                 terrain_area=_terrain(catalog, selected, x, y))
 
