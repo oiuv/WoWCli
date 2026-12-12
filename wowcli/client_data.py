@@ -915,6 +915,13 @@ class ClientCatalog:
             })
         return recipes
 
+    def spell_materials(self, spell_id):
+        table, _ = self._table("spell")
+        row = table.records.get(spell_id)
+        if table.fields != 25:
+            raise ValueError("expected the 25-column Spell.dbc from build 18414")
+        return self._recipe_materials(table.number(row, 19)) if row is not None else []
+
     def _recipe_materials(self, entry):
         if not entry:
             return []

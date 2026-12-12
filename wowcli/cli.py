@@ -249,6 +249,7 @@ TARGET_FLAG_UNIT = 0x00000002
 TARGET_FLAG_DEST_LOCATION = 0x00000040
 TARGET_FLAG_ITEM = 0x00000010
 TARGET_FLAG_TRADE_ITEM = 0x00001000
+TARGET_FLAG_GLYPH_SLOT = 0x00020000
 TARGET_FLAG_GAMEOBJECT = 0x00000800   # SpellDefines.h:198; targetGuid is a GO guid (HighGuid::GameObject 0xF11)
 
 # --- #470 additions: start-zone quest-chain verbs. Opcode wire numbers from
@@ -3553,7 +3554,7 @@ class WorldClient:
 
     # --- S1b: mount / taxi ---------------------------------------------------
     def cast(self, spell_id, target_guid=None, dest=None, elevation=None, speed=None, item_guid=None, *,
-             sequence=1, trade_item=False, research=()):
+             sequence=1, trade_item=False, research=(), glyph_index=None):
         """CMSG_CAST_SPELL with a real TARGET, for the player-facing "use this spell on that
         NPC" mechanic (issue #207: the Hot Rod's 61178 Grab Passenger on Ace/Izzy/Gobber).
 
@@ -3607,12 +3608,17 @@ class WorldClient:
             item_guid = trade.NONTRADED_SLOT
         item_flag = TARGET_FLAG_TRADE_ITEM if trade_item else TARGET_FLAG_ITEM
         ib = int(item_guid).to_bytes(8, "little") if item_guid else bytes(8)
-        has_mask = target_guid is not None or dest is not None or bool(item_guid)
+        if glyph_index is not None:
+            if target_guid is not None or dest is not None or item_guid is not None or research:
+                raise ValueError("a glyph slot must be the only cast target")
+            if not 0 <= glyph_index < talents.GLYPH_SLOTS:
+                raise ValueError("invalid glyph slot")
+        has_mask = target_guid is not None or dest is not None or bool(item_guid) or glyph_index is not None
         bw.bit(0 if has_mask else 1)  # hasTargetMask (inverted)
         bw.bit(0 if speed is not None else 1)  # hasMissileSpeed (inverted)
         for material, _, _ in research:
             bw.bits(material, 2)
-        bw.bit(1)   # hasGlyphIndex=false (inverted)
+        bw.bit(glyph_index is None)  # hasGlyphIndex (inverted)
         bw.bit(0)   # hasMovement=false (direct)
         bw.bit(0 if elevation is not None else 1)  # hasElevation (inverted)
         bw.bit(not research)   # hasCastFlags (inverted)
@@ -3630,7 +3636,10 @@ class WorldClient:
             # SpellCastTargets::Update resolves the object by mask, and the quest-chest lock cast
             # (OPEN_LOCK, GetGOTarget, SpellHandler.cpp:1078) needs the GO target, not a unit one.
             tflag = TARGET_FLAG_GAMEOBJECT if (guid >> 52) == 0xF11 else TARGET_FLAG_UNIT
-            mask = (tflag if target_guid is not None else 0) |                    (TARGET_FLAG_DEST_LOCATION if dest is not None else 0) |                    (item_flag if item_guid else 0)
+            mask = ((tflag if target_guid is not None else 0)
+                    | (TARGET_FLAG_DEST_LOCATION if dest is not None else 0)
+                    | (item_flag if item_guid else 0)
+                    | (TARGET_FLAG_GLYPH_SLOT if glyph_index is not None else 0))
             bw.bits(mask, 20)             # hasTargetMask=true
         if research:
             bw.bits(0x8, 5)  # Archaeology cast flag.
@@ -3651,6 +3660,8 @@ class WorldClient:
         if elevation is not None:
             tail += struct.pack("<f", float(elevation))
         body = bw.flush() + bytes(tail) + struct.pack("<BI", sequence, int(spell_id))
+        if glyph_index is not None:
+            body += struct.pack("<I", glyph_index)
         self.send_packet(CMSG_CAST_SPELL, body)
         if dest is not None:
             log("sent CMSG_CAST_SPELL spell=%d dest=(%.2f,%.2f,%.2f) target=%s elev=%s speed=%s (%d bytes)"

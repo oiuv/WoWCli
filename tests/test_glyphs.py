@@ -4,7 +4,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from wowcli import cli
 from wowcli.client_data import ClientCatalog, ClientTable
+from wowcli.gameplay.casting import CastConfirmation
 from wowcli.gameplay import glyphs, talents
 
 
@@ -89,3 +91,79 @@ class GlyphTests(unittest.TestCase):
         result = self.invoke("glyph-learn", "43397")
         self.assertEqual((result["status"], result["spell_id"], result["remaining"]), ("learned", 58278, 1))
         use.assert_called_with(self.world, 255, 24, 123, 43397, timeout=10.0)
+
+    def support_casts(self):
+        self.play.known_spells.add(58278)
+        self.play.vehicle, self.play.pending_worldport = None, None
+        self.play.on_taxi = lambda: False
+        self.world.wild_battle = SimpleNamespace(active=False)
+        self.world.casts = CastConfirmation()
+        self.world.cast = Mock()
+        self.world.client_catalog.spell_materials = Mock(return_value=[{"item_id": 79249, "required_count": 1}])
+
+    def test_zero_is_an_explicit_glyph_index(self):
+        world = Mock()
+        cli.WorldClient.cast(world, 58279, glyph_index=0, sequence=12)
+        op, data = world.send_packet.call_args.args
+        self.assertEqual(op, cli.CMSG_CAST_SPELL)
+        reader = cli.ByteReader(data)
+        reader.read_bits(9)
+        self.assertEqual(reader.read_bit(), 0)  # Target mask supplied
+        reader.read_bit()
+        self.assertEqual(reader.read_bit(), 0)  # Slot supplied
+        reader.read_bits(19)
+        self.assertEqual(reader.read_bits(20), 0x20000)
+        self.assertEqual(data[reader.pos:], struct.pack("<BII", 12, 58279, 0))
+        with self.assertRaises(ValueError):
+            cli.WorldClient.cast(world, 58279, 999, glyph_index=0)
+
+    def test_apply_filters_invalid_slots_and_never_replaces_a_glyph(self):
+        self.support_casts()
+        self.assertEqual(self.invoke("glyph-apply", "58279")["applied_slot"], 0)
+        self.assertEqual(self.invoke("glyph-apply", "58278", "0")["status"], "wrong_slot_type")
+        self.assertEqual(self.invoke("glyph-apply", "58278", "3")["status"], "slot_locked")
+        self.assertEqual(self.invoke("glyph-apply", "58097")["status"], "not_known")
+        with self.assertRaises(ValueError):
+            self.invoke("glyph-apply", "58278", "-1")
+        self.play.talent_layout = talents.TalentLayout(0, (talents.TalentGroup(71, (), (0, 999, 0, 0, 0, 0)),))
+        self.assertEqual(self.invoke("glyph-apply", "58278", "1")["status"], "slot_occupied")
+        self.assertEqual(self.invoke("glyph-apply", "58278")["status"], "no_free_slot")
+        self.world.cast.assert_not_called()
+
+    def test_apply_needs_a_matching_update_in_the_same_group(self):
+        self.support_casts()
+        prior = self.play.talent_layout
+
+        def update(active):
+            group = talents.TalentGroup(71, (), (486, 485, 0, 0, 0, 0))
+            self.play.talent_layout = talents.TalentLayout(active, (group, group))
+
+        for active in (0, 1):
+            self.play.talent_layout = prior
+            self.world.cast.side_effect = lambda *_, **kw: update(active)
+            result = self.invoke("glyph-apply", "58278")
+            self.assertEqual(result["slot"], 1)
+            self.assertEqual(result["status"], "applied" if active == 1 else "unconfirmed")
+
+    def test_clear_previews_cost_and_confirms_layout_and_material(self):
+        self.support_casts()
+        self.assertEqual(self.invoke("glyph-clear", "1")["status"], "already_empty")
+        self.assertEqual(self.invoke("glyph-clear", "0", "confirm=1")["status"], "missing_material")
+        self.bags.append((255, 25, 124, 79249, 1))
+        result = self.invoke("glyph-clear", "0")
+        self.assertEqual((result["status"], result["material"]["carried"]), ("confirmation_required", 1))
+        with self.assertRaises(ValueError):
+            self.invoke("glyph-clear", "0", "confirm=yes")
+        self.world.cast.assert_not_called()
+        prior = self.play.talent_layout
+
+        def cleared(spell, *, sequence, glyph_index):
+            self.assertEqual((spell, glyph_index), (111621, 0))
+            self.play.talent_layout = talents.TalentLayout(1, (prior.groups[0], talents.TalentGroup(71, (), (0,) * 6)))
+
+        self.world.cast.side_effect = cleared
+        self.assertEqual(self.invoke("glyph-clear", "0", "confirm=1")["status"], "unconfirmed")
+        self.play.talent_layout = prior
+        self.world.cast.side_effect = lambda *a, **kw: (cleared(*a, **kw), self.bags.pop())
+        result = self.invoke("glyph-clear", "0", "confirm=1")
+        self.assertEqual((result["status"], result["consumed"], result["remaining"]), ("cleared", 1, 0))

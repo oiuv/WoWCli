@@ -1,10 +1,10 @@
 """Learned glyphs and the active talent group's sockets on build 18414."""
 
-from wowcli.gameplay import item_use
+from wowcli.gameplay import item_use, talent_changes, talents
 from wowcli.session import emit_data
 
 
-COMMANDS = {"glyphs", "glyph-learn"}
+COMMANDS = {"glyphs", "glyph-learn", "glyph-apply", "glyph-clear"}
 KINDS = {0: "major", 1: "minor"}
 
 
@@ -72,6 +72,51 @@ def _learn(world, level, entry):
                 known=spell in world.play.known_spells, remaining=world.play.item_count(entry))
 
 
+def _apply(world, snapshot, spell, slot):
+    result = {"spell_id": spell, "slot": slot, "active_group": snapshot["active_group"]}
+    choice = next((row for row in snapshot["known"] if row["spell_id"] == spell), None)
+    if not choice:
+        return dict(result, status="not_known")
+    glyph = choice["glyph_id"]
+    result.update(glyph_id=glyph, type=choice["type"], name=choice["name"])
+    if choice["applied_slot"] is not None:
+        return dict(result, status="already_applied", applied_slot=choice["applied_slot"])
+    if slot is None:
+        slot = next((row["slot"] for row in snapshot["slots"] if row["unlocked"] and
+                     row["type"] == choice["type"] and not row["glyph_id"]), None)
+        if slot is None:
+            return dict(result, status="no_free_slot")
+        result["slot"] = slot
+    target = snapshot["slots"][slot]
+    if not target["unlocked"]:
+        return dict(result, status="slot_locked")
+    if not target["type"] or target["type"] != choice["type"]:
+        return dict(result, status="wrong_slot_type")
+    if target["glyph_id"]:
+        return dict(result, status="slot_occupied", current_glyph_id=target["glyph_id"])
+    result.update(talent_changes.cast(world, spell, slot, lambda group: group.glyph_ids[slot] == glyph, "applied"))
+    return result
+
+
+def _clear(world, layout, level, slot, confirm):
+    glyph = layout.groups[layout.active_group].glyph_ids[slot]
+    result = {"slot": slot, "glyph_id": glyph or None, "active_group": layout.active_group}
+    if not glyph:
+        return dict(result, status="already_empty")
+    result.update(talent_changes.removal_cost(world, level, (89964, 90647, 111621)))
+    if confirm and result["status"] == "confirmation_required":
+        result.update(talent_changes.cast(world, result["spell_id"], slot,
+                                          lambda group: not group.glyph_ids[slot], "cleared", result["material"]))
+    return result
+
+
+def _slot(value):
+    slot = int(value)
+    if not 0 <= slot < talents.GLYPH_SLOTS:
+        raise ValueError("glyph slot must be between 0 and 5")
+    return slot
+
+
 def execute(world, command, args, level_field, slot_field, enabled_field):
     player = world.play.me()
     layout = world.play.talent_layout
@@ -83,6 +128,18 @@ def execute(world, command, args, level_field, slot_field, enabled_field):
             raise ValueError("usage: glyphs")
         result = _snapshot(world, player, layout, slot_field, enabled_field, level)
         emit_data(world, "glyphs", result)
+        return
+    if command == "glyph-apply":
+        if len(args) not in (1, 2) or not 0 < int(args[0]) <= 0xFFFFFFFF:
+            raise ValueError("usage: glyph-apply SPELL_ID [SLOT]")
+        slot = _slot(args[1]) if len(args) > 1 else None
+        state = _snapshot(world, player, layout, slot_field, enabled_field, level)
+        emit_data(world, "glyph_apply_result", _apply(world, state, int(args[0]), slot))
+        return
+    if command == "glyph-clear":
+        if not args or list(args[1:]) not in ([], ["confirm=1"]):
+            raise ValueError("usage: glyph-clear SLOT [confirm=1]")
+        emit_data(world, "glyph_clear_result", _clear(world, layout, level, _slot(args[0]), len(args) == 2))
         return
     if len(args) != 1 or not 0 < int(args[0]) <= 0xFFFFFFFF:
         raise ValueError("usage: glyph-learn ITEM_ID")

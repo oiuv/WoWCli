@@ -48,6 +48,40 @@ After relogging, both characters retained the spells and one copy of
 item 43397 each. The warrior had tried to learn a duplicate and the
 paladin had tried to learn the warrior's glyph.
 
+## Apply or clear a glyph
+
+Use the `spell_id` from `glyphs.known` to apply a learned glyph. Omit
+the slot to choose the first unlocked, empty slot of the right type.
+To use a specific slot, pass its number from `glyphs.slots`.
+
+```text
+glyph-apply 58279 0
+glyph-apply 58278
+glyph-clear 1
+```
+
+Check `glyph_clear_result.material` before confirming. Clearing uses the
+character's current removal spell and the material from `SpellReagents.db2`.
+Use `confirm=1` only when you intend to spend it.
+
+```text
+glyph-clear 1 confirm=1
+glyph-apply 58389 1
+glyphs
+```
+
+`glyph_apply_result` reports `applied` when the realm confirms the new
+glyph on the same talent group. `slot_occupied` leaves the old glyph
+intact. A removal needs both an empty slot and a decrease in the required
+material to report `cleared`. Check the slots and bags after `unconfirmed`
+before trying again.
+
+On the isolated realm a warrior applied a minor glyph to slot 0 and a
+major glyph to slot 1. Previewing the cost kept all six Tomes of the Clear
+Mind. Clearing slot 1 left five, and repeating it returned `already_empty`.
+After a relog the warrior retained Gushing Wound and Mortal Strike, and
+a paladin retained Double Jeopardy in slot 3.
+
 ## Combat and loot specialization
 
 | Command | Effect |
