@@ -511,6 +511,45 @@ They moved to clear five resin stacks and observed five new pools.
 The fixture preset earlier encounters, adjusted combat stats, and
 used administrator placement before the pull.
 
+## Amber-Shaper Un'sok's Mutated Construct
+
+`unsok status` reports the encounter phase it can see, the character's
+incoming Reshape Life, mutation, Willpower, health, Break Free
+availability, Amber Explosion casts, and nearby Burning Amber.
+
+```text
+unsok status
+unsok strike [boss|monstrosity|GUID]
+unsok interrupt
+unsok struggle
+unsok consume
+unsok break-free
+```
+
+Use `strike` for Amber Strike. Its result distinguishes a hit from a
+confirmed Destabilize aura. `interrupt` waits for the Amber
+Monstrosity's explosion cast and strikes to interrupt it. `struggle`
+waits for the explosion cast on your own construct and uses Struggle
+for Control. Both commands check the server's cast outcome. Struggle
+for Control briefly stuns the construct. Resume other actions after
+the stun ends.
+
+`consume` walks into range of nearby Burning Amber when needed and
+observes the pool despawn and the construct gain a buff or Willpower.
+The result includes the previous and current Willpower when observed.
+`break-free` verifies the character survives and loses the mutation.
+The server permits it at 20 percent health or lower in the first two
+phases. All actions accept `timeout=SECONDS`.
+
+Two ordinary characters verified the construct actions in an isolated
+5.4.8 10-player Normal instance. The fixture preset the earlier
+encounters, adjusted combat stats, applied the native transformation
+aura, and set up a Living Amber, a Monstrosity, and the health
+threshold. The ordinary character applied Destabilize, interrupted
+both explosion casts, consumed the pool left by the Living Amber,
+and broke free. Willpower rose from 83 to 99 after the pool was
+consumed. The opening tank swap remains a separate live scenario.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
