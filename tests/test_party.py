@@ -101,6 +101,42 @@ class GroupRoleTests(unittest.TestCase):
         self.assertEqual(self.command("group-role dps")["status"], "not_grouped")
         self.world.group_set_role.assert_not_called()
 
+    def test_role_poll_requires_fresh_initiator_and_records_new_self_answers(self):
+        self.world.send_packet = Mock()
+        poll = bytes.fromhex("04 00 0b")  # Slot 0, initiator 10.
+        self.state.receive(self.world, 0x1007, ByteReader(poll))
+        self.assertEqual(self.command("role-poll")["status"], "unconfirmed")
+        self.world.send_packet.assert_called_once_with(0x1882, b"\x00")
+        self.world.send_packet.side_effect = lambda *_: self.state.receive(self.world, 0x1007, ByteReader(poll))
+        self.assertEqual(self.command("role-poll")["status"], "started")
+        self.assertEqual(self.command("group-role none")["status"], "unconfirmed")
+        self.world.group_set_role.side_effect = lambda *_: self.state._role_change(
+            self.world, {"member_guid": "10", "assigner_guid": "10", "roles": 1})
+        answer = self.command("group-role none")
+        self.assertEqual(answer["status"], "answered")
+        self.assertEqual(answer["role_poll"]["responses"], {"10": 1})
+        self.assertEqual(self.command("group-role none")["status"], "unchanged")
+        self.assertEqual(self.world.group_set_role.call_count, 2)
+        self.state._role_change(self.world, {"member_guid": "20", "assigner_guid": "10", "roles": 4})
+        self.assertNotIn("20", self.state.role_poll["responses"])
+        self.state._role_change(self.world, {"member_guid": "20", "assigner_guid": "20", "roles": 4})
+        self.assertEqual(self.state.role_poll["responses"]["20"], 4)
+        self.assertEqual(self.command("role-poll")["role_poll"]["responses"], {})
+        self.state._set_roster(self.world, 0, None)
+        self.assertFalse(self.state.polls)
+        self.assertEqual(self.command("role-poll")["status"], "not_grouped")
+
+    def test_role_poll_ignores_unknown_members_and_bad_packets(self):
+        self.world.send_packet = Mock()
+        self.state._poll_start(self.world, 0, "99")
+        self.state._poll_start(self.world, 1, "10")
+        self.assertIsNone(self.state.role_poll)
+        with self.assertRaises(ValueError):
+            packets.decode_role_poll(ByteReader(bytes.fromhex("04 03 0b")))
+        self.group["lfg"] = True
+        self.assertEqual(self.command("role-poll")["status"], "managed_group")
+        self.world.send_packet.assert_not_called()
+
     def test_role_request_and_broadcast_use_distinct_guids_and_old_mask(self):
         self.world.char_guid = (7 << 56) + 10
         self.world.send_packet = Mock()

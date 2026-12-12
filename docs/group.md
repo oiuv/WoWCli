@@ -38,6 +38,23 @@ and healer roles. A duplicate selection sent no request. After switching to
 a raid they observed a change to DPS and a cleared role, then returned to a
 party and cleared the remaining role.
 
+## Ask group members to confirm roles
+
+Run `role-poll` in an ordinary party or raid. Each client receives
+`group_role_poll`. Each player can answer with `group-role tank`,
+`group-role healer`, `group-role dps` or `group-role none`. An unchanged
+role still sends one answer to the new poll and returns `answered` when
+the realm echoes it. Use `ready-check` separately to check readiness.
+
+`group-state` shows the last poll's initiator and `role_poll.responses`,
+a map from member GUID to the latest self-selected role mask observed
+since the poll. The realm sends no end event. Subsequent selections can
+update that map until a new poll or the group ends.
+
+On the isolated 18414 realm two players verified two party polls and one
+raid poll. Both saw the same answers, including repeated roles. A new
+poll started empty and leaving the group cleared the previous poll.
+
 ## Convert a party or raid
 
 The leader can run `raid` to form a raid and `raid group` to return to

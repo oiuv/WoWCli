@@ -4,6 +4,7 @@ from wowcli.packet import PacketGuid
 
 
 ROLE_CHANGE = 0x1E1F
+POLL_BEGIN, POLL_INFORM = 0x1882, 0x1007
 ROLE_BITS = {"leader": 1, "tank": 2, "healer": 4, "dps": 8}
 INVITE = 0x0A8F
 DECLINE = 0x17A3
@@ -160,6 +161,18 @@ def _read_pair(reader, first, player, order, *, bits=False):
             guid.masks(reader, (index,))
         else:
             guid.seqs(reader, (index,))
+
+
+def decode_role_poll(reader):
+    initiator = PacketGuid()
+    initiator.masks(reader, (5, 7, 3, 1, 2, 0, 4, 6))
+    initiator.seqs(reader, (7,))
+    slot = reader.read_u8()
+    initiator.seqs(reader, (6, 5, 0, 1, 4, 2, 3))
+    _finished(reader)
+    if not initiator.value() or slot not in (0, 1):
+        raise ValueError("invalid group role poll")
+    return slot, str(initiator.value())
 
 
 def decode_role_change(reader):

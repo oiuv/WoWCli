@@ -7,9 +7,10 @@ from wowcli.session import emit_data
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
-COMMANDS = {"group-state", "group-role", "invite", "accept", "decline", "leader", "leave", "disband", "raid", "ready-check", "ready"}
+COMMANDS = {"group-state", "group-role", "role-poll", "invite", "accept", "decline", "leader",
+            "leave", "disband", "raid", "ready-check", "ready"}
 REPLIES = {packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
-           packets.ROLE_CHANGE, packets.READY_START, packets.READY_REPLY, packets.READY_END}
+           packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
 RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
                   4: "group_full", 5: "already_in_group", 6: "not_in_group", 7: "not_leader",
@@ -23,10 +24,34 @@ class Party:
         self.last_decline = None
         self.results = {}
         self.checks = {}
+        self.polls = {}
 
     @property
     def group(self):
         return self.rosters.get(1) or self.rosters.get(0)
+
+    @property
+    def role_poll(self):
+        group = self.group
+        return self.polls.get(group["guid"]) if group else None
+
+    def _poll_start(self, world, slot, initiator):
+        group = self.rosters.get(slot)
+        if not group or not any(row["guid"] == initiator for row in group["members"]):
+            return
+        poll = {"group_guid": group["guid"], "initiator_guid": initiator, "responses": {}}
+        self.polls[group["guid"]] = poll
+        emit_data(world, "group_role_poll", poll)
+
+    def _role_change(self, world, change):
+        # The realm broadcasts role selections without a poll ID or an end packet.
+        # Only self-selections for current members count as observed answers.
+        poll = self.role_poll
+        member = change["member_guid"]
+        if (poll and member == change["assigner_guid"]
+                and any(row["guid"] == member for row in self.group["members"])):
+            poll["responses"][member] = change["roles"]
+        emit_data(world, "group_role_changed", change)
 
     @property
     def ready_check(self):
@@ -44,7 +69,7 @@ class Party:
                 for guid, name in check["names"].items()
             ]
         return {"group": self.group, "invitation": self.invitation, "ready_check": ready,
-                "last_decline": self.last_decline}
+                "last_decline": self.last_decline, "role_poll": self.role_poll}
 
     def _set_roster(self, world, slot, roster):
         previous = self.rosters.get(slot)
@@ -56,6 +81,7 @@ class Party:
                 self.invitation = None
         if previous and (roster is None or previous["guid"] != roster["guid"]):
             self.checks.pop(previous["guid"], None)
+            self.polls.pop(previous["guid"], None)
 
         group = self.group
         members = group["members"] if group else []
@@ -106,7 +132,9 @@ class Party:
             self.results[result["operation"]] = result
             emit_data(world, "group_command_result", result)
         elif opcode == packets.ROLE_CHANGE:
-            emit_data(world, "group_role_changed", packets.decode_role_change(reader))
+            self._role_change(world, packets.decode_role_change(reader))
+        elif opcode == packets.POLL_INFORM:
+            self._poll_start(world, *packets.decode_role_poll(reader))
         elif opcode == packets.READY_START:
             self._ready_start(world, *packets.decode_ready_start(reader))
         elif opcode == packets.READY_REPLY:
@@ -182,6 +210,23 @@ def _leader(world, state, target):
     return {"status": "leader_changed" if changed else "unconfirmed", "leader_guid": str(guid)}
 
 
+def _start_role_poll(world, state):
+    group = state.group
+    if group is None:
+        return {"status": "not_grouped"}
+    if group["lfg"] or group["group_type"] & 0x01:
+        return {"status": "managed_group"}
+    before = state.role_poll
+
+    def observed():
+        poll = state.role_poll
+        return (poll is not None and poll is not before and poll["group_guid"] == group["guid"]
+                and poll["initiator_guid"] == str(world.char_guid))
+
+    world.send_packet(packets.POLL_BEGIN, bytes([group["slot"]]))
+    return {"status": "started" if world.play._wait(observed, 5.0) else "unconfirmed"}
+
+
 def _set_role(world, state, role):
     group = state.group
     result = {"requested_role": role, "request_sent": False}
@@ -202,7 +247,15 @@ def _set_role(world, state, role):
     # The roster also carries the Dungeon Finder leader bit.
     mask = (previous & ~DUTY_MASK) | DUTIES[role]
     if previous == mask:
-        return dict(result, status="unchanged")
+        poll = state.role_poll
+        me = str(world.char_guid)
+        if not poll or me in poll["responses"]:
+            return dict(result, status="unchanged")
+        # The existing roster alone cannot confirm an unchanged answer.
+        world.group_set_role(group["slot"], mask)
+        observed = world.play._wait(lambda: state.role_poll is not poll or me in poll["responses"], 5.0)
+        answered = observed and state.role_poll is poll and poll["responses"].get(me) == mask
+        return dict(result, status="answered" if answered else "unconfirmed", request_sent=True)
     world.group_set_role(group["slot"], mask)
     result["request_sent"] = True
     world.play._wait(lambda: current_roles() in (mask, None), 5.0)
@@ -302,6 +355,8 @@ def execute(world, command, args):
     elif command == "raid":
         to_raid = not args or args[0].lower() == "raid"
         result = {"requested_raid": to_raid, "status": _convert(world, state, to_raid)}
+    elif command == "role-poll":
+        result = _start_role_poll(world, state)
     elif command == "ready-check":
         result = _start_check(world, state)
     else:
