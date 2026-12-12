@@ -76,6 +76,15 @@ reported `rewarded`. Read the journal to decide whether to turn in a quest.
   rounded currency balance, `progress_range` gives the inclusive bounds
   in raw units. `complete` is null when the available data cannot establish
   whether the threshold has been met.
+- On ordinary quests, unfinished creature and player kill objectives can
+  show `"credit_warning":"raid_group"` in `quest-info`, `quest-journal` and
+  `quest-track`. Scripted conversations can use these counters too. Check
+  `group-state` and retry in a party or solo if progress stalls. This is
+  advisory because the realm can override the restriction with
+  `Quests.IgnoreRaid`. The displayed counter always comes from the quest log.
+  On an isolated realm, both players tracking quest 30143 saw the warning
+  disappear on conversion to a party and return on conversion to a raid.
+  Both counters stayed at 0/1 throughout the two roster changes.
 - For a timed quest, `quest-journal` also reports the realm's Unix deadline
   and estimated remaining seconds in `timer`. The estimate uses the local
   clock. The `quest_timer_failed` event reports a timer failure sent by the

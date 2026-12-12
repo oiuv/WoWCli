@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay.quest_progress import objective_progress
+from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.session import emit_data
 
 
@@ -400,10 +400,9 @@ class QuestDiscovery:
             raise ValueError("quest details unavailable")
         result = dict(info)
         result["status"] = world.play.quest_status(quest_id)
-        objectives = []
         log_entry = world.play.quest_log().get(quest_id)
-        for objective in info["objectives"]:
-            objective = dict(objective, **objective_progress(world, objective, log_entry))
+        objectives = quest_objectives(world, info, log_entry, result["status"])
+        for objective in objectives:
             if objective["type"] in (0, 3, 11):  # Creature, talk-to, battle pet trainer
                 if objective["object"] > 0:
                     creature = self.creature(world, objective["object"]) or {}
@@ -418,7 +417,6 @@ class QuestDiscovery:
                     item = None
                 if item:
                     objective["name"] = item["name"]
-            objectives.append(objective)
         result["objectives"] = objectives
         return result
 

@@ -201,6 +201,55 @@ class QuestFlowTests(unittest.TestCase):
         self.assertIs(player.request_items, outstanding)
 
 
+    def test_raid_warning_is_limited_to_unfinished_kill_credit_on_non_raid_quests(self):
+        world = SimpleNamespace(party=SimpleNamespace(group={"raid": True}))
+        log = {"counts": [0, 0, 0, 1, 0]}
+        definition = {"quest": 30143, "flags": 0, "category": 0, "objectives": [
+            {"type": kind, "amount": 1, "storage": index} for index, kind in enumerate((0, 9, 1, 0, 3))
+        ]}
+
+        def warnings(status="incomplete", **overrides):
+            rows = quest_progress.quest_objectives(world, dict(definition, **overrides), log, status)
+            return [(row["storage"], row["credit_warning"]) for row in rows if "credit_warning" in row]
+
+        self.assertEqual(warnings(), [(0, "raid_group"), (1, "raid_group")])
+        self.assertNotIn("credit_warning", definition["objectives"][0])
+        for category in (62, 88, 89):
+            self.assertEqual(warnings(category=category), [])
+        self.assertEqual(warnings(category=83, quest=32431), [])
+        self.assertEqual(warnings(flags=0x40), [])
+        self.assertEqual(warnings("failed"), [])
+        self.assertEqual(warnings("complete"), [])
+        world.party.group["raid"] = False
+        self.assertEqual(warnings(), [])
+        world.party.group = None
+        self.assertEqual(warnings(), [])
+
+    def test_group_updates_refresh_tracking_without_changing_quest_counts(self):
+        from wowcli.cli import QUEST_TRACKING_UPDATES
+        from wowcli.gameplay import party_packets
+
+        self.assertIn(party_packets.ROSTER, QUEST_TRACKING_UPDATES)
+        quest = 30143
+        objective = {"id": 263868, "type": 0, "storage": 0, "object": 58572, "amount": 1, "flags": 0}
+        definition = {"found": True, "quest": quest, "category": 0, "flags": 0, "objectives": [objective]}
+        discovery = SimpleNamespace(quest=Mock(return_value=definition), quests={quest: definition})
+        progress = quest_progress.QuestProgress(None)
+        world = SimpleNamespace(emit=Mock(), quest_discovery=discovery, party=SimpleNamespace(group=None))
+        player = world.play = PlayState(world)
+        player.me = lambda: SimpleNamespace(fields={UF_PLAYER_QUEST_LOG: quest})
+        progress.track(world, [str(quest)])
+
+        for group, warning in [({"raid": True}, "raid_group"), ({"raid": False}, None)]:
+            world.party.group = group
+            world.emit.reset_mock()
+            progress.observe_tracking(world)
+            self.assertEqual(world.emit.call_args.args, ("quest_progress_changed",))
+            update = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual(update["changed_objectives"], [263868])
+            row = update["progress"]["objectives"][0]
+            self.assertEqual((row["progress"], row["complete"], row.get("credit_warning")), (0, False, warning))
+
     def test_tracking_reports_event_credit_and_waits_for_other_required_objectives(self):
         quest, event_id, kill_id, optional_id = 27152, 261620, 261619, 266666
         objectives = [

@@ -92,6 +92,31 @@ def objective_progress(world, objective, log_entry):
             "complete": count >= required if count is not None and required > 0 else None}
 
 
+def _raid_credit_risk(world, definition):
+    # Quest::IsRaidQuest. Avoid guessing the instance size for 10/25-player raids.
+    if "flags" not in definition or "category" not in definition:
+        return False
+    if definition["flags"] & 0x40 or definition["category"] in (62, 88, 89):
+        return False
+    if definition["category"] == 83 and definition.get("quest") in (30107, 30118, 32431, 32389):
+        return False
+    group = world.party.group
+    return group is not None and group["raid"]
+
+
+def quest_objectives(world, definition, log_entry, status):
+    # KilledMonsterCredit and KilledPlayerCredit consult Quests.IgnoreRaid.
+    # The client cannot see that setting, so leave the observed counters intact.
+    warn = log_entry is not None and status == "incomplete" and _raid_credit_risk(world, definition)
+    rows = []
+    for objective in definition.get("objectives", ()):
+        row = dict(objective, **objective_progress(world, objective, log_entry))
+        if warn and row["type"] in (0, 9) and row["complete"] is False:
+            row["credit_warning"] = "raid_group"
+        rows.append(row)
+    return rows
+
+
 def timer_snapshot(log_entry):
     # The realm sends an absolute Unix deadline, zero for untimed quests, or one on failure.
     deadline = log_entry.get("deadline_unix", 0) if log_entry else 0
@@ -179,10 +204,10 @@ class QuestProgress:
     def _entry(self, world, quest, active):
         player = world.play
         definition = world.quest_discovery.quests.get(quest, {})
-        objectives = [dict(row, **objective_progress(world, row, active))
-                      for row in definition.get("objectives", ())]
+        status = player.quest_status(quest)
+        objectives = quest_objectives(world, definition, active, status)
         return {
-            "quest": quest, "title": definition.get("title"), "status": player.quest_status(quest),
+            "quest": quest, "title": definition.get("title"), "status": status,
             "rewarded_bit": self.completed(quest), "objectives": objectives,
             "slot": active["slot"] if active else None, "timer": timer_snapshot(active),
             "receipt": player.quest_receipts.get(quest),
