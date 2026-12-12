@@ -94,6 +94,44 @@ reported `rewarded`. Read the journal to decide whether to turn in a quest.
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
 
+## Scripted quest scenes
+
+A conversation or spell can start a scripted scene. WoWCli reports
+`scene_started` and waits for your choice. It does not render the scene.
+Use `scene status` to see the active instances, scene and package IDs,
+position, transport, playback flags and whether skipping is allowed.
+
+For **They Grow Like Weeds** (30143), start outside a raid near Instructor
+Windblade in the Jade Forest. Check that option 0 asks about your serpent.
+
+```text
+quest-journal 30143
+gossip-open 58420
+gossip-choose 0
+scene status
+scene complete
+wait 1
+quest-journal 30143
+```
+
+Use `scene skip` to request cancellation when `skippable` is true.
+With several scenes active, specify the `instance_id` from `scene status`,
+for example `scene complete 2`. The client reports `select_instance`
+for an ambiguous choice, `not_skippable` for a protected scene, and
+`not_active` for an unknown or already handled instance.
+
+A `scene_result` of `sent` means the client sent the playback response.
+Check the quest or the character's position for the outcome. Some scripts
+grant credit only on completion. A server `scene_stopped` event can also
+follow a normal completion.
+
+On an isolated 18414 realm, two characters triggered scene 218 through this
+conversation. Completing and skipping each advanced objective 58572 from
+0/1 to 1/1 outside a raid. Inside a raid the same objective stayed at 0/1.
+Separately, test spells started scenes 77 and 79 together. Stopping 77 left
+79 active, and 79 rejected a skip. Completing scene 46 as Horde moved the
+character to Orgrimmar on map 1.
+
 ## Collect quest objects
 
 Use `use-go` to loot one object and `collect` for a target count in the

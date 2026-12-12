@@ -16,7 +16,7 @@ COMMAND_HELP = {
                "accept GIVER_ENTRY QUEST_ID", "abandon QUEST_ID [timeout=SECONDS]",
                "quest-offer GIVER_ENTRY QUEST_ID [go=1]", "quest-claim QUEST_ID [ITEM_ID]",
                "quest-share QUEST_ID", "quest-share-state", "quest-share-accept [QUEST_ID]",
-               "quest-share-decline [QUEST_ID]"],
+               "quest-share-decline [QUEST_ID]", "scene status | complete [INSTANCE_ID] | skip [INSTANCE_ID]"],
     "Character": ["character-stats", "inventory-state", "talents", "talent-learn TALENT_ID", "professions", "profession-specializations [SKILL_ID]", "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]", "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]",
                   "kill ENTRY [guid=GUID] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",
                   "cast SPELL_ID [GUID]",

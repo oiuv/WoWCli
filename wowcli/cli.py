@@ -66,7 +66,7 @@ from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast,
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import calendar, calendar_packets, game_error, instance_history, transfer_abort
+from wowcli.gameplay import calendar, calendar_packets, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -344,6 +344,7 @@ OPCODE_NAMES = {
     0x0ABA: "SMSG_AUTH_RESPONSE", 0x11C3: "SMSG_ENUM_CHARACTERS_RESULT",
     0x1C0F: "SMSG_LOGIN_VERIFY_WORLD", 0x1A8F: "SMSG_TIME_SYNC_REQUEST",
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
+    scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
     game_error.OPCODE: "SMSG_DISPLAY_GAME_ERROR",
     0x0433: "SMSG_BATTLEFIELD_STATUS", 0x122E: "SMSG_BATTLEFIELD_STATUS_QUEUED",
@@ -1255,6 +1256,7 @@ class WorldClient:
         self.tortos_observations = tortos.Observations()
         self.chess_progress = chess.Progress()
         self.joust_duel = joust_duel.Duel(UF_UNIT_FACTION)
+        self.scenes = scenes.Scenes()
         self.scenario = scenario.Scenario()
         self.proving_grounds = proving_grounds.ProvingGrounds()
         self.pvp_match = pvp.PvpMatch()
@@ -1772,6 +1774,11 @@ class WorldClient:
                 self.challenge_mode.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("challenge mode decode failed for 0x%04X: %s" % (op, exc))
+        elif op in (scenes.PLAY, scenes.CANCEL):
+            try:
+                self.scenes.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("scene decode failed for 0x%04X: %s" % (op, exc))
         elif op in scenario.REPLIES:
             try:
                 self.scenario.receive(self, op, ByteReader(body))
@@ -4323,6 +4330,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "zanvess":
         zanvess.execute(w, rest)
+        return
+    if verb == "scene":
+        w.scenes.execute(w, rest)
         return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
