@@ -55,7 +55,8 @@ high-seas climb
 row has its GUID, entry, position, interaction blocks and expected landing.
 `high-seas climb [ENTRY] [timeout=SECONDS]` uses the nearest match once.
 Move within five yards first. An unavailable or blocked object leaves the
-character in place. The two ladders with entry `216077` lead to different
+character in place. If a teammate is already using the net, wait for
+`in_use` to clear before trying again. The two ladders with entry `216077` lead to different
 decks. Check the coordinates in `landing` to distinguish them.
 
 `high_seas_progress` reports `boarded` after the character takes a seat.
@@ -67,6 +68,36 @@ On a local Horde run of scenario `654`, a player climbed net `216076`
 from the water after reclaiming a corpse. A second player tested both
 nets (`216076` and `216078`) and both ladders from prepared water-level
 positions. Each ride confirmed a seat on vehicle `67331` and the expected deck.
+
+#### Cross to the second ship
+
+After the first objective, inspect `transfers` and take the available
+ride. Characters in a group should go one at a time.
+
+```text
+high-seas status
+high-seas cross
+```
+
+`high-seas cross [ENTRY] [timeout=SECONDS]` walks to the selected transfer
+on the current deck, checks that it is still usable and requests a ride
+once. The timeout covers both walking and the ride. Use the final
+`high_seas_result` to decide whether to continue.
+
+- `transfer_unavailable` means the requested transfer is missing.
+- `approach_failed` can occur when the object is visible on another ship.
+- `boarding_unconfirmed` means no seat on the specific vehicle was observed.
+- `arrived` requires boarding, leaving and reaching the expected deck.
+
+On an isolated Horde run, entry `71331` appeared after the first stage.
+One character walked from 20.81 yards away and reached
+`2334.34,-4210.11,11.17` in 9.74 seconds. The position persisted after
+a fresh login. Using the original transfer from across the water returned
+`approach_failed` and left the character on the second ship.
+
+The tested realm announced scenario `182` in place of `239` after the
+first objective. On re-entry it reported stage zero again. Use the
+visible interactions to decide which route is currently open.
 
 ### Proving Grounds
 

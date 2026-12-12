@@ -105,6 +105,73 @@ class HighSeasRideTests(unittest.TestCase):
         self.play.objs[22].entry = 1
         self.assertEqual(self.call("climb")["status"], "boarding_unconfirmed")
 
+    def transfer(self):
+        self.world.spellclick = Mock()
+        self.play.face = Mock()
+        unit = self.play.objs[22] = SimpleNamespace(
+            guid=22, entry=71331, kind="unit", npc_flags=high_seas.SPELLCLICK, unit_flags=0,
+            alive=lambda: True, position=lambda: (2457.84, -4115.81, 20.84),
+        )
+        self.play.objects_of = lambda entry, kinds: [unit] if entry == unit.entry and "unit" in kinds else []
+        self.landing = (2334.34, -4210.11, 11.17)
+
+        def walk(goal, *args, **kwargs):
+            self.assertTrue(kwargs["require_path"])
+            self.world.pos = goal()
+            return "ok"
+        self.play.walk_to = Mock(side_effect=walk)
+        return unit
+
+    def test_transfer_walks_then_waits_for_the_selected_ride_and_destination(self):
+        unit = self.transfer()
+        self.assertTrue(self.call("status")["transfers"][0]["available"])
+        self.play.walk_to.assert_not_called()
+        self.assertEqual(self.call("cross 71331 timeout=30")["status"], "arrived")
+        self.play.walk_to.assert_called_once()
+        self.play.face.assert_called_once_with(unit.position())
+        self.world.spellclick.assert_called_once_with(unit.guid)
+        self.assertEqual(self.events[-2][1]["vehicle_guid"], str(unit.guid))
+
+    def test_transfer_must_be_selectable_before_and_after_walking(self):
+        unit = self.transfer()
+        unit.unit_flags = high_seas.NOT_SELECTABLE
+        self.assertFalse(self.call("status")["transfers"][0]["available"])
+        self.assertEqual(self.call("cross")["status"], "interaction_blocked")
+        self.play.walk_to.assert_not_called()
+        unit.unit_flags = 0
+
+        def lose_route(*args, **kwargs):
+            unit.npc_flags = 0
+            return "ok"
+
+        self.play.walk_to.side_effect = lose_route
+        self.assertEqual(self.call("cross")["status"], "transfer_unavailable")
+        self.world.spellclick.assert_not_called()
+
+    def test_failed_approach_or_another_deck_never_sends_a_click(self):
+        self.assertEqual(self.call("cross")["status"], "transfer_unavailable")
+        self.transfer()
+        self.play.walk_to.side_effect = lambda *args, **kwargs: "stuck"
+        self.assertEqual(self.call("cross")["status"], "approach_failed")
+        self.play.walk_to.side_effect = lambda *args, **kwargs: "ok"
+        self.assertEqual(self.call("cross")["status"], "out_of_range")
+        self.world.spellclick.assert_not_called()
+
+    def test_matching_entry_on_a_different_vehicle_does_not_count(self):
+        self.transfer()
+        self.play.objs[45] = SimpleNamespace(entry=71331)
+
+        def other(check, timeout, step):
+            self.play.vehicle, self.play.vehicle_guid, self.play.vehicle_seat = True, 45, 0
+            return check()
+
+        self.play._wait = other
+        self.assertEqual(self.call("cross")["status"], "boarding_unconfirmed")
+
+    def test_transfer_rejects_a_net_entry(self):
+        with self.assertRaises(ValueError):
+            self.call("cross 216076")
+
     def test_invalid_input(self):
         for args in ("", "status 1", "climb 1", "climb foo", "climb timeout=nan", "climb timeout=0"):
             with self.assertRaises(ValueError):
