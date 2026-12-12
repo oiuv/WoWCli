@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 from wowcli.cli import TrackedObject
 from wowcli.gameplay import specializations, talents
+from wowcli.gameplay.casting import CastConfirmation
 
 
 class SpecializationTests(unittest.TestCase):
@@ -65,3 +66,68 @@ class SpecializationTests(unittest.TestCase):
         self.assertEqual(self.command("specializations")["active_id"], 71)
         follow = self.command("loot-spec", "current")
         self.assertEqual((follow["status"], follow["mode"], follow["effective_id"]), ("selected", "current", 71))
+
+    def dual(self):
+        self.groups = (self.layout(71).groups[0], self.layout(73).groups[0])
+        play = self.world.play
+        play.talent_layout = talents.TalentLayout(0, self.groups)
+        play.known_spells.update({12294, 63644, 63645})
+        play.spellbook_seen = True
+        play.is_dead = play.in_combat = play.on_taxi = lambda: False
+        play.vehicle = play.pending_worldport = None
+        self.world.wild_battle = SimpleNamespace(active=False)
+        self.world.player_actions = SimpleNamespace(buttons={99: (12294, 0)}, state=1)
+        self.world.casts = CastConfirmation()
+        self.world.cast = Mock()
+        return play
+
+    def test_switch_requires_an_unlocked_inactive_group_and_usable_spell(self):
+        play = self.dual()
+        for args in [(), ("primary", "1"), ("2",), ("73",)]:
+            with self.assertRaisesRegex(ValueError, "spec-switch"):
+                self.command("spec-switch", *args)
+        self.assertEqual(self.command("spec-switch", "0")["status"], "already_active")
+        play.in_combat = lambda: True
+        self.assertEqual(self.command("spec-switch", "1")["status"], "character_unavailable")
+        play.known_spells.remove(63644)
+        self.assertEqual(self.command("spec-switch", "secondary")["status"], "spell_unavailable")
+        play.talent_layout = self.layout(71)
+        self.assertEqual(self.command("spec-switch", "secondary")["status"], "group_locked")
+        self.world.cast.assert_not_called()
+
+    def test_switch_waits_for_both_group_and_fresh_action_bar(self):
+        play = self.dual()
+        bar = self.world.player_actions
+
+        def wait(done, timeout):
+            play.talent_layout = talents.TalentLayout(1, self.groups)
+            self.assertFalse(done())  # An earlier switch left bar.state at 1.
+            bar.buttons, bar.state = None, 2
+            self.assertFalse(done())
+            play.known_spells.remove(12294)
+            play.known_spells.add(23922)
+            bar.buttons, bar.state = {}, 1
+            return done()
+
+        play._wait = wait
+        result = self.command("spec-switch", "secondary")
+        self.world.cast.assert_called_once_with(63644, sequence=2)
+        self.assertEqual((result["status"], result["active_group"], result["active_id"]), ("switched", 1, 73))
+        self.assertTrue(result["action_bar_refreshed"])
+        self.assertEqual((result["learned_spell_ids"], result["removed_spell_ids"]), ([23922], [12294]))
+
+        play._wait = lambda done, timeout: done()
+        result = self.command("spec-switch", "primary")
+        self.world.cast.assert_called_with(63645, sequence=3)
+        self.assertEqual(result["status"], "unconfirmed")
+        self.assertFalse(result["action_bar_refreshed"])
+
+    def test_switch_rejection_reports_reason_and_actual_group(self):
+        self.dual()
+
+        def reject(spell, *, sequence):
+            self.world.casts.receive_failure(struct.pack("<IIB", spell, 42, sequence))
+
+        self.world.cast.side_effect = reject
+        result = self.command("spec-switch", "1")
+        self.assertEqual((result["status"], result["cast"]["reason"], result["active_group"]), ("rejected", 42, 0))

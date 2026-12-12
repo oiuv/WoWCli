@@ -10,6 +10,7 @@ SET_ACTION_BUTTON = 0x1F8C
 SLOT_COUNT = 132
 SPELL_BUTTON = 0
 ITEM_BUTTON = 0x80
+LOADED_FOR_SPEC_CHANGE = 1
 CLEAR_FOR_SPEC_CHANGE = 2
 
 COMMANDS = {"spellbook", "action-bar", "action-set", "action-clear", "action-cast"}

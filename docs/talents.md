@@ -113,6 +113,7 @@ a paladin retained Double Jeopardy in slot 3.
 | --- | --- |
 | `specializations` | List the class's specialization IDs, names, roles, and descriptions. Show the combat and loot specializations reported by the realm. |
 | `spec-select ID_OR_NAME` | Choose a combat specialization for an unassigned talent group once the character reaches level 10. |
+| `spec-switch primary\|secondary\|0\|1` | Switch to an unlocked group and wait for its action bar. |
 | `loot-spec [current\|ID_OR_NAME]` | View the personal loot setting, pin one specialization, or follow the active combat specialization with `current`. |
 
 WoWCli uses `ChrSpecialization.dbc` to match the character's class,
@@ -128,6 +129,43 @@ The loot preference sends the specialization ID through
 The `loot_spec` event distinguishes the fixed preference from the effective
 specialization when the loot setting follows combat. The `spec [TAB]`
 command still accepts the original zero-based tab.
+
+## Switch talent groups
+
+Read `specializations.groups` first. A character with just one group
+receives `group_locked` when requesting the second. Visit the class
+trainer and use [gossip](gossip.md) to inspect the dual specialization
+option and its price. Selecting the option spends the fee. Check for a
+second group before switching.
+
+```text
+specializations
+spec-switch secondary
+talents
+spec-select 73
+talent-learn 16035
+action-bar 99
+action-set 99 23922
+spec-switch primary
+action-bar 99
+spec-switch secondary
+action-bar 99
+```
+
+This example sets up a warrior's empty secondary group as Protection.
+Use `primary` or `0` for the first group and `secondary` or `1` for the
+second. Check that the button is free before assigning Shield Slam.
+The `spec_switch` event reports `switched` when both the requested talent
+group and a fresh action bar arrive. Check `learned_spell_ids` and
+`removed_spell_ids` for changes to the spellbook. These lists can be
+empty when two groups share abilities. Repeating the active group returns
+`already_active`. After an `unconfirmed` response, inspect
+`specializations` and `action-bar` before issuing another switch.
+
+On the isolated realm a warrior switched between Arms and Protection,
+and a paladin switched between Retribution and Holy. Both characters
+kept their group-specific talents and glyphs. Button 99 and its spell
+matched the active group after each switch and after logging back in.
 
 ## Live check
 

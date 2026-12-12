@@ -2,10 +2,13 @@
 
 import struct
 
+from wowcli.gameplay import spellbook, talent_changes
 from wowcli.session import emit_data
 
 
-COMMANDS = {"specializations", "spec-select", "loot-spec"}
+COMMANDS = {"specializations", "spec-select", "spec-switch", "loot-spec"}
+GROUP_NAMES = {"primary": 0, "secondary": 1, "0": 0, "1": 1}
+SWITCH_SPELLS = (63645, 63644)
 SELECT_PRIMARY, SET_LOOT_SPECIALIZATION = 0x06C6, 0x1260
 MINIMUM_LEVEL = 10
 DEFAULT_DAMAGE_TAB = {1: 0, 2: 2, 3: 0, 4: 0, 5: 2, 6: 1, 7: 0, 8: 0, 9: 0, 10: 1, 11: 0}
@@ -78,6 +81,56 @@ def select_primary(world, level_field, tab, expected):
                 learned_spell_ids=sorted(world.play.known_spells - before))
 
 
+def switch_group(world, requested):
+    play = world.play
+    layout = play.talent_layout
+    spell = SWITCH_SPELLS[requested]
+    result = {"requested_group": requested, "previous_group": layout.active_group, "spell_id": spell,
+              "active_group": layout.active_group, "active_id": active_specialization(layout) or None}
+    if requested >= len(layout.groups):
+        return dict(result, status="group_locked")
+    if requested == layout.active_group:
+        return dict(result, status="already_active")
+    if not play.spellbook_seen or world.player_actions.buttons is None:
+        raise ValueError("wait for the spellbook and action bar")
+    if spell not in play.known_spells:
+        return dict(result, status="spell_unavailable")
+    if not talent_changes.available(world):
+        return dict(result, status="character_unavailable")
+
+    # ActivateSpec clears the bar, updates the spellbook and talent layout,
+    # then sends the saved buttons. An empty, freshly loaded bar is valid.
+    bar = world.player_actions
+    prior_buttons = bar.buttons
+    prior_spells = set(play.known_spells)
+
+    def refreshed():
+        return (bar.state == spellbook.LOADED_FOR_SPEC_CHANGE and
+                bar.buttons is not None and bar.buttons is not prior_buttons)
+
+    def finished():
+        if world.casts.result and world.casts.result["status"] == "rejected":
+            return True
+        current = play.talent_layout
+        return (current is not None and current is not layout and
+                current.active_group == requested and refreshed())
+
+    with world.casts.expect(spell=spell) as sequence:
+        world.cast(spell, sequence=sequence)
+        confirmed = play._wait(finished, 12.0)
+        reply = world.casts.result
+    if reply and reply["status"] == "rejected":
+        status = "rejected"
+    else:
+        status = "switched" if confirmed else "unconfirmed"
+    current = play.talent_layout
+    return dict(result, status=status, cast=reply, cast_sequence=sequence,
+                active_group=current.active_group if current else None,
+                active_id=active_specialization(current) or None, action_bar_refreshed=refreshed(),
+                learned_spell_ids=sorted(play.known_spells - prior_spells),
+                removed_spell_ids=sorted(prior_spells - play.known_spells))
+
+
 def legacy_select(world, level_field, args):
     if len(args) > 1:
         raise ValueError("usage: spec [TAB]")
@@ -99,6 +152,11 @@ def execute(world, level_field, loot_field, command, args):
     layout = world.play.talent_layout
     if player is None or layout is None:
         raise ValueError("talent state has not arrived from the realm")
+    if command == "spec-switch":
+        if len(args) != 1 or args[0].casefold() not in GROUP_NAMES:
+            raise ValueError("usage: spec-switch primary|secondary|0|1")
+        emit_data(world, "spec_switch", switch_group(world, GROUP_NAMES[args[0].casefold()]))
+        return
     choices = class_choices(world)
     if command == "specializations":
         if args:
