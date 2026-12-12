@@ -50,7 +50,7 @@ def _observation(world, route, now):
               "sample_position": obj.pos, "sample_progress_ms": progress, "sample_age_seconds": round(elapsed, 2),
               "sample_dock_node": sample_dock.node.index if sample_dock else None, "estimated_progress_ms": phase}
     if route.track is not None:
-        if route.entry == SPEAR_OF_DUROTAR:
+        if route.entry == SPEAR_OF_DUROTAR or route.patrol_map is not None:
             result["estimated_map_id"] = route.track.map_at(phase)
         position, heading = route.track.pose(phase)
         result.update(estimated_position=position, estimated_heading=heading)
@@ -90,7 +90,7 @@ def passenger_frame(world):
     if route is None:
         return None
     observed = _observation(world, route, time.monotonic())
-    if observed.get("estimated_map_id", route.docks[0].node.map_id) != world.map_id:
+    if not route.on_map(world.map_id) or observed.get("estimated_map_id", world.map_id) != world.map_id:
         return None
     return PassengerFrame(obj.guid, observed["estimated_position"], observed["estimated_heading"])
 
@@ -107,7 +107,7 @@ def snapshot(world, routes, entry=None):
     for route in routes:
         if entry is not None and route.entry != entry:
             continue
-        if entry is None and world.map_id not in {dock.node.map_id for dock in route.docks}:
+        if entry is None and not route.on_map(world.map_id):
             continue
         observed = _observation(world, route, now)
         phase = observed.get("estimated_progress_ms")
@@ -142,6 +142,8 @@ def snapshot(world, routes, entry=None):
         row = {"entry": route.entry, "spawn_id": route.spawn_id, "name": route.name,
                "ship_name": route.ship_name, "period_ms": route.period_ms,
                "observation": observed, "docks": docks}
+        if route.patrol_map is not None:
+            row.update(continuous=True, map_id=route.patrol_map)
         ship = ICECROWN_AIRSHIPS.get(route.entry)
         if ship and route.track and route.display_id == ship.model:
             row.update(boarding_method="flying_mount", required_faction=ship.faction, onboard_npcs=[ship.npc])

@@ -563,6 +563,9 @@ def execute(world, args):
     if world.pos is None or play.pending_worldport is not None or play.is_dead() or play.on_taxi() or play.vehicle:
         _report(world, route, "character_unavailable")
         return
+    if route.patrol_map is not None:
+        _report(world, route, "no_scheduled_docks")
+        return
     if selector.startswith("quest="):
         _take_quest_voyage(world, route, selector, timeout)
         return

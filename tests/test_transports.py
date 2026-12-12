@@ -18,6 +18,58 @@ def node(index, map_id, x, flags=0, delay=0):
 
 
 class TransportScheduleTests(unittest.TestCase):
+    def test_patrol_uses_a_speed_reference_without_a_dock_or_a_pause(self):
+        nodes = [node(0, 0, -20), node(1, 0, 0, delay=15), node(2, 0, 20),
+                 node(3, 0, 40), node(4, 0, 60)]
+        period, docks = _schedule(nodes, 10, 2)
+        self.assertGreater(period, 0)
+        self.assertFalse(docks)
+        track = build_track(nodes, 10, 2)
+        self.assertEqual(track.timing[0][:2], (0, 0))
+        self.assertAlmostEqual(track.pose(1_000)[0][0], 1.0)
+        self.assertEqual(track.pose(period + 1_000), track.pose(1_000))
+        self.assertEqual(_schedule([], 10, 2), (0, ()))
+
+    def test_patrol_requires_the_known_template_path_model_and_map(self):
+        row = dict(spawn_id=15, entry=207227, name="Krazzworks", ship_name="Zeppelin",
+                   path_id=2600, display_id=3031, speed=15, acceleration=8)
+        paths = [dict(row, **change) for change in ({}, {"path_id": 20}, {"entry": 1}, {"display_id": 1})]
+        nodes = [node(i, 0, i * 25) for i in range(5)]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "travel-transports.json"
+            path.write_text(json.dumps({"routes": paths}), encoding="utf-8")
+            with patch("wowcli.transport_data.path_nodes", return_value={2600: nodes, 20: nodes}):
+                route, = load_routes(path, None)
+            with patch("wowcli.transport_data.path_nodes", return_value={2600: [node(i, 1, i) for i in range(5)]}):
+                self.assertEqual(load_routes(path, None), ())
+        self.assertEqual((route.entry, route.display_id, route.patrol_map), (207227, 3031, 0))
+        self.assertEqual(route.track.period_ms, route.period_ms)
+        self.assertFalse(list(transport_ride.ride_legs([route])))
+
+    def test_patrol_observation_map_filter_and_passenger_projection(self):
+        track = build_track([node(i, 646, 10 * i) for i in range(6)], 7, 10)
+        route = Route(24, 204018, "Patrol", "Ship", 8254, track.period_ms, (), track=track, patrol_map=646)
+        play = SimpleNamespace(objs={}, vehicle=None)
+        world = SimpleNamespace(map_id=0, play=play, client_catalog=SimpleNamespace(transport_routes=[route]))
+        self.assertFalse(transports.snapshot(world, [route]))
+        row, = transports.snapshot(world, [route], route.entry)
+        self.assertEqual(row["observation"], {"status": "unobserved"})
+        self.assertTrue(row["continuous"])
+        self.assertEqual((row["map_id"], row["docks"]), (646, []))
+        boat = SimpleNamespace(kind="go", guid=0x1FC0000000000018, entry=route.entry, pos=(10, 0, 0),
+                               transport_progress=(0, 100.0))
+        play.objs[boat.guid] = boat
+        world.on_transport, world.transport_guid, world.transport_local = True, boat.guid, (0, 0, 0)
+        with patch.object(transports.time, "monotonic", return_value=101.0):
+            self.assertIsNone(transports.passenger_frame(world))
+            world.map_id = 646
+            observed = transports.snapshot(world, [route])[0]["observation"]
+            self.assertIsNone(observed["sample_dock_node"])
+            self.assertEqual(observed["sample_position"], boat.pos)
+            self.assertEqual(observed["estimated_position"], track.pose(1_000)[0])
+            self.assertEqual(observed["estimated_map_id"], 646)
+            self.assertEqual(transports.passenger_frame(world).guid, boat.guid)
+
     def test_track_pose_respects_dwell_acceleration_and_cycle(self):
         nodes = [node(0, 628, -20), node(1, 628, 0, 2, 2), node(2, 628, 20),
                  node(3, 628, 40, 2, 3), node(4, 628, 60)]

@@ -25,6 +25,14 @@ ICECROWN_AIRSHIPS = {
 }
 
 
+# (entry, taxi path, display) -> map. These ships have no boarding windows.
+PATROL_MAPS = {
+    (207227, 2600, 3031): 0,     # Krazzworks attack zeppelin
+    (203730, 2216, 10308): 0,    # Horde submarine at the Abyssal Maw
+    (204018, 2222, 8254): 646,   # Alliance gunship in Deepholm
+}
+
+
 FILENAME = "travel-transports.json"
 SPEAR_OF_DUROTAR = 203626
 DUROTAR_PIER = (-2., 1.1, -17.674)
@@ -112,6 +120,10 @@ class Route:
     docks: tuple[Dock, ...]
     local: bool = False
     track: 'TransportTrack | None' = field(default=None, compare=False, repr=False)
+    patrol_map: int | None = None
+
+    def on_map(self, map_id):
+        return self.patrol_map == map_id or any(dock.node.map_id == map_id for dock in self.docks)
 
 
 def world_point(dock, local):
@@ -212,9 +224,10 @@ def _time_to_stop(from_stop, until_stop, speed, acceleration):
 
 def _timing(frames, speed, acceleration):
     count = len(frames)
-    stops = [i for i, (node, _, _, _) in enumerate(frames) if node.flags == 2]
-    if not stops:
+    if not frames:
         return ()
+    # TransportMgr uses frame zero as the speed reference on an uninterrupted loop.
+    stops = [i for i, (node, _, _, _) in enumerate(frames) if node.flags == 2] or [0]
     stop_indices = set(stops)
     acceleration_dist = speed * speed / (2 * acceleration)
     after_stop, before_stop = [0.0] * count, [0.0] * count
@@ -253,7 +266,7 @@ def _timing(frames, speed, acceleration):
         if i and not frames[i-1][1]:
             elapsed += times[i-1] - (0.0 if i in stop_indices else times[i])
         arrival = int(elapsed * 1000)
-        if i in stop_indices:
+        if node.flags == 2:
             elapsed += node.delay
         timing.append((arrival, int(elapsed * 1000), after_stop[i], before_stop[i], time_from[i], times[i]))
     return timing
@@ -483,7 +496,14 @@ def load_routes(path, table, animation=None):
         nodes = paths.get(row["path_id"], ())
         key = row["entry"], row["path_id"]
         period, docks = _schedule(nodes, row["speed"], row["acceleration"], station_names=ROUTE_STATIONS.get(key))
-        if period and len(docks) > 1:
+        patrol = PATROL_MAPS.get((*key, row["display_id"]))
+        if patrol is not None:
+            if docks or not period or any(node.map_id != patrol for node in nodes):
+                continue
+            track = build_track(nodes, row["speed"], row["acceleration"])
+            routes.append(Route(row["spawn_id"], row["entry"], row["name"], row["ship_name"],
+                                row["display_id"], period, (), track=track, patrol_map=patrol))
+        elif period and len(docks) > 1:
             name = ROUTE_NAMES.get(key, row["name"])
             track = None
             ship = ICECROWN_AIRSHIPS.get(row["entry"])

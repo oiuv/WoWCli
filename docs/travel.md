@@ -1516,6 +1516,29 @@ for the realm's rescue scene. A successful `transport_ride_result`
 reports both `status=arrived` and the quest status beside Erunak.
 The command leaves the quest ready to turn in.
 
+### Ships without scheduled stops
+
+Use `transports` to list patrols on the current map. To look up one ship
+from any map, pass its entry.
+
+| Command | Patrol | Map | Period |
+| --- | --- | --- | --- |
+| `transports 204018` | Alliance gunship in Deepholm | 646 | 177.974 s |
+| `transports 207227` | Krazzworks attack zeppelin | 0 | 72.376 s |
+| `transports 203730` | Horde submarine at the Abyssal Maw | 0 | 106.769 s |
+
+These routes have `continuous=true` and an empty `docks` list. They provide
+no scheduled links for `travel-route`. A request to wait for a dock returns
+`no_scheduled_docks` immediately. When `observation.status` is `observed`,
+compare `sample_position` at `sample_progress_ms` with the current
+`estimated_position` and `estimated_heading`. Without an observation the
+client still lists the route and period and omits the moving position.
+
+In an isolated 18414 realm, two ordinary characters entered the two maps
+three times. At each of the nine server progress samples the reconstructed
+position was within 0.01 yards of the reported ship origin. Estimates between
+samples also depend on network delay and the realm clock.
+
 ### The Spear of Durotar
 
 The Horde air fleet leaves Southern Rocketway Terminus in Azshara.
