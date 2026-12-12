@@ -61,7 +61,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -9286,7 +9286,7 @@ class PlayState:
 
     def accept(self, verb, args, entry, qid, kv):
         st = self.quest_status(qid)
-        if st in ("incomplete", "complete"):
+        if st in quest_acceptance.IN_LOG:
             session.emit_data(self.w, "quest_accept_result", {"quest": qid, "status": "already_in_log", "quest_status": st})
             self.ok(verb, args, "already-in-log")
             return
@@ -9294,28 +9294,13 @@ class PlayState:
         stuck_s = float(kv.get("stuck", 30))
         npc = self.goto_object(verb, args, entry, ("go",) if is_go else ("unit",), float(kv.get("range", 3.5)),
                                float(kv.get("timeout", 300)), stuck_s, quest=qid)
-        for attempt in range(3):
-            self.quest_details = None
-            self.quest_invalid = None
-            if is_go:
-                self.w.gameobject_use(npc.guid)
-            else:
-                self.face(npc.position())
-                self.questgiver_hello(npc.guid)
-            self._wait(lambda: self.w.gossip is not None or self.quest_details is not None, 3.0)
-            if self.quest_details != qid:
-                self.questgiver_query(npc.guid, qid)
-                self._wait(lambda: self.quest_details == qid or self.quest_invalid is not None, 5.0)
-            if self.quest_status(qid) not in ("incomplete", "complete"):
-                self.w.quest_accept(qid, npc.guid)
-            if self._wait(lambda: self.quest_status(qid) in ("incomplete", "complete"), 8.0):
-                session.emit_data(self.w, "quest_accept_result", {"quest": qid, "status": "accepted",
-                                                                 "quest_status": self.quest_status(qid)})
-                self.ok(verb, args, "state=%s" % self.quest_state_str(qid))
-                return
-            if self.quest_invalid is not None:
-                break
-        self.stuck(verb, args, "accept-failed%s" % (" invalid=%d" % self.quest_invalid[1] if self.quest_invalid else ""), qid)
+        result = quest_acceptance.request(self, npc, qid, is_go)
+        session.emit_data(self.w, "quest_accept_result", result)
+        if result["status"] == "accepted":
+            self.ok(verb, args, "state=%s" % self.quest_state_str(qid))
+            return
+        reason = result.get("reason", result["status"])
+        self.stuck(verb, args, f"accept-failed {reason}", qid)
 
     def choose_reward(self, verb, args, guid, qid, index):
         offer = self.offer

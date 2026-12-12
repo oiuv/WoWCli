@@ -34,6 +34,34 @@ When `data/dbc/AreaTrigger.dbc` is available, normal walking reports entering an
 area triggers to the realm. A quest POI indicates the area to explore. Walk through the
 actual trigger and check the quest log for progress.
 
+## Accept a quest
+
+Use `accept GIVER_ENTRY QUEST_ID` for an NPC or `accept-go OBJECT_ENTRY QUEST_ID`
+for a board or other quest object. Watch `quest_accept_result` after the
+interaction. `quest_status` is the current journal state.
+
+| Status | What to do |
+| --- | --- |
+| `accepted` | Check `quest_status`. A scripted quest can already be `complete`. |
+| `already_in_log` | Continue the current quest. No new request was sent. |
+| `rejected` | Read `stage` (`open`, `query` or `accept`), `reason` and `reason_code` before trying again. |
+| `unconfirmed` | The journal did not confirm acceptance and no refusal arrived. Check `quest-journal QUEST_ID`. |
+
+A refusal stops further requests immediately. `reason_code` is the numeric
+value from the realm. Code 0 means `unspecified`. A full quest log has
+its own packet, so `reason` is `quest_log_full` and the code is null.
+Rejected and unconfirmed attempts retain the command's failure exit code 3.
+
+On an isolated 18414 realm, Adarrah refused `accept 44833 27003` at the
+query stage with code 0. The same character accepted the Uldum lead-in
+with `accept-go 206294 28558` in Stormwind and handed it in with
+`turnin 44833 28558` in Tanaris. The next `accept 44833 27003` teleported
+the character into Uldum. The script completed Easy Money directly.
+The journal showed `complete` with the caravan counter still at 0/1.
+`turnin 46873 27003` confirmed the reward. Retrying either quest after
+the reward produced code 13 (`already_on_quest`) even though the journal
+reported `rewarded`. Read the journal to decide whether to turn in a quest.
+
 ## Quest journal and rewards
 
 - `quest-journal` lists active quests, their status and current objective counts.
