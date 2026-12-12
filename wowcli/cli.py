@@ -1235,6 +1235,7 @@ class WorldClient:
         self.melee_log = []
         self.last_attack_guid = None
         self.attackstop_t = 0.0
+        self.pet_attack_stop = None
         self._cast_fail_last = None
         self.wild_battle = pet_battle.WildBattle()
         self.hunter_pets = hunter_pets.HunterPets()
@@ -2301,10 +2302,11 @@ class WorldClient:
             self._parse_resurrect_request(body)
         elif op == SMSG_SUMMON_REQUEST:
             self._parse_summon_request(body)
-        elif op == 0x12AF and body:
-            # SMSG_ATTACKSTOP: a stun / knock-down stops this character's own auto-attack server-side; remember it so the
-            # fight sends CMSG_ATTACKSWING again (a raptor's Head Butt left a warrior swinging at nothing for the rest of the fight)
-            self.attackstop_t = time.time()
+        elif op == combat_log.ATTACK_STOP and body:
+            try:
+                combat_log.receive_attack_stop(self, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("attack stop decode failed: %s" % exc)
         elif op == SMSG_SPELLNONMELEEDAMAGELOG:
             # a spell hit on (or by) this character - logged, and counted as a hit in melee_log so attackers() /
             # hit_by() see a caster whose target field never showed this character (four Smashes, no pull-back)
@@ -4805,6 +4807,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise SystemExit(str(exc)) from None
         return
 
+    if verb == "pet-stop":
+        session.emit_data(w, "pet_stop", pet_actions.stop_attack(w, packed_guid, UF_UNIT_TARGET, rest))
+        return
     if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS or verb in pet_actions.COMMANDS:
         fields = (UF_UNIT_SUMMON, UF_UNIT_PET_NUMBER, UF_UNIT_LEVEL, UF_UNIT_NPC_FLAGS)
         if verb in pet_actions.COMMANDS:

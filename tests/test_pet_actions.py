@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli import cli
+from wowcli.gameplay import combat_log
 from wowcli.gameplay.control_bar import ControlBar
 
 
@@ -26,6 +27,43 @@ class PetActionTests(unittest.TestCase):
     def command(self, line):
         cli.run_verb(self.world, None, line, strict=True)
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_stop_requires_a_fresh_stop_from_the_controlled_pet_and_target(self):
+        self.world.char_guid = 17
+        self.world.attackstop_t = 0.0
+        self.world.pet_attack_stop = (21, 42, True)
+        self.play.objs = {21: SimpleNamespace(alive=lambda: True, u64=lambda field: 42)}
+
+        def wait(check, seconds):
+            self.assertFalse(check())
+            for actor, victim in ((22, 42), (21, 43), (21, 42)):
+                wire = bytes([0, 0x21, 0, victim ^ 1, actor ^ 1])
+                combat_log.receive_attack_stop(self.world, cli.ByteReader(wire))
+                self.assertEqual(check(), (actor, victim) == (21, 42))
+                self.assertEqual(self.world.attackstop_t, 0.0)
+            return check()
+
+        self.play._wait = wait
+        row = self.command("pet-stop")
+        self.world.send_packet.assert_called_once_with(0x065B, bytes([8, 20]))
+        self.assertEqual(row, {"status": "stopped", "pet_guid": "21", "target_guid": "42", "target_dead": False})
+        combat_log.receive_attack_stop(self.world, cli.ByteReader(bytes.fromhex("0021002b10")))
+        self.assertGreater(self.world.attackstop_t, 0)
+        with self.assertRaises(ValueError):
+            combat_log.receive_attack_stop(self.world, cli.ByteReader(bytes.fromhex("0021002b1001")))
+
+    def test_stop_idle_pet_or_vehicle_sends_nothing_and_timeout_is_not_success(self):
+        self.play.objs = {21: SimpleNamespace(alive=lambda: True, u64=lambda field: 0)}
+        self.assertEqual(self.command("pet-stop")["status"], "idle")
+        self.play.vehicle = True
+        self.assertEqual(self.command("pet-stop")["status"], "not_controlled")
+        self.play.vehicle = False
+        with self.assertRaises(ValueError):
+            self.command("pet-stop 42")
+        self.world.send_packet.assert_not_called()
+        self.play.objs[21].u64 = lambda field: 42
+        self.assertEqual(self.command("pet-stop")["status"], "unconfirmed")
+        self.world.send_packet.assert_called_once()
 
     def test_spellbook_includes_unassigned_spells_and_autocast_states(self):
         result = self.command("pet-spells")

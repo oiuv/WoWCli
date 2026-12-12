@@ -428,6 +428,7 @@ its last position, so a later verb for the same entry walks back there.
 | `combat-pet`, [`pet-spells [SPELL_ID\|NAME]`](docs/hunter-pets.md#inspect-pet-spells), `hunter-pets`, [`hunter-spec`](docs/hunter-pets.md#choose-a-pet-specialization), `hunter-tame ENTRY`, `hunter-call SLOT`, `hunter-dismiss` | Inspect, tame, call, and dismiss hunter pets. [Hunter pet commands](docs/hunter-pets.md) |
 | `hunter-rename NAME`, `hunter-mend`, `hunter-revive`, `hunter-abandon PET_ID confirm=1` | Rename, heal, revive, or permanently abandon the active hunter pet. |
 | `stable-list NPC_ENTRY`, `stable-move NPC_ENTRY PET_ID SLOT` | Read the hunter's stable and move or swap pets between slots. |
+| [`pet-stop`](docs/hunter-pets.md#stop-an-attack) | Stop the controlled pet's current attack and check the attacker and target in the reply. |
 | `pet-attack [target=ENTRY]`, `pet-follow`, `pet-stay` | Pet or charm commands through `CMSG_PET_ACTION`. With no `target=`, `pet-attack` attacks what is attacking you. |
 | `vehicle-state` | Shows the vehicle, seat, movement control, and observed actions. |
 | `vehicle-seats [GUID]` | Shows defined seats and observed passengers for your vehicle or a visible one. |

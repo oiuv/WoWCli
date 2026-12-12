@@ -226,7 +226,7 @@ COMMAND_HELP = {
                     "hunter-dismiss", "hunter-rename NAME", "hunter-mend", "hunter-revive",
                     "hunter-abandon PET_ID confirm=1", "stable-list NPC_ENTRY",
                     "stable-move NPC_ENTRY PET_ID active:N|stable:N",
-                    "pet-attack [target=ENTRY]", "pet-cast SLOT|SPELL [target=ENTRY|at=X,Y,Z]", "pet-follow",
+                    "pet-attack [target=ENTRY]", "pet-stop", "pet-cast SLOT|SPELL [target=ENTRY|at=X,Y,Z]", "pet-follow",
                     "pet-stay", "pet-passive", "pet-defensive", "pet-assist"],
     "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-training", "pet-train NPC_ENTRY",
                     "pet-heal", "pet-bandage [ITEM_GUID]", "pet-stable-heal NPC_ENTRY",

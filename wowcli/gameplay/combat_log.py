@@ -10,7 +10,35 @@ from wowcli.session import emit_data
 
 HEAL, PERIODIC, PARTY_KILL = 0x09FB, 0x0CF2, 0x048A
 SPELL_EXECUTE = 0x00D8
+ATTACK_STOP = 0x12AF
 TYPES = {"damage", "heal", "kill", "summon"}
+
+
+def receive_attack_stop(world, reader):
+    attacker, victim = PacketGuid(), PacketGuid()
+    victim.masks(reader, (5, 6))
+    attacker.masks(reader, (3, 6, 7, 2, 5))
+    victim.masks(reader, (4,))
+    dead = bool(reader.read_bit())
+    victim.masks(reader, (3, 0, 2, 7))
+    attacker.masks(reader, (4, 1, 0))
+    victim.masks(reader, (1,))
+    victim.seqs(reader, (0, 3, 5, 2))
+    attacker.seqs(reader, (0, 6, 3))
+    victim.seqs(reader, (4,))
+    attacker.seqs(reader, (1, 4))
+    victim.seqs(reader, (6,))
+    attacker.seqs(reader, (5, 7, 2))
+    victim.seqs(reader, (1, 7))
+    source = attacker.value()
+    if reader.remaining() or not source:
+        raise ValueError("invalid attack stop")
+    # Nearby attacks share this broadcast. Only our own stop should restart
+    # the player's swing loop after a stun.
+    if source == world.char_guid:
+        world.attackstop_t = time.time()
+    elif source == world.play.controlled_guid():
+        world.pet_attack_stop = (source, victim.value(), dead)
 
 
 def decode_heal(reader):

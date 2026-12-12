@@ -8,10 +8,35 @@ from wowcli.session import emit_data
 
 COMMANDS = {"pet-spells", "pet-autocast", "pet-bar"}
 SET_ACTION = 0x12E9
+STOP_ATTACK = 0x065B
 SET_AUTOCAST = 0x06F0
 REQUEST_PET_INFO = 0x135B
 PASSIVE, DISABLED, ENABLED = 0x01, 0x81, 0xC1
 SPELL_TYPES = {PASSIVE, DISABLED, ENABLED}
+
+
+def stop_attack(world, pack, target_field, args):
+    if args:
+        raise ValueError("usage: pet-stop")
+    play = world.play
+    guid = play.controlled_guid()
+    if not guid or play.vehicle:
+        return {"status": "not_controlled" if play.vehicle else "no_pet"}
+    pet = play.objs.get(guid)
+    if pet is None or not pet.alive():
+        return {"status": "not_active", "pet_guid": str(guid)}
+    target = pet.u64(target_field)
+    if not target:
+        return {"status": "idle", "pet_guid": str(guid), "target_guid": None}
+
+    def observed():
+        return world.pet_attack_stop is not None and world.pet_attack_stop[:2] == (guid, target)
+
+    world.pet_attack_stop = None
+    world.send_packet(STOP_ATTACK, pack(guid, (7, 5, 1, 6, 0, 2, 4, 3), (2, 5, 0, 4, 1, 7, 6, 3)))
+    stopped = play._wait(observed, 3.0)
+    return {"status": "stopped" if stopped else "unconfirmed", "pet_guid": str(guid),
+            "target_guid": str(target), "target_dead": world.pet_attack_stop[2] if stopped else None}
 
 
 def refresh(world, fields):

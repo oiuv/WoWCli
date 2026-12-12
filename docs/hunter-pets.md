@@ -6,6 +6,7 @@ name and slot come from the observed pet roster.
 
 | Command | Use |
 | --- | --- |
+| `pet-stop` | Stop the pet's current attack without changing its reaction mode. |
 | `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
 | `pet-autocast SPELL_ID on\|off` | Enable or disable automatic casting for a learned pet spell. |
 | `pet-bar [SLOT SPELL_ID\|clear]` | Inspect or change slots 4 to 7. |
@@ -26,6 +27,20 @@ The list returned by `stable-list` has the permanent pet IDs used by `stable-mov
 Each hunter has up to five active slots, unlocked by the Call Pet spells, and 50 stable slots.
 When moving a summoned pet into the stable, the server dismisses that pet.
 Re-read the roster with `hunter-pets` or `stable-list` after an unconfirmed action.
+
+## Stop an attack
+
+Use `pet-stop` when the pet is attacking the wrong target. The `pet_stop`
+event reports `stopped` only after the realm broadcasts a stop matching both
+the controlled pet and its previous target. Check `target_dead` to see
+whether that target was already dead. An idle pet returns `idle` without
+sending a packet. A missing reply returns `unconfirmed`.
+
+The pet can acquire another target. To keep it away from combat,
+use `pet-passive` and `pet-follow`. On an isolated 18414 realm a hunter
+ordered a passive boar to attack training dummy 31146, then ran `pet-stop`.
+The reply identified the boar and the living dummy. A second call returned
+`idle`. A warrior without a pet received `no_pet`.
 
 ## Inspect pet spells
 
