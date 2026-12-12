@@ -8,6 +8,43 @@ from wowcli.gameplay import quests
 
 
 class QuestObservationTests(unittest.TestCase):
+    def quest_giver(self):
+        npc = SimpleNamespace(guid=12)
+        player = SimpleNamespace(goto_object=Mock(return_value=npc), questgiver_hello=Mock(),
+                                 offer=None, request_items=None)
+        return quests.QuestDiscovery(Mock()), SimpleNamespace(play=player)
+
+    def test_single_turnin_window_is_a_quest_and_keeps_the_offer_available(self):
+        discovery, world = self.quest_giver()
+        for attr, window, extra in (("offer", "quest_reward", {}),
+                                    ("request_items", "quest_request_items", {"can_complete": False}),
+                                    ("request_items", "quest_request_items", {"can_complete": True})):
+            with self.subTest(window=window, **extra):
+                record = {"quest": 5, "title": "Sample", "giver_guid": "12", "items": [], **extra}
+                setattr(world.play, attr, record.copy())
+
+                def receive(ready, timeout):
+                    self.assertFalse(ready())
+                    setattr(world.play, attr, record)
+                    self.assertTrue(ready())
+
+                world.play._wait = receive
+                self.assertEqual(discovery.list_at(world, 197),
+                                 [{"quest": 5, "title": "Sample", "window": window, **extra}])
+                self.assertIs(getattr(world.play, attr), record)
+
+    def test_quest_list_ignores_old_windows_and_new_replies_from_another_npc(self):
+        discovery, world = self.quest_giver()
+        world.play.offer = {"quest": 5, "title": "Old", "giver_guid": "12"}
+
+        def receive(ready, timeout):
+            world.play.request_items = {"quest": 5, "title": "Other", "giver_guid": "13"}
+            self.assertFalse(ready())
+
+        world.play._wait = receive
+        with self.assertRaisesRegex(ValueError, "no quest dialog"):
+            discovery.list_at(world, 197)
+
     def test_poi_keeps_signed_coordinates_and_turn_in_index(self):
         header = BitWriter()
         header.bits(1, 20)

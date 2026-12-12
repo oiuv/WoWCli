@@ -5,6 +5,20 @@ and world objects offering quests or expecting a turn-in. `quest-list NPC_ENTRY`
 the NPC and opens its quest dialog. Some scripted quests are accepted automatically when
 this dialog opens.
 
+When a single quest opens a turn-in window, the entry in
+`quest_list.quests` includes `window`. A `quest_request_items` window
+includes the realm's `can_complete` flag. For `quest_reward`, inspect the
+`quest_reward_offer` event and use `quest-claim` to claim that open
+offer. Listing the quest does not claim it. Only a new response from
+the selected NPC counts.
+
+On an isolated build 18414 realm, repeated `quest-list 197` calls at
+Marshal McBride showed `quest_request_items` before the six worgs and
+`quest_reward` after all six. `quest-claim 28766` then returned a receipt,
+300 copper and one pair of gloves (57255). The next list showed
+Lions for Lambs (28774). A rider hovering next to Patch also saw
+`can_complete=false` for Off The Wall (28591).
+
 Use `quest-info QUEST_ID` to read the quest text, objective IDs and current counts, and
 rewards. NPC and world object names come from server template replies. Item objective names
 come from local `Item-sparse.db2` when it is available. `creature-info ENTRY` and

@@ -335,10 +335,22 @@ class QuestDiscovery:
         self.menu = None
         world.gossip = None
         player.quest_details = None
+        previous_offer, previous_request = player.offer, player.request_items
+
+        def turnin_window():
+            # A single active quest can open a turn-in window without a menu.
+            for kind, record, previous in (("quest_reward", player.offer, previous_offer),
+                                           ("quest_request_items", player.request_items, previous_request)):
+                if record is not None and record is not previous and record["giver_guid"] == str(npc.guid):
+                    row = {"quest": record["quest"], "title": record["title"], "window": kind}
+                    if "can_complete" in record:
+                        row["can_complete"] = record["can_complete"]
+                    return row
+
         player.questgiver_hello(npc.guid)
         player._wait(lambda: (self.menu is not None and self.menu["guid"] == npc.guid)
                      or (world.gossip is not None and world.gossip["guid"] == npc.guid)
-                     or player.quest_details is not None, 5.0)
+                     or player.quest_details is not None or turnin_window() is not None, 5.0)
         if self.menu is not None and self.menu["guid"] == npc.guid:
             return self.menu["quests"]
         if world.gossip is not None and world.gossip["guid"] == npc.guid:
@@ -346,6 +358,8 @@ class QuestDiscovery:
         if player.quest_details is not None:
             quest = self.quest(world, player.quest_details)
             return [{"quest": player.quest_details, "title": quest.get("title") if quest else None}]
+        if window := turnin_window():
+            return [window]
         raise ValueError("no quest dialog received from this NPC")
 
     def lookup_markers(self, world, writer, quest):
