@@ -1,5 +1,6 @@
 """Movement across the collision surface of a world transport."""
 
+from collections import deque
 import math
 
 from wowcli.gameplay.vehicles import passenger_pose
@@ -44,6 +45,31 @@ def supported_path(hit, start, target, stop_range=0.0):
         points.append(point)
         previous = point
     return points
+
+
+def walking_segments(hit, start, goal, stop_range, turns=()):
+    """Prefer a straight walk, then try the fewest supported turns on this deck."""
+    pending = deque([(start, ())])
+    unused = [p for p in turns if math.dist(p, start) > 0.35 and math.dist(p, goal) > 0.35]
+    while pending:
+        origin, segments = pending.popleft()
+        last = supported_path(hit, origin, goal, stop_range)
+        if last is not None and math.dist(last[-1] if last else origin, goal) <= stop_range + 0.5:
+            return (*segments, last) if last else segments
+        for turn in tuple(unused):
+            leg = supported_path(hit, origin, turn)
+            if leg and math.dist(leg[-1], turn) <= 0.5:
+                unused.remove(turn)
+                pending.append((leg[-1], (*segments, leg)))
+    return None
+
+
+def interaction_distance(world, obj):
+    """Measure a shared deck in local coordinates, otherwise use the world position."""
+    if (world.on_transport and world.transport_local is not None and obj.deck_attachment
+            and obj.deck_attachment[0] == world.transport_guid):
+        return math.dist(world.transport_local[:3], obj.deck_attachment[1][:3])
+    return math.dist(world.pos, obj.position())
 
 
 def approach_path(collision, display_id, scale, start, target):

@@ -74,9 +74,11 @@ class AirshipTests(unittest.TestCase):
 
     def test_check_both_sides_of_the_cabin_ramp_before_moving(self):
         visit = self.visit_on_deck((13., 0., 20.79))
-        visit.deck = AIRSHIPS[204018].decks[1]
+        from dataclasses import replace
+        cabin = AIRSHIPS[204018].decks[1]
+        visit.deck = replace(cabin, turns=cabin.turns[:1])
         point = (28.9, 7.9, 23.37)
-        first, last = [visit.deck.ramp], [(30.2, 6.2, 23.3)]
+        first, last = [visit.deck.turns[0]], [(30.2, 6.2, 23.3)]
         with patch.object(ships.deck, "supported_path", side_effect=[None, first, None]), \
                 patch.object(ships.deck, "walk") as walk:
             self.assertEqual(visit.walk(point, 2.2), "deck_path_unavailable")
@@ -89,6 +91,41 @@ class AirshipTests(unittest.TestCase):
                 patch.object(ships.deck, "walk", return_value="movement_locked") as walk:
             self.assertEqual(visit.walk(point, 2.2), "movement_locked")
             self.assertEqual(walk.call_count, 1)
+
+    def test_deck_walk_finds_the_ramp_then_open_deck_in_either_direction(self):
+        a, ramp, landing, b = [(x, 0., 20.) for x in (0., 10., 20., 30.)]
+
+        def link(hit, start, end, stop_range=0):
+            return [end] if math.dist(start, end) == 10 else None
+
+        with patch.object(ships.deck, "supported_path", side_effect=link):
+            walk = ships.deck.walking_segments
+            self.assertEqual(walk(None, a, b, 1., (landing, ramp)), ([ramp], [landing], [b]))
+            self.assertEqual(walk(None, b, a, 1., (landing, ramp)), ([landing], [ramp], [a]))
+            self.assertIsNone(walk(None, a, b, 1., (ramp,)))
+
+    def test_interaction_rechecks_deck_target_and_skips_a_different_ship(self):
+        self.visit_on_deck((13., 0., 20.79))
+        rope = SimpleNamespace(guid=4, entry=204279, deck_attachment=(GUID, (3., 18., 20., 0.)))
+        self.world.play.objs[4] = rope
+        self.world.play.objects_of = lambda *_: [rope]
+
+        def approach():
+            return ships.approach(self.world, rope.entry, ("go",), 3, 60, None, set())
+
+        with patch.object(ships.flight_route, "model_data", return_value=Mock()), \
+                patch.object(ships.Visit, "walk", return_value=None) as walk:
+            with self.assertRaisesRegex(ValueError, "onboard_target_unavailable"):
+                approach()
+            walk.assert_called_once_with((3., 18., 20.), 2.2)
+            self.world.transport_local = (3., 16., 20., 0.)
+            self.assertIs(approach(), rope)
+            self.assertEqual(ships.deck.interaction_distance(self.world, rope), 2.)
+            rope.deck_attachment = (GUID + 1, (3., 18., 20., 0.))
+            walk.reset_mock()
+            with self.assertRaisesRegex(ValueError, "onboard_target_unavailable"):
+                approach()
+            walk.assert_not_called()
 
     def test_board_does_not_start_an_npc_visit(self):
         self.visit_on_deck(self.ship.decks[0].landing)

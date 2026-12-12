@@ -207,22 +207,14 @@ class Visit:
     def walk(self, point, stop_range):
         if error := self.blocked():
             return error
-        start = self.world.transport_local[:3]
-        path = deck.supported_path(self.hit, start, point, stop_range)
-        if path is not None:
-            return deck.walk(self.world, path, self.frame, self.blocked)
-        if self.deck.ramp is None:
+        segments = deck.walking_segments(self.hit, self.world.transport_local[:3], point, stop_range,
+                                         (self.deck.landing, *self.deck.turns))
+        if segments is None:
             return "deck_path_unavailable"
-        # Check both legs before moving. A separate walk turns at the top of the ramp.
-        first = deck.supported_path(self.hit, start, self.deck.ramp)
-        if not first or math.dist(first[-1], self.deck.ramp) > 0.5:
-            return "deck_path_unavailable"
-        last = deck.supported_path(self.hit, first[-1], point, stop_range)
-        if last is None:
-            return "deck_path_unavailable"
-        if error := deck.walk(self.world, first, self.frame, self.blocked):
-            return error
-        return deck.walk(self.world, last, self.frame, self.blocked)
+        for path in segments:
+            if error := deck.walk(self.world, path, self.frame, self.blocked):
+                return error
+        return None
 
     def depart(self):
         world = self.world
@@ -264,6 +256,44 @@ class Visit:
         if npc is None or math.dist(world.transport_local[:3], npc.deck_attachment[1][:3]) > NPC_RANGE:
             return {"status": "onboard_npc_unavailable"}
         return {"status": "arrived", "npc_guid": str(npc.guid)}
+
+
+def approach(world, entry, kinds, radius, timeout, pred, exclude):
+    """Resolve an ordinary interaction without walking the terrain below an airship."""
+    play = world.play
+    obj = play.objs.get(world.transport_guid)
+    if obj is None or obj.entry not in AIRSHIPS:
+        return None
+    ship = AIRSHIPS[obj.entry]
+    if (world.map_id != ship.map_id or play.vehicle or world._mguid() != world.char_guid
+            or obj.transport_progress is None):
+        raise ValueError("airship_unavailable")
+    target = deck.in_reach(world, play.objects_of(entry, kinds), math.inf, pred, exclude)
+    if target is None:
+        raise ValueError(f"onboard_target_unavailable entry={entry}")
+    current = ship.deck_at(world.transport_local)
+    point = target.deck_attachment[1][:3]
+    if ship.deck_at(point) != current:
+        raise ValueError(f"different_deck entry={entry}")
+    route = transports.tracked_route(world, obj)
+    if route is None or route.display_id != ship.model:
+        raise ValueError("transport_route_unavailable")
+    try:
+        collision = flight_route.model_data(nav)
+        if collision is None:
+            status = "collision_data_unavailable"
+        else:
+            trip = Visit(world, route, obj.guid, collision, time.monotonic() + timeout, current)
+            status = trip.walk(point, max(0., radius - 0.8))
+    except flight_route.COLLISION_ERRORS as error:
+        raise ValueError("collision_data_unavailable") from error
+    if status:
+        raise ValueError(f"{status} entry={entry}")
+    candidate = play.objs.get(target.guid)
+    if (candidate is None or not deck.in_reach(world, [candidate], radius, pred, exclude)
+            or candidate.entry != entry):
+        raise ValueError(f"onboard_target_unavailable entry={entry}")
+    return candidate
 
 
 def visit(world, route, selector, deadline):

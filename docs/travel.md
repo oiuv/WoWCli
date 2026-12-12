@@ -1625,6 +1625,35 @@ Moody saw one rope and three bottles. Across four samples per rider,
 each object moved 76–80 yards in the world while its distance to each
 rider stayed constant. The rope remained 29.85 yards away.
 
+### Collecting supplies on the gunship
+
+After The Admiral's Cabin, speak to Moody and collect both supplies for
+Without a Captain or Crew. Skip `accept` if the quest is already in your log.
+
+```text
+accept 43082 26427
+nearby 85 kind=go entry=204279
+use-go 204279 loot=1 quest=26427
+goto-go 204280
+use-go 204280 loot=1 quest=26427
+quest-journal 26427
+turnin 43082 26427
+```
+
+`goto-go` lets you inspect the approach. You can also use `use-go`
+directly. On a supported airship, the client checks the walk across
+the deck, including any turns around the cabin, before it starts moving.
+It checks the target again on arrival. For `different_deck`, change
+decks first with `transport-take`. For `onboard_target_unavailable`,
+check `nearby` again. Another player may have taken the last spawn.
+
+On an isolated 18414 realm the Alliance rider took the rope first and
+the Horde rider took the whiskey first. The single rope disappeared
+for both and the second rider collected it after it respawned.
+Both journals showed 1/1 for items 58798 and 58806. Both riders walked
+back to Moody, received a quest reward and saw both supplies leave
+their bags.
+
 ### The Spear of Durotar
 
 The Horde air fleet leaves Southern Rocketway Terminus in Azshara.

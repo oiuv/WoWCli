@@ -76,17 +76,21 @@ class PassengerFrame(NamedTuple):
         return {}
 
 
+def tracked_route(world, obj):
+    try:
+        routes = world.client_catalog.transport_routes
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        return None
+    return next((r for r in routes if r.track is not None and matches(r, obj)), None)
+
+
 def passenger_frame(world):
     if not getattr(world, "on_transport", False) or world.transport_local is None or world.play.vehicle:
         return None
     obj = world.play.objs.get(world.transport_guid)
     if obj is None or obj.transport_progress is None:
         return None
-    try:
-        routes = world.client_catalog.transport_routes
-    except (OSError, ValueError, KeyError, TypeError, struct.error):
-        return None
-    route = next((r for r in routes if r.track is not None and matches(r, obj)), None)
+    route = tracked_route(world, obj)
     if route is None:
         return None
     observed = _observation(world, route, time.monotonic())

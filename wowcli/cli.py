@@ -8411,7 +8411,11 @@ class PlayState:
         used = self.used_targets.get(fresh_key, set()) if fresh_key else set()
         if w.on_transport and w.transport_local is not None:
             from wowcli.gameplay.transport_deck import in_reach
-            target = in_reach(w, self.objects_of(entry, kinds), rng, pred, set(exclude) | used)
+            skip = set(exclude) | used
+            target = in_reach(w, self.objects_of(entry, kinds), rng, pred, skip)
+            if target is None and verb in ("goto-go", "use-go", "goto-npc", "talk", "accept", "turnin"):
+                from wowcli.gameplay import airships
+                target = airships.approach(w, entry, kinds, rng, timeout, pred, skip)
             if target is not None:
                 if fresh_key:
                     self.used_targets.setdefault(fresh_key, set()).add(target.guid)
@@ -9563,7 +9567,8 @@ def run_play_verb(w, args_cli, verb, rest):
         kinds = ("unit",) if verb == "goto-npc" else ("go",)
         o = ps.goto_object(verb, args, int(pos[0]), kinds, float(kv.get("range", 3.0)), timeout, stuck_s,
                            wait_s=float(kv.get("wait", 8)), near=_xyz(kv["near"]) if "near" in kv else None)
-        ps.ok(verb, args, "guid=%d dist=%.1f" % (o.guid, _d3(o.position(), w.pos)) if o else "")
+        from wowcli.gameplay.transport_deck import interaction_distance
+        ps.ok(verb, args, "guid=%d dist=%.1f" % (o.guid, interaction_distance(w, o)) if o else "")
     elif verb == "kill":
         # kill ENTRY [count=N] [quest=Q] [loot=1] [timeout=S] [stuck=S]
         entry = int(pos[0])

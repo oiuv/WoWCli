@@ -13,7 +13,7 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 class AirshipDeck:
     npc: int
     landing: tuple[float, float, float]
-    ramp: tuple[float, float, float] | None = None
+    turns: tuple[tuple[float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,8 @@ AIRSHIPS = {
     192242: Airship(1094, 8254, "alliance", 571, 950., (AirshipDeck(30344, (13., 0., 20.79)),)),
     204018: Airship(2222, 8254, None, 646, 565., (
         AirshipDeck(42684, (44., 6., 40.08)),
-        AirshipDeck(43082, (13., 0., 20.79), ramp=(35., 0., 23.6)),
+        # The cabin ramp and both side walkways connect to the open landing.
+        AirshipDeck(43082, (13., 0., 20.79), ((35., 0., 23.6), (5., 12., 20.8), (5., -12., 20.8))),
     )),
 }
 
