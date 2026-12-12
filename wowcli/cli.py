@@ -2098,6 +2098,7 @@ class WorldClient:
             log("transfer pending (teleport), map=%s" %
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
+            self.play.reset_area_triggers()
             self.instance_encounters.reset()
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
@@ -7856,6 +7857,13 @@ class PlayState:
             if mm["duration"] and fl & SPLINEFLAG_FLYING and self.on_taxi():
                 self.taxi_spline = (end, self.w.map_id, mm["id"], destination)
 
+    def reset_area_triggers(self):
+        # A transfer does not walk out of the old area. A stale leave can
+        # trigger that portal again on a later visit to the same map.
+        self.w._at_inside.clear()
+        if self.w._walk_trigger_tracker is not None:
+            self.w._walk_trigger_tracker.reset()
+
     def _move_teleport(self, body):
         """SMSG_MOVE_TELEPORT (MovementStructures.cpp MoveTeleport, Unit::WriteMovementInfo)."""
         r = MvReader(body)
@@ -7891,9 +7899,7 @@ class PlayState:
             self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
             if trans and transports.is_world_transport(tg.value()):
                 self.teleport_arrival["transport_guid"] = tg.value()
-            self.w._at_inside.clear()
-            if self.w._walk_trigger_tracker is not None:
-                self.w._walk_trigger_tracker.reset()
+            self.reset_area_triggers()
         log("[MOVE] server teleport -> (%.1f, %.1f, %.1f)%s" % (x, y, z, " on transport" if trans else ""))
 
     def _update_object(self, body):

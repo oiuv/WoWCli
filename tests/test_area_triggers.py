@@ -4,13 +4,34 @@ import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
-from wowcli.cli import WorldClient
+from wowcli.cli import SMSG_NEW_WORLD, WorldClient
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 
 
 class AreaTriggerTests(unittest.TestCase):
+    def test_return_to_original_map_does_not_emit_a_stale_portal_exit(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            world = WorldClient("localhost", 8085, b"test" * 10, "test")
+        world.send_packet = Mock()
+        world.emit = Mock()
+        world.map_id = 1
+        world.char_guid = 7
+        gate = AreaTrigger(5462, 1, (0, 0, 0), 0, 3, (0, 0, 0), 0)
+        hatchery = AreaTrigger(6215, 1, (40, 0, 0), 0, 3, (0, 0, 0), 0)
+        tracker = world._walk_trigger_tracker = AreaTriggerTracker([gate, hatchery])
+        world._at_inside.add(5462)
+        self.assertEqual(tracker.observe(1, gate.center), [(5462, True)])
+
+        # The player uses another transfer without walking on the intermediate map.
+        for map_id in (571, 1):
+            world.auto(SMSG_NEW_WORLD, struct.pack("<fIfff", 30, map_id, 0, 0, 0))
+        self.assertFalse(world._at_inside)
+        self.assertEqual(tracker.observe(1, hatchery.center), [(6215, True)])
+        self.assertEqual(tracker.observe(1, (32, 0, 0)), [(6215, False)])
+
     def test_exit_points_leave_rotated_boxes_and_round_triggers_nearest_first(self):
         for shape in (0, 1, 4):
             trigger = AreaTrigger(1, 0, (0, 0, 0), shape, 4, (8, 6, 4), 0.82)

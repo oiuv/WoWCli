@@ -127,6 +127,10 @@ Read `goto_result.status` before sending the next movement command.
 The event also includes `from_map_id`, `destination`, `map_id` and `position`.
 A timeout or a wrong starting map still produces a stuck error.
 
+A transfer clears the previous trigger history. For example, after leaving
+Un'Goro through 5462 and returning to Kalimdor by another route, the first
+step at the Hatchery (6215) can only trigger areas at the new location.
+
 ## Walk through a local portal
 
 Re-export `travel-portals.json` to add local area triggers. Give the map
