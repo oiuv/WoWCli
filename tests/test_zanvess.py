@@ -93,8 +93,41 @@ class ZanvessTests(unittest.TestCase):
         self.assertEqual(result["status"], "flight_pending")
         self.assertIsNone(result["patrol"])
         self.assertTrue(self.play.vehicle)
-        self.world.pos = zanvess.QUARRY
+        self.world.pos = zanvess.PATROLS["quarry"]
         self.assertEqual(self.call("status")["patrol"], "quarry")
+
+    def test_wait_observes_patrol_change_without_boarding_again(self):
+        self.call("board")
+        for name, point in (("stones", (-1697., 4878., 142.73)), ("pits", (-1250., 4890., 127.2))):
+            with self.subTest(patrol=name):
+                self.destination = point
+                result = self.call("wait " + name)
+                self.assertEqual((result["status"], result["destination"], result["patrol"]),
+                                 ("arrived", name, name))
+                self.assertEqual(self.call("status")["patrol"], name)
+        self.world.spellclick.assert_called_once_with(32)
+
+    def test_wait_reports_a_different_patrol_and_can_resume_after_timeout(self):
+        self.call("board")
+        result = self.call("wait pits timeout=2")
+        self.assertEqual((result["status"], result["patrol"]), ("flight_pending", "quarry"))
+        self.destination = (-1249., 4864., 63.)
+        self.assertIsNone(self.call("wait pits timeout=1")["patrol"])
+        self.destination = zanvess.PATROLS["pits"]
+        self.assertEqual(self.call("wait pits")["status"], "arrived")
+
+    def test_wait_rejects_missing_or_changed_aircraft(self):
+        self.assertEqual(self.call("wait stones")["status"], "not_piloting")
+        self.call("board")
+
+        def changed(check, timeout, step):
+            self.aircraft(79, self.world.pos)
+            self.play.vehicle_control_guid = self.play.vehicle_guid = 79
+            self.world.pos = zanvess.PATROLS["stones"]
+            return check()
+
+        self.play._wait.side_effect = changed
+        self.assertEqual(self.call("wait stones")["status"], "flight_interrupted")
 
     def test_disappearing_aircraft_stops_the_approach(self):
         self.play.walk_to.side_effect = lambda *args, **kwargs: self.play.objs.pop(32) and "ok"
@@ -104,13 +137,14 @@ class ZanvessTests(unittest.TestCase):
     def test_unavailable_and_invalid_requests(self):
         self.world.map_id = 0
         self.assertEqual(self.call("status")["status"], "outside_scenario")
-        for text in ("", "board 0", "board 1 2", "board timeout=nan", "board timeout=0", "status 1"):
+        for text in ("", "board 0", "board 1 2", "board timeout=nan", "board timeout=0", "status 1", "wait", "wait deck", "wait pits timeout=0"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.call(text)
         self.world.spellclick.assert_not_called()
 
     def test_scenario_script_budgets_include_the_whole_ride(self):
         args = SimpleNamespace(hold=0)
-        steps = ["high-seas zip 216074", "zanvess board", "zanvess board 32 timeout=120"]
-        expected = 60. + len(steps) * 4. + high_seas.ZIP_TIMEOUT + zanvess.BOARD_TIMEOUT + 120.
+        steps = ["high-seas zip 216074", "zanvess board", "zanvess wait stones",
+                 "zanvess board 32 timeout=120"]
+        expected = 60. + len(steps) * 4. + high_seas.ZIP_TIMEOUT + zanvess.BOARD_TIMEOUT + zanvess.WAIT_TIMEOUT + 120.
         self.assertEqual(cli._session_budget(args, steps), expected)

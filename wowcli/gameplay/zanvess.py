@@ -12,8 +12,14 @@ AIRCRAFT = (67275, 68849)
 BOARD_TIMEOUT = 75.
 SPELLCLICK = 0x01000000
 NOT_SELECTABLE = 0x02000000
-# MoveToBattle[4] in assault_on_zanvess.h. The pilot patrols within +/-80 yards.
-QUARRY = (-1784.78, 4540.19, 118.87)
+# Server flight paths in assault_on_zanvess.h. Each patrol wanders up to
+# 80 yards along either axis around the end of its approach.
+PATROLS = {
+    "quarry": (-1784.78, 4540.19, 118.87),
+    "stones": (-1637.30, 4875.82, 142.73),
+    "pits": (-1249.85, 4863.99, 127.20),
+}
+WAIT_TIMEOUT = 60.
 
 
 def _unavailable(world):
@@ -29,8 +35,11 @@ def _pilot(world):
     return None
 
 
-def _at_quarry(point):
-    return all(abs(a - b) <= margin for a, b, margin in zip(point, QUARRY, (85., 85., 3.)))
+def _patrol(point):
+    for name, center in PATROLS.items():
+        if all(abs(a - b) <= margin for a, b, margin in zip(point, center, (85., 85., 3.))):
+            return name
+    return None
 
 
 def _stationary(unit):
@@ -118,30 +127,42 @@ def _board(world, guid, deadline, result):
         "vehicle_entry": pilot.entry, "seat": play.vehicle_seat,
     })
 
+    return _wait_patrol(world, "quarry", remaining())
+
+
+def _wait_patrol(world, destination, timeout):
+    pilot = _pilot(world)
+    if not pilot:
+        return "not_piloting"
+
     def same_flight():
         current = _pilot(world)
         return current and current.guid == pilot.guid
 
-    play._wait(lambda: _unavailable(world) or not same_flight() or _at_quarry(world.pos),
-               remaining(), step=.2)
+    def reached():
+        return _patrol(world.pos) == destination
+
+    world.play._wait(lambda: _unavailable(world) or not same_flight() or reached(), timeout, step=.2)
     if error := _unavailable(world):
         return error
     if not same_flight():
         return "flight_interrupted"
-    return "arrived" if _at_quarry(world.pos) else "flight_pending"
+    return "arrived" if reached() else "flight_pending"
 
 
 def _parse(args):
     if args == ["status"]:
         return "status", None, 0.
     parts = list(args)
-    timeout = BOARD_TIMEOUT
+    timeout = WAIT_TIMEOUT if parts[:1] == ["wait"] else BOARD_TIMEOUT
     if parts and parts[-1].startswith("timeout="):
         timeout = float(parts.pop().partition("=")[2])
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
+    if len(parts) == 2 and parts[0] == "wait" and parts[1] in PATROLS:
+        return "wait", parts[1], timeout
     if not (1 <= len(parts) <= 2 and parts[0] == "board"):
-        raise ValueError("usage: zanvess status | board [GUID] [timeout=SECONDS]")
+        raise ValueError("usage: zanvess status | board [GUID] [timeout=SECONDS] | wait quarry|stones|pits [timeout=SECONDS]")
     guid = None
     if len(parts) == 2:
         guid = int(parts[1], 0)
@@ -151,16 +172,19 @@ def _parse(args):
 
 
 def execute(world, args):
-    action, guid, timeout = _parse(args)
+    action, target, timeout = _parse(args)
     result = {"action": action}
     status = _unavailable(world)
     if not status:
         if action == "status":
             result["aircraft"] = _launches(world)
             status = "observed"
+        elif action == "wait":
+            result["destination"] = target
+            status = _wait_patrol(world, target, timeout)
         else:
-            status = _board(world, guid, time.monotonic() + timeout, result)
+            status = _board(world, target, time.monotonic() + timeout, result)
         if not _unavailable(world):
             result["vehicle"] = vehicles.snapshot(world)
-            result["patrol"] = "quarry" if _pilot(world) and _at_quarry(world.pos) else None
+            result["patrol"] = _patrol(world.pos) if _pilot(world) else None
     emit_data(world, "zanvess_result", dict(result, status=status, map_id=world.map_id, position=world.pos))

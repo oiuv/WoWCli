@@ -174,8 +174,8 @@ The realm creates a separate aircraft when the player boards. The
 `zanvess_progress` event reports the original GUID and the vehicle GUID
 after the player takes the driver's seat. `zanvess_result` reports
 `arrived` when that vehicle reaches the first patrol area. If the budget
-expires in flight, `flight_pending` leaves the player aboard. Check
-`zanvess status` for `patrol: "quarry"` before continuing.
+expires in flight, `flight_pending` leaves the player aboard. Resume with
+`zanvess wait quarry` without boarding again.
 
 In isolated three-player runs, Horde entry `67275` was reachable at
 30.36 yards and Alliance entry `68849` at 36.93 yards. The first patrol
@@ -183,6 +183,32 @@ took 31.23 and 38.09 seconds respectively. A 13-second timeout preserved
 the flight and a later status check showed the quarry. On re-entry the
 tested realm sent stage zero even when a teammate was at stage one.
 The patrol label uses the player's current vehicle and position.
+
+Use `zanvess wait PATROL [timeout=SECONDS]` to observe a transition while
+piloting. The three patrol names are `quarry` (Kyparite Quarry), `stones`
+(Whispering Stones) and `pits` (Venomsting Pits). The default wait is
+60 seconds. Your party still needs to complete each area's objectives.
+
+```text
+zanvess wait stones timeout=90
+zanvess status
+zanvess wait pits
+```
+
+The result gives the requested `destination` and the observed `patrol`.
+Outside the patrol areas, `patrol` is null. A timeout returns `flight_pending`.
+The command reports `not_piloting` on foot and `flight_interrupted` if
+you lose control or switch aircraft during the wait.
+
+In an isolated Alliance run a 14-second boarding timeout left the pilot
+in flight. The same vehicle reached the quarry after another 24 seconds.
+The pilot then reached the stones. An early wait for the pits expired
+at the stones. Retrying as the party advanced confirmed the pits on
+the same aircraft.
+
+At the stones, check `combat-state GUID` on a tower. Each guardian
+maintains a separate copy of aura `133615`. The tower loses that protection
+when all its guardians have fallen.
 
 ### Proving Grounds
 

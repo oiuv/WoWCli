@@ -5305,8 +5305,8 @@ def _session_budget(args_cli, steps, catalog=None):
         t = max(10.0, verb_default.get(verb, 10.0))
         if verb == "high-seas" and parts[1:2] == ["zip"]:
             t = high_seas.ZIP_TIMEOUT
-        if verb == "zanvess" and parts[1:2] == ["board"]:
-            t = zanvess.BOARD_TIMEOUT
+        if verb == "zanvess" and len(parts) > 1:
+            t = {"board": zanvess.BOARD_TIMEOUT, "wait": zanvess.WAIT_TIMEOUT}.get(parts[1], t)
         if verb == "pvp-sight" and len(parts) > 1:
             t = {"wait": pvp_sight.WAIT_TIMEOUT, "take": pvp_sight.TAKE_TIMEOUT}.get(parts[1], t)
         if verb == "pvp-cart" and len(parts) > 1 and parts[1] in pvp_ctf.ACTIONS:
