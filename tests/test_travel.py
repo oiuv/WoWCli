@@ -1218,6 +1218,55 @@ class GossipPortalTests(unittest.TestCase):
         link[13], link[14], link[25:28] = 62, 409, [3, 4, 5]
         self.assertEqual(list(load_gossip_portals(exported(), set())), [self.portal])
 
+    def test_smartai_dialogue_uses_reward_conditions_from_the_dump(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        creature = [0] * 82
+        creature[0], creature[8], creature[12], creature[60], creature[80] = 14387, "Lothos", 5750, "SmartAI", ""
+        spawn = [0] * 30
+        spawn[0], spawn[1], spawn[5], spawn[11], spawn[27] = 165158, 14387, 1, 5, ""
+        menu = [0] * 14
+        menu[0], menu[5] = 5750, 1
+        cast = [0] * 30
+        cast[:10] = [14387, 0, 0, 0, 62, 0, 100, 0, 5750, 0]
+        cast[13], cast[14], cast[20] = 11, 25139, 7
+        reward = [15, 5750, 0, 0, 0, 8, 0, 7848, 0, 0, 0, 0, 0, "", ""]
+
+        def load(*conditions):
+            rows = export_gossip_portals([
+                sql("creature", spawn), sql("creature_template", creature), sql("gossip_menu_option", menu),
+                sql("smart_scripts", cast), sql("spell_target_position", [25139, 0, 409, 1080, -483, -108, 0]),
+                *(sql("conditions", rule) for rule in conditions),
+            ])
+            portal, = load_gossip_portals(rows, {(25139, 0)})
+            return portal
+
+        portal = load(reward)
+        self.assertEqual(travel.describe_leg(portal)["quest_options"],
+                         [[{"quest_id": 7848, "allowed_states": ("rewarded",)}]])
+        world = self.world
+        world.play.quest_status = Mock()
+        world.quest_progress = SimpleNamespace(completed=lambda q: False)
+        other = GossipPortal("unit", 88, 11, "Other", 0, (100, 0, 0), ((10, 1),), 409, (0, 0, 0))
+        for status in ("none", "incomplete", "complete", "failed"):
+            world.play.quest_status.return_value = status
+            result = travel.follow_route(world, [portal], 409, None, travel.TravelDeadline(5))
+            self.assertEqual(result["status"], "quest_required")
+            self.assertEqual(travel.plan_ground_route(world, [portal, other], 409, None), [other])
+        world.gossip_hello.assert_not_called()
+        world.play.quest_status.return_value = "rewarded"
+        self.assertEqual(travel.plan_ground_route(world, [portal, other], 409, None), [portal])
+        world.play.quest_status.assert_called_with(7848)
+        self.assertFalse(load().visibility)
+        for index, value in ((1, 999), (2, 1), (5, 5), (6, 1), (10, 1)):
+            rule = reward.copy()
+            rule[index] = value
+            self.assertFalse(load(rule).visibility)
+        alternative = reward.copy()
+        alternative[4], alternative[7] = 1, 99
+        self.assertFalse(load(reward, alternative).visibility)
+
     def test_mostrasz_requires_bound_quest_script_and_free_native_choice(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from functools import cache
 import math
 
-from wowcli.portal_visibility import QuestState
+from wowcli.portal_visibility import QuestState, load_rules
 from wowcli.world_dump import iter_insert_rows
 
 
@@ -210,10 +210,22 @@ def _checkpoint_destinations(script_key, entry, targets):
         yield option, positions, len(positions) > 1
 
 
+def _menu_rewards(choices, conditions):
+    """A single, positive QUESTREWARDED condition on a native menu option."""
+    for choice in choices:
+        rules = conditions.get(choice, ())
+        if len(rules) != 1:
+            continue  # Other groups can allow this option without the reward.
+        rule = rules[0]
+        if rule[3:7] == ["0", "0", "8", "0"] and rule[8:11] == ["0", "0", "0"]:
+            yield int(rule[7]), 64  # QuestStatus rewarded bit
+
+
 def export_gossip_portals(lines):
     templates, scripted_templates, spawns = {}, {}, []
     scripts, options, targets = defaultdict(dict), defaultdict(dict), defaultdict(list)
-    tables = {b"creature_template", b"gameobject_template", b"gossip_menu_option",
+    conditions = defaultdict(list)
+    tables = {b"creature_template", b"gameobject_template", b"gossip_menu_option", b"conditions",
               b"smart_scripts", b"spell_target_position", *SPAWN_TABLES}
     for table, fields in iter_insert_rows(lines, tables):
         if table in SPAWN_TABLES:
@@ -238,6 +250,9 @@ def export_gossip_portals(lines):
                 rows = scripts[kind, int(fields[0])]
                 if int(fields[4]) in (GOSSIP_SELECT, LINK):
                     rows[int(fields[2])] = fields
+        elif table == b"conditions":
+            if fields[0] == "15":  # CONDITION_SOURCE_TYPE_GOSSIP_MENU_OPTION
+                conditions[int(fields[1]), int(fields[2])].append(fields)
         elif table == b"gossip_menu_option":
             if len(fields) != 14:
                 raise ValueError("expected positional 18414 gossip_menu_option rows")
@@ -327,8 +342,11 @@ def export_gossip_portals(lines):
                     {"target_map": target, "destination": point, "spell_effect": effect}
                     for target, point, effect in sorted(destinations, key=lambda row: (row[0], row[1], row[2] or (0, 0)))
                 ]
-                result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
-                                   entrance=_coordinates(coordinates), choices=choices, targets=rows))
+                portal = dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
+                              entrance=_coordinates(coordinates), choices=choices, targets=rows)
+                if rewards := list(_menu_rewards(choices, conditions)):
+                    portal["visibility"] = [rewards]
+                result.append(portal)
     return result
 
 
@@ -378,14 +396,15 @@ def load_gossip_portals(rows, teleport_effects):
             if possible_arrivals and math.dist(entrance, position) <= 2.0:
                 continue
             if map_id >= 0 and (map_id == source) == (checkpoint or quest is not None):
-                faction, visibility = None, ()
+                faction, visibility = None, load_rules(row.get("visibility", ()))
                 if quest is not None:
                     visibility = ((QuestState(quest, ("incomplete",)),),)
                 if (kind, source, entry, map_id) == ("unit", 0, 66292, 870) and choices[0][0] == 14971:
                     # Sky Admiral Rogers is in phase 1686. Both menu paths end
                     # in a choice that requires The Mission in progress.
                     faction = "alliance"
-                    visibility = ((QuestState(29547, ("rewarded",)), QuestState(29548, ("incomplete",))),)
+                    phase = (QuestState(29547, ("rewarded",)), QuestState(29548, ("incomplete",)))
+                    visibility = tuple((*phase, *rules) for rules in visibility) or (phase,)
                 yield GossipPortal(kind, spawn, entry, str(row["name"]), source, entrance,
                                    choices, map_id, position, race, network, possible_arrivals, approach_detour,
                                    required_faction=faction, visibility=visibility)

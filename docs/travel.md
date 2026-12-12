@@ -247,9 +247,31 @@ linked actions and submenus described by the realm's gossip tables.
 On an isolated 5.4.8 realm, an ordinary character accepted The Mission and
 used Sky Admiral Rogers's menu to arrive in the Jade Forest. The route
 confirmed the map change after the realm also sent a local position
-correction. Lothos Riftwaker withheld the Molten Core option before
-attunement. After attunement, the NPC cast the spell, and the realm sent
-no map transfer in that test. The result was `portal_unconfirmed`.
+correction.
+
+### Molten Core attunement
+
+Re-export `travel-portals.json` to include the reward requirement for
+Lothos Riftwaker (14387). For SmartAI dialogues the exporter recognizes
+an option with a single positive `QUESTREWARDED` requirement on the
+player. The live menu remains authoritative for other conditions.
+
+Near Lothos in Blackrock Mountain use these commands to check the option.
+
+```text
+quest-journal 7848
+travel-route 409 1080,-483,-108
+```
+
+In a local raid the planner reported `quest_required` before retrieving
+the Core Fragment and again with the item in the bag at 1/1. The command
+`turnin 14387 7848` unlocked the option. The route then listed menu 5750,
+option 0, with `rewarded` in `quest_options`.
+
+The realm did not confirm the transfer via this NPC. After relogging,
+the player still had the reward. The spell packet for 25139 named the
+player as target with no hits or misses. The character remained on map 0
+and `travel-to` returned `portal_unconfirmed`.
 
 ### To Ravenholdt
 
