@@ -3,10 +3,12 @@
 import math
 
 from wowcli.gameplay import inventory
+from wowcli.gameplay.casting import ground_destination
+from wowcli.gameplay.flight_route import MAP_COORD_LIMIT
 from wowcli.session import emit_data
 
 
-USAGE = "usage: use-item-confirm BAG SLOT [timeout=SECONDS]"
+USAGE = "usage: use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]"
 
 
 def _item_at(world, bag, slot, equipment_field):
@@ -30,7 +32,7 @@ def _inventory_rejection(world, guid):
 
 
 def execute(world, equipment_field, args, options):
-    if len(args) != 2 or options.keys() - {"timeout"}:
+    if len(args) != 2 or options.keys() - {"at", "timeout"}:
         raise ValueError(USAGE)
     bag, slot = map(int, args)
     if not 0 <= bag <= 255 or not 0 <= slot <= 255:
@@ -39,8 +41,13 @@ def execute(world, equipment_field, args, options):
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("item use timeout must be finite and positive")
 
+    dest = ground_destination(options["at"]) if "at" in options else None
+    if dest and any(abs(value) > MAP_COORD_LIMIT for value in dest):
+        raise ValueError("item destination outside the map")
     guid, entry, equipped = _item_at(world, bag, slot, equipment_field)
-    result = confirm(world, bag, slot, guid, entry, timeout=timeout, equipped=equipped)
+    result = confirm(world, bag, slot, guid, entry, timeout=timeout, equipped=equipped, dest=dest)
+    if dest is not None:
+        result["requested_destination"] = dest
     emit_data(world, "item_use_result", result)
 
 

@@ -50,6 +50,34 @@ class ItemUseTests(unittest.TestCase):
         self.assertEqual((result["status"], result["spell_id"], result["consumed"], result["remaining_in_bags"]),
                          ("executed", 433, 1, 2))
 
+    def test_ground_use_preserves_request_and_matches_the_item_cast(self):
+        world = self.build_world()
+        world.play.use_item_target = Mock()
+
+        def wait(predicate, timeout):
+            self.assertEqual(timeout, 6)
+            reply = {"spell_id": 42628, "cast_sequence": 2, "caster_guid": "71", "cast_source_guid": str(ITEM_GUID)}
+            world.casts.match_success(world.char_guid, reply)
+            self.assertTrue(predicate())
+
+        world.play._wait = wait
+        run_verb(world, None, "use-item-confirm 255 28 at=1603.47,-2270.64,13.07 timeout=6", strict=True)
+        world.use_item.assert_not_called()
+        world.play.use_item_target.assert_called_once_with(
+            255, 28, ITEM_GUID, target_guid=None, dest=(1603.47, -2270.64, 13.07), sequence=2)
+        data = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(data["requested_destination"], [1603.47, -2270.64, 13.07])
+        self.assertEqual((data["status"], data["consumed"], data["cast_sequence"]), ("executed", 0, 2))
+
+    def test_invalid_ground_use_fails_before_dispatch(self):
+        world = self.build_world()
+        world.play.use_item_target = Mock()
+        for at in ("1,2", "1,2,3,4", "1,nan,3", "inf,1,1", "1,2,1e100", "a,2,3"):
+            with self.subTest(at=at), self.assertRaises(ValueError):
+                run_verb(world, None, f"use-item-confirm 255 28 at={at}", strict=True)
+        world.use_item.assert_not_called()
+        world.play.use_item_target.assert_not_called()
+
     def test_item_reports_matched_rejection_without_a_stack_change(self):
         world = self.build_world()
 

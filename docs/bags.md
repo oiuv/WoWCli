@@ -17,8 +17,8 @@ including source and destination contents before and after. On a confirmed split
 
 ## Use an item and confirm the result
 
-Run `use-item-confirm BAG SLOT [timeout=SECONDS]` for food, potions, a
-Hearthstone or an equipped item's own effect. For example,
+Run `use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]` for food,
+potions, quest items, a Hearthstone or an equipped item's own effect. For example,
 `use-item-confirm 255 28` uses the item observed in backpack slot 28. The
 default timeout is 15 seconds.
 
@@ -29,6 +29,18 @@ or miss details. `rejected` carries a cast reason code or an inventory reason.
 `consumed` records a stack decrease when the realm gives no matching cast
 result. `timed_out` means the command received no matched result within the
 wait period. Inspect the bag and character state before retrying.
+
+For a ground-targeted item, append `at=X,Y,Z` using a world position
+from `nearby`. For example, `use-item-confirm 255 25 at=1715.58,-2540.58,12.97`
+uses the item from the current position without walking toward the target.
+Check the slot with `inventory-state` first. The result includes
+`requested_destination` even if the realm rejects the cast.
+
+In an isolated test on the Westguard Zeppelin, item 33098 produced an
+`executed` result for spell 42406. A second use with a new sequence returned
+`rejected` with reason 70 (not ready). The item remained in the bag. The
+two objective counts in `quest-journal 11153` each increased by one after
+the first cast. Check the journal separately for quest credit.
 
 ## Recovery food and drink
 
