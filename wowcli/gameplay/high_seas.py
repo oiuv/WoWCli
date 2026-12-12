@@ -15,7 +15,10 @@ NETS = (216076, 216077, 216078)
 SPELLCLICK = 0x01000000
 NOT_SELECTABLE = 0x02000000
 # Player transfers from transportCannonsPos in battle_on_the_high_seas.h.
-TRANSFERS = {71331: (2334.34, -4210.11, 11.17)}
+TRANSFERS = {
+    71331: (2334.34, -4210.11, 11.17),
+    71167: (2176.30, -4230.66, 14.13),
+}
 # Spline endpoints in battle_on_the_high_seas.h are above the deck.
 # The last field is the surface directly below the exit in the 1099 VMAP.
 ZIPLINES = {

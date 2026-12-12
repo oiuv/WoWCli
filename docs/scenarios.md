@@ -134,6 +134,24 @@ completed the descent. The return rope became available after the
 party completed all three interactions in the hold. The three
 players walked back up and reached the return deck at Z 11.147.
 
+#### Reach the admiral's ship
+
+After the return zipline, check `high-seas status` for transfer `71167`.
+Wait for the route to appear before leaving the second ship. The first
+transfer can still be visible across the water.
+
+```text
+high-seas status
+high-seas cross 71167
+```
+
+On an isolated Horde run, `high-seas cross` chose the nearer transfer
+from the return landing. A second player specified `71167`. The two rides
+took 12.82 and 12.68 seconds including the walk up from the lower deck.
+Both clients saw each other at `2176.30,-4230.66,14.13` after dismounting.
+A third player tried `71331` from the same starting point, received
+`approach_failed` without moving and then joined them via `71167`.
+
 ### Proving Grounds
 
 Queue for the solo instance, accept the proposal, and select an available

@@ -132,6 +132,26 @@ class HighSeasRideTests(unittest.TestCase):
         self.world.spellclick.assert_called_once_with(unit.guid)
         self.assertEqual(self.events[-2][1]["vehicle_guid"], str(unit.guid))
 
+    def test_last_transfer_uses_the_visible_entry_and_admiral_deck(self):
+        unit = self.transfer()
+        self.assertEqual(self.call("cross 71167")["status"], "transfer_unavailable")
+        self.world.spellclick.assert_not_called()
+        unit.entry = 71167
+        unit.position = lambda: (2314.04, -4203.57, 22.22)
+        self.world.pos = (2334.715, -4210.05, 11.14724)
+        self.landing = (2176.30, -4230.66, 14.13)
+        route, = self.call("status")["transfers"]
+        self.assertEqual(route["entry"], 71167)
+        self.assertEqual(route["landing"], list(self.landing))
+        self.assertEqual(self.call("cross")["status"], "arrived")
+        self.world.spellclick.assert_called_once_with(unit.guid)
+        self.assertEqual(self.events[-2][1]["vehicle_entry"], 71167)
+
+    def test_second_ship_cannot_confirm_a_landing_on_the_last_ship(self):
+        unit = self.transfer()
+        unit.entry = 71167
+        self.assertEqual(self.call("cross 71167")["status"], "landing_unconfirmed")
+
     def test_transfer_must_be_selectable_before_and_after_walking(self):
         unit = self.transfer()
         unit.unit_flags = high_seas.NOT_SELECTABLE
