@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import experience, gear_up, glyphs, item_destroy, item_info, knockback, npc_approach
+from wowcli.gameplay import experience, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
 from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1174,6 +1174,7 @@ class WorldClient:
         if hasattr(self, "instance_progress"):
             self.instance_progress.flush_history(self)
         self.map_id = None
+        self.zone_id = None
         self.pos = None
         self.orientation = 0.0
         self.in_bg_map = False
@@ -1935,14 +1936,15 @@ class WorldClient:
                 self.emit("dungeon_difficulty", mode=self.dungeon_difficulty)
         elif op == pvp.INIT_STATES:
             try:
-                if self.map_id in (culling.MAP_ID, violet_hold.MAP_ID, halion.MAP):
-                    initial = world_states.decode_initial(ByteReader(body), self.map_id)
-                    if initial is not None:
-                        trackers = {culling.MAP_ID: self.culling, violet_hold.MAP_ID: self.violet_hold,
-                                    halion.MAP: self.halion}
+                initial = world_states.decode_initial(ByteReader(body), self.map_id)
+                if initial is not None:
+                    self.zone_id = initial[0] or None
+                    trackers = {culling.MAP_ID: self.culling, violet_hold.MAP_ID: self.violet_hold,
+                                halion.MAP: self.halion}
+                    if self.map_id in trackers:
                         trackers[self.map_id].observe(self, initial[1])
-                else:
-                    self.pvp_match.receive_initial(self, ByteReader(body))
+                    else:
+                        self.pvp_match.apply_initial(self, initial)
             except (ValueError, IndexError, struct.error) as exc:
                 log("Initial world states decode failed: %s" % exc)
         elif op == pvp_scoreboard.REPLY:
@@ -2155,6 +2157,7 @@ class WorldClient:
             self.proving_grounds.reset()
             self.pvp_match.reset()
             self.play.battleground_revive.reset()
+            self.zone_id = None
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -4237,6 +4240,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             "known_spells": sorted(w.play.known_spells),
             "quests": [{"id": qid, "status": w.play.quest_status(qid)} for qid in w.play.quest_log()],
         })
+        return
+    if verb in location.COMMANDS:
+        location.execute(w, verb, rest)
         return
     if verb == "experience":
         fields = (UF_PLAYER_FLAGS, UF_PLAYER_XP, UF_PLAYER_NEXT_XP, UF_PLAYER_REST_XP, UF_PLAYER_MAX_LEVEL)

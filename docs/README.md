@@ -16,13 +16,14 @@ known realm issues.
 ## Gameplay
 
 - [Find and complete quests](quest-discovery.md) · [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
-- [Character sheet](combat-state.md#character-sheet) · [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
+- [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains) · [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
 - [Combat](combat-state.md) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar) · [Hunter pets](hunter-pets.md) · [Death and recovery](death-recovery.md)
 - [Battle Pet Journal](battle-pet-journal.md) · [Wild pet battles and capture](wild-pet-battle.md)
 - [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
 
 ## Travel
 
+- [Find your location](travel/locations.md) · [Convert a map pin](travel/locations.md#convert-a-guides-coordinates)
 - [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement)
 - [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)

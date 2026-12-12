@@ -30,6 +30,7 @@ TABLES = {
 }
 LINKED_TABLES = {
     "area-trigger": "AreaTrigger.dbc",
+    "world-map-area": "WorldMapArea.dbc",
     "research-site": "ResearchSite.dbc",
     "quest-poi-point": "QuestPOIPoint.dbc",
     "research-project": "ResearchProject.dbc",
@@ -176,6 +177,27 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    @cached_property
+    def zone_maps(self):
+        """Index physical maps and chart bounds by zone ID, ignoring duplicate phases."""
+        table, source = self._table("world-map-area")
+        if table.fields != 14:
+            raise ValueError("expected the 14-column WorldMapArea.dbc from build 18414")
+        areas = {}
+        for map_area, row in table.records.items():
+            zone = table.number(row, 2)
+            if not zone:
+                continue
+            left, right, top, bottom = (table.float(row, col) for col in range(4, 8))
+            if left == right or top == bottom:
+                continue
+            physical_map = table.number(row, 1)
+            areas.setdefault((zone, physical_map), {
+                "id": zone, "map_id": physical_map, "world_map_area_id": map_area,
+                "left": left, "right": right, "top": top, "bottom": bottom, "source": source,
+            })
+        return areas
 
     def vehicle_seats(self, vehicle_id):
         vehicle, vehicle_source = self._table("vehicle")

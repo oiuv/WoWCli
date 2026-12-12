@@ -1,0 +1,53 @@
+# Map coordinates and exploration
+
+Start with `location` to see your current world position and the zone
+coordinates used in walkthroughs. Use `map-zones` to find the zone ID for
+a place, then translate a pin with `map-point`.
+
+```text
+location
+map-zones Elwynn Forest
+map-point 12 42.9,65.6
+```
+
+## Read your position
+
+`location` returns the physical `map_id`, your world `position` in yards,
+the zone ID and name, and `percent` in horizontal, vertical order. For
+example, a pin near the center of a zone reads `[50, 50]`. The physical
+map ID, zone ID and chart record (`world_map_area_id`) are separate IDs.
+
+The realm supplies the zone when it initializes the map's world states.
+If no zone has arrived, the client can use the outdoor terrain grid and
+`AreaTable.dbc` to infer a zone. Check `zone_source` for `realm` or `terrain`.
+The `terrain_area` is the outdoor area at that horizontal position.
+Buildings, caves, different floors and phasing can override it in game.
+If no chart covers your position, `percent` is null.
+
+## Convert a guide's coordinates
+
+- `map-zones` lists charted zones on the current physical map.
+  `map-zones NAME_OR_ID` searches all physical maps by localized
+  name or zone ID.
+- `map-point ZONE_ID X,Y [map=ID]` accepts two percentages from 0 to 100.
+  For a zone with multiple physical maps, the command prefers the current
+  one and lists choices when it needs a map ID.
+- Check `map_id`, `world_xy` and the estimated outdoor `terrain_z` in
+  `map_point`. A missing terrain height is null. A pin may be over water,
+  a roof or a terrain hole. The command leaves the character in place.
+  Use [walking](../travel.md#walk-to-coordinates) for a reachable point.
+
+The conversion uses the build 18414 `WorldMapArea.dbc` bounds. Horizontal
+percentages follow world Y and vertical percentages follow world X.
+Zone names use `AreaTable.dbc`. The outdoor area and elevation use
+the extracted `maps/` tiles. See [data setup](../../README.md#prepare-navigation-data).
+
+## Live check
+
+Two ordinary characters on an isolated build 18414 realm reported their
+positions in Goldshire, Stormwind City and Dawn's Blossom. Converting
+the displayed percentages back to world X and Y placed all three pins
+within 0.002 yards of the starting coordinates. The character in Goldshire
+walked to the converted pin at `43.5,65.8` with a two-yard tolerance and
+stopped about 1.31 horizontal yards from the pin. The zone changed from 1519
+to 5785 and back to 1519 during a separate cross-map check.

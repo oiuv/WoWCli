@@ -166,8 +166,10 @@ class PvpMatch:
         return objectives
 
     def receive_initial(self, world, reader):
-        initial = decode_initial_states(reader, world.map_id)
-        if initial is not None:
+        self.apply_initial(world, decode_initial_states(reader, world.map_id))
+
+    def apply_initial(self, world, initial):
+        if initial is not None and _mode(world.map_id) is not None:
             zone_id, states = initial
             if world.map_id in OUTDOOR_MAPS:
                 if self.outdoor_zone != zone_id:

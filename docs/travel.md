@@ -111,6 +111,8 @@ entered Well of Eternity successfully.
 
 ## Walk to coordinates
 
+If you have a guide's zone percentages, [convert the pin to world coordinates](travel/locations.md#convert-a-guides-coordinates) first.
+
 `goto-path 3738.64,3567.67,298.52 map=571 range=0.3 timeout=15` walks
 toward a point at the Borean Tundra tower. Walking into a portal can take you
 to a different floor, even on the same map. The client stops following the

@@ -9,6 +9,7 @@ import struct
 GRID_SIZE = 1600 / 3
 GRID_RESOLUTION = 128
 FILE_HEADER = struct.Struct("<4sII8I")
+AREA_HEADER = struct.Struct("<4sHH")
 HEIGHT_HEADER = struct.Struct("<4sIff")
 LIQUID_HEADER = struct.Struct("<4sHHBBBBf")
 HEIGHT_FLAT, HEIGHT_UINT16, HEIGHT_UINT8 = 1, 2, 4
@@ -18,9 +19,10 @@ WATER_OR_OCEAN = 3
 
 class WaterTile:
     def __init__(self, data):
-        magic, version, _, _, _, h_offset, h_size, l_offset, l_size, o_offset, o_size = FILE_HEADER.unpack_from(data)
+        magic, version, _, a_offset, a_size, h_offset, h_size, l_offset, l_size, o_offset, o_size = FILE_HEADER.unpack_from(data)
         if magic != b"MAPS" or version != 10:
             raise ValueError("unsupported terrain map version")
+        self.area = self._section(data, a_offset, a_size)
         self.height = self._section(data, h_offset, h_size)
         self.liquid = self._section(data, l_offset, l_size)
         self.holes = self._section(data, o_offset, o_size)
@@ -32,6 +34,18 @@ class WaterTile:
         if offset < FILE_HEADER.size or offset + size > len(data):
             raise ValueError("invalid terrain map section")
         return memoryview(data)[offset:offset + size]
+
+    def area_id(self, x, y):
+        if not self.area:
+            return None
+        magic, flags, default = AREA_HEADER.unpack_from(self.area)
+        if magic != b"AREA":
+            raise ValueError("invalid area map")
+        if flags & 1:
+            return default or None
+        # The area grid has 16 by 16 cells, eight height samples per cell.
+        index = (int(x) // 8) * 16 + int(y) // 8
+        return struct.unpack_from("<H", self.area, AREA_HEADER.size + 2 * index)[0] or None
 
     def _ground_height(self, row, column, x, y):
         if not self.height:
@@ -117,6 +131,15 @@ def _tile_sample(directory, map_id, x, y):
     if tile is None:
         return None
     return tile, (tile_x - row) * GRID_RESOLUTION, (tile_y - column) * GRID_RESOLUTION
+
+
+def area_at(directory, map_id, x, y):
+    """Outdoor area from the terrain tile, before indoor or phase overrides."""
+    sample = _tile_sample(directory, map_id, x, y)
+    if sample is None:
+        return None
+    tile, x, y = sample
+    return tile.area_id(x, y)
 
 
 def ground_at(directory, map_id, x, y):
