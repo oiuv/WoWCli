@@ -60,11 +60,9 @@ arguments, then returns a JSON-serializable dictionary.
 
 ### Personal plugins
 
-From the repository root, create the Git-ignored directory if needed.
-
-```powershell
-New-Item -ItemType Directory -Force plugins_local
-```
+A fresh checkout includes `plugins_local/` at the repository root. Its
+`.gitignore` keeps personal modules and packages out of Git. WoWCli only
+loads a personal plugin when you request it with `--plugin`.
 
 Save this example as `plugins_local/character_preview.py`. Start WoWCli
 from the repository root and explicitly enable the plugin by its dotted name.
