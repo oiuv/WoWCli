@@ -74,13 +74,7 @@ def requirements(world, template, skills_field):
 
 def _resolve(play, field, args):
     if len(args) == 2:
-        if not all(value.isdecimal() for value in args):
-            raise ValueError("usage: item-info BAG SLOT")
-        bag, slot = map(int, args)
-        guid = next((guid for b, s, guid, _, _ in play.inventory() if (b, s) == (bag, slot)), None)
-        if not guid:
-            raise ValueError("no carried item there, use inventory-state to list bag positions")
-        target = str(guid)
+        target = str(inventory.find_carried(play, args)[2])
     elif len(args) == 1:
         target = args[0]
         if target.isdecimal() and 0 < int(target) <= 0xFFFFFFFF:
@@ -145,5 +139,6 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
         "max_count": template.max_count, "container_slots": template.container_slots,
         "sell_price_copper": template.sell_price, "use_spell_ids": template.use_spells,
         "base_stats": [{"id": kind, "name": STATS.get(kind), "value": value} for kind, value in template.stats],
+        "first_page": template.first_page or None, "starts_quest": template.start_quest or None,
         "socket_colors": template.colors, "socket_bonus": template.bonus or None, "comparison": comparison,
     })

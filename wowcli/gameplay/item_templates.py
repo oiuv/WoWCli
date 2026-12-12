@@ -41,6 +41,8 @@ class ItemTemplate:
     container_slots: int = 0
     bonding: int = 0
     description: str = ""
+    first_page: int = 0
+    start_quest: int = 0
 
     @property
     def has_stats(self):
@@ -102,7 +104,10 @@ def decode_template(reader):
         if size and reader.read_u8() != 0:
             raise ValueError("invalid Item-sparse hotfix string")
         strings.append(value)
-    reader.skip(7 * 4)  # PageText through Sheath.
+    first_page = reader.read_u32()
+    reader.skip(8)  # LanguageID and PageMaterial.
+    start_quest = reader.read_u32()
+    reader.skip(12)  # LockID, Material and Sheath.
     random_property, random_suffix = reader.read_i32(), reader.read_i32()
     reader.skip(5 * 4)  # ItemSet through TotemCategory.
     colors = tuple(reader.read_u32() for _ in range(3))
@@ -117,7 +122,8 @@ def decode_template(reader):
                                required_skill=skill, required_skill_rank=skill_rank, required_spell=required_spell,
                                required_faction=faction, required_reputation=reputation, max_count=max_count,
                                container_slots=container_slots, bonding=bonding,
-                               description=strings[4].decode("utf-8", errors="replace"))
+                               description=strings[4].decode("utf-8", errors="replace"),
+                               first_page=first_page, start_quest=start_quest)
 
 
 class ItemTemplates:

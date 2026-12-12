@@ -126,6 +126,27 @@ def describe_item(world, guid, entry, count):
     return {"guid": str(guid), "entry": entry, "count": count, "name": record["name"] if record else None}
 
 
+def find_carried(player, args, *, allow_entry=False):
+    """Resolve one carried item without selecting between duplicate copies."""
+    if len(args) == 2 and all(arg.isdecimal() for arg in args):
+        position = tuple(map(int, args))
+        matches = [row for row in player.inventory() if row[:2] == position]
+    elif len(args) == 1:
+        try:
+            value = int(args[0], 16 if args[0].lower().startswith("0x") else 10)
+        except ValueError:
+            raise ValueError("expected an item GUID or bag and slot") from None
+        index = 3 if allow_entry and 0 < value <= 0xFFFFFFFF else 2
+        matches = [row for row in player.inventory() if row[index] == value]
+    else:
+        raise ValueError("specify one item or BAG SLOT from inventory-state")
+    if len(matches) > 1:
+        raise ValueError("multiple copies found, use an item GUID or BAG SLOT from inventory-state")
+    if not matches or not matches[0][3]:
+        raise ValueError("no matching carried item, use inventory-state to list bag positions")
+    return matches[0]
+
+
 def equipment_slots(player, inventory_field):
     slots = {}
     me = player.me()

@@ -334,6 +334,7 @@ verb in `wowcli/cli.py`.
 | Posture | `posture`, `sit`, `stand`, `kneel`, `sleep`. [Character posture](docs/combat-state.md#character-posture) |
 | Talents and glyphs | `talents`, `talent-learn TALENT_ID`, `talent-unlearn TALENT_ID [confirm=1]`, `glyphs`, `glyph-learn ITEM_ID`, `glyph-apply SPELL_ID [SLOT]`, `glyph-clear SLOT [confirm=1]`. [Glyph guide](docs/talents.md#learn-a-glyph) |
 | Specializations | `specializations`, `spec-select ID_OR_NAME`, `spec-switch primary\|secondary`, `respec-confirm talents\|specialization COST_COPPER`, `loot-spec [current\|ID_OR_NAME]`. [Specialization guide](docs/talents.md#combat-and-loot-specialization) |
+| Read a carried book | `item-read 889`, `item-read ITEM_GUID`, `item-read 255 23`. [Read quest letters and journals](docs/bags.md#read-a-book-or-letter) |
 | Item details | `item-info 10045`, `item-info chest`, `item-info ITEM_GUID`, `item-info 255 23`. [Compare with equipped items](docs/equipment.md#inspect-an-item) |
 | Gear upgrades | `gear-up preview=1`, `gear-up [bind=1] [junk-below=N]`. [Choose gear and fill bag slots](docs/equipment.md#choose-gear-from-the-bags) |
 | Gear sets | `gear-sets [NAME_OR_INDEX]`, `gear-set-save NAME [ignore=SLOTS] [replace=1]`, `gear-set-use NAME_OR_INDEX [preview=1]`, `gear-set-delete NAME_OR_INDEX [confirm=1]`. [Equipment manager](docs/equipment.md#gear-sets) |

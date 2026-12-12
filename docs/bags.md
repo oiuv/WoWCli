@@ -15,6 +15,26 @@ slot 32. The `inventory_move` event reports what the realm actually changed,
 including source and destination contents before and after. On a confirmed split,
 `destinations` lists the positions and quantities that received items.
 
+## Read a book or letter
+
+Use `item-read 889` to read a carried copy of A Dusty Unsent Letter.
+When several copies have the same entry, give the item GUID from
+`inventory-state` or use a position such as `item-read 255 27`.
+[Item details](equipment.md#inspect-an-item) includes `first_page` for
+readable templates and `starts_quest` for items that offer a quest.
+
+The client requests permission for that exact item, then follows the
+realm's sequence of pages. Read `item_read.pages` in order. Each row has
+`id`, `next` and the original `text`, including line breaks and formatting
+tokens. A final `next` of zero completes the book. Only `status=read`
+confirms the full text. Check `pending_page` for a missing or repeated
+page or an incomplete response. Items without a page record report
+`not_readable`. Reading never consumes an item or accepts a quest.
+
+A local build 18414 test read items 889, 916 and 938 using all three
+forms. The five page IDs and content hashes matched the realm's records.
+A Hearthstone had no pages, and the inventory was unchanged.
+
 ## Destroy carried items
 
 **Destruction is permanent.** Use `inventory-state` to inspect the copies in

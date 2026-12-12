@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import gear_up, glyphs, item_destroy, item_info, knockback, npc_approach
-from wowcli.gameplay import object_opening, pvp_sewers, vendor_sales
+from wowcli.gameplay import object_opening, pvp_sewers, reading, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -1220,6 +1220,7 @@ class WorldClient:
         self.gossip = None                # Active native menu, shared with quest actions.
         self.conversation = gossip.Conversation()
         self.item_templates = item_templates.ItemTemplates()
+        self.reading = reading.Reading()
         self.item_sockets = item_sockets.ItemSockets(self.item_templates)
         self.enchantments = enchantments.Enchantments()
         self.reforging = reforging.Reforging()
@@ -1843,6 +1844,11 @@ class WorldClient:
                 self.social.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("contact decode failed for 0x%04X: %s" % (op, exc))
+        elif op in reading.REPLIES:
+            try:
+                self.reading.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("reading decode failed for 0x%04X: %s" % (op, exc))
         elif op in gear_sets.REPLIES:
             try:
                 self.gear_sets.receive(op, ByteReader(body))
@@ -4526,6 +4532,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in item_sockets.COMMANDS:
         w.item_sockets.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_ENCHANTMENT, verb, rest, level_field=UF_UNIT_LEVEL)
+        return
+    if verb == "item-read":
+        w.reading.execute(w, BitWriter, packed_guid, rest)
         return
     if verb == "item-info":
         item_info.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_DYNAMIC_FLAGS, UF_PLAYER_SKILLS, rest)
