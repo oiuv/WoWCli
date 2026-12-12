@@ -181,8 +181,9 @@ the same query again with the tiles cached. To reproduce, run `python -I validat
 How to read the table:
 
 - "max gap" is measured in 3D. On a steep slope a 5 yd horizontal step can be about 7 yd long.
-- The Acherus floors are linked only by the teleport pads, and the Heap floats above the ground.
-  So the last two rows are correctly partial: the path ends where the floor ends.
+- The Acherus floors are connected by teleport pads and the fortress floats above the ground.
+  The two partial paths stop at the edge of the walkable mesh. Use WoWCli's
+  [Acherus travel commands](../docs/travel.md#acherus-floor-transfers) for a trip between floors.
 - The Wandering Isle start sits on top of the temple, so the walk down is about three times the
   straight-line distance.
 

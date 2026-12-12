@@ -132,7 +132,7 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         return plan_route(*args)
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
-    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area"} for edge in local_npcs)
+    scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area", "proximity"} for edge in local_npcs)
     nearby_transport = abs(source[2] - destination[2]) >= 20 and any(
         isinstance(edge, transport_ride.TransportLeg)
         and edge.source_map == edge.target_map == target_map and edge.key not in excluded
@@ -436,6 +436,8 @@ def _cross_spell_area(world, portal, remaining):
     previous = _portal_snapshot(play, portal)
 
     def area():
+        if portal.interaction == "proximity":
+            return _visible_interactive(play, portal, "unit")
         return spell_areas.at(play, portal.activation_spell, portal.entrance)
 
     def destination():
@@ -557,7 +559,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
                 return dict(report, status="timed_out")
         if isinstance(edge, transport_ride.TransportLeg):
             outcome = _cross_transport(world, edge, budget.expires)
-        elif isinstance(edge, CreaturePortal) and edge.interaction == "spell_area":
+        elif isinstance(edge, CreaturePortal) and edge.interaction in {"spell_area", "proximity"}:
             outcome = _cross_spell_area(world, edge, remaining)
         elif isinstance(edge, (GameObjectPortal, CreaturePortal)):
             outcome = _cross_click(world, edge, remaining)

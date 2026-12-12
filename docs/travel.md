@@ -62,6 +62,30 @@ with argument `3` at Well of Eternity and `map_not_allowed` at End Time
 with the heroic entrance temporarily disabled. A permitted character then
 entered Well of Eternity successfully.
 
+## Acherus floor transfers
+
+Re-export `travel-portals.json` to include the two pads on map 609.
+Give a destination on the other floor to `travel-to`. The following
+commands preview and follow a route from the Death Knight starting
+platform to Siouxsie, then return to the upper floor.
+
+```text
+travel-route 609 2379.4,-5648.5,382.6
+travel-to 609 2379.4,-5648.5,382.6
+travel-to 609 2355.84,-5664.77,426.03
+```
+
+A `proximity` leg walks to a visible pad caster. The server triggers
+the teleport when the character enters range. The client checks the
+new arrival against the spell destination before walking onward.
+The upper pad uses spell 54725 and the lower one uses 54699.
+The planner can still walk directly between points on the same floor.
+
+On an isolated build 18414 realm, two Alliance and one Horde level 55
+Death Knights each traveled in both directions. An independent observer
+confirmed all six endpoints. A separate trip to Instructor Razuvious
+stayed on the upper floor.
+
 ## Blackwing Lair
 
 Re-export `travel-portals.json` to include the Orb of Command in Blackrock

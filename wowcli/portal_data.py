@@ -205,6 +205,8 @@ def load_portals(directory, triggers, teleport_effects=()):
     try:
         for interaction in ("spellclick", "gossip_hello", "vehicle_ride", "spell_area"):
             portals.extend(load_creature_portals(data.get(interaction, ()), interaction))
+        pads = load_creature_portals(data.get("proximity", ()), "proximity")
+        portals.extend(pad for pad in pads if (pad.activation_spell, 0) in teleport_effects)
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid creature portal row in {FILENAME}") from exc
     return portals

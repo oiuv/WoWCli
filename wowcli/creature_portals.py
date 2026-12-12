@@ -1,9 +1,15 @@
-"""In-instance travel through NPC teleports, scripted rides and spell areas."""
+"""Travel through NPC teleports, scripted rides and spell areas."""
 
 from dataclasses import dataclass
 import math
 
 from wowcli.world_dump import iter_insert_rows
+
+
+# The caster on each floor pulses a teleport from its template aura.
+# Values are (creature_template_addon aura, SpellEffect trigger spell).
+ACHERUS_MAP = 609
+ACHERUS_PADS = {29580: (54700, 54699), 29581: (54724, 54725)}
 
 
 THRONE_SCRIPT = "npc_throne_of_the_tides_teleporter"
@@ -119,16 +125,27 @@ class CreaturePortal:
 def export_creature_portals(lines):
     entries = ({entry for _, _, entry in SPELLCLICK_DESTINATIONS} | DRAGON_SOUL_LANDINGS.keys()
                | {57328, 57882, SLIPSTREAM, GATE_ROPE, GATE_WALL_ARTILLERY, GATE_JUMP_LANDING}
-               | {entry for _, entry in SPELL_AREAS})
+               | {entry for _, entry in SPELL_AREAS} | ACHERUS_PADS.keys())
     templates, clickable, spawns = {}, set(), []
     vortex_instance = False
-    tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template"}
+    pad_casters, pad_targets = set(), {}
+    pad_spells = {spell for _, spell in ACHERUS_PADS.values()}
+    tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template",
+              b"creature_template_addon", b"spell_target_position"}
     for table, fields in iter_insert_rows(lines, tables):
         if table == b"instance_template":
             if fields[0] == str(VORTEX_MAP):
                 vortex_instance = fields[2] == "instance_the_vortex_pinnacle"
             continue
         entry = int(fields[1] if table == b"creature" else fields[0])
+        if table == b"creature_template_addon":
+            if entry in ACHERUS_PADS and str(ACHERUS_PADS[entry][0]) in fields[-1].split():
+                pad_casters.add(entry)
+            continue
+        if table == b"spell_target_position":
+            if entry in pad_spells and fields[1] == "0" and int(fields[2]) == ACHERUS_MAP:
+                pad_targets[entry] = _point(fields[3:6])
+            continue
         if entry not in entries:
             continue
         if table == b"creature_template":
@@ -138,7 +155,7 @@ def export_creature_portals(lines):
         elif int(fields[5]):
             spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14], fields[14]))
 
-    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": [], "spell_area": []}
+    routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": [], "spell_area": [], "proximity": []}
     jump_landings = [_point(position) for _, entry, map_id, _, position, _ in spawns
                      if map_id == GATE_MAP and entry == GATE_JUMP_LANDING]
     for spawn, entry, map_id, spawn_script, position, orientation in spawns:
@@ -147,6 +164,13 @@ def export_creature_portals(lines):
         name, template_script = templates[entry]
         script = spawn_script or template_script
         entrance = _point(position)
+        if map_id == ACHERUS_MAP and entry in pad_casters:
+            spell = ACHERUS_PADS[entry][1]
+            if spell in pad_targets:
+                routes["proximity"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
+                                            "entrance": entrance, "destination": pad_targets[spell],
+                                            "activation_spell": spell})
+            continue
         if area := SPELL_AREAS.get((map_id, entry)):
             spell, destination = area
             routes["spell_area"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
@@ -205,7 +229,7 @@ def load_creature_portals(rows, interaction):
         carrier_entry = row.get("ride_carrier_entry")
         carrier_entry = int(carrier_entry) if carrier_entry is not None else None
         activation_spell = row.get("activation_spell")
-        if interaction == "spell_area" and (type(activation_spell) is not int or activation_spell <= 0):
+        if interaction in ("spell_area", "proximity") and (type(activation_spell) is not int or activation_spell <= 0):
             raise ValueError("invalid spell area activation")
         if ride_trigger not in ("gossip_hello", "spellclick") or (carrier_entry is not None and carrier_entry < 1):
             raise ValueError("invalid vehicle ride interaction")
