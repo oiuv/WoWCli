@@ -681,6 +681,23 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Shado-Pan Garrison and Shan'ze Dao
+
+Re-export `travel-portals.json` to include portals that make the
+player cast another spell. The client checks the two spells against
+`SpellEffect.dbc` and looks up the second spell's destination.
+`spell_id` is the object's activation spell and `teleport_spell_id` is
+the spell that moves the player. The client only clicks the portal.
+
+| Starting point | Command | Activation → teleport |
+| --- | --- | --- |
+| Shado-Pan Garrison | `travel-to 870 3710.95,5413.29,87.4116` | 122727 → 122726 |
+| Shan'ze Dao | `travel-to 870 1882.4,4295.92,147.134` | 122716 → 122717 |
+
+On an isolated realm, an Alliance and a Horde character began about 16
+yards from opposite portals. Both walked to the entrance and made the
+round trip, confirming all four same-map landings.
+
 ### Icecrown Death Gates
 
 From Scourgeholme or the Pit of Fiends, preview the available gate with

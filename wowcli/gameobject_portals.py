@@ -7,6 +7,20 @@ from typing import NamedTuple
 from wowcli.world_dump import iter_insert_rows
 
 
+class ForcedPortal(NamedTuple):
+    cast_spell: int
+    teleport_spell: int
+    target_map: int
+
+
+# The object makes its user cast a second spell (SPELL_EFFECT_FORCE_CAST).
+# Only join verified routes. The DBC must confirm both effects at load time.
+FORCED_PORTALS = {
+    (870, 212558): ForcedPortal(122716, 122717, 870),
+    (870, 212634): ForcedPortal(122727, 122726, 870),
+}
+
+
 class LocalDevice(NamedTuple):
     map_id: int
     kind: int
@@ -103,7 +117,7 @@ def export_objects(lines):
                 raise ValueError("expected positional 18414 gameobject_template rows")
             spell = _spellcaster(fields)
             if spell:
-                templates[int(fields[0])] = (fields[3], spell)
+                templates[int(fields[0])] = (fields[3], spell, int(fields[1]))
         elif table == b"conditions":
             if fields[0] == "17" and fields[2] in {"65728", "65729"}:  # CONDITION_SOURCE_TYPE_SPELL
                 conditions[int(fields[2])].append(fields)
@@ -129,16 +143,23 @@ def export_objects(lines):
     objects = []
     for spawn, entry, map_id, entrance in spawns:
         if entry in templates:
-            name, spell = templates[entry]
-            spell_targets = crystal_returns if entry == 191230 else targets.get(spell, ())
+            name, spell, kind = templates[entry]
+            link = FORCED_PORTALS.get((map_id, entry))
+            effect_spell = link.teleport_spell if link else spell
+            spell_targets = crystal_returns if entry == 191230 else targets.get(effect_spell, ())
             device = LOCAL_DEVICES.get(entry)
-            if device:
+            if link:
+                if kind != 22 or spell != link.cast_spell or not any(t["target_map"] == link.target_map for t in spell_targets):
+                    continue
+            elif device:
                 if not any(device.accepts(map_id, spell, target["target_map"]) for target in spell_targets):
                     continue
             elif not any(target["target_map"] != map_id for target in spell_targets):
                 continue
             row = {"spawn_id": spawn, "entry": entry, "name": name, "spell_id": spell,
                    "map_id": map_id, "entrance": entrance, "targets": spell_targets}
+            if link:
+                row["teleport_spell_id"] = link.teleport_spell
             if level := _required_level(conditions.get(spell, ())):
                 row["required_level"] = level
             objects.append(row)

@@ -7,7 +7,7 @@ import re
 
 from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameobject_portals import CRYSTAL_QUESTS, LOCAL_DEVICES, export_objects
+from wowcli.gameobject_portals import CRYSTAL_QUESTS, FORCED_PORTALS, LOCAL_DEVICES, export_objects
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import iter_insert_rows, read_world_dump
@@ -66,6 +66,7 @@ class GameObjectPortal:
     required_quest: int | None = None
     quest_states: tuple[str, ...] = ()
     required_level: int | None = None
+    teleport_spell_id: int | None = None
 
     @property
     def key(self):
@@ -149,16 +150,26 @@ def read_dump(path):
     return result
 
 
-def _gameobject_portals(rows, teleport_effects, script_effects=()):
+def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=()):
     for row in rows:
         spell, map_id = row["spell_id"], row["map_id"]
+        link = FORCED_PORTALS.get((map_id, row["entry"]))
+        teleport = row.get("teleport_spell_id")
+        if link:
+            if (spell, teleport) != (link.cast_spell, link.teleport_spell) or (spell, teleport) not in force_casts:
+                continue
+        elif teleport is not None:
+            continue
         effects = script_effects if row["entry"] == 191230 else teleport_effects
         destinations = {(target["target_map"], tuple(target["destination"])) for target in row["targets"]
-                        if (spell, target["effect_index"]) in effects}
+                        if (teleport or spell, target["effect_index"]) in effects}
         if len(destinations) != 1:
             continue
         target_map, destination = destinations.pop()
-        if device := LOCAL_DEVICES.get(row["entry"]):
+        if link:
+            if target_map != link.target_map:
+                continue
+        elif device := LOCAL_DEVICES.get(row["entry"]):
             if not device.accepts(map_id, spell, target_map):
                 continue
             destination = device.landing or destination
@@ -169,10 +180,10 @@ def _gameobject_portals(rows, teleport_effects, script_effects=()):
             raise ValueError("invalid portal level")
         quest, states = CRYSTAL_QUESTS.get(row["entry"], (None, ()))
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
-                               tuple(row["entrance"]), target_map, destination, quest, states, level)
+                               tuple(row["entrance"]), target_map, destination, quest, states, level, teleport)
 
 
-def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=()):
+def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=(), force_casts=()):
     try:
         data = json.loads((directory / FILENAME).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -209,7 +220,7 @@ def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *
         if trigger_id > 0 and trigger is not None and (trigger.map_id != map_id or row.get("same_map") is True):
             portals.append(Portal(trigger, name, map_id, coordinates, blocked, faction, quest, spell))
     try:
-        portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects, script_effects))
+        portals.extend(_gameobject_portals(data.get("gameobjects", ()), teleport_effects, script_effects, force_casts))
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError(f"invalid gameobject portal row in {FILENAME}") from exc
     try:

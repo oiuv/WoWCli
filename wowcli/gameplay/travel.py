@@ -269,6 +269,8 @@ def describe_leg(portal):
                     schedule_budget_seconds=portal.schedule_budget)
     if isinstance(portal, GameObjectPortal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+        if portal.teleport_spell_id is not None:
+            result["teleport_spell_id"] = portal.teleport_spell_id
         if portal.required_level is not None:
             result["required_level"] = portal.required_level
         if portal.required_quest is not None:
