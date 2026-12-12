@@ -4508,6 +4508,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "reputation-flag":
         session.emit_data(w, "reputation_flag", w.reputation.change_flag(w, rest))
         return
+    if verb == "lfg-bonus":
+        session.emit_data(w, "lfg_bonus", w.reputation.lfg_bonus(w, UF_PLAYER_LFG_BONUS_FACTION_ID, rest))
+        return
     if verb == "reputation-watch":
         session.emit_data(w, "reputation_watch", w.reputation.watch(w, UF_PLAYER_WATCHED_FACTION_INDEX, rest))
         return
@@ -6868,6 +6871,7 @@ UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
 UF_PLAYER_GLYPH_SLOTS = UF_UNIT_END + 0x700
 UF_PLAYER_GLYPH_SLOTS_ENABLED = UF_UNIT_END + 0x70C
+UF_PLAYER_LFG_BONUS_FACTION_ID = UF_UNIT_END + 0x71F
 UF_PLAYER_LOOT_SPEC_ID = UF_UNIT_END + 0x720
 UF_GO_CREATED_BY = UF_OBJECT_END + 0x000
 UF_GO_FLAGS = UF_OBJECT_END + 0x003

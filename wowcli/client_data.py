@@ -500,7 +500,8 @@ class ClientCatalog:
                     if (races & race_mask or (not races and classes)) and (not classes or classes & class_mask):
                         base = table.signed_number(row, 10 + slot)
                         break
-            factions[index] = {"faction_id": faction, "name": table.text(row, 23), "base_standing": base}
+            factions[index] = {"faction_id": faction, "name": table.text(row, 23), "base_standing": base,
+                               "lfg_bonus": bool(table.number(row, 26) & 1)}
         return factions
 
     @cached_property

@@ -2,6 +2,7 @@
 
 | Command | Result |
 | --- | --- |
+| `lfg-bonus [NAME_OR_ID\|index=N\|off]` | Inspect, select or clear the bonus reputation faction for random heroics. |
 | `lfg-list [ID_OR_NAME]` | Show the realm's random queues, active seasonal entries, and Raid Finder wings for the character. |
 | `lfg-locks [ID_OR_NAME]` | Show the realm's current Dungeon Finder restrictions for the character. |
 | `lfg-party-locks [ID_OR_NAME]` | Show the restrictions reported for other connected members of the active group. |
@@ -26,6 +27,34 @@ penalties. An `unconfirmed` result has no reply. The party query returns
 
 Use a Dungeon Finder ID with the existing queue commands, for example
 `lfg-join 258 roles=dps`. The listing commands do not join a queue.
+
+## Choose a bonus reputation faction
+
+Run `lfg-bonus` before queuing. Pick a visible faction from `choices` by
+name, faction ID or reputation list index. Each of these examples is a
+separate command.
+
+```text
+lfg-bonus
+lfg-bonus Golden Lotus
+lfg-bonus 1269
+lfg-bonus index=182
+lfg-bonus off
+```
+
+The `lfg_bonus` event reports the current `faction_id` and `faction`. A
+change waits for the player's bonus faction field. If the status is
+`unconfirmed`, read it again before queuing. The candidate list requires
+the bonus flag in [build 18414 Faction.dbc](https://github.com/wowdev/WoWDBDefs/blob/master/definitions/Faction.dbd#L241-L255)
+and the realm's visibility flags. Without the table you can still read the
+current ID or clear it.
+
+On the isolated 5.4.8 realm a level 90 character chose Golden Lotus,
+switched to Shado-Pan and kept tracking Stormwind independently. Logging
+back in cleared the bonus choice and preserved the watched faction. The
+character then chose The Klaxxi and cleared it with `off`. Check the choice
+each session. This test covered selection only. Bonus reputation depends on
+completing an eligible first random heroic of the day.
 
 ## Joining and tracking a queue
 

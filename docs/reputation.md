@@ -76,6 +76,10 @@ were set after relogging. The character cleared both flags and verified
 the original state on the next login. War with Stormwind returned
 `peace_forced`.
 
+To choose a faction for the first eligible random heroic reward, use
+[`lfg-bonus`](dungeon-finder.md#choose-a-bonus-reputation-faction). That
+selection is independent of the faction tracked by `reputation-watch`.
+
 ## Live check
 
 A human character on the 5.4.8 test realm started with 6,475 Stormwind

@@ -10,6 +10,7 @@ from wowcli.session import emit_data
 INITIALIZE, STANDING, VISIBLE = 0x0AAA, 0x10AA, 0x1E8E
 REPLIES = {INITIALIZE, STANDING, VISIBLE}
 SET_WATCHED = 0x06C9
+SET_LFG_BONUS = 0x0247
 SET_AT_WAR, SET_AT_PEACE, SET_INACTIVE = 0x027B, 0x064B, 0x0778
 PEACE_FORCED = 0x10
 NO_WATCH = 0xFFFFFFFF
@@ -161,7 +162,8 @@ class Reputation:
         self.pending_flags.setdefault(index, {})[key] = wanted
         return dict(result, status="requested")
 
-    def watch(self, world, field, args):
+    @staticmethod
+    def _selection(world, field, opcode, target, clear_value):
         def current():
             player = world.play.me()
             return player.u32(field) if player is not None else None
@@ -169,25 +171,41 @@ class Reputation:
         before = current()
         if before is None:
             raise ValueError("wait for the character")
+        if target is None:
+            return "ok", before
+        if before == target:
+            return "unchanged", before
+        world.send_packet(opcode, struct.pack("<I", target))
+        if world.play._wait(lambda: current() == target, 5.0):
+            return ("cleared" if target == clear_value else "changed"), target
+        return "unconfirmed", current()
+
+    def watch(self, world, field, args):
         target = None
-        status = "ok"
         if args:
             target = NO_WATCH if args == ["off"] else self._select(world, args)["index"]
-            if before == target:
-                status = "unchanged"
-            else:
-                world.send_packet(SET_WATCHED, struct.pack("<I", target))
-                if world.play._wait(lambda: current() == target, 5.0):
-                    status = "cleared" if target == NO_WATCH else "changed"
-                else:
-                    status = "unconfirmed"
-
-        index = current()
+        status, index = self._selection(world, field, SET_WATCHED, target, NO_WATCH)
         if index == NO_WATCH:
             index = None
         faction = self._describe(index, self._catalog(world)) if index in self.standings else None
         return {"status": status, "index": index, "faction": faction,
                 "requested_index": target if target != NO_WATCH else None}
+
+    def lfg_bonus(self, world, field, args):
+        catalog = self._catalog(world)
+        choices = [self._describe(index, catalog) for index, state in sorted(self.standings.items())
+                   if _is_visible(state.flags) and catalog.get(index, {}).get("lfg_bonus")]
+        target = None
+        if args == ["off"]:
+            target = 0
+        elif args:
+            target = self._select(world, args)["faction_id"]
+            if not target or not any(row["faction_id"] == target for row in choices):
+                raise ValueError("choose a visible faction listed by lfg-bonus")
+        status, selected = self._selection(world, field, SET_LFG_BONUS, target, 0)
+        return {"status": status, "faction_id": selected or None, "requested_faction_id": target or None,
+                "faction": self.for_faction(world, selected) if selected else None,
+                "faction_data_available": bool(catalog), "choices": choices}
 
     def query(self, world, args):
         catalog = self._catalog(world)

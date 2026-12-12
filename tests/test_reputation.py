@@ -4,7 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader, TrackedObject, UF_PLAYER_WATCHED_FACTION_INDEX, run_verb
+from wowcli.cli import (BitWriter, ByteReader, TrackedObject, UF_PLAYER_LFG_BONUS_FACTION_ID,
+                        UF_PLAYER_WATCHED_FACTION_INDEX, run_verb)
 from wowcli.client_data import ClientCatalog, ClientTable
 from wowcli.gameplay import reputation
 
@@ -27,7 +28,7 @@ def _changed():
 
 def _catalog_with_factions():
     rows = [
-        {0: 72, 1: 19, 2: 1, 3: 2, 10: 4000, 11: -42000, 23: 1},
+        {0: 72, 1: 19, 2: 1, 3: 2, 10: 4000, 11: -42000, 23: 1, 26: 1},
         {0: 100, 1: 23, 6: 8, 10: -3000, 23: 11},
         {0: 101, 1: 24, 10: 7000, 23: 11},
         {0: 102, 1: -1, 23: 11},
@@ -151,6 +152,46 @@ class ReputationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 tracker.change_flag(world, args)
         world.send_packet.assert_not_called()
+
+    def test_lfg_bonus_uses_faction_ids_not_watch_indices(self):
+        world, me = self.watch_world()
+        catalog = world.client_catalog.reputation_factions(1, 1)
+        self.assertTrue(catalog[19]["lfg_bonus"])
+        self.assertFalse(catalog[24]["lfg_bonus"])
+        world.reputation.standings[24] = reputation.Standing(1, 0)
+        field = UF_PLAYER_LFG_BONUS_FACTION_ID
+
+        def reply(opcode, data):
+            me.fields[field] = struct.unpack("<I", data)[0]
+
+        world.send_packet.side_effect = reply
+        run_verb(world, None, "lfg-bonus index=19", strict=True)
+        row = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(row["status"], "changed")
+        self.assertEqual([r["faction_id"] for r in row["choices"]], [72])
+        self.assertEqual(row["faction"]["index"], 19)
+        self.assertEqual(world.reputation.lfg_bonus(world, field, ["72"])["status"], "unchanged")
+        world.send_packet.assert_called_once_with(0x0247, struct.pack("<I", 72))
+        self.assertEqual(me.u32(UF_PLAYER_WATCHED_FACTION_INDEX), 0xFFFFFFFF)
+        self.assertEqual(world.reputation.lfg_bonus(world, field, ["off"])["status"], "cleared")
+        world.send_packet.assert_called_with(0x0247, bytes(4))
+
+    def test_lfg_bonus_guards_and_unconfirmed_choice(self):
+        world, me = self.watch_world()
+        field = UF_PLAYER_LFG_BONUS_FACTION_ID
+        world.reputation.standings[24] = reputation.Standing(1, 0)
+        for args in (["101"], ["100"], ["index=24"]):
+            with self.assertRaises(ValueError):
+                world.reputation.lfg_bonus(world, field, args)
+        world.send_packet.assert_not_called()
+        result = world.reputation.lfg_bonus(world, field, ["72"])
+        self.assertEqual((result["status"], result["faction_id"], result["requested_faction_id"]),
+                         ("unconfirmed", None, 72))
+        me.fields[field] = 72
+        world.client_catalog = Mock()
+        world.client_catalog.reputation_factions.side_effect = OSError
+        result = world.reputation.lfg_bonus(world, field, [])
+        self.assertEqual((result["faction_id"], result["choices"], result["faction_data_available"]), (72, [], False))
 
     def test_rank_thresholds_match_the_server(self):
         for standing, expected in ((-42000, "Hated"), (-6001, "Hated"), (-6000, "Hostile"), (-1, "Unfriendly"),
