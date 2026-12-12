@@ -186,7 +186,7 @@ COMMAND_HELP = {
     "Bags": ["use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]", "item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT",
              "inventory", "use-item ITEM_ENTRY [on=ENTRY|on=go:ENTRY|at=X,Y,Z|self]",
-             "destroy ITEM_ENTRY [count=N]"],
+             "destroy ITEM_ENTRY [count=N] [guid=ITEM_GUID] [preview=1]"],
     "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]",
                   "gear-sets [NAME_OR_INDEX]", "gear-set-save NAME [ignore=SLOT,...|none] [replace=1]",
                   "gear-set-use NAME_OR_INDEX [preview=1]", "gear-set-delete NAME_OR_INDEX [confirm=1]",

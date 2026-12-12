@@ -15,6 +15,30 @@ slot 32. The `inventory_move` event reports what the realm actually changed,
 including source and destination contents before and after. On a confirmed split,
 `destinations` lists the positions and quantities that received items.
 
+## Destroy carried items
+
+**Destruction is permanent.** Use `inventory-state` to inspect the copies in
+your bags. Preview the selection before removing anything.
+
+```text
+destroy 7073 count=7 preview=1
+destroy 7073 count=7
+```
+
+`count=N` is a single total across stacks. Smaller stacks are used first.
+With stacks of 4 and 19, the example takes 4 from the first and 3 from the
+second, leaving 16. This was verified on a local build 18414 realm and
+checked again after relogging.
+
+- Add `guid=ITEM_GUID` to select only one carried instance. Both the
+  item entry and the GUID must match.
+- Omitting `count` removes **every matching item**. Zero, negative and
+  excessive counts are rejected before any destruction request.
+- The `item_destroy` event includes the per-stack plan, confirmed
+  `destroyed_count` and total `remaining_count` for that entry. A changed
+  slot, rejection or missing confirmation stops the operation. Examine the
+  remaining inventory before retrying.
+
 ## Use an item and confirm the result
 
 Run `use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]` for food,

@@ -55,7 +55,8 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import gear_up, glyphs, item_info, knockback, npc_approach, object_opening, pvp_sewers, vendor_sales
+from wowcli.gameplay import gear_up, glyphs, item_destroy, item_info, knockback, npc_approach
+from wowcli.gameplay import object_opening, pvp_sewers, vendor_sales
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -6693,7 +6694,6 @@ CMSG_QUESTGIVER_QUERY_QUEST = 0x12F0
 CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
 CMSG_QUESTGIVER_STATUS_QUERY = 0x036A
 CMSG_PET_ACTION = 0x025B
-CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
 SMSG_SPELL_START = 0x107A
@@ -9558,7 +9558,7 @@ def run_play_verb(w, args_cli, verb, rest):
     # Automatic combat handles initial death recovery inside its own deadline.
     automatic_combat = verb == "kill" or (verb == "collect" and "from" in kv)
     if not preview and ps.is_dead() and not automatic_combat and verb not in (
-            "spirit-healer", "quest-log", "inventory", "objects", "relog", "wait-quest",
+            "spirit-healer", "quest-log", "inventory", "destroy", "objects", "relog", "wait-quest",
             "wait-map", "wait-level", "vehicle-wait"):
         ps.corpse_run(verb, args, quest=int(kv["quest"]) if "quest" in kv else None)
     # HEADLESS_AUTOFIGHT=1 (opt-in): like a player, fight off what is attacking before a non-combat step (walking, talking,
@@ -10345,15 +10345,10 @@ def run_play_verb(w, args_cli, verb, rest):
         result = specializations.legacy_select(w, UF_UNIT_LEVEL, pos)
         ps.ok(verb, args, "tab=%d status=%s" % (result["tab"], result["status"]))
     elif verb == "destroy":
-        # destroy ITEM_ENTRY [count=N]   (CMSG_DESTROY_ITEM: u32 count, u8 slot, u8 bag) - every stack of that entry
-        item = int(pos[0])
-        n = 0
-        for b, sl, g, e, c in ps.inventory():
-            if e == item:
-                w.send_packet(CMSG_DESTROY_ITEM, struct.pack("<iBB", int(kv.get("count", c)), sl, b))
-                n += 1
-        w.pump(1.0)
-        ps.ok(verb, args, "stacks=%d left=%d" % (n, ps.item_count(item)))
+        result = item_destroy.execute(w, BitWriter, args, pos, kv)
+        if result["status"] not in ("empty", "preview", "destroyed"):
+            ps.stuck(verb, args, result["status"])
+        ps.ok(verb, args, "destroyed=%d left=%d" % (result["destroyed_count"], result["remaining_count"]))
     elif verb == "spirit-healer":
         # spirit-healer [ENTRY=6491] - as a ghost, walk to the spirit healer, talk to it and accept its resurrection
         # (CMSG_GOSSIP_HELLO -> SMSG_SPIRIT_HEALER_CONFIRM -> CMSG_SPIRIT_HEALER_ACTIVATE, NPCHandler.cpp:556)
