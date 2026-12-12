@@ -1,4 +1,4 @@
-"""Operate the Mutated Construct in Amber-Shaper Un'sok's encounter."""
+"""Handle Reshape Life tank swaps and Mutated Construct abilities at Amber-Shaper Un'sok."""
 
 import math
 import time
@@ -9,15 +9,17 @@ from wowcli.session import emit_data
 
 MAP_ID = 1009
 BOSS, MONSTROSITY, LIVING_AMBER, BURNING_AMBER = 62511, 62711, 62691, 62512
+SCALPEL = 62510
 RESHAPE, RESHAPE_CHANNEL = 122370, 122784
 STRIKE, EXPLOSION, STRUGGLE = 122389, 122398, 122395
 DESTABILIZE, BREAK_FREE, CONSUME, CONSUMED = 123059, 123060, 123156, 122516
 CARAPACE, MUTATION, GROWTH = 122540, 122556, 122547
+_TAUNTS = (355, 62124, 56222, 6795, 115546)
 _WILLPOWER = 10
 _IN_COMBAT = 0x00080000
 _CONSUME_RANGE = 7.5
 _EXPLOSION_BYTES = EXPLOSION.to_bytes(4, "little")
-_USAGE = ("usage: unsok status | strike [boss|monstrosity|GUID] | interrupt | struggle | consume | break-free "
+_USAGE = ("usage: unsok status | swap | strike [boss|monstrosity|GUID] | interrupt | struggle | consume | break-free "
           "(actions accept timeout=SECONDS)")
 
 
@@ -70,12 +72,13 @@ def _own(world, spell):
     return _aura(world, world.char_guid, spell)
 
 
-def _willpower(world):
-    reshape = _own(world, RESHAPE)
+def _willpower(world, guid=None):
+    guid = world.char_guid if guid is None else guid
+    reshape = _aura(world, guid, RESHAPE)
     combat = world.play.combat
-    if reshape is None or combat.power_seen_at.get(world.char_guid, {}).get(_WILLPOWER, 0) < reshape[0]:
+    if reshape is None or combat.power_seen_at.get(guid, {}).get(_WILLPOWER, 0) < reshape[0]:
         return None
-    return combat.power.get(world.char_guid, {}).get(_WILLPOWER)
+    return combat.power.get(guid, {}).get(_WILLPOWER)
 
 
 def _ready(world):
@@ -121,12 +124,145 @@ def _units(world, entries):
     return [obj for entry in entries for obj in world.play.objects_of(entry, ("unit",)) if obj.alive()]
 
 
-def _status(world):
+def _party(world):
+    for member in (world.party.group or {}).get("members", ()):
+        guid = int(member["guid"])
+        obj = world.play.objs.get(guid)
+        if guid != world.char_guid and obj is not None and obj.kind == "player":
+            yield obj, member["name"]
+
+
+def _channel_ms(channel):
+    seen, aura = channel
+    duration = aura.get("remaining_ms")
+    if duration is None:
+        duration = 2500  # SpellDuration entry 66 for Reshape Life
+    return max(0, duration - int((time.monotonic() - seen) * 1000))
+
+
+def _move_out(world, boss, target_field, remaining):
+    """Use the scalpel cast to leave room for the construct's first Willpower tick."""
+    origin = boss.position()
+    start = world.pos
+    if math.dist(start[:2], origin[:2]) >= 32.:
+        return {"movement": "held_position"}
+
+    def stopped():
+        return (not _ready(world) or boss.guid not in world.play.objs
+                or not _casting_scalpel(boss, target_field) or _own(world, RESHAPE_CHANNEL) is not None)
+
+    heading = math.atan2(start[1] - origin[1], start[0] - origin[0])
+    for turn in (0, 45, -45, 90, -90):
+        angle = heading + math.radians(turn)
+        goal = (origin[0] + 34.5 * math.cos(angle), origin[1] + 34.5 * math.sin(angle), start[2])
+        path, _ = world.play.nav_path(start, goal, allow_partial=False)
+        if not path or math.dist(path[-1][:2], goal[:2]) > 1.:
+            continue
+        if sum(math.dist(a, b) for a, b in zip([start, *path], path)) > world.play.run_speed() * 6:
+            continue
+        destination = path[-1]
+        movement = world.play.walk_to(lambda: destination, 1., "unsok", ["swap"], timeout=min(7., remaining()),
+                                      abort_fn=stopped, fail="return", require_path=True, allow_ground_links=False)
+        return {"movement": movement, "destination": destination}
+    return {"movement": "route_unavailable"}
+
+
+def _casting_scalpel(boss, target_field):
+    return (boss.u64(target_field) >> 32) & 0xFFFFF == SCALPEL
+
+
+def _taunt(world, boss, spell, channel, remaining):
+    cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=spell)
+    if cooldown:
+        return {"status": "cooldown", "cooldown": cooldown}
+    world.play.face(boss.position())
+    world.set_selection(boss.guid)
+    delay = _channel_ms(channel) if channel else 0
+    cast = world.casts.run(world, spell, boss.guid, min(3., remaining()))
+    result = {"cast": cast, "taunt_channel_ms": delay}
+    if cast["status"] != "executed":
+        result["status"] = cast["status"]
+    elif str(boss.guid) not in cast["hits"]:
+        result["status"] = "taunt_unconfirmed"
+    return result
+
+
+def _swap(world, target_field, remaining):
+    """Cover the end of Reshape Life and verify aggro and a surviving construct."""
+    boss = _target(world, BOSS)
+    if _phase(world, boss) != 1:
+        return {"status": "phase_one_required"}
+    if not any(member.alive() for member, _ in _party(world)):
+        return {"status": "teammate_required"}
+    taunt = next((spell for spell in _TAUNTS if spell in world.play.known_spells), None)
+    if taunt is None:
+        return {"status": "taunt_not_known"}
+    result = {"status": "reshape_unobserved", "taunt_spell_id": taunt}
+    partner = None
+    tanking = False
+    while remaining() > 0:
+        if not _ready(world):
+            return dict(result, status="character_unavailable")
+        if _own(world, RESHAPE_CHANNEL) or _own(world, RESHAPE):
+            world.play._wait(lambda: not _ready(world) or (_willpower(world) or 0) > 0,
+                             min(5., remaining()), step=.05)
+            if not _ready(world):
+                return dict(result, status="character_unavailable")
+            return dict(result, status="construct_ready" if (_willpower(world) or 0) > 0 else "reshape_unconfirmed")
+        boss = world.play.objs.get(boss.guid)
+        if _phase(world, boss) != 1 or not boss.alive():
+            return dict(result, status="phase_ended")
+        if partner is None:
+            for member, name in _party(world):
+                if member.alive() and _aura(world, member.guid, RESHAPE_CHANNEL, caster=boss.guid):
+                    partner = member.guid
+                    result.update(ally_guid=str(partner), ally_name=name, status="swap_unconfirmed")
+                    break
+        if partner is None:
+            if _casting_scalpel(boss, target_field):
+                if tanking and "movement" not in result:
+                    result.update(_move_out(world, boss, target_field, remaining))
+            elif boss.u64(target_field):
+                tanking = boss.u64(target_field) == world.char_guid
+        else:
+            ally = world.play.objs.get(partner)
+            if ally is None or not ally.alive():
+                return dict(result, status="ally_lost" if ally is None else "ally_dead")
+            channel = _aura(world, partner, RESHAPE_CHANNEL, caster=boss.guid)
+            transformed = _aura(world, partner, RESHAPE) is not None
+            focused = boss.u64(target_field) == world.char_guid
+            power = _willpower(world, partner)
+            if transformed and focused and power is not None and power > 0:
+                return dict(result, status="tank_swap_confirmed" if "cast" in result else "tank_held",
+                            ally_willpower=power)
+            # The end of Amber Scalpel restores the previous target. With room
+            # to retreat, let that happen before using the three-second taunt.
+            # At close range there is no time to wait for the transformation.
+            in_reach = ally.position() is not None and math.dist(ally.position(), boss.position()) < 25.
+            due = transformed or (channel and in_reach and _channel_ms(channel) <= 1250)
+            if due and not focused and "cast" not in result:
+                attempt = _taunt(world, boss, taunt, channel, remaining)
+                result.update(attempt)
+                if "status" in attempt:
+                    return result
+        world.pump(min(.05, remaining()))
+    return result
+
+
+def _status(world, target_field):
     boss = _target(world, BOSS)
     phase = _phase(world, boss)
     reshape = _own(world, RESHAPE)
     explosion = _player_explosion(world)
     self_obj = world.play.objs.get(world.char_guid)
+    target_guid = boss.u64(target_field) if boss else None
+    party = []
+    for obj, name in _party(world):
+        channel = _aura(world, obj.guid, RESHAPE_CHANNEL)
+        party.append({"guid": str(obj.guid), "name": name, "alive": obj.alive(),
+                      "reshape_channel_ms": _channel_ms(channel) if channel else None,
+                      "construct": _aura(world, obj.guid, RESHAPE) is not None,
+                      "willpower": _willpower(world, obj.guid)})
     targets = []
     for obj in _units(world, (BOSS, MONSTROSITY, LIVING_AMBER)):
         aura = _aura(world, obj.guid, DESTABILIZE)
@@ -134,7 +270,8 @@ def _status(world):
         targets.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(), "health": obj.health,
                         "destabilize_stacks": aura[1]["stacks_or_charges"] if aura else 0,
                         "amber_explosion": cast.fields() if cast else None})
-    return {"phase": phase, "reshape_in_progress": _own(world, RESHAPE_CHANNEL) is not None,
+    return {"phase": phase, "boss_target_guid": str(target_guid) if target_guid else None, "party": party,
+            "reshape_in_progress": _own(world, RESHAPE_CHANNEL) is not None,
             "construct": reshape is not None, "willpower": _willpower(world),
             "health": self_obj.health if self_obj else None, "max_health": self_obj.max_health if self_obj else None,
             "break_free_available": _break_available(world, phase) if reshape else False,
@@ -269,7 +406,7 @@ def _parse(args):
             raise ValueError(_USAGE)
     if args == ["status"] and timeout is None:
         return "status", None, 0.0
-    if not args or args[0] not in ("strike", "interrupt", "struggle", "consume", "break-free"):
+    if not args or args[0] not in ("swap", "strike", "interrupt", "struggle", "consume", "break-free"):
         raise ValueError(_USAGE)
     action = args[0]
     label = None
@@ -281,10 +418,11 @@ def _parse(args):
             label = str(int(label))
     elif len(args) != 1:
         raise ValueError(_USAGE)
-    return action, label, 20.0 if timeout is None else timeout
+    default = 35.0 if action == "swap" else 20.0
+    return action, label, default if timeout is None else timeout
 
 
-def execute(world, args):
+def execute(world, args, target_field):
     action, label, timeout = _parse(args)
     if world.map_id != MAP_ID:
         result = {"status": "outside_instance"}
@@ -293,7 +431,7 @@ def execute(world, args):
     else:
         if action == "status":
             result = {"status": "inside"}
-        elif not _construct_ready(world):
+        elif action != "swap" and not _construct_ready(world):
             result = {"status": "construct_unavailable"}
         else:
             deadline = time.monotonic() + timeout
@@ -301,7 +439,9 @@ def execute(world, args):
             def remaining():
                 return max(0.0, deadline - time.monotonic())
 
-            if action in ("strike", "interrupt"):
+            if action == "swap":
+                result = _swap(world, target_field, remaining)
+            elif action in ("strike", "interrupt"):
                 result = _strike(world, label, action == "interrupt", remaining)
             elif action == "struggle":
                 result = _struggle(world, remaining)
@@ -310,5 +450,5 @@ def execute(world, args):
             else:
                 result = _break_free(world, remaining)
         if world.map_id == MAP_ID and world.pos is not None:
-            result = dict(_status(world), **result)
+            result = dict(_status(world, target_field), **result)
     emit_data(world, "unsok_result", dict(result, action=action, map_id=world.map_id))

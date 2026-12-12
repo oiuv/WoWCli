@@ -4345,7 +4345,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         shekzeer.execute(w, rest, UF_UNIT_TARGET)
         return
     if verb == "unsok":
-        unsok.execute(w, rest)
+        unsok.execute(w, rest, UF_UNIT_TARGET)
         return
     if verb == "meljarak":
         meljarak.execute(w, rest, UF_GO_FLAGS, UF_UNIT_CREATED_BY)

@@ -519,12 +519,29 @@ availability, Amber Explosion casts, and nearby Burning Amber.
 
 ```text
 unsok status
+unsok swap [timeout=35]
 unsok strike [boss|monstrosity|GUID]
 unsok interrupt
 unsok struggle
 unsok consume
 unsok break-free
 ```
+
+In phase one, run `unsok swap` on both tanks just after the pull, before
+Amber Scalpel. The current tank uses the cast to walk out to about
+34 yards on a complete navigation path. This gives the construct time
+to gain Willpower before a melee hit can trigger Destroy Will. The
+other tank stays in taunt range. If needed, that tank taunts as soon
+as the transformation lands. Within 25 yards, the client tries earlier
+during the last 1.25 seconds of the channel. Use `unsok status` to
+check `boss_target_guid` and visible teammates in `party`.
+
+The transformed player receives `construct_ready` after gaining
+Willpower. The other player receives `tank_swap_confirmed` after the
+taunt hits, the boss targets them, and their teammate survives with
+positive Willpower. `tank_held` means the player kept the boss without
+using a taunt. If the target dies, `ally_dead` can include a successful
+cast receipt.
 
 Use `strike` for Amber Strike. Its result distinguishes a hit from a
 confirmed Destabilize aura. `interrupt` waits for the Amber
@@ -548,7 +565,15 @@ aura, and set up a Living Amber, a Monstrosity, and the health
 threshold. The ordinary character applied Destabilize, interrupted
 both explosion casts, consumed the pool left by the Living Amber,
 and broke free. Willpower rose from 83 to 99 after the pool was
-consumed. The opening tank swap remains a separate live scenario.
+consumed.
+
+Two separate 10-player Normal checks reversed the roles of a
+Protection warrior and a Protection paladin. The fixture preset the
+four preceding bosses and adjusted combat stats. Both tanks used
+`swap` during the natural opening phase. In each check the transformed
+tank received 99 Willpower, and both clients and an independent observer
+confirmed the new boss target. A control run in melee range recorded a
+successful taunt and a dead teammate.
 
 ## Grand Empress Shek'zeer's fields and resin traps
 
