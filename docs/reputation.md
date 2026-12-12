@@ -50,6 +50,32 @@ Stormwind (ID 72, index 19). A hidden faction and an ambiguous search
 left the choice intact. The index survived a relog. Switching to
 Ironforge and clearing the selection left it empty on the next login.
 
+## Change faction flags
+
+```text
+reputation-flag Booty Bay war on
+reputation-flag 72 inactive on
+reputation 21
+reputation-flag 21 war off
+reputation-flag Stormwind inactive off
+```
+
+Select one visible faction by name, ID or `index=N`. Use `war` for
+hostility and `inactive` for the reputation list. The command blocks
+a declaration of war on a faction with forced peace.
+
+The realm sends the full flags at login. `reputation_flag` reports
+`requested` after sending a change and `pending` on an identical retry.
+Until the next login, `reputation` keeps the last observed `at_war`
+and `inactive` values and lists requests in `pending_flags`.
+Sign in again and check the faction to verify persistence.
+
+On an isolated realm, the operator made Booty Bay visible. A player
+enabled war with Booty Bay and marked Stormwind inactive. Both flags
+were set after relogging. The character cleared both flags and verified
+the original state on the next login. War with Stormwind returned
+`peace_forced`.
+
 ## Live check
 
 A human character on the 5.4.8 test realm started with 6,475 Stormwind

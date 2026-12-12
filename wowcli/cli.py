@@ -4505,6 +4505,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "currencies":
         session.emit_data(w, "currencies", w.currency_wallet.query(w, rest))
         return
+    if verb == "reputation-flag":
+        session.emit_data(w, "reputation_flag", w.reputation.change_flag(w, rest))
+        return
     if verb == "reputation-watch":
         session.emit_data(w, "reputation_watch", w.reputation.watch(w, UF_PLAYER_WATCHED_FACTION_INDEX, rest))
         return

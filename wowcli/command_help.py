@@ -29,6 +29,7 @@ COMMAND_HELP = {
                   "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state", "cast-stop [SPELL_ID]",
                   "aura-cancel SPELL_ID_OR_NAME", "face-target GUID",
                   "reputation [NAME_OR_ID|index=N|all=1]", "reputation-watch [NAME_OR_ID|index=N|off]",
+                  "reputation-flag NAME_OR_ID|index=N war|inactive on|off",
                   "currencies [NAME_OR_ID]", "achievements [ID_OR_NAME]",
                   "achievement-info ACHIEVEMENT_ID", "achievement-progress [CRITERION_ID]",
                   "specializations", "spec-select ID_OR_NAME", "spec-switch primary|secondary|0|1",

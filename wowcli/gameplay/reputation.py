@@ -10,6 +10,8 @@ from wowcli.session import emit_data
 INITIALIZE, STANDING, VISIBLE = 0x0AAA, 0x10AA, 0x1E8E
 REPLIES = {INITIALIZE, STANDING, VISIBLE}
 SET_WATCHED = 0x06C9
+SET_AT_WAR, SET_AT_PEACE, SET_INACTIVE = 0x027B, 0x064B, 0x0778
+PEACE_FORCED = 0x10
 NO_WATCH = 0xFFFFFFFF
 SLOT_COUNT = 256
 VISIBLE_FLAG, HIDDEN_FLAGS = 1, 0x04 | 0x08
@@ -66,6 +68,7 @@ class Reputation:
     def __init__(self):
         self.received = False
         self.standings = {}
+        self.pending_flags = {}
 
     @staticmethod
     def _catalog(world):
@@ -85,12 +88,15 @@ class Reputation:
                "inactive": bool(state.flags & 0x20) if state.flags is not None else None,
                "bonus_reputation": state.bonus, "base_standing": base,
                "standing_offset": state.offset, "standing": standing}
+        if index in self.pending_flags:
+            row["pending_flags"] = dict(self.pending_flags[index])
         row.update(rank_progress(standing) if standing is not None else {"rank": None, "rank_progress": None})
         return row
 
     def receive(self, world, opcode, reader):
         if opcode == INITIALIZE:
             self.standings = decode_initial(reader)
+            self.pending_flags.clear()
             self.received = True
         elif opcode == VISIBLE:
             if reader.remaining() != 4:
@@ -129,6 +135,31 @@ class Reputation:
         if len(rows) != 1 or not rows[0]["visible"]:
             raise ValueError("choose one visible faction from reputation by ID, name or index=N")
         return rows[0]
+
+    def change_flag(self, world, args):
+        if len(args) < 3 or args[-2] not in ("war", "inactive") or args[-1] not in ("on", "off"):
+            raise ValueError("usage: reputation-flag NAME_OR_ID|index=N war|inactive on|off")
+        row = self._select(world, args[:-2])
+        index = row["index"]
+        key = "at_war" if args[-2] == "war" else "inactive"
+        wanted = args[-1] == "on"
+        result = {"index": index, "faction_id": row["faction_id"], "name": row["name"],
+                  "flag": key, "observed": row[key], "requested": wanted}
+        if key == "at_war" and wanted and row["flags"] & PEACE_FORCED:
+            return dict(result, status="peace_forced")
+        pending = self.pending_flags.get(index, {})
+        if key in pending and pending[key] == wanted:
+            return dict(result, status="pending")
+        if key not in pending and row[key] == wanted:
+            return dict(result, status="unchanged")
+        if key == "at_war":
+            world.send_packet(SET_AT_WAR if wanted else SET_AT_PEACE, struct.pack("<B", index))
+        else:
+            world.send_packet(SET_INACTIVE, struct.pack("<IB", index, wanted))
+        # The realm sends these flags at login. Standing updates contain
+        # offsets only, so keep requests separate from observed flags.
+        self.pending_flags.setdefault(index, {})[key] = wanted
+        return dict(result, status="requested")
 
     def watch(self, world, field, args):
         def current():

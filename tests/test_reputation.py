@@ -122,6 +122,36 @@ class ReputationTests(unittest.TestCase):
         me.fields[UF_PLAYER_WATCHED_FACTION_INDEX] = 0
         self.assertEqual(world.reputation.watch(world, UF_PLAYER_WATCHED_FACTION_INDEX, [])["index"], 0)
 
+    def test_war_and_inactive_requests_never_replace_observed_flags(self):
+        world, _ = self.watch_world()
+        run_verb(world, None, "reputation-flag Stormwind war on", strict=True)
+        reply = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((reply["status"], reply["observed"], reply["requested"]), ("requested", False, True))
+        world.send_packet.assert_called_once_with(0x027B, bytes([19]))
+        self.assertEqual(world.reputation.change_flag(world, ["72", "war", "on"])["status"], "pending")
+        world.send_packet.assert_called_once()
+        world.reputation.change_flag(world, ["index=19", "inactive", "on"])
+        world.send_packet.assert_called_with(0x0778, struct.pack("<IB", 19, 1))
+        world.reputation.receive(world, reputation.STANDING, _changed())
+        row = world.reputation.for_faction(world, 72)
+        self.assertEqual(row["pending_flags"], {"at_war": True, "inactive": True})
+        self.assertFalse(row["at_war"] or row["inactive"])
+        world.reputation.change_flag(world, ["72", "war", "off"])
+        world.send_packet.assert_called_with(0x064B, bytes([19]))
+        world.reputation.receive(world, reputation.INITIALIZE, _initial())
+        self.assertNotIn("pending_flags", world.reputation.for_faction(world, 72))
+
+    def test_faction_guards_only_send_eligible_changes(self):
+        world, _ = self.watch_world()
+        tracker = world.reputation
+        tracker.standings[19] = reputation.Standing(17, 100)
+        self.assertEqual(tracker.change_flag(world, ["72", "war", "on"])["status"], "peace_forced")
+        self.assertEqual(tracker.change_flag(world, ["72", "inactive", "off"])["status"], "unchanged")
+        for args in (["100", "war", "on"], ["72", "war"], ["72", "war", "yes"], ["72", "bonus", "on"]):
+            with self.assertRaises(ValueError):
+                tracker.change_flag(world, args)
+        world.send_packet.assert_not_called()
+
     def test_rank_thresholds_match_the_server(self):
         for standing, expected in ((-42000, "Hated"), (-6001, "Hated"), (-6000, "Hostile"), (-1, "Unfriendly"),
                                    (0, "Neutral"), (3000, "Friendly"), (9000, "Honored"),
