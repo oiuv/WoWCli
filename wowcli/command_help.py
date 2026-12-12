@@ -11,6 +11,7 @@ COMMAND_HELP = {
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-track [QUEST_ID|off]",
                "quest-journal [QUEST_ID]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
+               "quest-from-item ENTRY|ITEM_GUID [accept=QUEST_ID]", "quest-from-item BAG SLOT [accept=QUEST_ID]",
                "quest-item QUEST_ID", "quest-use QUEST_ID [GUID|self|at=X,Y,Z] [timeout=SECONDS]",
                "accept GIVER_ENTRY QUEST_ID", "abandon QUEST_ID [timeout=SECONDS]",
                "quest-offer GIVER_ENTRY QUEST_ID [go=1]", "quest-claim QUEST_ID [ITEM_ID]",

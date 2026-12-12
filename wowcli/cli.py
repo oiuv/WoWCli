@@ -4629,6 +4629,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "vehicle-seat":
         vehicles.switch_seat(w, packed_guid, rest)
         return
+    if verb == "quest-from-item":
+        quest_items.from_item(w, BitWriter, *_kv_split(rest))
+        return
     if verb in quest_items.COMMANDS:
         positional, options = _kv_split(rest)
         quest_items.execute(w, verb, positional, options)

@@ -1,8 +1,8 @@
-"""Use a quest's server-declared source item from the player's bags."""
+"""Use quest source items and discover quests offered by carried items."""
 
 import math
 
-from wowcli.gameplay import inventory, item_use, quest_progress
+from wowcli.gameplay import inventory, item_use, quest_acceptance, quest_progress
 from wowcli.session import emit_data
 
 
@@ -49,6 +49,74 @@ def snapshot(world, quest, definition):
             for row in definition["objectives"]
         ],
     }
+
+
+def _accept_from_item(world, item, quest):
+    play = world.play
+    if play.is_dead():
+        raise ValueError("the player must be alive to accept a quest")
+    if item not in play.inventory():
+        return {"status": "inventory_changed"}
+
+    def settled():
+        return play.quest_invalid is not None or play.quest_status(quest) in quest_acceptance.IN_LOG
+
+    def offered():
+        return play.quest_details == quest or (play.request_items and play.request_items["quest"] == quest)
+
+    play.quest_invalid = play.quest_details = play.request_items = None
+    stage = "query"
+    play.questgiver_query(item[2], quest)
+    play._wait(lambda: settled() or offered(), 5.0)
+    if not settled() and offered():
+        if item not in play.inventory():
+            return {"status": "inventory_changed"}
+        stage = "accept"
+        world.quest_accept(quest, item[2])
+        play._wait(settled, 8.0)
+
+    if play.quest_status(quest) in quest_acceptance.IN_LOG:
+        return {"status": "accepted", "stage": stage}
+    if play.quest_invalid is not None:
+        return dict(quest_acceptance.rejection(play.quest_invalid[1]), stage=stage)
+    return {"status": "unconfirmed", "stage": stage}
+
+
+def from_item(world, writer, args, options):
+    """Only a matching accept=QUEST_ID may open an auto-accepting giver."""
+    accept = options.get("accept")
+    if (len(args) not in (1, 2) or options.keys() - {"accept"}
+            or (accept is not None and (not accept.isdecimal() or int(accept) <= 0))):
+        raise ValueError("usage: quest-from-item ENTRY|ITEM_GUID or BAG SLOT [accept=QUEST_ID]")
+    play = world.play
+    item = inventory.find_carried(play, args, allow_entry=True)
+    bag, slot, guid, entry, count = item
+    world.item_templates.fetch(world, writer, [(guid, entry)])
+    template = world.item_templates.records[entry]
+    quest = template.start_quest
+    if accept is not None and int(accept) != quest:
+        raise ValueError("the selected item does not start that quest, preview it with quest-from-item")
+    result = {"item": {"entry": entry, "guid": str(guid), "name": template.name, "bag": bag, "slot": slot,
+                       "count": count}, "quest": quest or None}
+    if not quest:
+        result["status"] = "not_a_starter"
+    else:
+        detail = world.quest_discovery.quest(world, quest)
+        if not detail or not detail["found"]:
+            result["status"] = "quest_unavailable"
+        else:
+            result.update(title=detail["title"], summary=detail["summary"], min_level=detail["min_level"],
+                          source_item=detail["source_item"] or None,
+                          required_for_objective=any(o["type"] == 1 and o["object"] == entry for o in detail["objectives"]))
+            if play.quest_status(quest) in (*quest_acceptance.IN_LOG, "failed"):
+                result["status"] = "already_in_log"
+            elif accept is None:
+                result["status"] = "preview"
+            else:
+                result.update(_accept_from_item(world, item, quest))
+        result["quest_status"] = play.quest_status(quest)
+    result["item"]["remaining_count"] = next((r[4] for r in play.inventory() if r[2] == guid), 0)
+    emit_data(world, "quest_from_item", result)
 
 
 def execute(world, verb, args, options):

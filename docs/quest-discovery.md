@@ -62,6 +62,33 @@ The journal showed `complete` with the caravan counter still at 0/1.
 the reward produced code 13 (`already_on_quest`) even though the journal
 reported `rewarded`. Read the journal to decide whether to turn in a quest.
 
+## Start a quest from an item
+
+A map, letter or other carried item can offer a quest. Inspect it with
+`quest-from-item ENTRY`. Use an item GUID or `BAG SLOT` from
+`inventory-state` to select a particular copy.
+
+```text
+quest-from-item 1357
+quest-from-item 1357 accept=26353
+quest-journal 26353
+```
+
+The first command reads the template and quest description without
+opening a quest giver. The second checks that the selected item still
+starts quest 26353 and asks the realm to accept it. An item can be
+consumed during acceptance. The `quest_from_item` event includes the
+quest ID, title, summary, minimum level, source item and the selected
+stack's observed `remaining_count`. Check `status` and `quest_status`
+for acceptance. A rejection includes the stage and realm reason when
+available. The client stops if the quest is already in the log.
+
+On a local build 18414 realm, a human warrior consumed items 1357 and
+1307, receiving item 2223 for quest 123. Items 5179 and 9326 remained
+in the bags as required objectives. Quests 26353, 123, 927 and 2945
+were still ready to turn in after relogging. The realm rejected quest
+25030 with reason 6 (`wrong_race`) and left item 3082 in place.
+
 ## Quest journal and rewards
 
 - `quest-journal` lists active quests, their status and current objective counts.

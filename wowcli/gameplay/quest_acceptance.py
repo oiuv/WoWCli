@@ -1,4 +1,4 @@
-"""Confirm an NPC or game object quest acceptance against the quest log."""
+"""Confirm quest acceptance from an NPC, game object or carried item against the quest log."""
 
 # QuestFailedReason in the build 18414 realm's QuestDef.h. A zero code
 # carries no explanation. Several different eligibility checks send it.
@@ -10,6 +10,12 @@ REASONS = {
 }
 
 IN_LOG = ("incomplete", "complete")
+
+
+def rejection(code):
+    # The separate QUESTLOG_FULL packet has no wire reason code.
+    return {"status": "rejected", "reason": "quest_log_full" if code == -1 else REASONS.get(code, "unknown"),
+            "reason_code": None if code == -1 else code}
 
 
 def request(play, giver, quest, is_go):
@@ -49,9 +55,5 @@ def request(play, giver, quest, is_go):
         if state in IN_LOG:
             return {"quest": quest, "status": "accepted", "quest_status": state}
         if play.quest_invalid is not None:
-            code = play.quest_invalid[1]
-            # The separate QUESTLOG_FULL packet has no wire reason code.
-            return {"quest": quest, "status": "rejected", "quest_status": state, "stage": stage,
-                    "reason": "quest_log_full" if code == -1 else REASONS.get(code, "unknown"),
-                    "reason_code": None if code == -1 else code}
+            return dict(rejection(play.quest_invalid[1]), quest=quest, quest_status=state, stage=stage)
     return {"quest": quest, "status": "unconfirmed", "quest_status": state}
