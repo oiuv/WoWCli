@@ -29,6 +29,25 @@ class ClientTableTests(unittest.TestCase):
         self.assertEqual(catalog.lock_skills(77), [(3, 25), (2, 15)])
         self.assertEqual(catalog.lock_skills(200), [])
 
+    def test_destination_only_spell_checks_both_targets_and_all_active_effects(self):
+        def row(index, spell, a, b, difficulty=0):
+            fields = [0] * 30
+            fields[0:3] = index, difficulty, 32
+            fields[25:28] = a, b, spell
+            return struct.pack("<30I", *fields)
+
+        records = [row(1, 133556, 87, 0), row(2, 42, 0, 87), row(3, 42, 89, 0, 1),
+                   row(4, 43, 87, 6), row(5, 44, 87, 0), row(6, 44, 0, 89)]
+        header = struct.pack("<4s4I", b"WDBC", len(records), 30, 120, 0)
+        with TemporaryDirectory() as directory:
+            catalog = ClientCatalog(directory)
+            self.assertFalse(catalog.destination_only_spell(133556))
+            catalog.tables["spell-effects"] = (ClientTable(header + b"".join(records)), "SpellEffect.dbc")
+            self.assertTrue(catalog.destination_only_spell(133556))
+            self.assertTrue(catalog.destination_only_spell(42))
+            for spell in (43, 44, 999):
+                self.assertFalse(catalog.destination_only_spell(spell))
+
     def test_spell_global_recovery_joins_categories_and_cooldowns(self):
         with TemporaryDirectory() as root:
             dbc = Path(root) / "dbc"

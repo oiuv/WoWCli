@@ -9811,6 +9811,8 @@ def run_play_verb(w, args_cli, verb, rest):
         if not math.isfinite(wait) or wait <= 0:
             raise ValueError("vehicle cast wait must be a positive finite number")
         tgt, dest, elev, spd = None, None, None, None
+        destination_only = ("aim" not in kv and "speed" not in kv and ("at" in kv or "target" in kv)
+                            and w.client_catalog.destination_only_spell(spell))
         if "target" in kv:
             o = ps.nearest(int(kv["target"]), ("unit", "go"), lambda x: x.kind == "go" or x.alive(),
                            exclude=ps.used_targets.get((verb, int(kv["target"])), set()) if kv.get("fresh") == "1" else ())
@@ -9831,7 +9833,7 @@ def run_play_verb(w, args_cli, verb, rest):
             tgt = o.guid
             if kv.get("fresh") == "1":
                 ps.used_targets.setdefault((verb, int(kv["target"])), set()).add(o.guid)
-            if "aim" in kv or kv.get("ground") == "1":
+            if destination_only or "aim" in kv or kv.get("ground") == "1":
                 dest = o.position()
                 # beyond=D: aim D yd past the target, on the line from the vehicle, so a knockback from the impact point
                 # pushes the target toward the shooter instead of away (24681 War Machines knocked uphill out of sight)
@@ -9842,7 +9844,12 @@ def run_play_verb(w, args_cli, verb, rest):
                     dest = (dest[0] + bd * bx / bl, dest[1] + bd * by / bl, dest[2])
         if "at" in kv:
             dest = _xyz(kv["at"])
-        if dest is not None:
+        if destination_only:
+            # Spell 133556 and similar actions accept the destination alone.
+            if dest is None:
+                raise ValueError("vehicle spell needs a visible target position")
+            tgt = None
+        elif dest is not None:
             if "aim" in kv or "speed" in kv or kv.get("ground") == "1" or "at" in kv:
                 elev = float(kv.get("aim", 0.785))
                 src = w.pos
@@ -9860,8 +9867,9 @@ def run_play_verb(w, args_cli, verb, rest):
         # facing packet would use the character's offset rather than the turret's.
         unit = ps.objs.get(vehicle_guid)
         mounted_on_deck = unit is not None and unit.deck_attachment is not None
-        if not mounted_on_deck and kv.get("face", "1") not in ("0", "") and w.move_guid:
-            aim_p = None
+        scripted_flight = destination_only and unit is not None and unit.spline is not None
+        if not mounted_on_deck and not scripted_flight and kv.get("face", "1") not in ("0", "") and w.move_guid:
+            aim_p = dest if destination_only else None
             if "at" in kv:
                 aim_p = _xyz(kv["at"])
             elif tgt and ps.objs.get(tgt) is not None:

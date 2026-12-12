@@ -917,6 +917,30 @@ class ClientCatalog:
         return {spell for skill, _ in self.lock_skills(lock_id)
                 for spell in self._open_lock_effects.get(skill, ())}
 
+    @cached_property
+    def _destination_only_spells(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        # Only infer a ground point for unambiguous TARGET_DEST_DEST spells.
+        destinations, mixed = set(), set()
+        for row in effects.records.values():
+            if effects.number(row, 1) != 0 or not effects.number(row, 2):
+                continue
+            spell = effects.number(row, 27)
+            for target in (effects.number(row, 25), effects.number(row, 26)):
+                if target == 87:
+                    destinations.add(spell)
+                elif target:
+                    mixed.add(spell)
+        return destinations - mixed
+
+    def destination_only_spell(self, spell_id):
+        try:
+            return spell_id in self._destination_only_spells
+        except (OSError, ValueError, struct.error):
+            return False
+
     def spell_passive(self, spell_id):
         spell, _ = self._table("spell")
         misc, _ = self._table("spell-misc")

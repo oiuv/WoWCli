@@ -64,6 +64,17 @@ Use `vehicle-cast SLOT` to activate a listed action. You can also supply its
 spell ID. For targeted actions, add `target=ENTRY` or `at=X,Y,Z`. Aimed vehicle
 spells can also use `aim=PITCH` and `speed=YARDS_PER_SECOND`.
 
+With build 18414 `SpellEffect.dbc`, a spell whose base effects only
+require a ground destination sends just the selected point. Specify
+`at=X,Y,Z` or use `target=ENTRY` to take the position of a visible unit.
+Explicit `aim` or `speed` options take precedence. Without matching client
+data, the previous targeting behavior is preserved.
+
+In isolated Horde and Alliance runs of Assault on Zan'vess, both
+`vehicle-cast 1 target=67279` and `vehicle-cast 133556 at=X,Y,Z` changed
+the scenario target's health. The cast acknowledgement can precede the
+effect. Check the target or scenario progress separately.
+
 Read `vehicle_cast_result` for the result. `executed` matches the observed
 caster, spell, and cast sequence. `rejected` carries a realm failure code.
 `timed_out` means the result is still unknown. To wait longer, use

@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SMSG_MOVE_TELEPORT,
                         SPLINEFLAG_TRANSPORT_ENTER,
-                        SPLINEFLAG_TRANSPORT_EXIT, _MvSpline, packed_guid)
+                        SPLINEFLAG_TRANSPORT_EXIT, _MvSpline, packed_guid, run_play_verb)
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import casting, vehicles
 
@@ -84,6 +84,38 @@ class VehicleTests(unittest.TestCase):
         self.assertIsNone(self.play.own_spline)
         self.assertEqual(self.world.pos, (-1465., 3256., 191.))
         self.assertEqual(self.play.teleport_arrival["position"], self.world.pos)
+
+    def dispatch(self, *args, destination_only=True):
+        self.world.client_catalog.destination_only_spell = Mock(return_value=destination_only)
+        self.world.pos = (1., 2., 3.)
+        self.world.move_guid = GUID
+        self.play.vehicle, self.play.vehicle_guid = True, GUID
+        self.play.objs[GUID] = SimpleNamespace(deck_attachment=None, spline=object())
+        self.play.nearest = Mock(return_value=SimpleNamespace(guid=42, position=lambda: (12., 8., 2.)))
+        self.play.face = Mock()
+        self.play.ok = Mock()
+        with patch.object(vehicles, "cast", return_value={"status": "executed"}) as cast:
+            run_play_verb(self.world, None, "vehicle-cast", ["133556", *args])
+        self.play.face.assert_not_called()
+        return cast.call_args
+
+    def test_destination_only_action_uses_the_ground_point_and_keeps_server_flight(self):
+        for choice in ("at=12,8,2", "target=67279"):
+            with self.subTest(choice=choice):
+                call = self.dispatch(choice)
+                self.assertIsNone(call.args[4])
+                self.assertEqual(call.kwargs["destination"], (12., 8., 2.))
+                self.assertIsNone(call.kwargs["elevation"])
+                self.assertIsNone(call.kwargs["speed"])
+
+    def test_other_vehicle_casts_keep_explicit_options_and_unit_targets(self):
+        call = self.dispatch("at=12,8,2", "aim=0.4", "speed=16", "face=0")
+        self.assertEqual((call.kwargs["elevation"], call.kwargs["speed"]), (.4, 16.))
+        call = self.dispatch("target=67279", "face=0", destination_only=False)
+        self.assertEqual(call.args[4], 42)
+        self.assertIsNone(call.kwargs["destination"])
+        call = self.dispatch("at=12,8,2", "face=0", destination_only=False)
+        self.assertIsNotNone(call.kwargs["elevation"])
 
     def test_vehicle_action_can_confirm_a_spell_cast_by_the_rider(self):
         self.play.vehicle = True
