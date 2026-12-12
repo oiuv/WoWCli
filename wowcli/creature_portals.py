@@ -27,12 +27,20 @@ SPELLCLICK_TELEPORTS = {
     (1136, "npc_siege_of_orgrimmar_portal_to_galakras", 73536): (148032, 3, 0),
     (0, "", 45731): (85317, 1, 0),
     (0, "", 45732): (85318, 1, 0),
+    (571, "", 30841): (57897, 2, 1),
+    (571, "", 30850): (57897, 2, 1),
+    (571, "", 30852): (57897, 2, 1),
 }
 # Detection or phasing aura and the zone/subzone covering the spawn.
 VISIBILITY_AURAS = {
     45731: (85320, 130),  # The Sepulcher
     45732: (85320, 279),  # Dalaran Crater
+    30841: (57675, 4593),  # The Pit of Fiends
+    30850: (57675, 4506),  # Scourgeholme
+    30852: (57674, 4506),
 }
+# Phase masks of the three Death Gate spawns, from the visibility spells above.
+DEATH_GATE_PHASES = {30841: 1, 30850: 1, 30852: 128}
 # OnSpellClick defines each landing in C++. The realm checks boss progress.
 SPELLCLICK_DESTINATIONS = {
     (643, THRONE_SCRIPT, 51391): (-14.72, 796.57, 808.12),
@@ -202,6 +210,8 @@ def export_creature_portals(lines):
             if ACHERUS_GRYPHONS.get(entry) == spell and flags == 3:
                 flights.add(entry)
         elif int(fields[5]):
+            if entry in DEATH_GATE_PHASES and int(fields[6]) != DEATH_GATE_PHASES[entry]:
+                continue
             spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14], fields[14]))
 
     routes = {"spellclick": [], "gossip_hello": [], "vehicle_ride": [], "spell_area": [],

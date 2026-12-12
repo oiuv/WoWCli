@@ -681,6 +681,27 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Icecrown Death Gates
+
+From Scourgeholme or the Pit of Fiends, preview the available gate with
+`travel-route 571 6383.45,229.092,397.031`. Use `travel-to` with the same
+arguments to walk to the gate and take it. Re-export `travel-portals.json`
+to load the phase rules. All three gates use spell `57897`.
+
+| Quest progress on the local realm | Available portals |
+| --- | --- |
+| Turned in `13086`, with `13141` unstarted, in progress or ready to turn in | Jayde (`30852`) |
+| Turned in `13141` | Munch (`30850`) and Mograine (`30841`) |
+
+On an isolated realm, two ordinary characters with different prepared
+quest histories each started near an invisible gate. Route previews
+chose a gate in their own phase. Starting about 19 yards from each
+usable gate, the two characters walked up and verified all three
+landings. They also repeated the trips from the two hidden gates. The
+walk to the active gate and the transfer took 67 and 88 seconds. Two
+characters before either stage received `quest_required` and stayed in
+place.
+
 ### The Sepulcher and Dalaran Crater
 
 Re-export `travel-portals.json` to include the two spell-click portals.

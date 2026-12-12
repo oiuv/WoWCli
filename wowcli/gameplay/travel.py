@@ -175,12 +175,29 @@ def _route_failure(world, route, target_map, destination):
     return {}
 
 
+def _blocked_gate_keys(world, edges, target_map, destination):
+    # Keep a blocked landing only if no gate to it is known to be usable.
+    # Otherwise a nearer portal in a different phase could hide the right one.
+    blocked, blocked_direct = set(), set()
+    open_direct = False
+    for edge in edges:
+        phase_gate = isinstance(edge, CreaturePortal) and edge.visibility
+        level_gate = isinstance(edge, GameObjectPortal) and edge.required_level is not None
+        if not phase_gate and not level_gate:
+            continue
+        direct = _direct_landing(edge, target_map, destination)
+        if _below_level(world, edge) or _missing_quests(world, edge):
+            (blocked_direct if direct else blocked).add(edge.key)
+        elif direct:
+            open_direct = True
+    if open_direct:
+        blocked.update(blocked_direct)
+    return blocked
+
+
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
-    # Skip inaccessible shortcuts. Keep an explicitly requested landing so
-    # the caller can explain the requirement before walking to the gate.
-    blocked = {edge.key for edge in edges if (_below_level(world, edge) or _missing_quests(world, edge))
-               and not _direct_landing(edge, target_map, destination)}
+    blocked = _blocked_gate_keys(world, edges, target_map, destination)
     if blocked:
         excluded = blocked.union(excluded)
     source = world.pos

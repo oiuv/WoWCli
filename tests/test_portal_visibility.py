@@ -30,6 +30,49 @@ def player(statuses, known=True):
     return SimpleNamespace(pos=(0, 0, 0), map_id=0, play=play, quest_progress=progress)
 
 
+class IcecrownGateTests(unittest.TestCase):
+    def gates(self):
+        rows = [sql("spell_area", [57675, area, 13141, 0, 0, 0, 2, 1, 64, 11])
+                for area in (4506, 4593)]
+        rows.append(sql("spell_area", [57674, 4506, 13086, 13141, 0, 0, 2, 1, 64, 11]))
+        for entry, phase in ((30841, 1), (30850, 1), (30852, 128)):
+            rows.extend(spawn(entry, entry, 571, 2, 1, 57897, phase))
+        gates = export_creature_portals(rows)["spellclick"]
+        for gate, x in zip(gates, (0, 200, 500)):
+            gate["entrance"] = (x, 0, 0)
+        return list(load_creature_portals(gates, "spellclick"))
+
+    def test_shared_destination_uses_the_phase_even_when_another_gate_is_closer(self):
+        east, west, early = self.gates()
+        for status in ("none", "incomplete", "complete", "rewarded"):
+            world = player({13086: "rewarded", 13141: status})
+            world.map_id = 571
+            world.pos = early.entrance if status == "rewarded" else east.entrance
+            route = travel.plan_ground_route(world, [east, west, early], 571, early.destination)
+            self.assertEqual(route, [west] if status == "rewarded" else [early])
+            self.assertEqual(travel._route_failure(world, route, 571, early.destination), {})
+
+    def test_all_locked_gates_explain_the_nearest_one_before_moving(self):
+        gates = self.gates()
+        world = player({})
+        world.map_id = 571
+        world.pos = gates[2].entrance
+        result = travel.follow_route(world, gates, 571, gates[2].destination, travel.TravelDeadline(30))
+        self.assertEqual(result["status"], "quest_required")
+        self.assertEqual(result["blocked_leg"]["entry"], 30852)
+        self.assertEqual(result["blocked_leg"]["quest_options"], [[
+            {"quest_id": 13086, "allowed_states": ("rewarded",)},
+            {"quest_id": 13141, "allowed_states": ("none", "complete", "incomplete")},
+        ]])
+        world.play.walk_to.assert_not_called()
+
+    def test_unknown_phases_and_unrelated_click_rules_are_skipped(self):
+        for flags, user, phase in ((1, 1, 128), (2, 0, 128), (2, 1, 1)):
+            rows = spawn(30852, 42, 571, flags, user, 57897, phase)
+            rows.append(sql("spell_area", [57674, 4506, 13086, 13141, 0, 0, 2, 1, 64, 11]))
+            self.assertEqual(export_creature_portals(rows)["spellclick"], [])
+
+
 class CraterPortalTests(unittest.TestCase):
     def export(self, entry, spell, area, flags=1, user=0):
         rows = spawn(entry, 12, 0, flags, user, spell)
