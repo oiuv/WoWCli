@@ -6,6 +6,8 @@ name and slot come from the observed pet roster.
 
 | Command | Use |
 | --- | --- |
+| `pet-auras` | Show the controlled pet's observed effects, slots and remaining time. |
+| `pet-aura-cancel SPELL_ID_OR_NAME` | Request removal of a beneficial pet effect. |
 | `pet-stop` | Stop the pet's current attack without changing its reaction mode. |
 | `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
 | `pet-autocast SPELL_ID on\|off` | Enable or disable automatic casting for a learned pet spell. |
@@ -27,6 +29,25 @@ The list returned by `stable-list` has the permanent pet IDs used by `stable-mov
 Each hunter has up to five active slots, unlocked by the Call Pet spells, and 50 stable slots.
 When moving a summoned pet into the stable, the server dismisses that pet.
 Re-read the roster with `hunter-pets` or `stable-list` after an unconfirmed action.
+
+## Inspect and cancel pet buffs
+
+Run `pet-auras` to see effects on the active pet. Inspect `beneficial`,
+`passive` and `remaining_ms`. Names and passive checks use extracted spell
+tables. For example, use `pet-aura-cancel Cower` or `pet-aura-cancel 1742`.
+For your character's own buffs, use [`aura-cancel`](combat-state.md).
+
+The client skips harmful effects, known passives and effects it has not
+observed. The `pet_aura_cancel_result` event reports the pet GUID, whether
+a request was sent and the matching slots before and after. A `removed`
+result means the effect disappeared while the same pet was present.
+Natural expiry can also clear an effect. Check the time remaining before
+testing a cancellation.
+
+A hunter on an isolated realm removed Cower by name and Dash by ID from
+a boar. The effects had over five and fifteen seconds remaining. Each
+disappeared in under half a second. Repeating either request sent nothing.
+A warrior also removed Battle Shout with the character command.
 
 ## Stop an attack
 

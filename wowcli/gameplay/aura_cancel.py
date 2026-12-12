@@ -1,4 +1,4 @@
-"""Stop a visible beneficial aura on the current player in build 18414."""
+"""Stop an observed beneficial aura on the character or controlled pet."""
 
 import struct
 
@@ -21,8 +21,8 @@ def encode_request(writer, guid, spell):
             + bytes(value[index] ^ 1 for index in BYTE_ORDER if value[index]))
 
 
-def _current(world):
-    return {slot: aura for slot, (_, aura) in world.play.combat.auras.get(world.char_guid, {}).items()}
+def _current(world, guid):
+    return {slot: aura for slot, (_, aura) in world.play.combat.auras.get(guid, {}).items()}
 
 
 def _resolve_spell(world, query, current):
@@ -55,18 +55,27 @@ def execute(world, writer, args):
         raise ValueError("usage: aura-cancel SPELL_ID_OR_NAME")
     if world.play.me() is None:
         raise ValueError("player state has not arrived yet")
-    current = _current(world)
+
+    def send(spell):
+        world.send_packet(CANCEL_AURA, encode_request(writer, world.char_guid, spell))
+
+    result = cancel(world, world.char_guid, query, send, lambda: world.play.me() is not None)
+    emit_data(world, "aura_cancel_result", result)
+
+
+def cancel(world, guid, query, send, present):
+    current = _current(world, guid)
     spell = _resolve_spell(world, query, current)
 
     def slots():
-        return sorted(slot for slot, aura in _current(world).items() if aura["spell_id"] == spell)
+        return sorted(slot for slot, aura in _current(world, guid).items() if aura["spell_id"] == spell)
 
     before = sorted(slot for slot, aura in current.items() if aura["spell_id"] == spell)
     after = before
     sent = False
     if not before:
-        status = "not_active" if world.char_guid in world.play.combat.complete_auras else "not_observed"
-    elif not any(current[slot]["flags"] & POSITIVE for slot in before):
+        status = "not_active" if guid in world.play.combat.complete_auras else "not_observed"
+    elif not all(current[slot]["flags"] & POSITIVE for slot in before):
         status = "not_beneficial"
     else:
         try:
@@ -76,12 +85,10 @@ def execute(world, writer, args):
         if passive:
             status = "passive"
         else:
-            world.send_packet(CANCEL_AURA, encode_request(writer, world.char_guid, spell))
+            send(spell)
             sent = True
-            world.play._wait(lambda: not slots(), 3.0)
+            world.play._wait(lambda: not present() or not slots(), 3.0)
             after = slots()
-            status = "removed" if not after else "unconfirmed"
-    emit_data(world, "aura_cancel_result", {
-        "spell_id": spell, "status": status, "request_sent": sent,
-        "slots_before": before, "slots_after": after,
-    })
+            status = "removed" if present() and not after else "unconfirmed"
+    return {"spell_id": spell, "status": status, "request_sent": sent,
+            "slots_before": before, "slots_after": after}

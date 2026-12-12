@@ -2,17 +2,51 @@
 
 import struct
 
-from wowcli.gameplay import spellbook
+from wowcli.gameplay import aura_cancel, spellbook
 from wowcli.session import emit_data
 
 
-COMMANDS = {"pet-spells", "pet-autocast", "pet-bar"}
+COMMANDS = {"pet-spells", "pet-autocast", "pet-bar", "pet-auras", "pet-aura-cancel"}
 SET_ACTION = 0x12E9
 STOP_ATTACK = 0x065B
+CANCEL_AURA = 0x12DA
 SET_AUTOCAST = 0x06F0
 REQUEST_PET_INFO = 0x135B
 PASSIVE, DISABLED, ENABLED = 0x01, 0x81, 0xC1
 SPELL_TYPES = {PASSIVE, DISABLED, ENABLED}
+
+
+def pet_auras(world, pack, verb, args):
+    query = " ".join(args).strip().strip('"').strip()
+    if verb == "pet-auras" and args:
+        raise ValueError("usage: pet-auras")
+    if verb == "pet-aura-cancel" and not query:
+        raise ValueError("usage: pet-aura-cancel SPELL_ID_OR_NAME")
+    play = world.play
+    guid = play.controlled_guid()
+    if not guid or play.vehicle:
+        return {"status": "not_controlled" if play.vehicle else "no_pet", "request_sent": False}
+
+    def present():
+        pet = play.objs.get(guid)
+        return not play.vehicle and play.controlled_guid() == guid and pet is not None and pet.alive()
+
+    if not present():
+        return {"status": "not_active", "pet_guid": str(guid), "request_sent": False}
+    if verb == "pet-auras":
+        snapshot = play.combat.snapshot(guid)
+        for row in snapshot["auras"]:
+            spell = spellbook.describe_spell(world, row["spell_id"], [])
+            row.update(name=spell["name"], passive=spell["passive"],
+                       beneficial=bool(row["flags"] & aura_cancel.POSITIVE))
+        return {"status": "ok", "pet_guid": str(guid), "auras": snapshot["auras"],
+                "aura_baseline_received": snapshot["aura_baseline_received"]}
+
+    def send(spell):
+        packed = pack(guid, (0, 3, 1, 4, 6, 2, 7, 5), (0, 5, 3, 4, 7, 2, 6, 1))
+        world.send_packet(CANCEL_AURA, struct.pack("<I", spell) + packed)
+
+    return dict(aura_cancel.cancel(world, guid, query, send, present), pet_guid=str(guid))
 
 
 def stop_attack(world, pack, target_field, args):
@@ -169,6 +203,10 @@ def action_bar(world, fields, pack, args):
 
 
 def execute(world, fields, pack, verb, args):
+    if verb in ("pet-auras", "pet-aura-cancel"):
+        event = "pet_auras" if verb == "pet-auras" else "pet_aura_cancel_result"
+        emit_data(world, event, pet_auras(world, pack, verb, args))
+        return
     if verb == "pet-bar":
         emit_data(world, "pet_bar", action_bar(world, fields, pack, args))
         return

@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 from wowcli import cli
 from wowcli.gameplay import combat_log
+from wowcli.gameplay.combat_state import CombatState
 from wowcli.gameplay.control_bar import ControlBar
 
 
@@ -27,6 +28,52 @@ class PetActionTests(unittest.TestCase):
     def command(self, line):
         cli.run_verb(self.world, None, line, strict=True)
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_pet_aura_query_and_cancel_address_only_the_controlled_pet(self):
+        guid = 0x0700000000000201
+        self.play.controlled_guid = lambda: guid
+        self.play.objs = {guid: SimpleNamespace(alive=lambda: True)}
+        self.play.combat = CombatState()
+        self.play.combat.complete_auras.add(guid)
+        aura = {"spell_id": 61684, "flags": 3, "remaining_ms": None}
+        self.play.combat.auras[guid] = {7: (1, aura)}
+        self.play.combat.auras[45] = {9: (1, aura)}
+        self.world.char_guid = 45
+        result = self.command("pet-auras")
+        self.assertTrue(result["aura_baseline_received"])
+        self.assertEqual(result["auras"][0]["name"], "Dash")
+        self.assertEqual(result["auras"][0]["slot"], 7)
+        self.assertTrue(result["auras"][0]["beneficial"])
+        self.assertNotIn("slot", aura)
+        self.assertEqual(self.command("pet-aura-cancel 1742")["status"], "not_active")
+        self.world.send_packet.assert_not_called()
+        self.world.send_packet.side_effect = lambda *_: self.play.combat.auras[guid].clear()
+        result = self.command("pet-aura-cancel Dash")
+        self.assertEqual((result["status"], result["pet_guid"]), ("removed", str(guid)))
+        self.assertIn(9, self.play.combat.auras[45])
+        self.world.send_packet.assert_called_once_with(0x12DA, struct.pack("<I", 61684) + bytes.fromhex("a2000603"))
+
+    def test_pet_aura_cancel_rejects_harmful_effects_and_pet_loss_is_not_a_receipt(self):
+        self.play.objs = {21: SimpleNamespace(alive=lambda: True)}
+        self.play.combat = CombatState()
+        aura = {"spell_id": 61684, "flags": 1}
+        self.play.combat.auras[21] = {0: (1, aura)}
+        self.assertEqual(self.command("pet-aura-cancel 61684")["status"], "not_beneficial")
+        self.play.vehicle = True
+        self.assertEqual(self.command("pet-aura-cancel Dash")["status"], "not_controlled")
+        for line in ("pet-auras 1", "pet-aura-cancel"):
+            with self.assertRaises(ValueError):
+                self.command(line)
+        self.world.send_packet.assert_not_called()
+        self.play.vehicle = False
+        aura["flags"] = 3
+
+        def dismiss(*_):
+            self.play.objs.clear()
+            self.play.combat.auras.clear()
+
+        self.world.send_packet.side_effect = dismiss
+        self.assertEqual(self.command("pet-aura-cancel 61684")["status"], "unconfirmed")
 
     def test_stop_requires_a_fresh_stop_from_the_controlled_pet_and_target(self):
         self.world.char_guid = 17
