@@ -391,6 +391,36 @@ objects and applied its protection aura to both tanks. The fixture
 preset the Stone Guard and the lead-in event, scaled Feng’s health and
 damage, and increased test character health.
 
+## Kalecgos's Spectral Rift
+
+At Kalecgos in Sunwell Plateau, check for temporary rifts and your current
+floor with `kalecgos status`.
+
+```text
+kalecgos status
+kalecgos enter timeout=35
+kalecgos status
+```
+
+`kalecgos enter [GUID] [timeout=SECONDS]` waits up to 35 seconds by default
+for the nearest usable rift during combat, walks to it and clicks once.
+The timeout covers the whole operation. Supplying a GUID selects only that
+rift. A missing or expired selection returns `rift_unavailable`. While
+`exhausted` is true, wait for aura `44867` to clear before retrying.
+
+Use `floor` and `spectral_aura` together. Entry requires a fresh transfer,
+aura `46021` and a position on the lower floor. The result includes the
+selected `rift_guid` and the observed position. `wrong_floor` means that
+the player acquired the aura but did not reach the expected floor.
+`transfer_unconfirmed` means a required transfer or aura update is missing.
+
+In two isolated raids, ordinary players used rifts spawned by Spectral
+Blast. The realm applied the aura but placed the players on the dragon
+floor near Z 53.08. Teammates confirmed that height. The destination of
+spell `46019` is near Z -74.56. After exhaustion expired, one player
+walked to a selected rift from 30.36 yards away and observed the same
+result. Access to the lower encounter remains unverified.
+
 ## Gara'jal's Spirit Realm
 
 In Mogu'shan Vaults, `garajal status` shows your realm, the remaining

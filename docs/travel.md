@@ -187,6 +187,12 @@ returned to Blackrock Mountain through the native exit with
 reward state. After returning, the attuned character logged out. The
 unattuned character was in combat when the realm refused logout.
 
+## Sunwell Plateau
+
+Kalecgos's [Spectral Rifts](combat-state.md#kalecgoss-spectral-rift)
+appear temporarily during combat. Use `kalecgos status` and
+`kalecgos enter` in the arena.
+
 ## Shadowmoon Valley Legion Teleporter
 
 Re-export `travel-portals.json` to include the Legion Teleporter. Near
