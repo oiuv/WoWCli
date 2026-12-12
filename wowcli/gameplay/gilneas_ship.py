@@ -3,7 +3,7 @@
 import math
 
 from navpath import nav
-from wowcli.gameplay import flight_route
+from wowcli.gameplay import flight_route, transport_deck
 from wowcli.gameplay.knockback import GRAVITY
 
 
@@ -42,6 +42,29 @@ def deck_hit():
     if collision is None:
         return None
     return lambda a, b: collision.object_surface_hit(8253, _ORIGIN, _HEADING, 1., a, b)
+
+
+def _upper(point):
+    return abs(point[2] - TOP_Z) < 2. and math.dist(point[:2], _ORIGIN[:2]) < 65.
+
+
+def path(play, start, goal, lift):
+    """Walk on the fixed ship and keep the water mesh out of cross-deck routes."""
+    if not (_upper(start) or _upper(goal)):
+        return None
+    blocked = None, "deck_unreachable"
+    ship = play.nearest(800100, ("go",))
+    if (not _upper(start) or not _upper(goal) or ship is None
+            or math.dist(ship.position(), _ORIGIN) > 1.):
+        return blocked
+    try:
+        hit = deck_hit()
+        points = transport_deck.supported_path(hit, start, goal) if hit else None
+    except flight_route.COLLISION_ERRORS:
+        return blocked
+    if not points or math.dist(points[-1], goal) > 1.3:
+        return blocked
+    return [(x, y, z + lift) for x, y, z in points], "ok"
 
 
 def floor_below(hit, point):

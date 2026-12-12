@@ -1803,6 +1803,21 @@ boarded immediately. All three landed at Z 178.554, confirmed by the
 server. The two ropes (`204428`) are a separate step. On the tested realm both
 still showed `not_selectable` after Lorna's call to descend.
 
+### Walking to the ropes
+
+Run `nearby 40 kind=go entry=204428` on the upper deck. Use
+`goto-go 204428 range=1.2` to approach the closest rope or `goto-path`
+with the position of the other rope. Both commands follow the ship's
+collision surface. Missing floor support and attempts to walk directly
+to the lower level return `deck_unreachable`.
+
+Check `interaction_blocks` before using a rope. A `not_selectable`
+object stops `use-go` before any interaction or opening cast. `collect`
+skips those objects when choosing a target. On the isolated realm two
+characters started at the previous landing point and walked to within
+one yard of their respective ropes. Neither could descend. Both retained
+their server positions after the rejected commands.
+
 ## The Maelstrom to Deepholm
 
 At the Maelstrom, accept quest `27123` (**Deepholm, Realm of Earth**)

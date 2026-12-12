@@ -60,7 +60,7 @@ from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege,
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, ground_links, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
+from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -8145,6 +8145,8 @@ class PlayState:
     def use_gameobject(self, go, wait=2.0, open_wait=8.0):
         """Use a gameobject like a client: CMSG_GAMEOBJ_USE + CMSG_GAMEOBJ_REPORT_USE; if a chest / goober (type
         from GAMEOBJECT_BYTES_1) opens nothing, cast the character's opening spell on it. Returns loot windows."""
+        if "not_selectable" in world_view.interaction_blocks(go.go_flags):
+            raise ValueError(f"gameobject {go.entry} not_selectable (go_flags={go.go_flags})")
         w = self.w
         w.loot_state.clear_windows()
         w.gameobject_use(go.guid)
@@ -8167,6 +8169,10 @@ class PlayState:
 
     # ------------------------------------------------------------------ movement
     def nav_path(self, start, end, *, step=None, allow_partial=True, z_lift=NAV_Z_LIFT):
+        if self.w.map_id == gilneas_ship.MAP:
+            deck = gilneas_ship.path(self, start, end, z_lift)
+            if deck is not None:
+                return deck
         nav = nav_module()
         if nav is None:
             return None, "nonav"
@@ -8319,7 +8325,11 @@ class PlayState:
                         pts, status = self.nav_path(w.pos, goal, allow_partial=False)
                     else:
                         pts, status = self.nav_path(w.pos, goal)
-                    if pts is None and (require_path or status == "deck_unreachable"):
+                    if pts is None and status == "deck_unreachable":
+                        if fail == "return":
+                            return "no_path"
+                        raise ValueError("deck_unreachable: no supported walk on this deck")
+                    if pts is None and require_path:
                         if allow_ground_links and ground_links.supports(map_id):
                             if moving:
                                 w.move_stop()
@@ -10022,7 +10032,8 @@ def run_play_verb(w, args_cli, verb, rest):
                     continue                      # the loop top does the corpse run
                 go = ps.goto_object(verb, args, ge, ("go",), float(kv.get("range", 3.0)), tmo, stuck_s, quest=quest,
                                     wait_s=float(kv.get("wait", 15)),
-                                    pred=lambda o: o.guid not in ps.used_go or time.time() - ps.used_go[o.guid] > 90)
+                                    pred=lambda o: ("not_selectable" not in world_view.interaction_blocks(o.go_flags)
+                                                    and (o.guid not in ps.used_go or time.time() - ps.used_go[o.guid] > 90)))
                 ps.use_gameobject(go, float(kv.get("usewait", 2.5)))
                 if w.loot_state.windows:
                     w.loot_all(1.0)

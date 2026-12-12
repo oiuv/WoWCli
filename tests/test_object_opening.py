@@ -37,7 +37,15 @@ class ObjectOpeningTests(unittest.TestCase):
         world.play = cli.PlayState(world)
         world.play.known_spells = {3365, 999}
         world.play._wait = lambda check, timeout: check()
-        self.obj = world.play.objs[7] = SimpleNamespace(entry=194107, guid=7, u32=lambda field: 3 << 8)
+        self.obj = world.play.objs[7] = SimpleNamespace(entry=194107, guid=7, go_flags=0, u32=lambda field: 3 << 8)
+
+    def test_unselectable_object_never_starts_use_or_opening(self):
+        self.obj.go_flags = 0x30
+        with self.assertRaisesRegex(ValueError, "not_selectable"):
+            self.world.play.use_gameobject(self.obj)
+        self.world.gameobject_use.assert_not_called()
+        self.world.cast.assert_not_called()
+        self.assertNotIn(self.obj.guid, self.world.play.used_go)
 
     def test_matches_the_lock_without_casting_an_unrelated_or_special_spell(self):
         world = self.world
