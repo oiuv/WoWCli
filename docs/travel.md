@@ -1654,6 +1654,34 @@ Both journals showed 1/1 for items 58798 and 58806. Both riders walked
 back to Moody, received a quest reward and saw both supplies leave
 their bags.
 
+### Speaking to a quest giver in midair
+
+If the NPC is in sight and in range, stay on your flying mount. The
+client checks the full three-dimensional distance. For example, a Horde
+rider with Reprisal ready for turn-in can approach Patch in the Twilight
+Highlands. Start airborne near Patch with a clear approach.
+
+```text
+fly-to -4933,-6792,42.2
+nearby 4 kind=unit entry=49378
+talk 49378
+quest-offer 49378 28590
+turnin 49378 28590
+quest-list 49378
+accept 49378 28591
+fly-state
+```
+
+`goto-npc` and `gossip-open` also work in range. None of these commands
+flies to a distant NPC. For `out-of-range`, check the distance, then
+use `fly-to` to approach or `fly-land` to resume walking. The realm
+still decides whether it accepts the interaction.
+
+On an isolated 18414 realm a rider directly below Patch at a distance of
+20.90 yards stayed in place with Reprisal ready to turn in. At 1.17 yards
+the rider received the reward and accepted Off The Wall while still
+airborne. A subsequent `fly-land` confirmed the landing.
+
 ### The Spear of Durotar
 
 The Horde air fleet leaves Southern Rocketway Terminus in Azshara.

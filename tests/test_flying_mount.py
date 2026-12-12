@@ -30,6 +30,42 @@ class FlyingMountTests(unittest.TestCase):
         self.assertFalse(state.authorized)
         self.assertFalse(state.airborne)
 
+    def hovering_player(self):
+        world = SimpleNamespace(char_guid=1, map_id=0, pos=(0., 0., 42.), on_transport=False, _mguid=lambda: 1,
+                                npc_services=SimpleNamespace(awaiting_taxi_spline=lambda: False))
+        player = world.play = cli.PlayState(world)
+        player.flight.authorized = player.flight.airborne = True
+        player.objs[2] = SimpleNamespace(entry=49378, kind="unit", guid=2, position=lambda: (1., 0., 41.))
+        return player
+
+    def test_hovering_interaction_does_not_start_a_walk_or_land(self):
+        player = self.hovering_player()
+        player.walk_to = Mock()
+        for verb in ("goto-npc", "talk", "gossip-open", "quest-list", "accept", "quest-offer", "turnin"):
+            with self.subTest(verb=verb):
+                target = player.goto_object(verb, [], 49378, ("unit",), 3.5, 30, 10, wait_s=0)
+                self.assertIs(target, player.objs[2])
+                self.assertEqual(player.flight.flags, flight.CAN_FLY | flight.FLYING)
+        player.walk_to.assert_not_called()
+        player.flight.airborne = False
+        player.goto_object("accept", [], 49378, ("unit",), 3.5, 30, 10)
+        player.walk_to.assert_called_once()
+
+    def test_hovering_checks_height_visibility_and_player_control(self):
+        player = self.hovering_player()
+        player.w.pos = (1., 0., 20.)
+        with self.assertRaisesRegex(ValueError, "out-of-range.*distance=21.00.*fly-to"):
+            player.goto_object("turnin", [], 49378, ("unit",), 3.5, 30, 10)
+        with self.assertRaisesRegex(ValueError, "not-visible"):
+            player.goto_object("talk", [], 49378, ("unit",), 3.5, 30, 10, wait_s=0,
+                               exclude=(2,), near=(1., 0., 41.))
+        with self.assertRaisesRegex(ValueError, "land with fly-land"):
+            player.goto_object("use-item", [], 49378, ("unit",), 30., 30, 10)
+        player.vehicle = True
+        with self.assertRaisesRegex(ValueError, "flight_unavailable"):
+            player.goto_object("talk", [], 49378, ("unit",), 30., 30, 10)
+        self.assertTrue(player.flight.airborne)
+
     def test_takeoff_requires_a_server_flight_grant(self):
         state = flight.Flight()
         state.available = Mock(return_value=True)

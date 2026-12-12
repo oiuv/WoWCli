@@ -8427,6 +8427,11 @@ class PlayState:
             if target:
                 break
             w.pump(0.5)
+        if self.flight.airborne and kinds == ("unit",) and verb in flying_mount.HOVER_INTERACTIONS:
+            if target is None:
+                target = self.nearest(entry, kinds, pred, set(exclude) | used)
+            self.flight.check_hover(w, target, entry, rng)
+            return target
         if target is None:
             near = near or self.cur_near
             hints = [tuple(near)] if near else []

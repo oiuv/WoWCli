@@ -13,6 +13,7 @@ from wowcli.session import emit_data
 
 ROUTE_COMMANDS = {"fly-route", "fly-travel"}
 COMMANDS = {"fly-state", "fly-takeoff", "fly-to", "fly-land"} | ROUTE_COMMANDS
+HOVER_INTERACTIONS = {"goto-npc", "talk", "gossip-open", "quest-list", "accept", "quest-offer", "turnin"}
 DEFAULT_TIMEOUT = 180.0
 ASCENDING = 0x00200000
 DESCENDING = 0x00400000
@@ -113,6 +114,17 @@ class Flight:
         return (world.pos is not None and world.map_id is not None and play.pending_worldport is None
                 and not play.is_dead() and not play.rooted and not play.vehicle and not play.on_taxi()
                 and not world.on_transport and world._mguid() == world.char_guid)
+
+    def check_hover(self, world, target, entry, radius):
+        """Allow contact from the current position without planning a walk below the NPC."""
+        if not self.authorized or not self.available(world):
+            raise ValueError("flight_unavailable")
+        if target is None or (point := target.position()) is None:
+            raise ValueError(f"not-visible entry={entry} while flying")
+        distance = math.dist(world.pos, point)
+        if not math.isfinite(radius) or not distance <= radius:
+            raise ValueError(f"out-of-range entry={entry} distance={distance:.2f} range={radius:g} "
+                             "use fly-to to approach or fly-land before walking")
 
     def command(self, world, verb, args, observe_mount, terrain, collision=None):
         if verb == "fly-state":
