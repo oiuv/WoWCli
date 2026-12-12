@@ -60,7 +60,7 @@ from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege,
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
+from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
 from wowcli.gameplay.pets import battle as pet_battle
@@ -3497,8 +3497,10 @@ class WorldClient:
                     for trigger_id, info in KNOWN_AREATRIGGERS.items()
                 ]
             self._walk_trigger_tracker = AreaTriggerTracker(triggers)
-        for trigger_id, entered in self._walk_trigger_tracker.observe(self.map_id, self.pos, defer_enter=defer_enter):
+        events = self._walk_trigger_tracker.observe(self.map_id, self.pos, defer_enter=defer_enter)
+        for trigger_id, entered in events:
             self.areatrigger(trigger_id, entered=entered)
+        return bool(events)
 
     # --- S2 (issue #191): area triggers --------------------------------------
     def _check_area_triggers(self):
@@ -8196,10 +8198,11 @@ class PlayState:
 
     def walk_to(self, goal_fn, stop_range, verb, args, timeout=300.0, stuck_s=30.0, abort_fn=None, quest=None,
                 repath=4.0, fail="stuck", require_path=False, allow_ground_links=True, pathfinder=None,
-                defer_area_trigger=None):
+                defer_area_trigger=None, stop_on_transfer=False):
         """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the run speed,
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
-        more than `repath` yd or the server moves this character. Returns ok | gone | abort; on no progress it
+        more than `repath` yd or the server moves this character. Fixed destinations can opt out of resuming
+        after a teleport (return "transfer"). Otherwise returns ok | gone | abort. On no progress it
         logs STUCK and exits 3 (fail="return" returns "stuck" instead)."""
         if self.flight.airborne:
             raise ValueError("land with fly-land before walking")
@@ -8210,11 +8213,15 @@ class PlayState:
         moving = False
         best, last_prog = 1e18, time.time()
         corr = self.pos_corrected
+        arrival = self.teleport_arrival
         map_id = w.map_id
         status = "ok"
         result = None
         try:
             while True:
+                if stop_on_transfer and (self.pending_worldport is not None or self.teleport_arrival is not arrival):
+                    moving = False  # the teleport already superseded client movement
+                    return "transfer"
                 if w.map_id != map_id:
                     result = "abort"
                     return result
@@ -8272,6 +8279,7 @@ class PlayState:
                         finally:
                             self._walk_corpse_run = False
                             self._walk_dead_since = None
+                        arrival = self.teleport_arrival  # intentional graveyard trip
                         if getattr(self, "careful", False):
                             self._careful_rest(verb)   # back to full before walking on into what killed it
                         path, idx, goal_used = None, 0, None
@@ -8376,11 +8384,14 @@ class PlayState:
                     o = math.atan2(path[idx][1] - y, path[idx][0] - x) % (2 * math.pi)
                 w.move_forward((x, y, z), o)
                 w.pump(dt)
-                if w.map_id == map_id:
+                if w.map_id == map_id and (not stop_on_transfer or self.teleport_arrival is arrival):
                     if defer_area_trigger is None:
-                        w._observe_walk_area_triggers()
+                        triggered = w._observe_walk_area_triggers()
                     else:
-                        w._observe_walk_area_triggers(defer_enter=defer_area_trigger)
+                        triggered = w._observe_walk_area_triggers(defer_enter=defer_area_trigger)
+                    if stop_on_transfer and triggered:
+                        # Give a final-step trigger a chance to transfer us before reporting arrival.
+                        w.pump(min(dt, max(0.0, timeout - (time.time() - t0))))
         finally:
             if moving and w.map_id == map_id:
                 w.move_stop()
@@ -9568,20 +9579,7 @@ def run_play_verb(w, args_cli, verb, rest):
     quest = int(kv["quest"]) if "quest" in kv else None
 
     if verb == "goto-path":
-        # goto-path x,y,z [map=M] [range=R] [timeout=S] [stuck=S]
-        if len(pos) != 1:
-            raise ValueError("usage: goto-path X,Y,Z [map=ID] [range=R] [timeout=S]")
-        goal = _xyz(pos[0])
-        if "map" in kv and w.map_id != int(kv["map"]):
-            ps.stuck(verb, args, "wrong-map have=%s want=%s" % (w.map_id, kv["map"]))
-        ps.extra_move_flags = 0x100000 if kv.get("swim", "0") not in ("0", "") else 0    # MOVEMENTFLAG_SWIMMING
-        if kv.get("fly", "0") not in ("0", ""):
-            ps.extra_move_flags |= 0x1000000 | 0x800000     # MOVEMENTFLAG_FLYING | CAN_FLY (a flying vehicle this client drives)
-        try:
-            ps.walk_to(lambda: goal, float(kv.get("range", 1.5)), verb, args, timeout=timeout, stuck_s=stuck_s)
-        finally:
-            ps.extra_move_flags = 0
-        ps.ok(verb, args, "pos=%s" % ps.pos_str())
+        session.emit_data(w, "goto_result", ground_walk.execute(w, args, pos, kv, timeout, stuck_s))
     elif verb in ("goto-npc", "goto-go"):
         # goto-npc ENTRY [range=R] [near=x,y,z] [wait=S] [timeout=S] / goto-go ENTRY [...]
         kinds = ("unit",) if verb == "goto-npc" else ("go",)

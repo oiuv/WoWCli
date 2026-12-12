@@ -106,6 +106,24 @@ with argument `3` at Well of Eternity and `map_not_allowed` at End Time
 with the heroic entrance temporarily disabled. A permitted character then
 entered Well of Eternity successfully.
 
+## Walk to coordinates
+
+`goto-path 3738.64,3567.67,298.52 map=571 range=0.3 timeout=15` walks
+toward a point at the Borean Tundra tower. Walking into a portal can take you
+to a different floor, even on the same map. The client stops following the
+old path when the server transfers the character.
+
+Read `goto_result.status` before sending the next movement command.
+
+- `arrived` means the walk reached its requested range.
+- `teleported` includes the new server `arrival`. Plan again from the landing.
+- `transfer_pending` means the new map has been announced. Wait for the
+  character to appear there before using the coordinates.
+- `interrupted` means the walk ended without a confirmed arrival.
+
+The event also includes `from_map_id`, `destination`, `map_id` and `position`.
+A timeout or a wrong starting map still produces a stuck error.
+
 ## Walk through a local portal
 
 Re-export `travel-portals.json` to add local area triggers. Give the map

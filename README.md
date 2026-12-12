@@ -376,7 +376,7 @@ its last position, so a later verb for the same entry walks back there.
 
 | Verb | What it does |
 |---|---|
-| `goto-path x,y,z [map=M] [range=R] [swim=1]` | Walk the navmesh path there. `swim=1` sends the swimming movement flag. |
+| `goto-path x,y,z [map=M] [range=R] [swim=1]` | Walk the navmesh path there. `swim=1` sends the swimming movement flag. Check [`goto_result`](docs/travel.md#walk-to-coordinates) before continuing after a transfer. |
 | `swim-to X,Y,Z [timeout=SECONDS]` | Swim directly to a submerged point after checking terrain and collision. [Open-water movement](docs/travel.md#open-water-movement) |
 | `goto-npc ENTRY [range=R] [near=x,y,z] [wait=S]` / `goto-go ENTRY [...]` | Walk to the nearest creature / gameobject of that entry and re-target it if it moves. When nothing is in view, walk to `near=`, or to the nearest spawn from the optional read-only DB lookup (below). |
 | `kill ENTRY guid=GUID [loot=1] [timeout=SECONDS]` | Fight [one specific creature](docs/combat-state.md#fight-one-specific-creature) without switching targets. Check `kill_result` for the outcome and observed killer. |
