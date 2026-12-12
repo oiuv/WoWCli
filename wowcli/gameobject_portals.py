@@ -27,6 +27,13 @@ LOCAL_DEVICES = {
     189985: LocalDevice(578, 22, 49305, "go_nexus_portal", (985.33, 1057.04, 359.97)),
     204979: LocalDevice(644, 10, 82916, "go_halls_of_origination_transit_device_2"),
     # Static spellcasters and goober pairs with one matching DBC/SQL destination.
+    # Naxxramas wing returns and central orbs.
+    181575: LocalDevice(533, 10, 28444),
+    181576: LocalDevice(533, 10, 28444),
+    181577: LocalDevice(533, 10, 28444),
+    181578: LocalDevice(533, 10, 28444),
+    202277: LocalDevice(533, 10, 72613),
+    202278: LocalDevice(533, 10, 72617),
     # Northrend
     193952: LocalDevice(571, 22, 60905),
     194011: LocalDevice(571, 22, 61419),

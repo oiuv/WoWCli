@@ -701,6 +701,12 @@ class ClickablePortalTests(unittest.TestCase):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
 
         for entry, map_id, kind, script, spell, target, expected in (
+                (181575, 533, 10, "", 28444, (4, 5, 6), (4, 5, 6)),
+                (181576, 533, 10, "", 28444, (4, 5, 6), (4, 5, 6)),
+                (181577, 533, 10, "", 28444, (4, 5, 6), (4, 5, 6)),
+                (181578, 533, 10, "", 28444, (4, 5, 6), (4, 5, 6)),
+                (202277, 533, 10, "", 72613, (4, 5, 6), (4, 5, 6)),
+                (202278, 533, 10, "", 72617, (4, 5, 6), (4, 5, 6)),
                 (193952, 571, 22, "", 60905, (4, 5, 6), (4, 5, 6)),
                 (194011, 571, 22, "", 61419, (4, 5, 6), (4, 5, 6)),
                 (194012, 571, 22, "", 61420, (4, 5, 6), (4, 5, 6)),
@@ -787,7 +793,7 @@ class ClickablePortalTests(unittest.TestCase):
         for level in (58, 90, None):
             play.player_level = lambda: level
             self.assertEqual(travel.plan_ground_route(world, [city, alternate], 0, None), [city])
-            self.assertEqual(travel._level_failure(world, [city]), {})
+            self.assertEqual(travel._route_failure(world, [city], 0, None), {})
 
     def test_device_measurement_finds_the_detour_to_a_disconnected_platform(self):
         start, gate, end = (0, 0, 0), (0, 100, 0), (10, 0, 0)
@@ -866,6 +872,30 @@ class ClickablePortalTests(unittest.TestCase):
         self.assertNotIn((first, start), [call.args for call in walk.call_args_list])
         self.assertIn((first, second), [call.args for call in walk.call_args_list])
 
+    def test_visible_wing_gate_is_checked_before_walking_and_again_before_clicking(self):
+        start, end = (0, 0, 0), (100, 0, 0)
+        gate = GameObjectPortal(30009, 181575, 28444, "Gate", 533, start, 533, end)
+        obj = SimpleNamespace(guid=11, position=lambda: start, go_flags=0x640010)
+        play = SimpleNamespace(nearest=Mock(return_value=obj), walk_to=Mock(), pending_worldport=None,
+                               in_combat=lambda: False, is_dead=lambda: False,
+                               nav_path=Mock(return_value=([start, end], "ok")))
+        world = SimpleNamespace(map_id=533, pos=start, play=play, gameobject_use=Mock())
+        result = travel.follow_route(world, [gate], 533, end, travel.TravelDeadline(60))
+        self.assertEqual((result["status"], result["interaction_blocks"], result["go_flags"]),
+                         ("portal_locked", ["not_selectable"], 0x640010))
+        self.assertEqual(result["blocked_leg"]["spawn_id"], 30009)
+        play.walk_to.assert_not_called()
+        obj.go_flags = 0x20
+        self.assertEqual(travel._route_failure(world, [gate], 533, end), {})
+        play.in_combat = lambda: True
+        self.assertEqual(travel._route_failure(world, [gate], 533, end)["status"], "in_combat")
+        self.assertEqual(travel._cross_click(world, gate, lambda: 10), {"status": "in_combat"})
+        play.in_combat = lambda: False
+        obj.go_flags = 0x24
+        self.assertEqual(travel._cross_click(world, gate, lambda: 10),
+                         {"status": "portal_locked", "go_flags": 0x24, "interaction_blocks": ["condition"]})
+        world.gameobject_use.assert_not_called()
+
     def test_halls_blocks_both_devices_before_using_them_in_combat(self):
         for entry in (204972, 204979):
             with self.subTest(entry=entry):
@@ -935,7 +965,7 @@ class ClickablePortalTests(unittest.TestCase):
                                             excluded={("gameobject", 7)}))
 
     def test_walks_to_visible_object_before_click_and_confirms_arrival(self):
-        item = SimpleNamespace(guid=123, position=lambda: self.portal.entrance)
+        item = SimpleNamespace(guid=123, position=lambda: self.portal.entrance, go_flags=0x20)
         play = SimpleNamespace(nearest=Mock(return_value=item), cross_map_arrival=None, transfer_aborts={},
                                pending_worldport=None, is_dead=lambda: False)
         world = SimpleNamespace(pos=(0, 0, 0), map_id=1, play=play)

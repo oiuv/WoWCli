@@ -651,6 +651,31 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Naxxramas return portals and orbs
+
+In a cleared wing, use the landing in the central hub. Each of the four
+wing portals and the return orb near Frostwyrm Lair lead there. From the
+hub use the second destination for the orb to Frostwyrm Lair.
+
+```text
+travel-to 533 3005.74,-3434.27,304.196
+travel-to 533 3498.22,-5349.36,144.969
+```
+
+For a visible first portal leading directly to the requested landing,
+`travel-route` and `travel-to` report `portal_locked` with `blocked_leg`,
+`go_flags` and [`interaction_blocks`](gossip.md) if the object is blocked.
+The client checks the object again before clicking. In Naxxramas it also
+stops with `in_combat` at a wing portal because the realm can clear the
+selection lock when the fight starts.
+
+The local realm tests used 10- and 25-player normal instances with prepared
+progress. The fixture advanced three wings. Ordinary characters finished
+the Four Horsemen fight with reduced boss health. Both runs checked the
+combat stop, the military wing return and both directions of the central
+orb. The same realm can leave wing portals unselectable after loading
+completed saves. Use `nearby 15 kind=go` to check the current flags.
+
 ### Capital portals to the Blasted Lands
 
 Stand near a capital portal labelled *Portal to Hellfire Peninsula*.

@@ -10,6 +10,7 @@ import time
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
+from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
 from wowcli.session import emit_data
@@ -136,10 +137,28 @@ def _below_level(world, edge):
     return bool(level and level < edge.required_level)
 
 
-def _level_failure(world, route):
+def _object_block(play, portal, obj):
+    # Naxxramas can clear NOT_SELECTABLE as soon as a wing boss engages.
+    if portal.source_map == 533 and portal.entry in (181575, 181576, 181577, 181578) and play.in_combat():
+        return {"status": "in_combat"}
+    if obj is not None and (blocks := interaction_blocks(obj.go_flags)):
+        return {"status": "portal_locked", "go_flags": obj.go_flags, "interaction_blocks": blocks}
+    return {}
+
+
+def _direct_landing(edge, target_map, destination):
+    return (destination is not None and edge.target_map == target_map
+            and math.dist(destination, edge.destination[:len(destination)]) <= CHECKPOINT_ARRIVAL_RADIUS)
+
+
+def _route_failure(world, route, target_map, destination):
     for edge in route:
         if _below_level(world, edge):
             return {"status": "level_required", "level": world.play.player_level(), "blocked_leg": describe_leg(edge)}
+    if route and isinstance(route[0], GameObjectPortal) and _direct_landing(route[0], target_map, destination):
+        obj = _visible_interactive(world.play, route[0], "go")
+        if block := _object_block(world.play, route[0], obj):
+            return dict(block, blocked_leg=describe_leg(route[0]))
     return {}
 
 
@@ -147,9 +166,8 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
     # Route around level gates on the way elsewhere. For an explicit portal
     # landing let the caller report the requirement before walking to the gate.
-    blocked = {edge.key for edge in edges if _below_level(world, edge) and not (
-        destination is not None and target_map == edge.target_map and
-        math.dist(destination, edge.destination[:len(destination)]) <= CHECKPOINT_ARRIVAL_RADIUS)}
+    blocked = {edge.key for edge in edges if _below_level(world, edge)
+               and not _direct_landing(edge, target_map, destination)}
     if blocked:
         excluded = blocked.union(excluded)
     source = world.pos
@@ -482,6 +500,8 @@ def _cross_click(world, portal, remaining):
                                          npc_flag=NPC_GOSSIP_FLAG if ride and not click_ride else 0)
     if failure is not None:
         return failure
+    if not creature and (block := _object_block(world.play, portal, obj)):
+        return block
     previous = _portal_snapshot(world.play, portal)
     if not creature:
         world.gameobject_use(obj.guid)
@@ -617,7 +637,7 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         budget.include(route)
         if not remaining():
             return dict(report, status="timed_out")
-        if failure := _level_failure(world, route):
+        if failure := _route_failure(world, route, target_map, routing_destination):
             return dict(report, **failure)
         for ride in route:
             if isinstance(ride, CreaturePortal) and ride.interaction == "taxi_ride":
@@ -648,6 +668,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         status = outcome["status"]
         if outcome.get("alternate_landing"):
             excluded.add(edge.key)
+        if outcome.get("interaction_blocks") and _direct_landing(edge, target_map, routing_destination):
+            return dict(report, **outcome, blocked_leg=leg)
         if status in {"entrance_unreachable", "portal_unavailable", "portal_locked", "gossip_option_unavailable"}:
             excluded.add(edge.key)
             if isinstance(edge, (GameObjectPortal, CreaturePortal)):
@@ -740,7 +762,7 @@ def execute(world, verb, args):
         result.update(status="planned" if route is not None else "route_unavailable", from_map_id=world.map_id,
                       legs=legs, portals=[leg for leg in legs if leg["kind"] != "transport"])
         if route is not None:
-            result.update(_level_failure(world, route))
+            result.update(_route_failure(world, route, target_map, destination))
             budget = TravelDeadline(None)
             budget.include(route)
             result["timeout_seconds"] = budget.seconds
