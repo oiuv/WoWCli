@@ -4525,6 +4525,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in bonus_rolls.COMMANDS:
         w.bonus_rolls.execute(w, verb, rest)
         return
+    if verb == "currency-flag":
+        session.emit_data(w, "currency_flag", w.currency_wallet.change_flag(w, rest))
+        return
     if verb == "currencies":
         session.emit_data(w, "currencies", w.currency_wallet.query(w, rest))
         return

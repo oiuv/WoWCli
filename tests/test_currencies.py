@@ -34,9 +34,66 @@ class CurrencyWalletTests(unittest.TestCase):
         conquest = self.wallet.query(self.world, ["390"])["currencies"][0]
         award = self.wallet.query(self.world, ["EPICUREAN"])["currencies"][0]
         self.assertEqual(conquest, {"balance": 40, "week_earned": 25, "week_limit": 100,
-                                   "season_earned": 130, "flags": 3, "id": 390, "name": "Conquest Points"})
+                                   "season_earned": 130, "flags": 3, "id": 390, "name": "Conquest Points",
+                                    "backpack": False, "inactive": False})
         self.assertEqual((award["balance"], award["week_limit"], award["season_earned"]), (2, 0, None))
         self.assertEqual(self.wallet.query(self.world, ["423"]), {"received": True, "currencies": []})
+
+    def test_flags_preserve_other_bits_across_multiple_requests_and_relogin(self):
+        self.wallet.receive(self.world, currencies.INITIAL, ByteReader(initial_packet()))
+        self.world.send_packet = Mock()
+
+        def change(line):
+            return self.wallet.change_flag(self.world, line.split())
+
+        self.assertEqual(change("390 backpack off")["status"], "unchanged")
+        self.world.send_packet.assert_not_called()
+        self.assertEqual(change("Conquest Points backpack on")["status"], "requested")
+        self.world.send_packet.assert_called_once_with(0x03E4, struct.pack("<II", 7, 390))
+        self.assertEqual(change("390 backpack on")["status"], "pending")
+        self.assertEqual(change("390 inactive on")["requested_flags"], 15)
+        self.assertEqual(change("390 backpack off")["requested_flags"], 11)
+        self.assertEqual(self.world.send_packet.call_count, 3)
+        self.world.send_packet.assert_called_with(0x03E4, struct.pack("<II", 11, 390))
+        packet = struct.pack("<3IB", 390, 0, 41, 0x40)
+        self.wallet.receive(self.world, currencies.UPDATE, ByteReader(packet))
+        row = self.wallet.describe(self.world, 390)
+        self.assertFalse(row["inactive"])
+        self.assertEqual(row["pending_flags"], {"flags": 11, "backpack": False, "inactive": True})
+
+        def refresh(currency_id, flags):
+            bits = BitWriter()
+            bits.bits(1, 21)
+            bits.bits(flags << 2, 8)
+            packet = bits.flush() + struct.pack("<2I", currency_id, 41)
+            self.wallet.receive(self.world, currencies.INITIAL, ByteReader(packet))
+
+        refresh(81, 4)
+        self.assertTrue(self.wallet.describe(self.world, 81)["backpack"])
+        self.assertIn(390, self.wallet.pending_flags)
+        refresh(390, 11)
+        self.assertTrue(self.wallet.describe(self.world, 390)["inactive"])
+        self.assertNotIn("pending_flags", self.wallet.describe(self.world, 390))
+
+    def test_flag_selection_requires_one_known_mask_and_counts_pending_slots(self):
+        self.world.send_packet = Mock()
+        self.wallet.currencies = {cid: currencies.Currency(0, flags=4) for cid in range(1, 4)}
+        self.wallet.currencies[4] = currencies.Currency(0, flags=0)
+        self.wallet.currencies[5] = currencies.Currency(week_limit=100)
+        self.wallet.names = {cid: "Test " + str(cid) for cid in range(1, 6)}
+
+        def change(line):
+            return self.wallet.change_flag(self.world, line.split())
+
+        for line in ("5 inactive on", "6 backpack off", "test inactive on", "1 foo on", "1 backpack maybe"):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                change(line)
+        self.assertEqual(change("4 backpack on")["status"], "backpack_full")
+        self.world.send_packet.assert_not_called()
+        self.assertTrue(change("1 backpack off")["request_sent"])
+        self.assertTrue(change("4 backpack on")["request_sent"])
+        self.assertEqual(change("1 backpack on")["status"], "backpack_full")
+        self.assertEqual(self.world.send_packet.call_count, 2)
 
     def test_update_reports_absolute_balance_and_preserves_week_limit(self):
         self.wallet.receive(self.world, currencies.INITIAL, ByteReader(initial_packet()))

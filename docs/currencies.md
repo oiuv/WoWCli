@@ -18,6 +18,34 @@ Names are optional and come from extracted build 18414 client data. Look up
 static currency metadata offline with `python -m wowcli data lookup currency 81`.
 Balances and cap changes come from the live realm.
 
+## Track a currency
+
+```text
+currencies Justice
+currency-flag Justice Points backpack on
+currency-flag 395 inactive off
+currencies 395
+```
+
+Choose a single wallet entry by ID or an unambiguous name. Use `backpack` to
+track a balance or `inactive` to mark it unused. To free a slot after
+`backpack_full`, turn off an existing tracker. The client follows the
+[three-currency backpack limit](https://warcraft.wiki.gg/wiki/API_GetBackpackCurrencyInfo).
+The bit names follow [CurrencyDbFlags](https://github.com/TrinityCore/TrinityCore/blob/cata_classic/src/server/game/Miscellaneous/SharedDefines.h#L6678-L6691).
+
+The realm accepts the whole mask without an immediate reply. After
+`currency_flag` returns `requested`, `currencies` shows `pending_flags`
+separately from the last observed `flags`, `backpack` and `inactive`.
+Further changes preserve other bits, including pending edits. A repeated
+setting returns `pending` or `unchanged` without another request. Log in
+again to verify the saved values. A balance update alone cannot confirm them.
+
+On an isolated build 18414 realm, a character with four test currencies
+tracked three, marked two inactive and hit the limit on the fourth.
+The next login returned masks 4, 4, 12 and 8 for IDs 390, 392, 395 and 81.
+Freeing a slot allowed a different tracker. After clearing all flags and
+logging in again, every balance and mask matched the starting wallet.
+
 ## Live check
 
 Aldric learned Apprentice Cooking, collected 12 Juicy Apples in Stormwind,

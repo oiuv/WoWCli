@@ -8,6 +8,13 @@ from wowcli.session import emit_data
 
 INITIAL, UPDATE, WEEK_LIMIT = 0x1A8B, 0x129E, 0x0E2A
 REPLIES = {INITIAL, UPDATE, WEEK_LIMIT}
+SET_FLAGS = 0x03E4
+FLAGS = {"backpack": 0x04, "inactive": 0x08}
+BACKPACK_LIMIT = 3
+
+
+def flag_values(flags):
+    return {key: bool(flags & bit) if flags is not None else None for key, bit in FLAGS.items()}
 
 
 class Currency(NamedTuple):
@@ -57,6 +64,7 @@ class CurrencyWallet:
         self.currencies = {}
         self.names = {}
         self._updates = {}
+        self.pending_flags = {}
 
     def observation(self, currency_id):
         currency = self.currencies.get(currency_id, Currency())
@@ -69,12 +77,20 @@ class CurrencyWallet:
             except (OSError, ValueError, struct.error):
                 item = None
             self.names[currency_id] = item["name"] if item else None
-        return dict(self.currencies[currency_id]._asdict(), id=currency_id, name=self.names[currency_id])
+        currency = self.currencies[currency_id]
+        row = dict(currency._asdict(), id=currency_id, name=self.names[currency_id], **flag_values(currency.flags))
+        if currency_id in self.pending_flags:
+            pending = self.pending_flags[currency_id]
+            row["pending_flags"] = dict(flags=pending, **flag_values(pending))
+        return row
 
     def receive(self, world, opcode, reader):
         if opcode == INITIAL:
             # The same packet can also introduce a single new currency.
-            self.currencies.update(decode_initial(reader))
+            rows = decode_initial(reader)
+            self.currencies.update(rows)
+            for currency_id in rows:
+                self.pending_flags.pop(currency_id, None)
             self.received = True
         elif opcode == WEEK_LIMIT:
             if reader.remaining() != 8:
@@ -95,6 +111,38 @@ class CurrencyWallet:
             change = balance - old.balance if old.balance is not None else None
             emit_data(world, "currency_changed",
                       dict(self.describe(world, currency_id), change=change, show_gain=show_gain))
+
+    def change_flag(self, world, args):
+        if len(args) < 3 or args[-2] not in FLAGS or args[-1] not in ("on", "off"):
+            raise ValueError("usage: currency-flag NAME_OR_ID backpack|inactive on|off")
+        rows = self.query(world, args[:-2])["currencies"]
+        if len(rows) != 1 or not " ".join(args[:-2]).strip():
+            raise ValueError("choose one currency from currencies by name or ID")
+        row = rows[0]
+        if row["flags"] is None:
+            raise ValueError("currency flags unavailable, check currencies after logging in again")
+
+        key = args[-2]
+        wanted = args[-1] == "on"
+        currency_id = row["id"]
+        current = self.pending_flags.get(currency_id, row["flags"])
+        updated = current | FLAGS[key] if wanted else current & ~FLAGS[key]
+        result = {"id": currency_id, "name": row["name"], "flag": key,
+                  "observed": row[key], "requested": wanted, "request_sent": False}
+        if current == updated:
+            return dict(result, status="unchanged" if row[key] == wanted else "pending")
+
+        if key == "backpack" and wanted:
+            tracked = sum(bool(self.pending_flags.get(cid, value.flags or 0) & FLAGS[key])
+                          for cid, value in self.currencies.items())
+            if tracked >= BACKPACK_LIMIT:
+                return dict(result, status="backpack_full", limit=BACKPACK_LIMIT)
+
+        # This realm replaces the complete mask. Only an initial wallet row
+        # (including a single-currency refresh) reports the saved bits.
+        world.send_packet(SET_FLAGS, struct.pack("<II", updated, currency_id))
+        self.pending_flags[currency_id] = updated
+        return dict(result, status="requested", request_sent=True, requested_flags=updated)
 
     def query(self, world, args):
         query = " ".join(args).strip().casefold()
