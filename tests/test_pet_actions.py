@@ -56,3 +56,35 @@ class PetActionTests(unittest.TestCase):
         self.world.send_packet.side_effect = lambda *_: setattr(self.play, "control_bar", self.bar._replace(owner=99))
         result = self.command("pet-spells")
         self.assertEqual((result["status"], result["spells"]), ("unconfirmed", []))
+
+    def test_autocast_confirms_a_fresh_spell_and_button_update(self):
+        def respond(op, data):
+            if op == 0x06F0:
+                self.assertEqual(data, bytes.fromhex("590a0000 80 00 14"))
+                self.bar = self.bar._replace(buttons=self.buttons[:-1] + ((2649, 129),),
+                                             spells=((2649, 129),))
+            else:
+                self.play.control_bar = self.bar._replace()
+
+        self.world.send_packet.side_effect = respond
+        result = self.command("pet-autocast 2649 off")
+        self.assertEqual((result["status"], result["previous"], result["autocast"]), ("changed", True, False))
+        self.assertEqual([call.args[0] for call in self.world.send_packet.call_args_list], [0x135B, 0x06F0, 0x135B])
+        self.assertEqual(self.command("pet-autocast 2649 off")["status"], "unchanged")
+
+    def test_autocast_ignores_unknown_and_fixed_spells(self):
+        for line in ("pet-autocast", "pet-autocast 1", "pet-autocast 0 on", "pet-autocast 4 2"):
+            with self.assertRaises(ValueError):
+                self.command(line)
+        self.world.send_packet.assert_not_called()
+        self.assertEqual(self.command("pet-autocast 9 on")["status"], "unknown_spell")
+        self.assertEqual(self.command("pet-autocast 61684 on")["status"], "not_toggleable")
+        self.assertEqual(self.command("pet-autocast 2649 on")["status"], "unchanged")
+        self.assertEqual([call.args[0] for call in self.world.send_packet.call_args_list], [0x135B] * 3)
+
+    def test_autocast_rejects_missing_or_partial_confirmation(self):
+        result = self.command("pet-autocast 35290 on")
+        self.assertEqual((result["status"], result["autocast"]), ("unconfirmed", False))
+        self.assertEqual(self.world.send_packet.call_args_list[1].args[1][4:], bytes.fromhex("80 80 14"))
+        self.bar = self.bar._replace(spells=((35290, 193),))
+        self.assertEqual(self.command("pet-autocast 35290 on")["status"], "unconfirmed")

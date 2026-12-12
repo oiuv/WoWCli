@@ -7,6 +7,7 @@ name and slot come from the observed pet roster.
 | Command | Use |
 | --- | --- |
 | `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
+| `pet-autocast SPELL_ID on\|off` | Enable or disable automatic casting for a learned pet spell. |
 | `hunter-pets` | Read the observed pet roster and unlocked active slots. |
 | `hunter-spec [ferocity\|tenacity\|cunning]` | Inspect or change the active pet's specialization. |
 | `hunter-tame CREATURE_ENTRY` | Approach a living creature and cast Tame Beast. Dismiss the current pet first. |
@@ -51,6 +52,26 @@ differed, including Dash and Charge. Switching back restored the first
 list. A second character drove a vehicle (34775), saw two vehicle
 actions and no pet spells, used a vehicle action and dismounted.
 
+## Toggle pet autocast
+
+```text
+pet-spells 2649
+pet-autocast 2649 on
+pet-autocast 2649 off
+```
+
+Use a spell ID from `pet-spells` with a true or false `autocast` value.
+The spell does not need an action slot. `pet_autocast` reports
+`unknown_spell` for an unlearned ID, `not_toggleable` for a spell without
+a toggle and `unchanged` when the target state already matches.
+`changed` requires a fresh spell list from the same pet and matching
+button states for any assigned slots. After `unconfirmed`, inspect
+`pet-spells` before retrying.
+
+An isolated hunter enabled Growl (2649) in slot 6 and Dash (61684)
+off the bar. Both remained enabled after relogging. Disabling them
+restored the original spellbook and button states.
+
 ## Choose a pet specialization
 
 Run `hunter-spec` with a summoned pet to see the current choice and the
@@ -87,6 +108,7 @@ permanent pet still had Cunning (79).
 
 | Direction | Opcode | Observation |
 | --- | --- | --- |
+| Client → server | `CMSG_PET_SPELL_AUTOCAST` (`0x06F0`) | Spell ID, pet GUID mask, enabled bit and packed GUID bytes. |
 | Client → server | `CMSG_REQUEST_PET_INFO` (`0x135B`) | Empty payload. The response refreshes the active control bar. |
 | Client → server | `CMSG_LEARN_PET_SPECIALIZATION_GROUP` (`0x1463`) | Selection index 0, 1 or 2 followed by the packed pet GUID. |
 | Server → client | `SMSG_PET_SPELLS_MESSAGE` (`0x095A`) | The pet GUID, action bar, family and specialization identify the active choice. |

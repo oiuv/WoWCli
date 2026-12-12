@@ -441,6 +441,7 @@ its last position, so a later verb for the same entry walks back there.
 | `cast-on SPELL ENTRY [range=R] [min=M] [go=1]` | Walk into range (default 20 yd) of the nearest ENTRY, face it, target it and cast SPELL. After a line-of-sight or range failure it moves closer (never nearer than `min=`) and tries again, up to 4 times; then STUCK. |
 | `spellclick ENTRY [vehicle=1]` | Walk to the unit and spell-click it. `vehicle=1` also waits until you are seated. |
 | `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. For destination-only spells, `target=` uses the object's position and `at=` supplies the point directly. See [vehicle commands](docs/vehicles.md) for state and cast results. |
+| [`pet-autocast SPELL_ID on\|off`](docs/hunter-pets.md#toggle-pet-autocast) | Change a combat pet spell's automatic casting and confirm the result. |
 | `pet-cast SLOT\|SPELL [target=ENTRY\|at=x,y,z]` | `CMSG_PET_ACTION` with a button from the pet or charm bar. |
 | `hold x,y,z seconds=S [fight=1] [entries=a,b] [radius=R] [until=COND]` | Stay at a spot and fight what attacks you (and any `entries` in `radius`), until S seconds pass or COND is met. |
 | `leave-camp [entries=a,b] [radius=R] [dist=D]` | When live hostile units (of `entries`, else any attackable unit without NPC flags) are within R yd (default 30), walk D yd (default 35) to the side farthest from all of them, even when one is already hitting, then fight what followed out there. For a login spot or a step start inside a camp. |

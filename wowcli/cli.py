@@ -4775,7 +4775,7 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS or verb in pet_actions.COMMANDS:
         fields = (UF_UNIT_SUMMON, UF_UNIT_PET_NUMBER, UF_UNIT_LEVEL, UF_UNIT_NPC_FLAGS)
         if verb in pet_actions.COMMANDS:
-            pet_actions.execute(w, fields, rest)
+            pet_actions.execute(w, fields, packed_guid, verb, rest)
         elif verb in hunter_care.COMMANDS:
             w.hunter_care.execute(w, packed_guid, BitWriter, fields, UF_UNIT_BYTES_2, verb, line)
         else:
