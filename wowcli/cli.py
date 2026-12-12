@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import knockback, pvp_sewers
+from wowcli.gameplay import knockback, object_opening, pvp_sewers
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -6636,10 +6636,6 @@ CMSG_DESTROY_ITEM = 0x0026
 CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
 SMSG_SPELL_START = 0x107A
-# Spells with SPELL_EFFECT_OPEN_LOCK a character knows from creation. A locked chest / goober (Lock.dbc
-# LOCK_KEY_SKILL) is opened by casting the matching one on it, as the real client does; the server accepts it
-# even when it is not in the spellbook (GameObject::GetSpellForLock, SpellHandler.cpp "special lock cases").
-OPENING_SPELLS = (3365, 6478, 21651, 22810, 6477, 6247, 61437, 21288, 6246)
 CMSG_REQUEST_VEHICLE_EXIT = 0x1DC3
 SMSG_TRIGGER_CINEMATIC = 0x0B01
 SMSG_TRIGGER_MOVIE = 0x1C2E
@@ -7107,6 +7103,7 @@ class PlayState:
         self.dot_until = {}
         self.char_class = None
         self.used_go = {}               # guid -> time (collect from GOs: do not reuse a just-used node)
+        self.open_spell_ok = {}         # entry -> opening spell confirmed by this object's loot window
         self._nav_fallback_logged = False
         self.cine_complete_at = 0.0
         self.movie_complete_at = 0.0
@@ -8147,24 +8144,7 @@ class PlayState:
         gotype = (go.u32(UF_GO_BYTES_1) >> 8) & 0xFF
         if w.loot_state.windows or gotype not in (3, 10):
             return w.loot_state.windows
-        cands = [s for s in OPENING_SPELLS if s in self.known_spells] +                 [s for s in OPENING_SPELLS if s not in self.known_spells]
-        # the spell that opened this entry before goes first (e.g. Kaja'mite Chunks: 6478, while 22810 is accepted but opens nothing)
-        good = getattr(self, "open_spell_ok", {}).get(go.entry)
-        if good in cands:
-            cands = [good] + [c for c in cands if c != good]
-        for sp in cands:
-            t0 = time.time()
-            w.cast(sp, go.guid)
-            if not self._wait(lambda: self.spell_seen_t >= t0 or any(t >= t0 for t, _s, _r in self.cast_fail), 1.0):
-                continue                                  # silently ignored: not this lock's spell
-            if any(t >= t0 and s == sp for t, s, _r in self.cast_fail):
-                continue
-            log("[GO] opening guid=%d with spell %d" % (go.guid, sp))
-            if self._wait(lambda: bool(w.loot_state.windows), open_wait):
-                if not hasattr(self, "open_spell_ok"):
-                    self.open_spell_ok = {}
-                self.open_spell_ok[go.entry] = sp
-                break                                     # (a spell event from another caster just costs one wait)
+        object_opening.open_for_loot(w, go, open_wait)
         return w.loot_state.windows
 
     def face(self, p):

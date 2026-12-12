@@ -82,7 +82,7 @@ def decode_game_object(reader):
     result["cast_bar_caption"] = reader.read_cstr().decode("utf-8", errors="replace")
     reader.read_cstr()  # Reserved string
     type_data_0 = reader.read_u32()
-    if result["type"] == 3:  # GAMEOBJECT_TYPE_CHEST
+    if result["type"] in (3, 10):  # GAMEOBJECT_TYPE_CHEST and GAMEOBJECT_TYPE_GOOBER
         result["lock_id"] = type_data_0
     _skip_words(reader, 31)
     result["scale"] = reader.read_f32()

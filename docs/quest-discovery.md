@@ -66,6 +66,33 @@ actual trigger and check the quest log for progress.
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
 
+## Collect quest objects
+
+Use `use-go` to loot one object and `collect` for a target count in the
+bags. For The Boon of the Seas (13520), start near the clams in Darkshore.
+
+```text
+object-info 194107
+use-go 194107 quest=13520 loot=1
+collect 44864 count=16 go=194107 quest=13520
+quest-journal 13520
+```
+
+If the initial interaction needs an opening spell, WoWCli matches the
+template's `lock_id` against `Lock.dbc` and `SpellEffect.dbc`. Each
+`object_open_cast` event reports the target GUID, entry, spell ID and
+source. `lock` means a matching basic spell, `previous_loot` means a
+previous cast opened that entry's own loot window, and `fallback` uses
+the known-first order when no match is available. Check loot events or
+the quest journal to confirm collection.
+
+On an isolated build 18414 realm a character with the prerequisite
+completed accepted 13520 and collected 16 clam muscles from 16 objects.
+The first cast selected 6247 from lock 1634. The next 15 used the cached
+spell without a cast failure. After retrying the walk back to Serendia
+Oakwhisper, `quest-list 32972` reported `can_complete=true`. Turning in
+the quest removed the 16 items and awarded 510 copper and item 52609.
+
 ## Track a multi-stage quest
 
 Run `quest-track QUEST_ID` to select one quest. The `quest_track` event gives

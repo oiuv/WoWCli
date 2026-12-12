@@ -830,6 +830,22 @@ class ClientCatalog:
         return [(table.number(row, 9 + slot), table.number(row, 17 + slot))
                 for slot in range(8) if table.number(row, 1 + slot) == 2]
 
+    @cached_property
+    def _open_lock_effects(self):
+        table, _ = self._table("spell-effects")
+        if table.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        result = {}
+        for row in table.records.values():
+            if table.number(row, 2) == 33 and table.number(row, 1) == 0:  # SPELL_EFFECT_OPEN_LOCK
+                result.setdefault(table.number(row, 13), set()).add(table.number(row, 27))
+        return result
+
+    def opening_spells(self, lock_id):
+        """Join each Lock.dbc skill type to SpellEffect.EffectMiscValue."""
+        return {spell for skill, _ in self.lock_skills(lock_id)
+                for spell in self._open_lock_effects.get(skill, ())}
+
     def spell_passive(self, spell_id):
         spell, _ = self._table("spell")
         misc, _ = self._table("spell-misc")

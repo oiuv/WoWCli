@@ -75,3 +75,6 @@ class QuestObservationTests(unittest.TestCase):
         value = quests.decode_game_object(ByteReader(b"\x80" + struct.pack("<II", 99, len(payload)) + payload))
         self.assertEqual((value["entry"], value["name"], value["quest_items"]), (99, "Sample Chest", [321]))
         self.assertEqual(value["lock_id"], 42)
+        goober = struct.pack("<I", 10) + payload[4:]
+        value = quests.decode_game_object(ByteReader(b"\x80" + struct.pack("<II", 99, len(goober)) + goober))
+        self.assertEqual(value["lock_id"], 42)
