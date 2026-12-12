@@ -10,7 +10,7 @@ import time
 from wowcli import portal_visibility
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import bastion, game_error, gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
+from wowcli.gameplay import bastion, game_error, gossip, molten_core, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
@@ -345,6 +345,8 @@ def describe_leg(portal):
             result["possible_arrivals"] = portal.possible_arrivals
         return result
     result["trigger_id"] = portal.trigger.id
+    if molten_core.is_window(portal):
+        result["movement"] = "jump"
     if portal.spell_id is not None:
         result["spell_id"] = portal.spell_id
     if portal.required_faction is not None:
@@ -441,7 +443,8 @@ def _wait_arrival(world, portal, previous, remaining):
         if same_map and not expected and isinstance(portal, (GossipPortal, CreaturePortal)):
             if any(math.dist(arrival["position"], point) <= CHECKPOINT_ARRIVAL_RADIUS for point in portal.possible_arrivals):
                 return {"status": "arrived", "arrival": arrival, "alternate_landing": True}
-    elif expected and isinstance(portal, GameObjectPortal) and portal.teleport_spell_id is not None:
+    elif expected and (molten_core.is_window(portal)
+                       or isinstance(portal, GameObjectPortal) and portal.teleport_spell_id is not None):
         expected = math.dist(arrival["position"], portal.destination) <= CHECKPOINT_ARRIVAL_RADIUS
     return {"status": "arrived" if expected else "unexpected_arrival", "arrival": arrival}
 
@@ -488,6 +491,11 @@ def _cross(world, portal, remaining):
             return _wait_arrival(world, portal, previous, remaining)
 
     if not trigger.contains(world.pos):
+        if molten_core.is_window(portal):
+            failure = molten_core.jump(world, trigger, remaining)
+            if failure and play.pending_worldport is None and not resolved():
+                return {"status": failure}
+            return _wait_arrival(world, portal, previous, remaining)
         goal = reachable_trigger(world, trigger, world.pos)
         if not remaining():
             return {"status": "timed_out"}
@@ -848,7 +856,7 @@ def available_edges(catalog, race=None, *, include_same_map=False):
 
 
 def execute(world, verb, args):
-    usage = f"usage: {verb} MAP_ID [X,Y,Z|checkpoint]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
+    usage = f"usage: {verb} MAP_ID [X,Y,Z|checkpoint|window]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
     positional = list(args)
     timeout = None
     if positional and verb == "travel-to" and positional[-1].startswith("timeout="):
@@ -859,7 +867,12 @@ def execute(world, verb, args):
     checkpoint = positional[1:] == ["checkpoint"]
     if checkpoint and int(positional[0]) != bastion.MAP_ID:
         raise ValueError("checkpoint requires the Bastion of Twilight (map 671)")
-    destination = tuple(map(float, positional[1].split(","))) if len(positional) == 2 and not checkpoint else None
+    window = positional[1:] == ["window"]
+    if window and int(positional[0]) != molten_core.MAP:
+        raise ValueError("window requires Molten Core (map 409)")
+    destination = None
+    if len(positional) == 2 and not (checkpoint or window):
+        destination = tuple(map(float, positional[1].split(",")))
     if destination is not None and (len(destination) != 3 or not all(math.isfinite(point) for point in destination)):
         raise ValueError(usage)
     target_map = int(positional[0])
@@ -876,6 +889,8 @@ def execute(world, verb, args):
         emit_data(world, event, dict(result, status="portal_data_unavailable"))
         return
 
+    if window and world.map_id != target_map:
+        edges = [edge for edge in edges if molten_core.is_window(edge)]
     budget = TravelDeadline(timeout)
     if checkpoint or (world.map_id == target_map == bastion.MAP_ID and destination is not None
                       and world.play.objects_of(bastion.PORTAL, ("unit",))):

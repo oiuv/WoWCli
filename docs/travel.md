@@ -14,13 +14,14 @@ identifies teleport effects with a database destination. Ground movement uses
 the extracted `mmaps/`. Re-export an existing bundle to add the latest portal
 objects and dialogue routes.
 
-`travel-route MAP_ID [X,Y,Z|checkpoint]` returns a route without moving. It prefers fewer
+`travel-route MAP_ID [X,Y,Z|checkpoint|window]` returns a route without moving. It prefers fewer
 map crossings, then a shorter estimated trip. The estimate includes ground
-approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z|checkpoint]`
+approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z|checkpoint|window]`
 follows the route and recalculates after each leg. Give X, Y and Z as one
 comma-separated argument to walk to a point on the destination map.
 Inside the [Bastion of Twilight](#bastion-of-twilight-checkpoints), use
-`671 checkpoint` to select the last unlocked boss room.
+`671 checkpoint` to select the last unlocked boss room. In Blackrock Mountain,
+`409 window` picks the [Molten Core window](#molten-core-window).
 For a destination on the current map, the planner compares the estimated
 walk to trips on supported local transports, including the estimated wait.
 A route that stays on the current map can combine walking and a sailing.
@@ -272,6 +273,35 @@ The realm did not confirm the transfer via this NPC. After relogging,
 the player still had the reward. The spell packet for 25139 named the
 player as target with no hits or misses. The character remained on map 0
 and `travel-to` returned `portal_unconfirmed`.
+
+### Molten Core window
+
+Stand near Lothos Riftwaker in Blackrock Mountain on map 0. Use
+`409 window` to choose the window even when his dialogue is available.
+The normal planner can also pick this entrance. Check for
+`trigger_id: 3528` and `movement: jump` in the plan.
+
+```text
+travel-route 409 window
+travel-to 409 window timeout=20
+state
+```
+
+The entrance is above the walking surface. WoWCli uses `mmaps/` to
+approach it and `vmaps/` to check the opening and a landing on the sill.
+`jump_clearance_unconfirmed` means the jump was withheld. Check the
+extracted maps and your movement speed. `jump_interrupted` means the
+character's movement changed before the jump finished. Check the live
+position before retrying.
+
+The realm decides admission. The crossing requires a fresh transfer to
+map 409 within three yards of the expected entrance. Two members of a
+local raid used the named and automatically planned routes. Both arrived
+at `1091.89,-466.985,-105.084`, saw the same instance and walked on.
+A solo level 90 character entered as well. At level 45 the same character
+received `transfer_aborted` with code 20 and argument 9. Another player
+observed the character on the sill, from which it was possible to walk
+back to Lothos.
 
 ### To Ravenholdt
 
