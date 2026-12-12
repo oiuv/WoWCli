@@ -1,4 +1,4 @@
-"""Player-initiated quest sharing for build 18414."""
+"""Explicit shares and party quest invitations for build 18414."""
 
 import struct
 
@@ -8,6 +8,7 @@ from wowcli.session import emit_data
 
 DETAILS, PUSH_RESULT = 0x134C, 0x074D
 SEND_PUSH_RESULT = 0x1370
+PARTY_INVITE, CONFIRM_ACCEPT = 0x13C7, 0x124B
 COMMANDS = {"quest-share", "quest-share-state", "quest-share-accept", "quest-share-decline"}
 SHARABLE = 0x08
 ACCEPTED, DECLINED = 2, 3
@@ -69,6 +70,23 @@ def decode_invitation(reader):
     return {"quest": quest, "title": title, "sender_guid": str(sender.value()), "giver_guid": str(giver.value())}
 
 
+def decode_party_invitation(reader):
+    """Read the compact party acceptance prompt sent when another member takes a quest."""
+    sender = PacketGuid()
+    sender.masks(reader, (0, 3))
+    no_title = reader.read_bit()
+    sender.masks(reader, (2, 5, 6, 4, 1))
+    size = 0 if no_title else reader.read_bits(10)
+    sender.masks(reader, (7,))
+    sender.seqs(reader, (6,))
+    title = reader.read_string(size).decode("utf8")
+    sender.seqs(reader, (0, 5, 3, 1, 4, 2, 7))
+    quest = reader.read_u32()
+    if not sender.value() or not quest or reader.remaining():
+        raise ValueError("invalid party quest invitation")
+    return {"quest": quest, "title": title, "sender_guid": str(sender.value()), "giver_guid": None}
+
+
 def decode_result(reader):
     member = PacketGuid()
     member.masks(reader, (3, 0, 1, 4, 7, 5, 6, 2))
@@ -107,10 +125,18 @@ class QuestSharing:
         # An explicit party share uses the receiving player's GUID as the nominal giver.
         if not invite or invite["giver_guid"] != str(world.char_guid):
             return False
+        self._offer(world, invite, "manual")
+        return True
+
+    def receive_party(self, world, reader):
+        self.invitation = None
+        self._offer(world, decode_party_invitation(reader), "party_accept")
+
+    def _offer(self, world, invite, source):
+        invite["source"] = source
         invite["sender"] = _member_name(world, invite["sender_guid"])
         self.invitation = invite
         emit_data(world, "quest_share_invitation", invite)
-        return True
 
     def receive_result(self, world, reader):
         result = decode_result(reader)
@@ -147,7 +173,13 @@ class QuestSharing:
             _send_response(world, invite, DECLINED)
             status = "decline_sent"
         else:
-            world.quest_accept(quest, int(invite["sender_guid"]))
+            if invite.get("source") == "party_accept":
+                if _member_name(world, invite["sender_guid"]) is None:
+                    self.invitation = None
+                    raise ValueError("the inviting player is no longer in the group")
+                world.send_packet(CONFIRM_ACCEPT, struct.pack("<I", quest))
+            else:
+                world.quest_accept(quest, int(invite["sender_guid"]))
             added = player._wait(lambda: quest in player.quest_log(), 8.0)
             status = "accepted" if added else "unconfirmed"
         if self.invitation is invite:

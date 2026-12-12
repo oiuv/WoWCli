@@ -331,10 +331,23 @@ changes. Use `quest-journal` to check a later update.
    Supplying the quest ID checks that it matches the pending invitation.
    WoWCli confirms acceptance when the quest appears in the receiver's log.
 
-The sharer receives a `quest_share_result` for each responding member. Results
-identify the member and the status sent by the realm. `quest-share-state`
-keeps the most recent result per member. The receiver's `decline_sent` confirms
-the request was sent. The sharer's `declined` records the realm's response.
+Some quests also invite eligible party members as soon as another member
+accepts them from an NPC. The receiver uses the same commands in steps 2
+and 3. Check `invitation.source` for `party_accept` (automatic prompt) or
+`manual` (a player ran `quest-share`). Accepting a party prompt requires
+the sender to remain in the group. Neither kind is accepted automatically.
+
+The receiver's `decline_sent` confirms the request was sent. The sharer's
+`quest_share_result` reports the realm's response per member. These
+responses do not include a quest ID. In particular, accepting a party
+prompt can leave an earlier decline visible to the sender. Check the
+receiver's `quest_share_response` or `quest-journal QUEST_ID` for acceptance.
+
+Two ordinary characters on an isolated 18414 realm grouped at Thork
+(3429). The receiver declined the automatic prompt for *Crossroads
+Caravan Delivery* (13975), then accepted when the sender abandoned and
+retook the quest. The same pair shared *Supplies for the Crossroads*
+(5041) manually. Both quests appeared in the receiver's log after login.
 
 ## Live check
 

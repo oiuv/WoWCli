@@ -1753,9 +1753,12 @@ class WorldClient:
                 self.quest_choice.receive(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest choice decode failed: %s" % exc)
-        elif op == quest_sharing.PUSH_RESULT:
+        elif op in (quest_sharing.PUSH_RESULT, quest_sharing.PARTY_INVITE):
             try:
-                self.quest_sharing.receive_result(self, ByteReader(body))
+                if op == quest_sharing.PARTY_INVITE:
+                    self.quest_sharing.receive_party(self, ByteReader(body))
+                else:
+                    self.quest_sharing.receive_result(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest share decode failed for 0x%04X: %s" % (op, exc))
         elif op in achievements.REPLIES:

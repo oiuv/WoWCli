@@ -38,6 +38,57 @@ class QuestSharingTests(unittest.TestCase):
         invite = quest_sharing.decode_invitation(ByteReader(wire))
         self.assertEqual(invite, {"quest": 333, "title": "Test", "sender_guid": "17", "giver_guid": "8192"})
 
+    def test_automatic_party_invitation_uses_quest_confirmation_and_log(self):
+        title = "Caravan \u5546\u961f".encode()
+        bits = BitWriter()
+        bits.bits(0b10000100, 8)  # sender bytes 0 and 6
+        bits.bits(len(title), 10)
+        bits.bit(1)  # sender byte 7
+        wire = bits.flush() + b"\x11" + title + b"\x10\x06" + struct.pack("<I", 13975)
+        guid = str(0x0710000000000011)
+        party = SimpleNamespace(group={"members": [{"guid": guid, "name": "Aren"}]})
+        active = {}
+        state = quest_sharing.QuestSharing()
+        world = SimpleNamespace(emit=Mock(), party=party, send_packet=Mock(), quest_accept=Mock())
+
+        def wait(check, _timeout):
+            self.assertFalse(check())
+            active[13975] = {}
+            return check()
+
+        world.play = SimpleNamespace(quest_log=lambda: active, _wait=wait)
+        state.receive_party(world, ByteReader(wire))
+        state.execute(world, "quest-share-state", [])
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["invitation"],
+                         {"quest": 13975, "title": title.decode(), "sender": "Aren", "sender_guid": guid,
+                          "giver_guid": None, "source": "party_accept"})
+        with self.assertRaisesRegex(ValueError, "different quest"):
+            state.execute(world, "quest-share-accept", ["5041"])
+        state.execute(world, "quest-share-accept", ["13975"])
+        world.send_packet.assert_called_once_with(0x124B, struct.pack("<I", 13975))
+        world.quest_accept.assert_not_called()
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "accepted")
+        self.assertIsNone(state.invitation)
+
+    def test_invalid_party_invitation_clears_prior_sender(self):
+        state = quest_sharing.QuestSharing()
+        state.invitation = {"quest": 333}
+        for wire in (bytes(7), bytes.fromhex("8000001000000000"), bytes.fromhex("800000104d010000ff")):
+            with self.assertRaises(ValueError):
+                state.receive_party(Mock(), ByteReader(wire))
+            self.assertIsNone(state.invitation)
+
+    def test_party_member_must_still_be_in_group(self):
+        state = quest_sharing.QuestSharing()
+        state.invitation = {"quest": 13975, "source": "party_accept", "sender_guid": "17"}
+        world = Mock()
+        world.party.group = None
+        world.play.quest_log.return_value = {}
+        with self.assertRaisesRegex(ValueError, "group"):
+            state.respond(world, None, True)
+        world.send_packet.assert_not_called()
+        self.assertIsNone(state.invitation)
+
     def test_result_reports_the_wire_member_and_status(self):
         wire = bytes.fromhex("cf03233206104554")
         response = quest_sharing.decode_result(ByteReader(wire))
