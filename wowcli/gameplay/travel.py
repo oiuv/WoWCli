@@ -206,19 +206,22 @@ def _blocked_gate_keys(world, edges, target_map, destination):
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
     blocked = _blocked_gate_keys(world, edges, target_map, destination)
-    attempted = excluded
+    retrying = bool(excluded)
     if blocked:
         excluded = blocked.union(excluded)
     source = world.pos
-    edges = [edge for edge in edges if not isinstance(edge, CreaturePortal) or edge.spawn_id is not None
-             or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))]
+    edges = [
+        edge.for_player(world.play) if isinstance(edge, GameObjectPortal) and edge.landing else edge
+        for edge in edges if not isinstance(edge, CreaturePortal) or edge.spawn_id is not None
+        or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))
+    ]
     args = edges, world.map_id, source, target_map, destination, excluded
     if world.map_id != target_map or destination is None or len(destination) != 3:
         route = plan_route(*args)
-        if route is None and blocked and world.map_id != target_map:
-            # No usable crossing. Retain the missing prerequisite for a map-only
-            # or nearby destination without retrying any previously failed leg.
-            return plan_route(edges, world.map_id, source, target_map, destination, attempted)
+        if route is None and blocked and not retrying and world.map_id != target_map:
+            # Diagnose prerequisites on the initial plan. A locked alternative
+            # must not hide a failed approach after a real attempt.
+            return plan_route(edges, world.map_id, source, target_map, destination)
         return route
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
@@ -289,6 +292,9 @@ def describe_leg(portal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
         if portal.teleport_spell_id is not None:
             result["teleport_spell_id"] = portal.teleport_spell_id
+        if portal.landing:
+            result["landing_quest_id"] = portal.landing.quest
+            result["landing"] = "ship" if portal.destination == portal.landing.ship else "base"
         if portal.required_level is not None:
             result["required_level"] = portal.required_level
         if portal.required_quest is not None:
@@ -564,16 +570,17 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
         if outcome != "ok" and not in_contact() and math.dist(world.pos, goal()) > INTERACTION_RANGE:
             return None, {"status": _walk_failure(play, outcome, remaining)}
     obj = visible()
-    if obj is None and kind == "unit" and portal.source_map == 1136 and portal.entry == 73536:
-        # Both portals share one event. On grid load the script reveals
-        # them after 1.5 seconds. Do not walk across the boss room if hidden.
-        play._wait(lambda: visible() or changed_maps() or play.is_dead(), min(2.0, remaining()))
+    siege_docks = kind == "unit" and portal.source_map == 1136 and portal.entry == 73536
+    # Siege portals appear after the event. At the garrison the quest's
+    # detection aura can arrive after the first position update.
+    if obj is None and (siege_docks or (isinstance(portal, GameObjectPortal) and portal.landing)):
+        play._wait(lambda: visible() or changed_maps() or play.is_dead(), min(2.0 if siege_docks else 4.0, remaining()))
         if changed_maps():
             return None, {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
         if play.is_dead():
             return None, {"status": "character_unavailable"}
         obj = visible()
-        if obj is None and remaining():
+        if siege_docks and obj is None and remaining():
             return None, {"status": "portal_unavailable", "unlock_event": "sha_of_pride_aftermath"}
     if not remaining():
         return None, {"status": "timed_out"}

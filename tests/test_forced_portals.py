@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 from wowcli.client_data import ClientCatalog, ClientTable
 from wowcli.gameobject_portals import export_objects
-from wowcli.gameplay import travel
+from wowcli.gameplay import flight_journey, travel
 from wowcli.gossip_portals import load_gossip_portals
 from wowcli.portal_data import FILENAME
 
@@ -18,11 +18,12 @@ def sql(table, fields):
     return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
 
 
-def objects(entry, source, cast, teleport, target, *, party=0, script="", kind=22):
+def objects(entry, source, cast, teleport, target, *, party=0, script="", kind=22, phase=1):
     template, spawn = [0] * 50, [0] * 22
     template[0], template[1], template[3], template[48] = entry, kind, "Portal", script
     template[14 if kind == 22 else 24], template[16] = cast, party
     spawn[:3], spawn[9:12], spawn[20] = [92, entry, source], (10, 0, 0), ""
+    spawn[6] = phase
     return export_objects([sql("gameobject_template", template), sql("gameobject", spawn),
                            sql("spell_target_position", [teleport, 0, target, 500, 50, 5, 0])])
 
@@ -118,6 +119,69 @@ class ForcedPortalTests(unittest.TestCase):
         self.assertEqual(travel._wait_arrival(world, gate, previous, lambda: 1)["status"], "unexpected_arrival")
         arrival["position"] = gate.destination
         self.assertEqual(travel._wait_arrival(world, gate, previous, lambda: 1)["status"], "arrived")
+
+    def isle_rows(self, entry, cast, teleport, script="spell_gen_portal_to_isle_of_thunder", source=870):
+        template, spawn = [0] * 50, [0] * 22
+        template[0], template[1], template[3], template[14], template[48] = entry, 22, "Portal", cast, ""
+        spawn[:3], spawn[9:12], spawn[20] = [92, entry, source], (10, 0, 0), ""
+        return export_objects([sql("gameobject_template", template), sql("gameobject", spawn),
+                               sql("spell_script_names", [teleport, script])])
+
+    def test_thunder_isle_requires_the_registered_spell_and_garrison(self):
+        args = 218463, 138024, 138023
+        self.assertEqual(self.isle_rows(*args, source=1126), [])
+        self.assertEqual(self.isle_rows(*args, script="unknown"), [])
+        self.assertEqual(self.isle_rows(218463, 138022, 138021), [])
+        self.assertEqual(self.isle_rows(218463, 138024, 138021), [])
+        rows = self.isle_rows(*args)
+        self.assertEqual(load(rows, 138024, 138023, effect=5), [])
+        self.assertEqual(load(rows, 138024, 138023, landing_effect=77), [])
+
+    def test_isle_landings_follow_each_player_and_both_travel_previews(self):
+        for entry, cast, teleport, race, quest, assault, ship, base in (
+            (218462, 138022, 138021, 2, 32680, 32212, (6707.11, 6487.88, 4.7136), (7253.94, 6279.22, 19.381)),
+            (218463, 138024, 138023, 1, 32681, 32644, (5672.19, 6215.18, 12.967), (6122.92, 4981.45, 36.893)),
+        ):
+            rows = self.isle_rows(entry, cast, teleport)
+            gate, = load(rows, cast, teleport)
+            catalog = SimpleNamespace(travel_portals=[gate], transport_routes=[])
+            self.assertFalse(travel.available_edges(catalog, 3 - race))
+            states = {quest: "complete", assault: "none"}
+            play = SimpleNamespace(quest_status=states.get, nearest=Mock(return_value=None),
+                                   pending_worldport=None, walk_to=Mock())
+            world = SimpleNamespace(pos=gate.entrance, map_id=870, char_race=race, client_catalog=catalog,
+                                    play=play, quest_progress=SimpleNamespace(completed=lambda _: False))
+            result = travel.follow_route(world, [gate], 1064, None, travel.TravelDeadline(2))
+            self.assertEqual(result["blocked_leg"]["required_quest_id"], quest)
+            self.assertEqual(result["blocked_leg"]["allowed_quest_states"], ("rewarded",))
+            play.walk_to.assert_not_called()
+            self.assertEqual(flight_journey.preview(world, 1064, ship[:2], None, None)["status"], "quest_required")
+            states[quest] = "rewarded"
+            for status, expected in (("none", ship), ("complete", base), ("rewarded", base), ("incomplete", ship)):
+                states[assault] = status
+                leg, = travel.plan_ground_route(world, [gate], 1064, None)
+                self.assertEqual(leg.destination, expected)
+                self.assertEqual(travel.describe_leg(leg)["landing_quest_id"], assault)
+                result = flight_journey.preview(world, 1064, expected[:2], None, None)
+                self.assertEqual(result["legs"][0]["expected_arrival"], expected)
+                self.assertEqual(result["legs"][0]["landing"], "ship" if expected == ship else "base")
+            self.assertEqual(gate.destination, ship)
+
+    def test_return_to_the_garrison_filters_invisible_spawns(self):
+        def portals(phase):
+            return load(objects(218639, 1064, 138819, 138818, 870, phase=phase), 138819, 138818)
+
+        ship, = portals(2)
+        base, = portals(1)
+        base = replace(base, spawn_id=84, entrance=(2000, 0, 0))
+        self.assertFalse(portals(4))
+        for status, goal in (("none", ship), ("incomplete", ship), ("complete", base), ("rewarded", base)):
+            play = SimpleNamespace(quest_status=lambda q: status)
+            world = SimpleNamespace(play=play, map_id=1064, pos=base.entrance if goal == ship else ship.entrance,
+                                    quest_progress=SimpleNamespace(completed=lambda _: False))
+            self.assertEqual(travel.plan_ground_route(world, [ship, base], 870, None), [goal])
+            self.assertEqual(travel.plan_ground_route(world, [ship, base], 870, base.destination), [goal])
+            self.assertIsNone(travel.plan_ground_route(world, [ship, base], 870, None, {goal.key}))
 
     def test_unrelated_or_incomplete_spell_sequences_are_not_routes(self):
         params = 212558, 870, 122716, 122717, 870

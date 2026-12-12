@@ -63,10 +63,13 @@ def preview(world, target_map, destination, terrain, collision):
     edges = travel.available_edges(world.client_catalog, world.char_race)
     if not edges:
         return dict(report, status="portal_data_unavailable")
-    route = travel.plan_route(edges, world.map_id, world.pos, target_map, destination)
+    route = travel.plan_ground_route(world, edges, target_map, destination)
     if not route:
         return dict(report, status="route_unavailable")
-    return dict(report, status="planned", legs=[travel.describe_leg(edge) for edge in route],
+    report["legs"] = [travel.describe_leg(edge) for edge in route]
+    if failure := travel._route_failure(world, route, target_map, destination):
+        return dict(report, **failure)
+    return dict(report, status="planned",
                 arrival_preview=plan_local(terrain, target_map, route[-1].destination, destination, collision))
 
 

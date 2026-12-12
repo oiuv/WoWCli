@@ -1,13 +1,15 @@
 """Static destination data for build 18414 portal and conversation routes."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import math
 import re
 
 from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameobject_portals import FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, export_objects
+from wowcli.gameobject_portals import (
+    FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, RETURN_PHASES, QuestLanding, export_objects,
+)
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.world_dump import iter_insert_rows, read_world_dump
@@ -68,6 +70,13 @@ class GameObjectPortal:
     required_level: int | None = None
     teleport_spell_id: int | None = None
     required_faction: str | None = None
+    landing: QuestLanding | None = None
+
+    def for_player(self, play):
+        if self.landing is None:
+            return self
+        point = self.landing.for_status(play.quest_status(self.landing.quest))
+        return replace(self, destination=point) if point != self.destination else self
 
     @property
     def key(self):
@@ -168,7 +177,7 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
             continue
         target_map, destination = destinations.pop()
         if link:
-            if target_map != link.target_map:
+            if target_map != link.target_map or (link.landing and destination != link.landing.ship):
                 continue
         elif device := LOCAL_DEVICES.get(row["entry"]):
             if not device.accepts(map_id, spell, target_map):
@@ -179,10 +188,17 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         level = row.get("required_level")
         if level is not None and (type(level) is not int or level <= 0):
             raise ValueError("invalid portal level")
-        quest, states = OBJECT_QUESTS.get(row["entry"], (None, ()))
+        if link and row["entry"] in RETURN_PHASES:
+            rule = RETURN_PHASES[row["entry"]].get(row.get("phase_mask"))
+            if rule is None:
+                continue
+            quest, states = rule
+        else:
+            quest, states = OBJECT_QUESTS.get(row["entry"], (None, ()))
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
                                tuple(row["entrance"]), target_map, destination, quest, states, level, teleport,
-                               required_faction=link.required_faction if link else None)
+                               required_faction=link.required_faction if link else None,
+                               landing=link.landing if link else None)
 
 
 def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=(), force_casts=()):

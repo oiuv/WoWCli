@@ -1467,6 +1467,46 @@ The realm flies each character to the island and uses a second vehicle to
 reach the faction's landing site. `quest_ride_progress` reports both rides,
 and `quest_ride_result` reports the landing and the current quest status.
 
+### Return visits to the Isle of Thunder
+
+Turn in **The Storm Gathers** on the island to see the portal back at
+the Shado-Pan Garrison. Re-export `travel-portals.json` to use these
+portals. At the garrison, a map-only request lets the realm choose the
+landing for your current story progress.
+
+```text
+travel-route 1064
+travel-to 1064
+```
+
+| Faction | Garrison portal | Quest controlling the landing | Ship | Base |
+| --- | --- | --- | --- | --- |
+| Alliance | 218463 | The Assault on Shaol'mara (32644) | 5672.19,6215.18,12.967 | 6122.92,4981.45,36.893 |
+| Horde | 218462 | The Assault on Zeb'tula (32212) | 6707.11,6487.88,4.7136 | 7253.94,6279.22,19.381 |
+
+The normal arrival is aboard ship until the assault objective is complete.
+Both `travel-route` and `fly-route` report `landing` (`ship` or `base`),
+`landing_quest_id`, and `expected_arrival` on the portal leg.
+`travel-to` clicks the object and checks the server's landing.
+If the trip reports `quest_required`, check `blocked_leg.required_quest_id`
+and `blocked_leg.allowed_quest_states`.
+
+From either established base, or the Alliance ship before the assault,
+use `travel-to 870` to return to the garrison. The Horde base portal
+requires the assault to be complete. It cannot be used from the ship.
+
+Keep `vmaps/` available for walking on the Seabolt and the Crimson
+Treader. On this part of the island the ordinary movement mesh follows
+the water below the ships. The client checks floor support and clearance
+against the visible ship model, including the Seabolt's stairs to the
+garrison portal on the upper deck.
+
+Two pairs of ordinary characters accepted the introductory quests and
+took their first flights on an isolated realm. One pair verified that
+the garrison portals were unavailable before turn-in. The second pair
+used saved assault rewards in the test database to verify the later
+landings and return trips. The assault scenarios were not played through.
+
 ## Live check
 
 Two ordinary players accepted The Storm Gathers at their faction's NPC

@@ -7,11 +7,21 @@ from typing import NamedTuple
 from wowcli.world_dump import iter_insert_rows
 
 
+class QuestLanding(NamedTuple):
+    quest: int
+    ship: tuple[float, float, float]
+    base: tuple[float, float, float]
+
+    def for_status(self, status):
+        return self.ship if status in ("none", "incomplete") else self.base
+
+
 class ForcedPortal(NamedTuple):
     cast_spell: int
     teleport_spell: int
     target_map: int
     required_faction: str | None = None
+    landing: QuestLanding | None = None
 
 
 # The object makes its user cast a second spell (SPELL_EFFECT_FORCE_CAST).
@@ -55,6 +65,13 @@ FORCED_PORTALS = {
     (870, 215125): ForcedPortal(17610, 121859, 1, "horde"),
     (870, 215126): ForcedPortal(32270, 121855, 530, "horde"),
     (870, 215127): ForcedPortal(123074, 123073, 1, "horde"),
+    # spell_gen_portal_to_isle_of_thunder chooses one of two faction landings.
+    (870, 218462): ForcedPortal(138022, 138021, 1064, "horde", QuestLanding(
+        32212, (6707.11, 6487.88, 4.7136), (7253.94, 6279.22, 19.381))),
+    (870, 218463): ForcedPortal(138024, 138023, 1064, "alliance", QuestLanding(
+        32644, (5672.19, 6215.18, 12.967), (6122.92, 4981.45, 36.893))),
+    (1064, 218638): ForcedPortal(138816, 138815, 870, "horde"),
+    (1064, 218639): ForcedPortal(138819, 138818, 870, "alliance"),
 }
 
 
@@ -111,7 +128,18 @@ OBJECT_QUESTS = {
     191230: (12845, ("rewarded",)),
     # Stormwind phase 1706 requires The King's Command, including before turn-in.
     215457: (29547, ("complete", "rewarded")),
+    # The garrison's detection auras (65053 / 65497) require The Storm Gathers.
+    218462: (32680, ("rewarded",)),
+    218463: (32681, ("rewarded",)),
 }
+
+# Phased return portals. The same Alliance template appears aboard ship
+# (phase mask 2) and at the established base (mask 1).
+RETURN_PHASES = {
+    218638: {1: (32212, ("complete", "rewarded"))},
+    218639: {1: (32644, ("complete", "rewarded")), 2: (32644, ("none", "incomplete"))},
+}
+
 
 # go_orb_of_command casts this spell after quest 7761 has been rewarded.
 SCRIPTED_TELEPORT_SPELLS = {(179879, "go_orb_of_command"): 23460}
@@ -147,7 +175,9 @@ def _required_level(conditions):
 def export_objects(lines):
     templates, targets = {}, defaultdict(list)
     spawns = []
-    tables = {b"gameobject", b"gameobject_template", b"spell_target_position", b"spell_scripts", b"conditions"}
+    tables = {b"gameobject", b"gameobject_template", b"spell_target_position", b"spell_scripts",
+              b"spell_script_names", b"conditions"}
+    island_spells = set()
     conditions = defaultdict(list)
     crystal_returns = []
     for table, fields in iter_insert_rows(lines, tables):
@@ -160,6 +190,9 @@ def export_objects(lines):
         elif table == b"conditions":
             if fields[0] == "17" and fields[2] in {"65728", "65729"}:  # CONDITION_SOURCE_TYPE_SPELL
                 conditions[int(fields[2])].append(fields)
+        elif table == b"spell_script_names":
+            if fields[1] == "spell_gen_portal_to_isle_of_thunder":
+                island_spells.add(int(fields[0]))
         elif table == b"spell_scripts":
             # Effect 0 of 54620 uses an immediate SCRIPT_COMMAND_TELEPORT_TO for the player.
             if fields[:7] == ["54620", "0", "0", "6", "571", "0", "0"] and len(fields) == 11:
@@ -177,16 +210,21 @@ def export_objects(lines):
             if len(fields) < 22:
                 raise ValueError("expected positional 18414 gameobject rows")
             if not fields[20]:
-                spawns.append((int(fields[0]), int(fields[1]), int(fields[2]), tuple(map(float, fields[9:12]))))
+                spawns.append((int(fields[0]), int(fields[1]), int(fields[2]), fields[6],
+                               tuple(map(float, fields[9:12]))))
 
     objects = []
-    for spawn, entry, map_id, entrance in spawns:
+    for spawn, entry, map_id, phase_mask, entrance in spawns:
         if entry in templates:
             name, spell, kind = templates[entry]
             link = FORCED_PORTALS.get((map_id, entry))
             effect_spell = link.teleport_spell if link else spell
             spell_targets = crystal_returns if entry == 191230 else targets.get(effect_spell, ())
             device = LOCAL_DEVICES.get(entry)
+            if link and link.landing:
+                if effect_spell not in island_spells:
+                    continue
+                spell_targets = [{"effect_index": 0, "target_map": link.target_map, "destination": link.landing.ship}]
             if link:
                 if kind != 22 or spell != link.cast_spell or not any(t["target_map"] == link.target_map for t in spell_targets):
                     continue
@@ -199,6 +237,10 @@ def export_objects(lines):
                    "map_id": map_id, "entrance": entrance, "targets": spell_targets}
             if link:
                 row["teleport_spell_id"] = link.teleport_spell
+                if entry in RETURN_PHASES:
+                    if int(phase_mask) not in RETURN_PHASES[entry]:
+                        continue
+                    row["phase_mask"] = int(phase_mask)
             if level := _required_level(conditions.get(spell, ())):
                 row["required_level"] = level
             objects.append(row)
