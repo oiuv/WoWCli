@@ -1224,6 +1224,7 @@ class WorldClient:
         self.char_class = None
         self.battle_pet_journal_body = None
         self.chat_lines = []
+        self.npc_say_lines = []
         self.melee_log = []
         self.last_attack_guid = None
         self.attackstop_t = 0.0
@@ -2152,6 +2153,9 @@ class WorldClient:
                     self.chat_lines = []
                 self.chat_lines.append((time.time(), msg["type_name"], str(msg.get("message", ""))))
                 del self.chat_lines[:-200]
+                if msg["type"] == 12:  # CHAT_MSG_MONSTER_SAY
+                    self.npc_say_lines.append((time.monotonic(), msg["sender_guid"], msg["message"]))
+                    del self.npc_say_lines[:-32]
                 self.emit("chat", type=msg["type_name"], lang=msg["lang"],
                            frm=msg.get("sender_name") or msg.get("sender_guid"),
                            msg=json.dumps(msg["message"]))
@@ -7883,6 +7887,8 @@ class PlayState:
         self.w.orientation = o
         self.pos_corrected += 1
         if g.value() == self.w.char_guid:
+            # A teleport supersedes the pending endpoint of an interrupted move or vehicle exit.
+            self.own_spline = None
             if not trans or tg.value() != self.vehicle_guid:
                 self.passenger_offset = None
             if not trans:

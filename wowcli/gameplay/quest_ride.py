@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import math
 import time
 
-from wowcli.gameplay import gossip
+from wowcli.gameplay import flight_route, gilneas_ship, gossip
 from wowcli.gameplay.vehicles import BOARDING_RANGE
 from wowcli.session import emit_data
 
@@ -28,6 +28,9 @@ class QuestRide:
 
 
 RIDES = {
+    gilneas_ship.QUEST: QuestRide(gilneas_ship.MAP, gilneas_ship.HIPPOGRYPH, gilneas_ship.VEHICLE,
+                                 gilneas_ship.MAP, (*gilneas_ship.EJECTION[:2], gilneas_ship.TOP_Z),
+                                 required_quest_status="incomplete"),
     27123: QuestRide(730, 45005, 45024, 646, (915.32, 503.90, -35.16)),  # Deepholm, Realm of Earth
     32680: QuestRide(870, 70358, 70367, 1064, (6707.38, 6481.60, 4.71),
                      required_quest_status="incomplete", gossip_option=THUNDER_ISLE_DEPARTURE),
@@ -59,7 +62,7 @@ def _await(world, deadline, maps, condition, failure):
 def _progress(world, quest, status):
     emit_data(world, "quest_ride_progress", {
         "quest_id": quest, "status": status, "map_id": world.map_id,
-        "vehicle_guid": str(world.play.vehicle_guid),
+        "vehicle_guid": str(world.play.vehicle_guid) if world.play.vehicle_guid else None,
     })
 
 
@@ -91,6 +94,59 @@ def _start_ride(world, quest, ride, npc, position, deadline):
     return None
 
 
+def _gilneas_ride(world, npc, deadline):
+    ship = gilneas_ship
+    play = world.play
+    try:
+        hit = ship.deck_hit()
+        if ship.floor_below(hit, ship.EJECTION) is None:
+            return "collision_data_unavailable"
+    except flight_route.COLLISION_ERRORS:
+        return "collision_data_unavailable"
+
+    # The keeper closes gossip immediately. A seat is the only boarding receipt.
+    # Try once in case we arrived during the open minute, then wait for Tobias.
+    previous = play.teleport_arrival
+    for attempt in range(2):
+        current = play.objs.get(npc.guid)
+        if (current is None or not current.alive() or current.position() is None
+                or math.dist(world.pos, current.position()) > BOARDING_RANGE + 1):
+            return "boarding_npc_unavailable"
+        if time.monotonic() >= deadline:
+            return "timed_out"
+        if play.quest_status(ship.QUEST) != "incomplete":
+            return "quest_not_ready"
+        sent = time.monotonic()
+        play.face(current.position())
+        world.gossip_hello(current.guid)
+        if attempt == 0:
+            def signalled():
+                return time.monotonic() - sent >= 3.25 and ship.departure_heard(world, sent)
+
+            if not play._wait(lambda: play.vehicle or play.is_dead() or world.map_id != ship.MAP,
+                              min(3.25, max(0., deadline - sent))):
+                _progress(world, ship.QUEST, "waiting_for_signal")
+                error = _await(world, deadline, {ship.MAP}, lambda: play.vehicle or signalled(),
+                               "signal_unconfirmed")
+                if error:
+                    return error
+                if not play.vehicle:
+                    _progress(world, ship.QUEST, "departure_signal")
+                    continue
+        break
+
+    error = _await(world, min(deadline, time.monotonic() + BOARDING_TIMEOUT), {ship.MAP},
+                   lambda: _on_ride(world, ship.MAP, ship.VEHICLE), "boarding_unconfirmed")
+    if error:
+        return error
+    _progress(world, ship.QUEST, "boarded")
+    error = _await(world, deadline, {ship.MAP}, lambda: ship.ejected(world, previous), "landing_unconfirmed")
+    if error:
+        return error
+    _progress(world, ship.QUEST, "ejected")
+    return ship.land(world, hit)
+
+
 def _take(world, quest, ride, deadline):
     play = world.play
     if world.map_id != ride.source_map:
@@ -118,6 +174,8 @@ def _take(world, quest, ride, deadline):
     position = boarding_position()
     if result != "ok" or position is None or math.dist(world.pos, position) > BOARDING_RANGE + 1:
         return "boarding_npc_unreachable"
+    if quest == gilneas_ship.QUEST:
+        return _gilneas_ride(world, boarding, deadline)
     error = _start_ride(world, quest, ride, boarding, position, deadline)
     if error:
         return error

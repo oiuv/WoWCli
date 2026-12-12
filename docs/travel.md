@@ -1778,6 +1778,31 @@ jump reports `running_speed_required` or `jump_clearance_unconfirmed`.
 This crossing is available through `transport-take` and stays out of
 automatic overland routes.
 
+## Gilneas gunship
+
+Accept **Endgame** (`26706`) from Lorna Crowley at Keel Harbor. With a
+hippogryph (`43747`) in view, run `quest-ride 26706`. Keep the extracted
+collision models available so the client can check the upper deck before
+boarding. The water below the ship is the wrong surface for this landing.
+
+The command approaches the nearest hippogryph and asks to board. If the
+boarding window is closed, `quest_ride_progress` reports
+`waiting_for_signal`. The client waits for Tobias Mistmantle's departure
+call before trying again. The default timeout of 170 seconds covers the
+wait and the flight. A timeout ends observation and leaves any ride in
+progress under the realm's control.
+
+`boarded` confirms the seat on vehicle `43751`. After a fresh ejection
+teleport, the client follows the short fall to the deck. Check
+`quest_ride_result` for `arrived` and the separate quest status. The
+landing leaves the rest of the boarding encounter to the player.
+
+On an isolated 5.4.8 realm, three Worgen with the prerequisite quest
+rewarded accepted Endgame at the harbor. Two waited for the call and one
+boarded immediately. All three landed at Z 178.554, confirmed by the
+server. The two ropes (`204428`) are a separate step. On the tested realm both
+still showed `not_selectable` after Lorna's call to descend.
+
 ## The Maelstrom to Deepholm
 
 At the Maelstrom, accept quest `27123` (**Deepholm, Realm of Earth**)

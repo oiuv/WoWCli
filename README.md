@@ -276,7 +276,7 @@ verb in `wowcli/cli.py`.
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. In the Bastion of Twilight use `671 checkpoint` in place of the map and coordinates. [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
 | Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID\|npc=ENTRY\|board\|depart [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport), [shipboard quests](docs/travel.md#visiting-captain-ellis-on-the-sister-mercy) and [airship decks](docs/travel.md#entering-the-admirals-cabin) |
-| Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |
+| Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Gilneas](docs/travel.md#gilneas-gunship), [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |
 | Saved instances | `instance-lockouts [MAP_ID]`, `instance-lock-warning`, `instance-lock-response`, `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/contacts.md#guild) |

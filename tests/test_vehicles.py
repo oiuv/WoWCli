@@ -7,7 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SPLINEFLAG_TRANSPORT_ENTER,
+from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SMSG_MOVE_TELEPORT,
+                        SPLINEFLAG_TRANSPORT_ENTER,
                         SPLINEFLAG_TRANSPORT_EXIT, _MvSpline, packed_guid)
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import casting, vehicles
@@ -70,6 +71,19 @@ class VehicleTests(unittest.TestCase):
         self.assertEqual(vehicles.snapshot(self.world)["status"], "off")
         self.assertIsNone(self.play.control_bar)
         self.assertIsNone(self.world.move_guid)
+
+    def test_personal_teleport_supersedes_a_pending_vehicle_exit_spline(self):
+        self.world.map_id = 654
+        self.world._at_inside = set()
+        self.world._walk_trigger_tracker = None
+        self.play._own_spline({"flags": SPLINEFLAG_TRANSPORT_EXIT, "duration": 0, "pts": [(4., 5., 6.)]})
+        self.assertIsNotNone(self.play.own_spline)
+        body = b"\x80\x00" + struct.pack("<fffIBf", 191., 3256., -1465., 0, 0, 2.)
+        self.play.on_packet(SMSG_MOVE_TELEPORT, body)
+        self.assertFalse(self.play.errors)
+        self.assertIsNone(self.play.own_spline)
+        self.assertEqual(self.world.pos, (-1465., 3256., 191.))
+        self.assertEqual(self.play.teleport_arrival["position"], self.world.pos)
 
     def test_vehicle_action_can_confirm_a_spell_cast_by_the_rider(self):
         self.play.vehicle = True
