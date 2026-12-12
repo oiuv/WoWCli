@@ -7,6 +7,7 @@ name and slot come from the observed pet roster.
 | Command | Use |
 | --- | --- |
 | `hunter-pets` | Read the observed pet roster and unlocked active slots. |
+| `hunter-spec [ferocity\|tenacity\|cunning]` | Inspect or change the active pet's specialization. |
 | `hunter-tame CREATURE_ENTRY` | Approach a living creature and cast Tame Beast. Dismiss the current pet first. |
 | `hunter-call SLOT` | Call the pet in the specified active slot, numbered 1 to 5. |
 | `hunter-dismiss` | Dismiss the active hunter pet while retaining it in the roster. |
@@ -23,10 +24,44 @@ Each hunter has up to five active slots, unlocked by the Call Pet spells, and 50
 When moving a summoned pet into the stable, the server dismisses that pet.
 Re-read the roster with `hunter-pets` or `stable-list` after an unconfirmed action.
 
+## Choose a pet specialization
+
+Run `hunter-spec` with a summoned pet to see the current choice and the
+three available names. Change it out of combat while both hunter and pet
+are alive.
+
+```text
+hunter-spec
+hunter-spec tenacity
+combat-pet
+```
+
+| Choice | Specialization ID |
+| --- | --- |
+| `ferocity` | 74 |
+| `tenacity` | 81 |
+| `cunning` | 79 |
+
+The active pet in `combat-pet` and `hunter-pets` also shows
+`specialization` and `specialization_id`. ID 0 means no selection.
+A null ID means that a matching control bar is unavailable.
+
+`hunter_spec.status` reports `changed` when a fresh action bar identifies
+the same summoned pet and the requested specialization. Repeating a
+choice returns `unchanged`. If the result is `unconfirmed`, check
+`combat-pet` before trying again.
+
+On an isolated realm, a level 90 hunter's boar initially had ID 0.
+The hunter selected Ferocity, Tenacity and Cunning in that order.
+Each repeat returned `unchanged`. After logout and login, the same
+permanent pet still had Cunning (79).
+
 ## Build 18414 protocol
 
 | Direction | Opcode | Observation |
 | --- | --- | --- |
+| Client → server | `CMSG_LEARN_PET_SPECIALIZATION_GROUP` (`0x1463`) | Selection index 0, 1 or 2 followed by the packed pet GUID. |
+| Server → client | `SMSG_PET_SPELLS_MESSAGE` (`0x095A`) | The pet GUID, action bar, family and specialization identify the active choice. |
 | Client → server | `CMSG_LIST_PETS` (`0x02CA`) | Packed stable master GUID. |
 | Server → client | `SMSG_PET_STABLE_LIST` (`0x1613`) | 19-bit count, byte lengths for pet names, followed by pet rows and packed GUID bytes. |
 | Client → server | `CMSG_SET_PET_SLOT` (`0x10A7`) | Permanent pet ID, zero-based destination slot, and packed stable master GUID. |

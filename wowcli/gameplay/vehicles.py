@@ -35,6 +35,7 @@ class ControlBar(NamedTuple):
     owner: int
     buttons: tuple
     flags: int
+    specialization_id: int = 0
 
 
 def decode_control_bar(reader):
@@ -61,12 +62,13 @@ def decode_control_bar(reader):
     guid.seqs(reader, (2,))
     reader.read_string(spells * 4)
     guid.seqs(reader, (7, 0, 3))
-    reader.read_u32()  # Family and specialization.
+    reader.read_u16()  # Creature family.
+    specialization_id = reader.read_u16()
     guid.seqs(reader, (1, 4, 6))
     reader.read_u32()  # Duration.
     guid.seqs(reader, (5,))
     reader.read_u16()  # React and command states.
-    return ControlBar(guid.value(), buttons, reader.read_u16())
+    return ControlBar(guid.value(), buttons, reader.read_u16(), specialization_id)
 
 
 def _current_bar(play):

@@ -6,12 +6,16 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
-COMMANDS = {"combat-pet", "hunter-pets", "hunter-tame", "hunter-call", "hunter-dismiss", "stable-list", "stable-move"}
+COMMANDS = {"combat-pet", "hunter-pets", "hunter-spec", "hunter-tame", "hunter-call", "hunter-dismiss", "stable-list", "stable-move"}
 LIST_PETS, STABLE_LIST, SET_SLOT, STABLE_RESULT = 0x02CA, 0x1613, 0x10A7, 0x14BE
 TAME_FAILURE, STABLE_MASTER = 0x040E, 0x00400000
 REPLIES = {STABLE_LIST, STABLE_RESULT, TAME_FAILURE}
 TAME, DISMISS = 1515, 2641
 CALL = (883, 83242, 83243, 83244, 83245)
+LEARN_SPEC = 0x1463
+# Client selection index, then the specialization ID returned by the realm.
+SPECS = {"ferocity": (0, 74), "tenacity": (1, 81), "cunning": (2, 79)}
+SPEC_NAMES = {spec: name for name, (_, spec) in SPECS.items()}
 STABLE_SLOTS = 50
 STABLE_ACCEPTED = {8, 9}
 STABLE_ERRORS = {1: "insufficient_money", 3: "locked_slot", 11: "exotic_pet", 12: "stable_error"}
@@ -103,12 +107,16 @@ class HunterPets:
         number = pet.u32(pet_number)
         registered = _pet_number(self.pets or (), number)
         bar = world.play.control_bar
+        if bar and bar.owner != guid:
+            bar = None
+        spec = bar.specialization_id if bar else None
         buttons = [{"slot": i, "action": action, "type": kind}
-                   for i, (action, kind) in enumerate(bar.buttons, 1) if action] if bar and bar.owner == guid else []
+                   for i, (action, kind) in enumerate(bar.buttons, 1) if action] if bar else []
         return {"status": "active", "guid": str(guid), "entry": pet.entry, "pet_id": number or None,
                 "name": self.names.get(number, registered["name"] if registered else None),
                 "slot": registered["slot"] if registered else None,
                 "level": pet.u32(level_field), "health": pet.health, "max_health": pet.max_health,
+                "specialization_id": spec, "specialization": SPEC_NAMES.get(spec),
                 "alive": pet.alive(), "buttons": buttons}
 
     @staticmethod
@@ -244,6 +252,44 @@ class HunterPets:
         return dict(result, status="summoned" if result["status"] == "confirmed" else result["status"],
                     pet=self.active(world, fields))
 
+    def _specialization(self, world, pack, fields, args):
+        if world.char_class != 3:
+            raise ValueError("this command requires a hunter")
+        if len(args) > 1 or (args and args[0].lower() not in SPECS):
+            raise ValueError("usage: hunter-spec [ferocity|tenacity|cunning]")
+        pet = self.active(world, fields)
+        desired = args[0].lower() if args else None
+        result = {"pet": pet, "choices": list(SPECS), "requested": desired}
+        if pet["status"] == "none":
+            return dict(result, status="no_pet")
+        if pet.get("specialization_id") is None or not pet.get("pet_id"):
+            return dict(result, status="unconfirmed")
+        if not desired:
+            return dict(result, status="ok")
+        if pet["specialization"] == desired:
+            return dict(result, status="unchanged")
+        if world.play.is_dead() or not pet["alive"]:
+            raise ValueError("the hunter and pet must be alive")
+        if world.play.in_combat():
+            return dict(result, status="in_combat")
+
+        owner = int(pet["guid"])
+        index, spec_id = SPECS[desired]
+        before = world.play.control_bar
+        guid = pack(owner, (5, 7, 3, 0, 6, 4, 1, 2), (7, 5, 4, 3, 0, 2, 6, 1))
+        world.send_packet(LEARN_SPEC, struct.pack("<I", index) + guid)
+
+        def confirmed():
+            # The specialization notification has no GUID. Check the pet's
+            # refreshed action bar, which identifies both owner and spec.
+            bar = world.play.control_bar
+            return (bar is not None and bar is not before and bar.owner == owner
+                    and bar.specialization_id == spec_id and _own_guid(world, fields[0]) == owner)
+
+        changed = world.play._wait(confirmed, 5.0)
+        return dict(result, status="changed" if changed else "unconfirmed",
+                    previous=pet["specialization"], pet=self.active(world, fields))
+
     def _dismiss(self, world, fields):
         def dismissed():
             return not _own_guid(world, fields[0])
@@ -257,6 +303,9 @@ class HunterPets:
                     pet=self.active(world, fields))
 
     def execute(self, world, pack, fields, verb, args):
+        if verb == "hunter-spec":
+            emit_data(world, "hunter_spec", self._specialization(world, pack, fields, args))
+            return
         usage = {"hunter-tame": "CREATURE_ENTRY", "hunter-call": "SLOT", "stable-list": "NPC_ENTRY",
                  "stable-move": "NPC_ENTRY PET_ID active:N|stable:N"}.get(verb, "")
         if len(args) != len(usage.split()):
