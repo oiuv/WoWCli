@@ -2,12 +2,14 @@
 
 import shlex
 
+from wowcli.gameplay import respec
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
-COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose"}
+COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose", "respec-confirm"}
+RESPEC_QUOTE = 0x02AB
 MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
 WINDOWS = {
     0x02D4: "quest_list", 0x134C: "quest_details", 0x0277: "quest_request_items", 0x074F: "quest_reward",
@@ -77,6 +79,7 @@ def decode_point(reader, map_id):
 class Conversation:
     def __init__(self):
         self.revision = 0
+        self.reset_quote = None
         self.text = DialogueText()
         self.source_guid = None
         self.response = None
@@ -92,6 +95,7 @@ class Conversation:
 
     def receive_menu(self, world, menu):
         world.gossip = menu
+        self.reset_quote = None
         self.revision += 1
         snapshot = self.snapshot(world)
         if self.source_guid == menu["guid"] and self.response is not None:
@@ -112,6 +116,15 @@ class Conversation:
             self.response["point_of_interest"] = point
         emit_data(world, "gossip_point", point)
 
+    def receive_reset_quote(self, world, reader):
+        guid, kind, cost = respec.decode_quote(reader)
+        layout = world.play.talent_layout
+        if self.response is None or self.source_guid != guid or layout is None or layout.active_group is None:
+            return
+        self.reset_quote = respec.Quote(guid, kind, cost, layout)
+        self.response.update(window="respec", quote=self.reset_quote.describe())
+        emit_data(world, "respec_quote", self.response["quote"])
+
     def receive_window(self, opcode):
         if self.response is not None:
             self.response["window"] = WINDOWS[opcode]
@@ -123,6 +136,7 @@ class Conversation:
 
     def _request(self, world, writer, packed, guid, send):
         self.response = {}
+        self.reset_quote = None
         self.source_guid = guid
         try:
             send()
@@ -149,6 +163,17 @@ class Conversation:
 
     def execute(self, world, writer, packed, verb, line):
         args = shlex.split(line)[1:]
+        if verb == "respec-confirm":
+            kind, cost = respec.parse_confirmation(args)
+            quote = self.reset_quote
+            if quote is None:
+                raise ValueError("select a reset option from the class trainer's gossip menu first")
+            self.reset_quote = None
+            result = quote.confirm(world, packed, kind, cost)
+            if result["status"] == "quote_mismatch":
+                self.reset_quote = quote
+            emit_data(world, "respec_result", result)
+            return
         if verb == "gossip-menu":
             if args:
                 raise ValueError("usage: gossip-menu")

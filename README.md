@@ -318,7 +318,7 @@ verb in `wowcli/cli.py`.
 | Food and drink | `refreshments [food\|drink]`, `eat [ITEM_ID_OR_NAME]`, `drink [ITEM_ID_OR_NAME]`. [Recovery food and drink](docs/bags.md#recovery-food-and-drink) |
 | Posture | `posture`, `sit`, `stand`, `kneel`, `sleep`. [Character posture](docs/combat-state.md#character-posture) |
 | Talents and glyphs | `talents`, `talent-learn TALENT_ID`, `talent-unlearn TALENT_ID [confirm=1]`, `glyphs`, `glyph-learn ITEM_ID`, `glyph-apply SPELL_ID [SLOT]`, `glyph-clear SLOT [confirm=1]`. [Glyph guide](docs/talents.md#learn-a-glyph) |
-| Specializations | `specializations`, `spec-select ID_OR_NAME`, `spec-switch primary\|secondary`, `loot-spec [current\|ID_OR_NAME]`. [Specialization guide](docs/talents.md#combat-and-loot-specialization) |
+| Specializations | `specializations`, `spec-select ID_OR_NAME`, `spec-switch primary\|secondary`, `respec-confirm talents\|specialization COST_COPPER`, `loot-spec [current\|ID_OR_NAME]`. [Specialization guide](docs/talents.md#combat-and-loot-specialization) |
 | Repairs | `repair-list`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Repairs](docs/equipment.md#repairs) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |
 

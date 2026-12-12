@@ -27,7 +27,7 @@ COMMAND_HELP = {
                   "reputation [NAME_OR_ID|index=N|all=1]", "currencies [NAME_OR_ID]", "achievements [ID_OR_NAME]",
                   "achievement-info ACHIEVEMENT_ID", "achievement-progress [CRITERION_ID]",
                   "specializations", "spec-select ID_OR_NAME", "spec-switch primary|secondary|0|1",
-                  "loot-spec [current|ID_OR_NAME]",
+                  "respec-confirm talents|specialization COST_COPPER", "loot-spec [current|ID_OR_NAME]",
                   "spellbook [NAME_OR_ID]", "action-bar [SLOT]", "action-set SLOT SPELL_ID", "action-clear SLOT",
                   "action-cast SLOT [GUID] [timeout=SECONDS]"],
     "Navigation": ["nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N]", "goto-path X,Y,Z",

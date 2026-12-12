@@ -37,7 +37,10 @@ The `gossip_open` and `gossip_choose` results report the observed response.
 A `menu` result carries the new menu. A `window` result identifies the
 quest or service window opened by the server. The server can close the
 conversation or send a point of interest. A result can include both a
-point of interest and a new menu. `gossip-menu` reports an empty current
+point of interest and a new menu. A class trainer can return a
+[reset quote](talents.md#reset-at-a-class-trainer) with the type and price
+under `gossip_choose.quote`. Use `respec-confirm` to accept the charge.
+`gossip-menu` reports an empty current
 menu after the server closes it. `unconfirmed` means no recognized response
 arrived during the wait.
 

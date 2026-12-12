@@ -1729,6 +1729,11 @@ class WorldClient:
             self.conversation.receive_window(op)
         elif op == gossip.COMPLETE:
             self.conversation.receive_close(self)
+        elif op == gossip.RESPEC_QUOTE:
+            try:
+                self.conversation.receive_reset_quote(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("trainer reset quote decode failed: %s" % exc)
         if op in quest_progress.REPLIES:
             try:
                 self.quest_progress.receive(op, ByteReader(body))

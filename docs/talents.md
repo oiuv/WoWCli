@@ -167,6 +167,42 @@ and a paladin switched between Retribution and Holy. Both characters
 kept their group-specific talents and glyphs. Button 99 and its spell
 matched the active group after each switch and after logging back in.
 
+## Reset at a class trainer
+
+Open [the trainer's menu](gossip.md) with `gossip-open NPC_ENTRY`. Pick
+the option to reset either talents or the class specialization. Check the
+returned `respec_quote` for the trainer, group, previous choices, `kind`
+and `cost_copper`. Selecting this option only requests a quote.
+
+For example, a warrior at trainer 914 saw option 1 for talents. Use the
+option ID and revision from the current menu. This example assumes
+revision 1 and a quote of 10,000 copper.
+
+```text
+gossip-open 914
+gossip-choose 1 revision=1
+respec-confirm talents 10000
+talents
+```
+
+For a specialization reset use `respec-confirm specialization COST_COPPER`
+after selecting that option. The client requires an exact match. A wrong
+type or price returns `quote_mismatch` without sending a reset. Opening a
+new conversation, changing talents or switching groups invalidates the
+previous quote. A submitted quote cannot be reused. If confirmation is
+uncertain, inspect `talents` and `state` before requesting a new price.
+
+The `respec_result` reports `reset` after observing the expected active
+group and the quoted charge. On the isolated realm the warrior cleared
+two talents and kept Arms. A paladin cleared Retribution and kept both
+talents. The glyphs and secondary groups survived both operations.
+Each trainer charged one gold and quoted five for a repeat. The client
+returned `already_empty` and spent nothing on that second request.
+
+On this realm the repeat price for a specialization reset returned to
+one gold after login, even with the same trainer, group and specialization.
+Always use the current quote.
+
 ## Live check
 
 On build 18414, a level 5 paladin showed eighteen locked choices. A level 20
