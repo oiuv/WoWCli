@@ -14,6 +14,7 @@ SPELL_COOLDOWN = 0x0452
 SPELL_HISTORY, MODIFY_COOLDOWN, COOLDOWN_EVENT = 0x0050, 0x1E2E, 0x1163
 CLEAR_COOLDOWN = 0x162A
 CLEAR_COOLDOWNS = 0x1458
+REQUEST_MODIFIERS, CATEGORY_MODIFIERS = 0x1203, 0x01DB
 
 
 def decode_power(reader):
@@ -82,6 +83,22 @@ def decode_auras(reader):
         if aura is not None and aura["caster_guid"] is None:
             aura["caster_guid"] = str(guid)
     return guid, full, slots
+
+
+def decode_modifiers(reader):
+    count = reader.read_bits(21)
+    if count * 8 != reader.remaining():
+        raise ValueError("invalid cooldown modifier count")
+    modifiers = {}
+    for _ in range(count):
+        # The handler negates the summed aura amount. Report the signed
+        # duration change that SpellHistory adds to a positive recovery.
+        adjustment = -reader.read_i32()
+        category = reader.read_u32()
+        if category in modifiers:
+            raise ValueError("duplicate cooldown category")
+        modifiers[category] = adjustment
+    return modifiers
 
 
 def decode_cooldowns(reader):
@@ -182,6 +199,7 @@ class CombatState:
         self.item_estimates = {}
         self.last_cast_failure = None
         self.global_cooldowns = {}
+        self.category_modifiers = None
 
     def forget(self, guid):
         self.power.pop(guid, None)
@@ -238,6 +256,34 @@ class CombatState:
                 category_end = entry.category_end + delta / 1000 if entry.category else entry.category_end
                 history[spell] = entry._replace(spell_end=updated, category_end=category_end)
 
+    def query_modifiers(self, world, args):
+        usage = "usage: cooldown-modifiers [spell=ID|category=ID]"
+        category_id = spell_id = None
+        if args:
+            key, _, value = args[0].partition("=")
+            if len(args) != 1 or key not in {"spell", "category"} or not value.isdecimal() or not 0 < int(value) <= 0xFFFFFFFF:
+                raise ValueError(usage)
+            if key == "category":
+                category_id = int(value)
+            else:
+                spell_id = int(value)
+                try:
+                    category_id = world.client_catalog.spell_cooldown_category(spell_id)
+                except (OSError, ValueError, struct.error) as exc:
+                    raise ValueError("spell filter requires Spell and SpellCategories client data") from exc
+                if not category_id:
+                    raise ValueError("no cooldown category found for this spell in client data")
+
+        self.category_modifiers = None
+        world.send_packet(REQUEST_MODIFIERS)
+        world.play._wait(lambda: self.category_modifiers is not None, 3.0)
+        result = {"spell_id": spell_id, "category_id": category_id}
+        if self.category_modifiers is None:
+            return dict(result, status="unconfirmed", modifiers=None)
+        rows = [{"category_id": key, "adjustment_ms": value}
+                for key, value in sorted(self.category_modifiers.items()) if category_id in (None, key)]
+        return dict(result, status="received", modifiers=rows)
+
     def cooldown_snapshot(self, guid, *, item_id=None, spell_id=None):
         now = time.monotonic()
         history = dict(self.history.get(guid, {}))
@@ -287,6 +333,8 @@ class CombatState:
     def handle(self, opcode, reader, is_visible):
         if opcode in (spell_costs.FLAT, spell_costs.PERCENT):
             self.spell_costs.receive(opcode, reader)
+        elif opcode == CATEGORY_MODIFIERS:
+            self.category_modifiers = decode_modifiers(reader)
         elif opcode == POWER_UPDATE:
             guid, values = decode_power(reader)
             if is_visible(guid):
@@ -361,4 +409,4 @@ class CombatState:
 
 
 OPCODES = {POWER_UPDATE, AURA_UPDATE, SPELL_COOLDOWN, CLEAR_COOLDOWN, CLEAR_COOLDOWNS,
-           MODIFY_COOLDOWN, COOLDOWN_EVENT, spell_costs.FLAT, spell_costs.PERCENT}
+           MODIFY_COOLDOWN, COOLDOWN_EVENT, CATEGORY_MODIFIERS, spell_costs.FLAT, spell_costs.PERCENT}

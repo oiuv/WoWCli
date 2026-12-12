@@ -963,6 +963,23 @@ with Smite. The server then reformed Immerseus at 98 corruption, down
 from 100. The fixture saved the defenders as defeated and adjusted boss,
 puddle, and character health for solo testing.
 
+## Check cooldown modifiers
+
+Use `cooldown-modifiers` to request current category adjustments from the
+realm. Filter by category with `cooldown-modifiers category=1176`, or use
+`cooldown-modifiers spell=8690` with the local Spell and SpellCategories
+tables. The filter uses the cooldown category, which can differ from the
+spell's charge category.
+
+In `cooldown_modifiers`, negative `adjustment_ms` shortens recovery and
+positive values extend it. A received empty list means no matching adjustment.
+A timeout gives `unconfirmed` and a null list. These adjustments describe
+how a new cooldown is calculated. Use `cooldowns` for running timers.
+
+On an isolated build 18414 realm the fixture applied Hasty Hearth (83944).
+Both filters showed a reduction of 900000 ms for category 1176. Blink
+(category 44) was unaffected. Removing the aura restored the empty result.
+
 ## Check spell and item cooldowns
 
 Use `cooldowns` to see active cooldowns for the current character. Use

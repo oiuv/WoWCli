@@ -4582,6 +4582,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         w.spell_charges.execute(w, positional, options)
         return
+    if verb == "cooldown-modifiers":
+        session.emit_data(w, "cooldown_modifiers", w.play.combat.query_modifiers(w, rest))
+        return
     if verb == "cooldowns":
         positional, options = _kv_split(rest)
         if positional or len(options) > 1 or options.keys() - {"item", "spell"}:

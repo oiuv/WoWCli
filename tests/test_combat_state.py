@@ -1,12 +1,51 @@
+import json
 import struct
 import unittest
 from unittest.mock import Mock, patch
 
-from wowcli.cli import BitWriter, ByteReader
+from wowcli.cli import BitWriter, ByteReader, run_verb
 from wowcli.gameplay import combat_state
 
 
 class CombatObservationTests(unittest.TestCase):
+    def test_category_modifiers_use_fresh_signed_replies_and_optional_spell_data(self):
+        world = Mock()
+        world.play.combat = combat = combat_state.CombatState()
+        world.client_catalog.spell_cooldown_category.return_value = 1176
+
+        def invoke(suffix):
+            run_verb(world, None, "cooldown-modifiers" + suffix, strict=True)
+            self.assertEqual(world.emit.call_args.args, ("cooldown_modifiers",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        def receive(data):
+            combat.handle(0x01DB, ByteReader(data), lambda _: True)
+
+        packet = bytes.fromhex("00 00 10") + struct.pack("<iIiI", 900000, 1176, -1500, 42)
+        world.send_packet.side_effect = lambda *_: receive(packet)
+        result = invoke("")
+        world.send_packet.assert_called_once_with(0x1203)
+        self.assertEqual(result["modifiers"], [{"category_id": 42, "adjustment_ms": 1500},
+                                                {"category_id": 1176, "adjustment_ms": -900000}])
+        self.assertEqual(invoke(" category=44")["modifiers"], [])
+        world.client_catalog.spell_cooldown_category.assert_not_called()
+        self.assertEqual(invoke(" spell=8690")["modifiers"], result["modifiers"][1:])
+        world.send_packet.side_effect = lambda *_: receive(bytes(3))
+        self.assertEqual(invoke("")["modifiers"], [])
+        world.send_packet.side_effect = None
+        self.assertEqual(invoke("")["status"], "unconfirmed")
+        self.assertIsNone(invoke("")["modifiers"])
+        world.send_packet.reset_mock()
+        world.client_catalog.spell_cooldown_category.return_value = None
+        for invalid in (" spell=0", " category=-2", " 123", " category=3 spell=5", " spell=1"):
+            with self.assertRaises(ValueError):
+                invoke(invalid)
+        world.send_packet.assert_not_called()
+        for broken in (packet[:-1], packet + b"!", packet[:-4] + struct.pack("<I", 1176)):
+            with self.assertRaises(ValueError):
+                receive(broken)
+        self.assertIsNone(combat.category_modifiers)
+
     def test_power_and_cooldowns_follow_guid_and_signed_values(self):
         combat = combat_state.CombatState()
         # Target GUID 0x02 uses only byte zero.

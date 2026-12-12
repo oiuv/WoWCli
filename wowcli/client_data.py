@@ -766,7 +766,13 @@ class ClientCatalog:
                     return category, spell_ms, category_ms
         return None
 
+    def spell_cooldown_category(self, spell_id):
+        return self._spell_category(spell_id, 3)
+
     def spell_charge_category(self, spell_id):
+        return self._spell_category(spell_id, 9)
+
+    def _spell_category(self, spell_id, column):
         spells, _ = self._table("spell")
         row = spells.records.get(spell_id)
         if row is None:
@@ -775,7 +781,7 @@ class ClientCatalog:
         category = categories.records.get(spells.number(row, 13))
         if category is None:
             return None
-        return categories.number(category, 9) or None
+        return categories.number(category, column) or None
 
     def charge_category(self, category_id):
         categories, _ = self._table("spell-category")

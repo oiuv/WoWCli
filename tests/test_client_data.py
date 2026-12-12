@@ -65,6 +65,7 @@ class ClientTableTests(unittest.TestCase):
             catalog = ClientCatalog(root)
             self.assertEqual(catalog.spell_global_recovery(105361), (133, 1000))
             self.assertEqual(catalog.spell_category_recovery(105361), (47, 4500))
+            self.assertEqual(catalog.spell_cooldown_category(105361), 47)
             self.assertEqual(catalog.spell_recovery_ms(105361), 8000)
 
 
