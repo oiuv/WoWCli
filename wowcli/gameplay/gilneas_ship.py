@@ -3,8 +3,7 @@
 import math
 
 from navpath import nav
-from wowcli.gameplay import flight_route, transport_deck
-from wowcli.gameplay.knockback import GRAVITY
+from wowcli.gameplay import flight_route, transport_deck, vehicle_ride
 
 
 QUEST = 26706
@@ -92,20 +91,4 @@ def land(world, hit):
         return "collision_data_unavailable"
     if floor is None:
         return "deck_unconfirmed"
-    correction = world.play.pos_corrected
-    duration = math.sqrt(2 * (start[2] - floor[2]) / GRAVITY)
-    elapsed = 0.
-    while elapsed < duration:
-        point = (*start[:2], start[2] - 0.5 * GRAVITY * elapsed ** 2)
-        world.move_fall(point, world.orientation, round(elapsed * 1000), 0.)
-        tick = min(0.125, duration - elapsed)
-        world.pump(tick)
-        elapsed += tick
-        if (world.map_id != MAP or world.play.pos_corrected != correction or world.play.is_dead()
-                or world.on_transport or world.play.vehicle):
-            return "landing_interrupted"
-    world.move_fall(floor, world.orientation, round(duration * 1000), 0., landed=True)
-    world.pump(0.5)
-    if world.map_id != MAP or math.dist(world.pos, floor) > 1. or world.play.is_dead() or world.play.vehicle:
-        return "landing_unconfirmed"
-    return "arrived"
+    return vehicle_ride.descend_to_deck(world, MAP, floor)

@@ -3,6 +3,7 @@
 import math
 import time
 
+from wowcli.gameplay import vehicle_ride
 from wowcli.gameplay.vehicles import BOARDING_RANGE
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.session import emit_data
@@ -15,6 +16,13 @@ SPELLCLICK = 0x01000000
 NOT_SELECTABLE = 0x02000000
 # Player transfers from transportCannonsPos in battle_on_the_high_seas.h.
 TRANSFERS = {71331: (2334.34, -4210.11, 11.17)}
+# Spline endpoints in battle_on_the_high_seas.h are above the deck.
+# The last field is the surface directly below the exit in the 1099 VMAP.
+ZIPLINES = {
+    219270: (70779, (2339.795, -4139.736, 17.66394), 14.31148),
+    216074: (67327, (2334.715, -4210.05, 12.28398), 11.14724),
+}
+ZIP_TIMEOUT = 40.
 
 
 def path(terrain, start, goal, step, lift):
@@ -82,8 +90,12 @@ def _ride(world, action, target, vehicle, deadline):
                 and (action != "cross" or str(play.vehicle_guid) == target["guid"]))
 
     def arrived():
-        return (not play.vehicle and play.own_spline is None and world._mguid() == world.char_guid
-                and math.dist(world.pos, target["landing"]) <= 2.)
+        if play.vehicle or play.own_spline is not None or world._mguid() != world.char_guid:
+            return False
+        if action == "zip":
+            return (_pending_zip(world.pos) == target["entry"]
+                    or math.dist(world.pos, target["landing"]) <= .4)
+        return math.dist(world.pos, target["landing"]) <= 2.
 
     def wait_for(condition, failure):
         remaining = max(0., deadline - time.monotonic())
@@ -100,27 +112,52 @@ def _ride(world, action, target, vehicle, deadline):
     return wait_for(arrived, "landing_unconfirmed") or "arrived"
 
 
-def _routes(world, entry):
+def _routes(world, entry, action="cross"):
+    routes = ZIPLINES if action == "zip" else TRANSFERS
+    kinds = ("go",) if action == "zip" else ("unit",)
     rows = []
-    for key in TRANSFERS if entry is None else (entry,):
-        for obj in world.play.objects_of(key, ("unit",)):
+    for key in routes if entry is None else (entry,):
+        for obj in world.play.objects_of(key, kinds):
             point = obj.position()
-            rows.append({
+            row = {
                 "guid": str(obj.guid), "entry": key, "position": point,
-                "landing": TRANSFERS[key], "distance_yards": round(math.dist(world.pos, point), 2),
+                "distance_yards": round(math.dist(world.pos, point), 2),
                 "available": _selectable(obj),
-            })
+            }
+            if action == "zip":
+                vehicle, release, deck = ZIPLINES[key]
+                row.update(vehicle_entry=vehicle, release=release, landing=(*release[:2], deck),
+                           blocks=interaction_blocks(obj.go_flags))
+            else:
+                row["landing"] = TRANSFERS[key]
+            rows.append(row)
     return sorted(rows, key=lambda row: row["distance_yards"])
 
 
 def _selectable(obj):
+    if obj.kind == "go":
+        return not interaction_blocks(obj.go_flags)
     return obj.alive() and bool(obj.npc_flags & SPELLCLICK) and not obj.unit_flags & NOT_SELECTABLE
 
 
-def _cross(world, entry, deadline, result):
-    routes = _routes(world, entry)
+def _pending_zip(point):
+    return next((entry for entry, (_, release, _) in ZIPLINES.items()
+                 if math.dist(point, release) <= .4), None)
+
+
+def _land(world, deadline, result):
+    entry = _pending_zip(world.pos)
+    if entry is None:
+        return "no_pending_landing"
+    _, _, deck = ZIPLINES[entry]
+    result["zipline_entry"] = entry
+    return vehicle_ride.descend_to_deck(world, MAP, (*world.pos[:2], deck), deadline=deadline)
+
+
+def _cross(world, action, entry, deadline, result):
+    routes = _routes(world, entry, action)
     if not routes:
-        return "transfer_unavailable"
+        return "zipline_unavailable" if action == "zip" else "transfer_unavailable"
     target = result["target"] = routes[0]
     if not target["available"]:
         return "interaction_blocked"
@@ -129,47 +166,68 @@ def _cross(world, entry, deadline, result):
 
     def destination():
         obj = play.objs.get(guid)
-        if obj and obj.entry == target["entry"] and _selectable(obj):
-            return obj.position()
-        return None
+        if not obj or obj.entry != target["entry"]:
+            return None
+        if action == "zip":
+            # A teammate briefly occupies the rope. The deck path is still valid.
+            blocks = interaction_blocks(obj.go_flags)
+            target.update(blocks=blocks, available=not blocks)
+            return obj.position() if not blocks or blocks == ["in_use"] else None
+        return obj.position() if _selectable(obj) else None
 
     def blocked():
         return _unavailable(world) or _busy(world)
 
     if math.dist(world.pos, target["position"]) > BOARDING_RANGE:
-        outcome = play.walk_to(destination, BOARDING_RANGE, "high-seas", ["cross"],
+        outcome = play.walk_to(destination, BOARDING_RANGE, "high-seas", [action],
                                timeout=max(0., deadline - time.monotonic()), fail="return",
                                require_path=True, abort_fn=blocked)
         if blocked():
             return _unavailable(world) or "movement_unavailable"
         if outcome != "ok":
+            if target.get("blocks"):
+                return "interaction_blocked"
             return "timed_out" if time.monotonic() >= deadline else "approach_failed"
     point = destination()
+    if point and target.get("blocks") == ["in_use"]:
+        play._wait(lambda: blocked() or not destination() or target["available"],
+                   max(0., deadline - time.monotonic()), step=.1)
+        if blocked():
+            return _unavailable(world) or "movement_unavailable"
+        point = destination()
+    if target.get("blocks"):
+        return "interaction_blocked"
     if not point:
-        return "transfer_unavailable"
+        return "zipline_unavailable" if action == "zip" else "transfer_unavailable"
     if math.dist(world.pos, point) > BOARDING_RANGE + .5:
         return "out_of_range"
     if time.monotonic() >= deadline:
         return "timed_out"
     play.face(point)
-    world.spellclick(guid)
-    return _ride(world, "cross", target, target["entry"], deadline)
+    if action == "cross":
+        world.spellclick(guid)
+        return _ride(world, action, target, target["entry"], deadline)
+    world.gameobject_use(guid)
+    status = _ride(world, action, target, target["vehicle_entry"], deadline)
+    if status != "arrived" or _pending_zip(world.pos) is None:
+        return status
+    return _land(world, deadline, result)
 
 
 def _parse(args):
-    if args == ["status"]:
-        return "status", None, DEFAULT_TIMEOUT
+    if args in (["status"], ["land"]):
+        return args[0], None, DEFAULT_TIMEOUT
     parts = list(args)
-    timeout = DEFAULT_TIMEOUT
+    timeout = ZIP_TIMEOUT if parts[:1] == ["zip"] else DEFAULT_TIMEOUT
     if parts and parts[-1].startswith("timeout="):
         timeout = float(parts.pop().partition("=")[2])
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
-    if not (1 <= len(parts) <= 2 and parts[0] in ("climb", "cross")
+    if not (1 <= len(parts) <= 2 and parts[0] in ("climb", "cross", "zip")
             and (len(parts) == 1 or parts[1].isdecimal())):
-        raise ValueError("usage: high-seas status | climb [ENTRY] | cross [ENTRY] [timeout=SECONDS]")
+        raise ValueError("usage: high-seas status | climb [ENTRY] | cross [ENTRY] | zip [ENTRY] [timeout=SECONDS] | land")
     entry = int(parts[1]) if len(parts) == 2 else None
-    valid = NETS if parts[0] == "climb" else TRANSFERS
+    valid = {"climb": NETS, "cross": TRANSFERS, "zip": ZIPLINES}[parts[0]]
     if entry is not None and entry not in valid:
         raise ValueError(f"expected a {parts[0]} entry from: {', '.join(map(str, valid))}")
     return parts[0], entry, timeout
@@ -194,11 +252,18 @@ def execute(world, args):
     result = {"action": action}
     if not status:
         if action == "status":
-            result.update(nets=_nets(world, None), transfers=_routes(world, None))
+            result.update(nets=_nets(world, None), transfers=_routes(world, None),
+                          ziplines=_routes(world, None, "zip"),
+                          landing_pending=None if _busy(world) else _pending_zip(world.pos))
             status = "observed"
         elif _busy(world):
             status = "movement_unavailable"
         else:
-            take = _climb if action == "climb" else _cross
-            status = take(world, entry, time.monotonic() + timeout, result)
+            deadline = time.monotonic() + timeout
+            if action == "climb":
+                status = _climb(world, entry, deadline, result)
+            elif action == "land":
+                status = _land(world, deadline, result)
+            else:
+                status = _cross(world, action, entry, deadline, result)
     emit_data(world, "high_seas_result", dict(result, status=status, map_id=world.map_id, position=world.pos))

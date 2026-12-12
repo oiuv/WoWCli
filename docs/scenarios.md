@@ -99,6 +99,41 @@ The tested realm announced scenario `182` in place of `239` after the
 first objective. On re-entry it reported stage zero again. Use the
 visible interactions to decide which route is currently open.
 
+#### Take the zipline
+
+`high-seas status` lists the visible `ziplines` in distance order, including
+their availability, expected vehicle, release point and deck surface.
+Use `219270` for the outbound ride and `216074` to return. Each unlocks
+as the party completes objectives.
+
+```text
+high-seas status
+high-seas zip 219270
+high-seas zip 216074 timeout=60
+```
+
+`high-seas zip [ENTRY] [timeout=SECONDS]` chooses the nearest match,
+walks to it on the current deck and interacts once. The default budget
+is 40 seconds. If the rope is locked or in use at
+the start, `interaction_blocked` leaves the character in place. A teammate
+using it mid-approach no longer interrupts the walk. The client checks
+availability again at the rope before clicking.
+`boarded` confirms a seat on the expected vehicle. `arrived` also requires
+the passenger to exit and finish the short fall onto the destination deck.
+
+If the ride outlasts the command, check `vehicle-state` and allow the
+vehicle to finish. Run `high-seas status` again. When `landing_pending`
+shows the zipline entry, use `high-seas land` to finish the descent
+without taking another ride. Away from either release point it returns
+`no_pending_landing`.
+
+On an isolated Horde run, two players started 1.8 seconds apart. Both
+reached the far deck at Z 14.311. A separate eight-second timeout left
+a player in the passenger seat until release. `high-seas land` then
+completed the descent. The return rope became available after the
+party completed all three interactions in the hold. The three
+players walked back up and reached the return deck at Z 11.147.
+
 ### Proving Grounds
 
 Queue for the solo instance, accept the proposal, and select an available

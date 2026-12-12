@@ -168,12 +168,115 @@ class HighSeasRideTests(unittest.TestCase):
         self.play._wait = other
         self.assertEqual(self.call("cross")["status"], "boarding_unconfirmed")
 
+    def rope(self, back=False):
+        self.go.entry = 216074 if back else 219270
+        start = (2352.08, -4125.21, 15.84) if back else (2311.34, -4216.54, 12.71)
+        self.go.position = lambda: start
+        self.play.objs[22].entry = 67327 if back else 70779
+        self.landing = (2334.715, -4210.05, 12.28398) if back else (2339.795, -4139.736, 17.66394)
+        self.play.face = Mock()
+        self.play.pos_corrected = 0
+        self.world.orientation = 0.
+        self.world.pump = Mock()
+        self.world.move_fall = Mock(side_effect=lambda point, *args, **kwargs: setattr(self.world, "pos", point))
+
+        def approach(goal, *args, **kwargs):
+            self.assertTrue(kwargs["require_path"])
+            self.world.pos = goal()
+            return "ok"
+        self.play.walk_to = Mock(side_effect=approach)
+
+    def test_zipline_walks_boards_and_lands_on_deck_below_release(self):
+        self.rope()
+        row, = self.call("status")["ziplines"]
+        self.assertEqual((row["entry"], row["vehicle_entry"], row["blocks"]), (219270, 70779, []))
+        self.assertEqual(self.call("zip")["status"], "arrived")
+        self.world.gameobject_use.assert_called_once_with(17)
+        self.play.walk_to.assert_called_once()
+        self.assertEqual(self.events[-2][1]["status"], "boarded")
+        self.assertTrue(self.world.move_fall.call_args.kwargs["landed"])
+        self.assertAlmostEqual(self.world.pos[2], 14.31148)
+
+    def test_return_zipline_uses_different_vehicle_and_deck(self):
+        self.rope(back=True)
+        self.world.pos = self.go.position()
+        result = self.call("zip 216074 timeout=45")
+        self.assertEqual(result["status"], "arrived")
+        self.play.walk_to.assert_not_called()
+        self.assertEqual(result["target"]["vehicle_entry"], 67327)
+        self.assertAlmostEqual(self.world.pos[2], 11.14724)
+
+    def test_locked_missing_or_wrong_ride_cannot_confirm_arrival(self):
+        self.rope()
+        self.go.go_flags |= 4
+        self.assertEqual(self.call("zip 216074")["status"], "zipline_unavailable")
+        self.assertEqual(self.call("zip")["status"], "interaction_blocked")
+        self.world.gameobject_use.assert_not_called()
+        self.play.walk_to.assert_not_called()
+        self.go.go_flags = 32
+        self.play.objs[22].entry = 67327
+        self.assertEqual(self.call("zip")["status"], "boarding_unconfirmed")
+        self.world.move_fall.assert_not_called()
+
+    def test_teammate_using_rope_does_not_cancel_the_walk(self):
+        self.rope(back=True)
+
+        def passing_teammate(goal, *args, **kwargs):
+            self.go.go_flags = 33
+            self.assertEqual(goal(), self.go.position())
+            self.go.go_flags = 32
+            self.world.pos = goal()
+            return "ok"
+
+        self.play.walk_to.side_effect = passing_teammate
+        self.assertEqual(self.call("zip")["status"], "arrived")
+        self.world.gameobject_use.assert_called_once_with(17)
+
+    def test_busy_rope_on_arrival_is_rechecked_before_interaction(self):
+        self.rope()
+
+        def walk(goal, *args, **kwargs):
+            self.world.pos = goal()
+            self.go.go_flags = 33
+            return "ok"
+
+        def wait_for_rope(check, timeout, step):
+            self.assertFalse(check())
+            self.world.gameobject_use.assert_not_called()
+            self.go.go_flags = 36
+            return check()
+
+        self.play.walk_to.side_effect = walk
+        self.play._wait = wait_for_rope
+        result = self.call("zip")
+        self.assertEqual(result["status"], "interaction_blocked")
+        self.assertEqual(result["target"]["blocks"], ["condition"])
+        self.world.gameobject_use.assert_not_called()
+
+    def test_resume_only_from_observed_release_and_without_reboarding(self):
+        self.rope()
+        self.assertEqual(self.call("land")["status"], "no_pending_landing")
+        self.world.move_fall.assert_not_called()
+        self.world.pos = self.landing
+        self.assertEqual(self.call("status")["landing_pending"], 219270)
+        self.assertEqual(self.call("land")["status"], "arrived")
+        self.assertIsNone(self.call("status")["landing_pending"])
+        self.world.gameobject_use.assert_not_called()
+
+    def test_short_budget_leaves_drop_pending_and_correction_stops_it(self):
+        self.rope()
+        self.assertEqual(self.call("zip timeout=0.3")["status"], "landing_unconfirmed")
+        self.world.move_fall.assert_not_called()
+        self.world.pump.side_effect = lambda _: setattr(self.play, "pos_corrected", 1)
+        self.assertEqual(self.call("land")["status"], "landing_interrupted")
+        self.assertNotIn("landed", self.world.move_fall.call_args.kwargs)
+
     def test_transfer_rejects_a_net_entry(self):
         with self.assertRaises(ValueError):
             self.call("cross 216076")
 
     def test_invalid_input(self):
-        for args in ("", "status 1", "climb 1", "climb foo", "climb timeout=nan", "climb timeout=0"):
+        for args in ("", "status 1", "climb 1", "climb foo", "zip 71331", "land 219270", "climb timeout=nan", "climb timeout=0"):
             with self.assertRaises(ValueError):
                 self.call(args)
         self.world.gameobject_use.assert_not_called()

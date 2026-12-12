@@ -1,11 +1,39 @@
 """Confirm a scripted in-instance vehicle trip after the normal NPC interaction."""
 
 import math
+import time
+
+from wowcli.gameplay.knockback import GRAVITY
 
 
 BOARDING_WINDOW = 6.0
 LANDING_WINDOW = 62.0  # The Vortex carrier has a 60-second realm fallback.
 LANDING_RADIUS = 3.0
+
+
+def descend_to_deck(world, map_id, floor, *, deadline=None):
+    """Finish a short vertical drop onto a known deck after a passenger exit."""
+    start = world.pos
+    correction = world.play.pos_corrected
+    duration = math.sqrt(2 * (start[2] - floor[2]) / GRAVITY)
+    # Do not start a descent we cannot finish within the caller's budget.
+    if deadline is not None and time.monotonic() + duration + .5 > deadline:
+        return "landing_unconfirmed"
+    elapsed = 0.
+    while elapsed < duration:
+        point = (*start[:2], start[2] - 0.5 * GRAVITY * elapsed ** 2)
+        world.move_fall(point, world.orientation, round(elapsed * 1000), 0.)
+        tick = min(0.125, duration - elapsed)
+        world.pump(tick)
+        elapsed += tick
+        if (world.map_id != map_id or world.play.pos_corrected != correction or world.play.is_dead()
+                or world.on_transport or world.play.vehicle):
+            return "landing_interrupted"
+    world.move_fall(floor, world.orientation, round(duration * 1000), 0., landed=True)
+    world.pump(0.5)
+    if world.map_id != map_id or math.dist(world.pos, floor) > 1. or world.play.is_dead() or world.play.vehicle:
+        return "landing_unconfirmed"
+    return "arrived"
 
 
 def wait_for_landing(world, portal, source_guid, remaining):
