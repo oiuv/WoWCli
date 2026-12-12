@@ -35,12 +35,13 @@ class FlyingMountTests(unittest.TestCase):
                                 npc_services=SimpleNamespace(awaiting_taxi_spline=lambda: False))
         player = world.play = cli.PlayState(world)
         player.flight.authorized = player.flight.airborne = True
-        player.objs[2] = SimpleNamespace(entry=49378, kind="unit", guid=2, position=lambda: (1., 0., 41.))
+        player.objs[2] = SimpleNamespace(entry=49378, kind="unit", guid=2, deck_attachment=None,
+                                         position=lambda: (1., 0., 41.))
         return player
 
     def test_hovering_interaction_does_not_start_a_walk_or_land(self):
         player = self.hovering_player()
-        player.walk_to = Mock()
+        player.walk_to = Mock(return_value="ok")
         for verb in ("goto-npc", "talk", "gossip-open", "quest-list", "accept", "quest-offer", "turnin"):
             with self.subTest(verb=verb):
                 target = player.goto_object(verb, [], 49378, ("unit",), 3.5, 30, 10, wait_s=0)

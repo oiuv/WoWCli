@@ -13,7 +13,6 @@ from wowcli.session import emit_data
 
 ROUTE_COMMANDS = {"fly-route", "fly-travel"}
 COMMANDS = {"fly-state", "fly-takeoff", "fly-to", "fly-land"} | ROUTE_COMMANDS
-HOVER_INTERACTIONS = {"goto-npc", "talk", "gossip-open", "quest-list", "accept", "quest-offer", "turnin"}
 DEFAULT_TIMEOUT = 180.0
 ASCENDING = 0x00200000
 DESCENDING = 0x00400000

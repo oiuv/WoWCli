@@ -89,9 +89,24 @@ the quest journal to confirm collection.
 On an isolated build 18414 realm a character with the prerequisite
 completed accepted 13520 and collected 16 clam muscles from 16 objects.
 The first cast selected 6247 from lock 1634. The next 15 used the cached
-spell without a cast failure. After retrying the walk back to Serendia
-Oakwhisper, `quest-list 32972` reported `can_complete=true`. Turning in
-the quest removed the 16 items and awarded 510 copper and item 52609.
+spell without a cast failure. At Serendia Oakwhisper, `quest-list 32972`
+reported `can_complete=true`. Turning in the quest removed the 16 items
+and awarded 510 copper and item 52609.
+
+## Returning to an NPC around a detour
+
+A shore, wall or hill can make the path lead away from a visible NPC.
+During a ground approach, `npc_approach` reports `out_of_view` when the
+realm sends an out-of-range update. WoWCli keeps following the last
+observed position within the original walk timeout. `visible_again`
+identifies the same GUID returning to view. If the NPC stays absent,
+the command stops before interacting.
+
+In Darkshore, Serendia was 83 yards from the last clam. The path went
+up to 106.5 yards away. Two characters followed the detour on an isolated
+18414 realm. `goto-npc 32972 range=3.5` ended 2.82 yards from her.
+The second character ran `turnin 32972 13520` from the water and
+received the reward in the same command.
 
 ## Track a multi-stage quest
 

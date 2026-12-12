@@ -55,7 +55,7 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import knockback, object_opening, pvp_sewers
+from wowcli.gameplay import knockback, npc_approach, object_opening, pvp_sewers
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -6928,6 +6928,7 @@ class TrackedObject:
         self.transport_progress = None
         self.transport_phase = None
         self.deck_attachment = None
+        self.out_of_range_position = None
         self.vehicle_id = None
         self.movement_flags = 0
         self.seated_transport = None
@@ -7185,13 +7186,16 @@ class PlayState:
         me = self.me()
         return bool(me and me.u32(UF_PLAYER_FLAGS) & PLAYER_FLAGS_GHOST)
 
-    def _forget(self, guid):
+    def _forget(self, guid, *, out_of_range=False):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
         self.combat.forget(guid)
         o = self.objs.pop(guid, None)
         if o is not None and o.kind in ("unit", "go") and o.position():
             per = self.last_seen.setdefault((o.kind, o.entry), {})
-            per[guid] = (self.w.map_id, o.position())
+            point = o.position()
+            if out_of_range and o.kind == "unit" and not o.deck_attachment:
+                o.out_of_range_position = point
+            per[guid] = (self.w.map_id, point)
             if len(per) > 20:
                 per.pop(next(iter(per)))
 
@@ -7901,7 +7905,7 @@ class PlayState:
                 for _ in range(r.u32()):
                     g = mv_read_packed_guid(r)
                     if g != self.w.char_guid:
-                        self._forget(g)
+                        self._forget(g, out_of_range=True)
             elif typ in (1, 2):
                 g = mv_read_packed_guid(r)
                 tid = r.u8()
@@ -8407,7 +8411,8 @@ class PlayState:
             if target:
                 break
             w.pump(0.5)
-        if self.flight.airborne and kinds == ("unit",) and verb in flying_mount.HOVER_INTERACTIONS:
+        npc_interaction = kinds == ("unit",) and verb in npc_approach.INTERACTIONS
+        if self.flight.airborne and npc_interaction:
             if target is None:
                 target = self.nearest(entry, kinds, pred, set(exclude) | used)
             self.flight.check_hover(w, target, entry, rng)
@@ -8445,8 +8450,12 @@ class PlayState:
         def goal():
             o = self.objs.get(guid)
             return o.position() if o else None
-        res = self.walk_to(goal, rng, verb, args, timeout=timeout, stuck_s=stuck_s, quest=quest)
-        if res == "gone":
+        approach = None
+        if npc_interaction and not w.on_transport and not self.vehicle and not target.deck_attachment:
+            approach = npc_approach.Approach(w, target, pred)
+        res = self.walk_to(approach.goal if approach else goal, rng, verb, args,
+                           timeout=timeout, stuck_s=stuck_s, quest=quest)
+        if res == "gone" or (approach and (res != "ok" or approach.hidden or guid not in self.objs)):
             if getattr(self, "gone_ok", False):
                 return None              # use-item ... fail=ok: a freed NPC that runs off / despawns is not a STUCK
             self.stuck(verb, args, "target-gone entry=%d" % entry, quest)
