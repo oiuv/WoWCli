@@ -251,6 +251,33 @@ correction. Lothos Riftwaker withheld the Molten Core option before
 attunement. After attunement, the NPC cast the spell, and the realm sent
 no map transfer in that test. The result was `portal_unconfirmed`.
 
+### To Ravenholdt
+
+Re-export `travel-portals.json` to add Mostrasz's dialogue at the Vermillion
+Redoubt. As a rogue eligible for To Ravenholdt, start near Corastrasza.
+The journal should show quest 29934 as `incomplete` before the trip.
+
+```text
+accept 55488 29934
+quest-journal 29934
+travel-route 0 14.685211,-1463.118896,173.92
+travel-to 0 14.685211,-1463.118896,173.92 timeout=45
+quest-journal 29934
+turnin 56375 29934
+```
+
+The route approaches Mostrasz (56314), checks menu 56314 for free option
+0 and waits for a same-map teleport to Ravenholdt Manor. The two NPCs
+named Mostrasz have different entries. Hand in the quest to 56375 at the
+destination after the journal confirms credit.
+
+On an isolated 5.4.8 realm a rogue with prerequisite 29802 already rewarded
+started about 46 yards away. Before acceptance the planner and travel
+command returned `quest_required` without moving. After acceptance the
+realm confirmed the landing, the objective advanced from 0/1 to 1/1 and
+the second Mostrasz granted the reward. After relogging and returning to
+the start, the completed trip was no longer offered.
+
 ### Shattrath to Caverns of Time
 
 Zephyr in Shattrath offers a teleport to the Caverns of Time at Revered

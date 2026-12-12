@@ -27,6 +27,12 @@ SCRIPTED_SPELL_CHOICES = {
     ("unit", "npc_zephyr", 530): (9205, 0, 37778),
 }
 
+# Native menu -> (option, incomplete quest, same-map landing). The script
+# grants objective credit and teleports directly without a travel spell.
+SCRIPTED_QUEST_CHOICES = {
+    ("unit", "npc_mostrasz_56314", 0, 56314, 56314): (0, 29934, (14.685211, -1463.118896, 173.92)),
+}
+
 # These scripts share a progress-dependent menu across their instance checkpoints.
 # Ulduar's database destinations follow the 18414 server spell corrections.
 INSTANCE_CHECKPOINTS = {
@@ -222,7 +228,8 @@ def export_gossip_portals(lines):
                 kind, name, root = template
                 templates[kind, int(fields[0])] = name, root
             kind, label, script = ("unit", 8, 80) if table == b"creature_template" else ("go", 3, 48)
-            scripted_templates[kind, int(fields[0])] = fields[label], fields[script]
+            menu = int(fields[12]) if kind == "unit" else None
+            scripted_templates[kind, int(fields[0])] = fields[label], fields[script], menu
         elif table == b"smart_scripts":
             if len(fields) != 30:
                 raise ValueError("expected positional 18414 smart_scripts rows")
@@ -262,7 +269,7 @@ def export_gossip_portals(lines):
     for kind, spawn, entry, source, spawn_mask, spawn_script, coordinates in spawns:
         scripted = scripted_templates.get((kind, entry))
         if scripted is not None and spawn_mask:
-            name, template_script = scripted
+            name, template_script, root_menu = scripted
             script_key = kind, spawn_script or template_script, source
             for option, positions, alternative_landings in _checkpoint_destinations(script_key, entry, targets):
                 entrance = _coordinates(coordinates)
@@ -288,6 +295,15 @@ def export_gossip_portals(lines):
                 result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
                                    entrance=_coordinates(coordinates), choices=[(None, option)], required_race=race,
                                    targets=[{"target_map": target, "destination": position, "spell_effect": None}]))
+            quest_choice = SCRIPTED_QUEST_CHOICES.get((*script_key, entry, root_menu))
+            if quest_choice:
+                option, quest, position = quest_choice
+                if options.get(root_menu, {}).get(option) == 0:
+                    result.append(dict(source_kind=kind, spawn_id=spawn, entry=entry, name=name, map_id=source,
+                                       entrance=_coordinates(coordinates), choices=[(root_menu, option)],
+                                       required_quest=quest, targets=[
+                                           {"target_map": source, "destination": position, "spell_effect": None}
+                                       ]))
             spell_choice = SCRIPTED_SPELL_CHOICES.get(script_key)
             if spell_choice:
                 menu, option, spell = spell_choice
@@ -325,6 +341,9 @@ def load_gossip_portals(rows, teleport_effects):
             race = int(race)
         checkpoint = row.get("instance_checkpoint") is True
         network = row.get("checkpoint_network") if checkpoint else None
+        quest = row.get("required_quest")
+        if quest is not None and (type(quest) is not int or quest <= 0 or checkpoint or race is not None):
+            raise ValueError("invalid gossip portal quest")
         if race is not None or checkpoint:
             choices = tuple((menu, option) for menu, option in row["choices"])
             valid_choices = False
@@ -358,8 +377,10 @@ def load_gossip_portals(rows, teleport_effects):
         for map_id, position in sorted(destinations):
             if possible_arrivals and math.dist(entrance, position) <= 2.0:
                 continue
-            if map_id >= 0 and (map_id == source) == checkpoint:
+            if map_id >= 0 and (map_id == source) == (checkpoint or quest is not None):
                 faction, visibility = None, ()
+                if quest is not None:
+                    visibility = ((QuestState(quest, ("incomplete",)),),)
                 if (kind, source, entry, map_id) == ("unit", 0, 66292, 870) and choices[0][0] == 14971:
                     # Sky Admiral Rogers is in phase 1686. Both menu paths end
                     # in a choice that requires The Mission in progress.

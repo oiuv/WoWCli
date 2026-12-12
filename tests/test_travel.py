@@ -1218,6 +1218,61 @@ class GossipPortalTests(unittest.TestCase):
         link[13], link[14], link[25:28] = 62, 409, [3, 4, 5]
         self.assertEqual(list(load_gossip_portals(exported(), set())), [self.portal])
 
+    def test_mostrasz_requires_bound_quest_script_and_free_native_choice(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        creature = [0] * 82
+        creature[0], creature[8], creature[12], creature[80] = 56314, "Mostrasz", 56314, "npc_mostrasz_56314"
+        spawn = [0] * 30
+        spawn[:6] = [353934, 56314, 0, 4922, 5155, 1]
+        spawn[11:14], spawn[27] = [-3071.19, -3994.43, 267.288], ""
+        menu = [0] * 14
+        menu[0], menu[5] = 56314, 1
+
+        def exported():
+            return export_gossip_portals([sql("creature_template", creature), sql("creature", spawn),
+                                          sql("gossip_menu_option", menu)])
+
+        row, = exported()
+        portal, = load_gossip_portals([row], ())
+        self.assertEqual(portal.choices, ((56314, 0),))
+        self.assertEqual(portal.destination, (14.685211, -1463.118896, 173.92))
+        self.assertEqual(portal.target_map, 0)
+        self.assertEqual(travel.describe_leg(portal)["quest_options"],
+                         [[{"quest_id": 29934, "allowed_states": ("incomplete",)}]])
+        with self.assertRaises(ValueError):
+            list(load_gossip_portals([dict(row, required_quest=0)], ()))
+        for fields, index, value in ((creature, 12, 0), (menu, 10, 10), (menu, 9, 1), (menu, 7, 1),
+                                     (spawn, 27, "npc_other"), (spawn, 2, 1), (spawn, 5, 0)):
+            previous, fields[index] = fields[index], value
+            self.assertEqual(exported(), [])
+            fields[index] = previous
+
+    def test_ravenholdt_menu_is_only_routed_with_an_incomplete_quest(self):
+        row = dict(source_kind="unit", spawn_id=353934, entry=56314, name="Mostrasz", map_id=0,
+                   entrance=self.portal.entrance, choices=[(56314, 0)], required_quest=29934,
+                   targets=[dict(target_map=0, destination=(14.685211, -1463.118896, 173.92), spell_effect=None)])
+        portal, = load_gossip_portals([row], ())
+        world = self.world
+        world.play.quest_status = Mock()
+        world.play.teleport_arrival = None
+        for state in ("none", "failed", "complete", "rewarded"):
+            world.play.quest_status.return_value = state
+            result = travel.follow_route(world, [portal], 0, portal.destination, travel.TravelDeadline(5))
+            self.assertEqual(result["status"], "quest_required")
+            self.assertEqual(result["blocked_leg"]["entry"], 56314)
+            self.assertEqual(travel.plan_ground_route(world, [portal], 0, (150, -1463, 174)), [])
+        world.gossip_hello.assert_not_called()
+        world.play.quest_status.return_value = "incomplete"
+        self.assertEqual(travel.plan_ground_route(world, [portal], 0, portal.destination), [portal])
+        world.play.quest_status.assert_called_with(29934)
+        world.gossip_hello.side_effect = lambda _: self._menu(56314, 0)
+        arrival = {"map_id": 0, "kind": "same_map", "position": portal.destination}
+        world.gossip_select.side_effect = lambda *_: setattr(world.play, "teleport_arrival", arrival)
+        self.assertEqual(travel._cross_gossip(world, portal, lambda: 2)["status"], "arrived")
+        world.gossip_select.assert_called_once_with(0, 19, 56314)
+
     def test_zephyr_uses_the_bound_script_free_option_and_dump_spell_destination(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
