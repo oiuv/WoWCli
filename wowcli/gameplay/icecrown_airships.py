@@ -65,16 +65,6 @@ def _intercept(track, phase, offset, start, speed):
     return *point[:2], start[2]
 
 
-def _flight_blocker(world):
-    me = world.play.me()
-    if not me or not (me.unit_flags & mounts.UNIT_FLAG_MOUNT):
-        return "not_mounted"
-    flight = world.play.flight
-    if not flight.authorized or not flight.speed or flight.speed < 7:
-        return "flight_unavailable"
-    return None
-
-
 class Visit:
     def __init__(self, world, route, guid, collision, deadline):
         self.world = world
@@ -215,7 +205,7 @@ class Visit:
             self.progress("returning_to_deck")
             if error := self.walk(self.ship.landing, 0.15):
                 return error
-        if error := _flight_blocker(world):
+        if error := mounts.flight_blocker(world):
             return error
         position, heading = passenger_pose(*self.frame(), world.transport_local)
         if (CRUISE_Z - position[2]) / self.flight.speed + 1 > self.remaining():
@@ -265,7 +255,7 @@ def visit(world, route, selector, deadline):
             return {"status": "passenger_unconfirmed"}
     elif leaving:
         return {"status": "passenger_unconfirmed"}
-    elif error := _flight_blocker(world):
+    elif error := mounts.flight_blocker(world):
         return {"status": error}
     if world.play.rooted or world._mguid() != world.char_guid:
         return {"status": "movement_locked"}

@@ -20,6 +20,16 @@ def state(world, flags_field, display_field):
     }
 
 
+def flight_blocker(world):
+    me = world.play.me()
+    if not me or not (me.unit_flags & UNIT_FLAG_MOUNT):
+        return "not_mounted"
+    flight = world.play.flight
+    if not flight.authorized or not flight.speed or flight.speed < 7:
+        return "flight_unavailable"
+    return None
+
+
 def collection(world):
     try:
         spells = world.client_catalog.known_mount_spells(world.play.known_spells)

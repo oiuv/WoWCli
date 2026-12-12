@@ -26,6 +26,9 @@ ICECROWN_AIRSHIPS = {
 
 
 FILENAME = "travel-transports.json"
+SPEAR_OF_DUROTAR = 203626
+DUROTAR_PIER = (-2., 1.1, -17.674)
+DUROTAR_DECK = (-2., -1., -17.819)
 STOLEN_ZEPPELIN = 186371
 WESTGUARD_PIER = (-6, 1.5, -17.403)
 SISTER_MERCY = 187038
@@ -56,12 +59,14 @@ LOCAL_TRANSPORT_MODELS = (
 )
 # The original transport row can still carry the pre-Cataclysm route label.
 ROUTE_NAMES = {
+    (SPEAR_OF_DUROTAR, 2265): "The Spear of Durotar",
     (HORDE_SUBMARINE, 2209): "Stygian Bounty and Tenebrous Cavern",
     (176310, 967): "Stormwind Harbor and Rut'theran Village",
     (206329, 2480): "Dragonmaw Port and Krazzworks",
     (206328, 2477): "Dragonmaw Port and Krazzworks",
 }
 ROUTE_STATIONS = {
+    (SPEAR_OF_DUROTAR, 2265): {15: "Southern Rocketway Terminus", 119: "Twilight Highlands (return trigger)"},
     (STOLEN_ZEPPELIN, 727): {1: "Westguard Keep (departure)", 24: "Westguard Keep (return)"},
     (SISTER_MERCY, 778): {MERCY_ISLAND: "Stairway to Mercy"},
     (HORDE_SUBMARINE, 2209): {2: "Stygian Bounty", 23: "Tenebrous Cavern"},
@@ -278,6 +283,13 @@ class TransportTrack:
     def period_ms(self):
         return self.timing[-1][1]
 
+    def map_at(self, progress_ms):
+        phase = progress_ms % self.period_ms
+        index = bisect_right(self.timing, (phase, math.inf)) - 1
+        if self.frames[index][1]:
+            index = (index + 1) % len(self.frames)
+        return self.frames[index][0].map_id
+
     def pose(self, progress_ms):
         """The 18414 transport's world origin and yaw at a path progress sample."""
         phase = progress_ms % self.period_ms
@@ -477,7 +489,9 @@ def load_routes(path, table, animation=None):
             ship = ICECROWN_AIRSHIPS.get(row["entry"])
             tracked = key in {(SISTER_MERCY, 778), (STOLEN_ZEPPELIN, 727)} or (
                 ship and row["path_id"] == ship.path and row["display_id"] == ship.model)
-            if tracked and all(node.map_id == 571 for node in nodes):
+            spear = (key == (SPEAR_OF_DUROTAR, 2265) and row["display_id"] == 7546
+                     and {node.map_id for node in nodes} == {0, 1})
+            if spear or (tracked and all(node.map_id == 571 for node in nodes)):
                 track = build_track(nodes, row["speed"], row["acceleration"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks, track=track))

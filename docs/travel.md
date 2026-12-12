@@ -1452,6 +1452,38 @@ for the realm's rescue scene. A successful `transport_ride_result`
 reports both `status=arrived` and the quest status beside Erunak.
 The command leaves the quest ready to turn in.
 
+### The Spear of Durotar
+
+The Horde air fleet leaves Southern Rocketway Terminus in Azshara.
+Check `transports 203626` at the tower near Friz Groundspin (50367).
+The ship takes about nine minutes per circuit. It has a pier at stop 15.
+At node 119, `Transport::Update` sends the ship back to Kalimdor on
+arrival. The 50-second delay belongs to the return trip. There is no pier
+in the Twilight Highlands.
+
+| Goal | Command |
+| --- | --- |
+| Walk to the tower's edge, wait for the ship and board | `transport-take 203626 board` |
+| Ride to the approach over the Highlands, boarding first if necessary | `transport-take 203626 0` |
+| Leave through the open side on a flying mount | `transport-take 203626 depart` |
+| Stay aboard until the tower and walk ashore | `transport-take 203626 1` or `transport-take 203626 dock=15` |
+
+On `approaching_highlands`, check `exit_in_seconds`. You normally have
+about 75 seconds to summon a known flying mount (e.g. `mount 32243`),
+check `fly-state` and issue `depart`. The command waits until 15 seconds
+before the return, then checks the moving hull and flight path. With less
+than eight seconds left it reports `departure_window_missed`. If you miss
+the window or cannot fly, take the return trip.
+
+After `airborne`, plan a landing with `fly-route -3975,-6518` and use
+`fly-travel -3975,-6518` to reach Dragonmaw Port. Ground routes exclude
+this crossing because it ends in midair. Check `quest-journal 26388`
+separately for Twilight Skies credit.
+
+On the local 18414 realm one rider flew out, landed in the port and
+continued on foot. A second rider stayed aboard to Azshara and walked
+back to Friz. Both still had 0/1 for Accompany the Air Fleet (42977).
+
 ### Twilight Highlands airships
 
 Two airships link Dragonmaw Port and Krazzworks on map 0. Both stop

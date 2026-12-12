@@ -11,7 +11,8 @@ from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import (
     HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, ICECROWN_AIRSHIPS, LOCAL_TRANSPORT_MODELS,
-    SISTER_MERCY, STOLEN_ZEPPELIN, UNDERCITY_GATES, WESTGUARD_PIER, Dock, Route,
+    DUROTAR_DECK, DUROTAR_PIER, SISTER_MERCY, SPEAR_OF_DUROTAR, STOLEN_ZEPPELIN,
+    UNDERCITY_GATES, WESTGUARD_PIER, Dock, Route,
     world_point as _world_point,
 )
 
@@ -75,6 +76,7 @@ UNDERCITY_UPPER = Gangway((11.4, 0, -0.2279), ((6.9, 0, -0.464), (0, 0, -0.464))
 
 # Candidate paths measured on the 18414 world and the matching collision model.
 GANGWAYS = {
+    (SPEAR_OF_DUROTAR, 15): Gangway(DUROTAR_PIER, ((-2., 0.1, -17.838), DUROTAR_DECK)),
     (20808, 6): Gangway((-3, -14.25, 5.865),
                         ((-3, -12.8, 5.83), (-3, -11, 6.02), (-3, -9.5, 6.10), (-3, 0, 6.10))),
     (20808, 16): Gangway((-3, 14.25, 6.677), SMALL_SHIP_DECK),
@@ -260,6 +262,10 @@ def script_budget(catalog, entry, selector):
     if not entry.isdecimal() or not _valid_selector(selector):
         return 0
     entry = int(entry)
+    if entry == SPEAR_OF_DUROTAR:
+        from wowcli.gameplay import spear_of_durotar
+        route = next((r for r in available_routes(catalog) if r.entry == entry), None)
+        return spear_of_durotar.budget(route, selector) if route else 0
     if selector == "board":
         return DEFAULT_TIMEOUT if entry == STOLEN_ZEPPELIN else 0
     if selector == "depart":
@@ -559,6 +565,12 @@ def execute(world, args):
         return
     if selector.startswith("quest="):
         _take_quest_voyage(world, route, selector, timeout)
+        return
+    if entry == SPEAR_OF_DUROTAR:
+        from wowcli.gameplay import spear_of_durotar
+        seconds = spear_of_durotar.budget(route, selector) if timeout is None else timeout
+        result = spear_of_durotar.visit(world, route, selector, time.monotonic() + seconds)
+        _report(world, route, timeout_seconds=seconds, **result)
         return
     if selector == "board":
         docks = usable_docks(route) if entry == STOLEN_ZEPPELIN else ()

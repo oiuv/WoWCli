@@ -9,7 +9,7 @@ from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
 from wowcli.transport_data import (
     CAPTAIN_ELLIS, FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, MERCY_ISLAND, MERCY_PIER,
-    ICECROWN_AIRSHIPS, SISTER_MERCY, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
+    DUROTAR_PIER, ICECROWN_AIRSHIPS, SISTER_MERCY, SPEAR_OF_DUROTAR, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
 )
 
 
@@ -50,6 +50,8 @@ def _observation(world, route, now):
               "sample_position": obj.pos, "sample_progress_ms": progress, "sample_age_seconds": round(elapsed, 2),
               "sample_dock_node": sample_dock.node.index if sample_dock else None, "estimated_progress_ms": phase}
     if route.track is not None:
+        if route.entry == SPEAR_OF_DUROTAR:
+            result["estimated_map_id"] = route.track.map_at(phase)
         position, heading = route.track.pose(phase)
         result.update(estimated_position=position, estimated_heading=heading)
     return result
@@ -85,9 +87,11 @@ def passenger_frame(world):
     except (OSError, ValueError, KeyError, TypeError, struct.error):
         return None
     route = next((r for r in routes if r.track is not None and matches(r, obj)), None)
-    if route is None or route.docks[0].node.map_id != world.map_id:
+    if route is None:
         return None
     observed = _observation(world, route, time.monotonic())
+    if observed.get("estimated_map_id", route.docks[0].node.map_id) != world.map_id:
+        return None
     return PassengerFrame(obj.guid, observed["estimated_position"], observed["estimated_heading"])
 
 
@@ -115,6 +119,12 @@ def snapshot(world, routes, entry=None):
                     "departure_ms": dock.departure_ms}
             if dock.station is not None:
                 item["station"] = dock.station
+                if route.entry == SPEAR_OF_DUROTAR and route.track:
+                    if node.index == 15:
+                        item.update(boarding_position=world_point(dock, DUROTAR_PIER),
+                                    exit_position=world_point(dock, DUROTAR_PIER))
+                    elif node.index == 119:
+                        item.update(exit_method="flying_mount", returns_on_arrival=True)
                 if route.entry == STOLEN_ZEPPELIN and route.display_id == 3031:
                     role = "boarding_position" if node.index == 1 else "exit_position"
                     item[role] = world_point(dock, WESTGUARD_PIER)
