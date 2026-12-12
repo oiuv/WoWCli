@@ -12,9 +12,11 @@ CORPSE_QUERY_REQUEST = 0x1FBE
 CORPSE_QUERY_REPLY = 0x0E0B
 DEATH_RELEASE_LOCATION = 0x1063
 RETURN_TO_GRAVEYARD = 0x12EA
+SELF_RES = 0x0360
 CORPSE_RECLAIM_DELAY = 0x022A
 REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY}
-COMMANDS = {"death-state", "release-spirit", "graveyard-return", "corpse-location", "corpse-return", "corpse-reclaim"}
+COMMANDS = {"death-state", "self-res", "release-spirit", "graveyard-return",
+            "corpse-location", "corpse-return", "corpse-reclaim"}
 WATER_WALKING = 0x04000000
 RECLAIM_RADIUS = 39.0
 RETURN_RANGE = 30.0
@@ -104,11 +106,35 @@ class DeathRecovery:
     def snapshot(self, world):
         distance = self.distance(world)
         return {
-            "state": self.state(world), "corpse": asdict(self.corpse) if self.corpse else None,
+            "state": self.state(world), "self_res_spell_id": self.self_res_spell(world),
+            "corpse": asdict(self.corpse) if self.corpse else None,
             "graveyard": {"map_id": self.graveyard[0], "position": self.graveyard[1:]} if self.graveyard else None,
             "distance_yards": round(distance, 2) if distance is not None else None,
             "reclaim_remaining_ms": self.remaining_ms(),
         }
+
+    def self_res_spell(self, world):
+        if self.state(world) != "dead":
+            return None
+        return world.play.me().self_res_spell_id
+
+    def self_res(self, world, requested):
+        state = self.state(world)
+        if state != "dead":
+            return state
+        spell = self.self_res_spell(world)
+        if not spell:
+            return "unavailable"
+        if requested is None:
+            return "available"
+        if spell != requested:
+            return "spell_changed"
+        # The wire request has no spell ID. The realm clears the offer even
+        # if the cast fails, so a cleared field alone cannot confirm success.
+        world.send_packet(SELF_RES, b"")
+        if world.play._wait(lambda: self.state(world) == "alive", 12.0):
+            return "resurrected"
+        return "unconfirmed"
 
     def release(self, world):
         state = self.state(world)
@@ -181,6 +207,14 @@ class DeathRecovery:
         return "timed_out"
 
     def execute(self, world, verb, args, options):
+        if verb == "self-res":
+            if (options or len(args) > 1 or
+                    (args and (not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF))):
+                raise ValueError("usage: self-res [SPELL_ID]")
+            requested = int(args[0]) if args else None
+            status = self.self_res(world, requested)
+            emit_data(world, "self_res_result", dict(self.snapshot(world), status=status, requested_spell_id=requested))
+            return
         is_return = verb == "corpse-return"
         if (args or options.keys() - ({"timeout", "via"} if is_return else set())
                 or options.get("via") not in (None, "water")):

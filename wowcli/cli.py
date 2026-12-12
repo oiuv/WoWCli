@@ -6846,6 +6846,7 @@ UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSE
 UF_PLAYER_VISIBLE_ITEMS = UF_UNIT_END + 0x2F9
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
+UF_PLAYER_SELF_RES_SPELL = UF_UNIT_END + 0x6A7
 UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
 UF_PLAYER_XP = UF_UNIT_END + 0x3DF
 UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
@@ -7071,6 +7072,10 @@ class TrackedObject:
     @property
     def combat_reach(self):
         return struct.unpack("<f", struct.pack("<I", self.u32(UF_UNIT_COMBAT_REACH)))[0]
+
+    @property
+    def self_res_spell_id(self):
+        return self.u32(UF_PLAYER_SELF_RES_SPELL) or None
 
     def is_ghost(self):
         return self.typeid == 4 and bool(self.u32(UF_PLAYER_FLAGS) & PLAYER_FLAGS_GHOST)

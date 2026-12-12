@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import ByteReader
+from wowcli.cli import ByteReader, TrackedObject, UF_PLAYER_SELF_RES_SPELL
 from wowcli.gameplay import death_recovery
 
 
@@ -15,9 +15,10 @@ def corpse_reply(map_id=0, corpse_map_id=0):
 class DeathRecoveryTests(unittest.TestCase):
     def setUp(self):
         self.recovery = death_recovery.DeathRecovery()
+        self.me = TrackedObject(123, 4)
         self.play = SimpleNamespace(
             teleport_arrival=None, pending_worldport=None,
-            me=Mock(), is_ghost=Mock(return_value=True), is_dead=Mock(return_value=True),
+            me=Mock(return_value=self.me), is_ghost=Mock(return_value=True), is_dead=Mock(return_value=True),
             corpse_query=Mock(), _wait=lambda predicate, timeout: predicate(), walk_to=Mock(),
         )
         self.world = SimpleNamespace(play=self.play, char_guid=123, map_id=0, pos=(100.0, -24.0, 17.0),
@@ -70,6 +71,51 @@ class DeathRecoveryTests(unittest.TestCase):
         self.play.walk_to.return_value = "no_path"
         self.assertEqual(self.recovery.return_or_reclaim(self.world, "corpse-return", 20), "no_path")
         self.world.reclaim_corpse.assert_not_called()
+
+    def test_self_res_preview_and_mismatched_confirmation_never_cast(self):
+        self.play.is_ghost.return_value = False
+        self.assertEqual(self.recovery.self_res(self.world, None), "unavailable")
+        self.me.fields[UF_PLAYER_SELF_RES_SPELL] = 3026
+        self.recovery.execute(self.world, "self-res", [], {})
+        result = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["self_res_spell_id"]), ("available", 3026))
+        self.assertEqual(self.recovery.self_res(self.world, 21169), "spell_changed")
+        for args in (["0"], ["1", "2"], ["auto"], ["4294967296"]):
+            with self.assertRaisesRegex(ValueError, "usage"):
+                self.recovery.execute(self.world, "self-res", args, {})
+        with self.assertRaisesRegex(ValueError, "usage"):
+            self.recovery.execute(self.world, "self-res", [], {"force": "1"})
+        self.world.send_packet.assert_not_called()
+
+    def test_self_res_requires_unreleased_death(self):
+        self.me.fields[UF_PLAYER_SELF_RES_SPELL] = 21169
+        self.assertIsNone(self.recovery.snapshot(self.world)["self_res_spell_id"])
+        self.assertEqual(self.recovery.self_res(self.world, 21169), "ghost")
+        self.play.is_ghost.return_value = self.play.is_dead.return_value = False
+        self.assertEqual(self.recovery.self_res(self.world, 21169), "alive")
+        self.play.me.return_value = None
+        self.assertEqual(self.recovery.self_res(self.world, 21169), "unknown")
+        self.world.send_packet.assert_not_called()
+
+    def test_self_res_needs_a_living_player_even_if_spell_is_cleared(self):
+        self.play.is_ghost.return_value = False
+        self.me.fields[UF_PLAYER_SELF_RES_SPELL] = 21169
+        self.world.send_packet.side_effect = lambda *_: self.me.fields.pop(UF_PLAYER_SELF_RES_SPELL)
+        self.assertEqual(self.recovery.self_res(self.world, 21169), "unconfirmed")
+        self.world.send_packet.assert_called_once_with(0x0360, b"")
+        self.assertEqual(self.recovery.self_res(self.world, 21169), "unavailable")
+        self.world.send_packet.assert_called_once()
+
+    def test_self_res_with_current_offer(self):
+        self.play.is_ghost.return_value = False
+        self.me.fields[UF_PLAYER_SELF_RES_SPELL] = 3026
+        self.world.send_packet.side_effect = lambda *_: setattr(self.play.is_dead, "return_value", False)
+        self.recovery.execute(self.world, "self-res", ["3026"], {})
+        result = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["state"]), ("resurrected", "alive"))
+        self.assertEqual(result["requested_spell_id"], 3026)
+        self.assertIsNone(result["self_res_spell_id"])
+        self.world.release_spirit.assert_not_called()
 
     def test_graveyard_return_requires_a_ghost(self):
         self.play.is_ghost.return_value = False

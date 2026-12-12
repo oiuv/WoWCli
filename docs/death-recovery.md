@@ -5,6 +5,7 @@ Use these commands in an ordinary player session.
 | Command | Result |
 | --- | --- |
 | `death-state` | Shows whether the character is alive, dead, or a ghost. Also shows the observed graveyard, corpse distance, and remaining reclaim delay when available. |
+| `self-res [SPELL_ID]` | Inspect the current self-resurrection offer. Supply its spell ID to use it before releasing. |
 | `release-spirit` | Releases a dead character and waits for the realm to mark it as a ghost. |
 | `graveyard-return` | As a ghost, return to the graveyard selected by the realm. The character normally remains a ghost. |
 | `corpse-location` | Queries the realm for the corpse. The reply includes coordinates and both map IDs. For an instance corpse, the displayed map can be the entrance map. |
@@ -50,6 +51,31 @@ On a local Horde run of scenario `654`, one ghost went from 303.48 to
 192.1 yards away. Repeating the same command resumed from the water.
 Both received `resurrected` after `corpse-reclaim`.
 
+## Resurrect in place
+
+Before releasing your spirit, check `death-state` or run `self-res`.
+If the realm offers a spell, the preview returns `available` with
+`self_res_spell_id`. Use that exact ID to confirm. For example, a
+Soulstone can offer spell 3026.
+
+```text
+self-res
+self-res 3026
+```
+
+`self_res_result` reports `spell_changed` for a different offer,
+`unavailable` for no offer, or `ghost` after release. None of those
+states sends a resurrection request. The client checks the ID locally.
+The realm chooses the current spell when it processes the request.
+Only a return to life confirms `resurrected`. After `unconfirmed`,
+inspect `death-state` before deciding how to proceed.
+
+On an isolated realm, an operator applied Soulstone and set up a death.
+An ordinary character saw spell 3026, rejected a mismatched ID, then
+revived at the same position with 89,446 of 149,077 health. A second
+character could neither use the spell as a ghost nor request it on
+a later death without a Soulstone.
+
 ## Return to a graveyard
 
 If you get stuck as a ghost, use `graveyard-return`. The realm picks a
@@ -67,7 +93,8 @@ An ordinary character released, walked 36.76 yards and requested a return.
 The realm selected a different graveyard. The distance to the body went
 from 332.18 to 576.51 yards. After relogging as a ghost, a second walk
 and return succeeded in Elwynn Forest. Repeating the command there also
-confirmed the same graveyard.
+confirmed the same graveyard. The character walked back to the body
+and reclaimed it at 29.60 yards after another login.
 
 ## Battleground resurrection
 
