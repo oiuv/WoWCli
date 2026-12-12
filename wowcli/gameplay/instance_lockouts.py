@@ -96,13 +96,13 @@ class InstanceLockouts:
         remaining = max(0, int((self.deadline - time.monotonic()) * 1000))
         return dict(self.warning, remaining_ms=remaining, status="pending" if remaining else "expired")
 
-    def _request(self, world):
+    def _request(self, world, timeout=5):
         self.rows = None
         world.send_packet(REQUEST, b"")
-        world.play._wait(lambda: self.rows is not None, 5)
+        world.play._wait(lambda: self.rows is not None, timeout)
         return self.rows
 
-    def current_progress(self, world, difficulty_id):
+    def current_progress(self, world, difficulty_id, *, timeout=5):
         """Read the active instance's authoritative encounter mask when available."""
         if difficulty_id is None:
             return {"status": "difficulty_unconfirmed"}
@@ -116,7 +116,7 @@ class InstanceLockouts:
             return {"status": "confirmed", "source": "instance_lock_warning", "encounter_mask": mask,
                     "completed_encounters": describe_encounter_mask(world.client_catalog, map_id, difficulty_id, mask)}
 
-        rows = self._request(world)
+        rows = self._request(world, timeout)
         if rows is None:
             return {"status": "lockouts_unconfirmed"}
         # The realm only admits a permanently bound character to that save

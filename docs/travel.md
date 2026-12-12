@@ -14,11 +14,13 @@ identifies teleport effects with a database destination. Ground movement uses
 the extracted `mmaps/`. Re-export an existing bundle to add the latest portal
 objects and dialogue routes.
 
-`travel-route MAP_ID [X,Y,Z]` returns a route without moving. It prefers fewer
+`travel-route MAP_ID [X,Y,Z|checkpoint]` returns a route without moving. It prefers fewer
 map crossings, then a shorter estimated trip. The estimate includes ground
-approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z]`
+approaches and, for scheduled transports, the wait and ride. `travel-to MAP_ID [X,Y,Z|checkpoint]`
 follows the route and recalculates after each leg. Give X, Y and Z as one
 comma-separated argument to walk to a point on the destination map.
+Inside the [Bastion of Twilight](#bastion-of-twilight-checkpoints), use
+`671 checkpoint` to select the last unlocked boss room.
 For a destination on the current map, the planner compares the estimated
 walk to trips on supported local transports, including the estimated wait.
 A route that stays on the current map can combine walking and a sailing.
@@ -404,6 +406,36 @@ Three ordinary characters entered from Deepholm on an isolated realm.
 One tested the locked entrance. The other two used prepared normal and
 heroic saves and received a same-map teleport in both directions. The
 test disabled creature aggro to isolate navigation.
+
+### Bastion of Twilight checkpoints
+
+Inside the entrance hall on map 671, use `travel-route 671 checkpoint`
+to preview the most advanced available landing without moving. Use
+`travel-to 671 checkpoint` to walk to a visible Twilight Portal (51551)
+and take it. An ordinary coordinate route inside the raid can use the
+same shortcut. The four portals share a destination, which the realm
+selects when you click.
+
+| Last boss defeated | Encounter ID | Landing in AreaTrigger.dbc |
+| --- | --- | --- |
+| Halfus Wyrmbreaker | 1030 | 6437 |
+| Theralion and Valiona | 1032 | 6442 |
+| Ascendant Council | 1028 | 6626 |
+| Cho'gall | 1029 | 6444 |
+
+Read `checkpoint.source` to distinguish a lockout or a pending lock
+warning from a defeat observed during this visit. A confirmed empty
+mask gives `checkpoint_locked`. If there is no matching lockout or
+observed kill, expect `checkpoint_unconfirmed`. A missing clickable
+portal gives `portal_unavailable`. Check `legs[].arrival` when the
+realm sends the player elsewhere (`unexpected_arrival`).
+
+Four ordinary characters tested the entrance and all four landings in
+10-player normal raids on an isolated realm. Each save included the
+completed encounters, boss states and respawn timers. Omitting the
+timers in a separate test let Valiona reset the encounter on load.
+The lockout still listed the twins, and the client reported the
+unexpected landing at Halfus.
 
 ### Firelands portals
 

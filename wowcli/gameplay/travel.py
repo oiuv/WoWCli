@@ -10,7 +10,7 @@ import time
 from wowcli import portal_visibility
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import game_error, gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
+from wowcli.gameplay import bastion, game_error, gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
@@ -210,7 +210,8 @@ def _player_edges(world, edges):
             if edge is None:
                 continue
         elif isinstance(edge, CreaturePortal) and edge.spawn_id is None:
-            if edge.source_map != world.map_id or not _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG):
+            flag = NPC_SPELLCLICK_FLAG if edge.interaction == "spellclick" else NPC_GOSSIP_FLAG
+            if edge.source_map != world.map_id or not _visible_interactive(world.play, edge, "unit", flag):
                 continue
         yield edge
 
@@ -847,7 +848,7 @@ def available_edges(catalog, race=None, *, include_same_map=False):
 
 
 def execute(world, verb, args):
-    usage = f"usage: {verb} MAP_ID [X,Y,Z]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
+    usage = f"usage: {verb} MAP_ID [X,Y,Z|checkpoint]" + (" [timeout=SECONDS]" if verb == "travel-to" else "")
     positional = list(args)
     timeout = None
     if positional and verb == "travel-to" and positional[-1].startswith("timeout="):
@@ -855,7 +856,10 @@ def execute(world, verb, args):
     if (len(positional) not in (1, 2) or not positional[0].isdecimal()
             or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
         raise ValueError(usage)
-    destination = tuple(map(float, positional[1].split(","))) if len(positional) == 2 else None
+    checkpoint = positional[1:] == ["checkpoint"]
+    if checkpoint and int(positional[0]) != bastion.MAP_ID:
+        raise ValueError("checkpoint requires the Bastion of Twilight (map 671)")
+    destination = tuple(map(float, positional[1].split(","))) if len(positional) == 2 and not checkpoint else None
     if destination is not None and (len(destination) != 3 or not all(math.isfinite(point) for point in destination)):
         raise ValueError(usage)
     target_map = int(positional[0])
@@ -872,6 +876,23 @@ def execute(world, verb, args):
         emit_data(world, event, dict(result, status="portal_data_unavailable"))
         return
 
+    budget = TravelDeadline(timeout)
+    if checkpoint or (world.map_id == target_map == bastion.MAP_ID and destination is not None
+                      and world.play.objects_of(bastion.PORTAL, ("unit",))):
+        info = bastion.checkpoint(world, budget.remaining)
+        if checkpoint or info["status"] in ("context_changed", "timed_out"):
+            result["checkpoint"] = info
+            if info["status"] != "available":
+                emit_data(world, event, dict(result, status=info["status"]))
+                return
+            destination = result["destination"] = info["destination"]
+        if info["status"] == "available":
+            portals = bastion.portals(world, info["destination"], NPC_SPELLCLICK_FLAG)
+            if checkpoint and not portals and math.dist(world.pos, destination) > CHECKPOINT_ARRIVAL_RADIUS:
+                emit_data(world, event, dict(result, status="portal_unavailable"))
+                return
+            edges.extend(portals)
+
     if verb == "travel-route":
         route = plan_ground_route(world, edges, target_map, destination)
         legs = [describe_leg(edge) for edge in route or ()]
@@ -879,13 +900,11 @@ def execute(world, verb, args):
                       legs=legs, portals=[leg for leg in legs if leg["kind"] != "transport"])
         if route is not None:
             result.update(_route_failure(world, route, target_map, destination))
-            budget = TravelDeadline(None)
             budget.include(route)
             result["timeout_seconds"] = budget.seconds
     elif world.play.is_dead() or world.play.on_taxi() or world.on_transport or world.play.vehicle:
         result.update(status="character_unavailable")
     else:
-        budget = TravelDeadline(timeout)
         result.update(follow_route(world, edges, target_map, destination, budget),
                       map_id=world.map_id, position=world.pos, timeout_seconds=budget.seconds)
     if verb == "travel-to":

@@ -273,7 +273,7 @@ verb in `wowcli/cli.py`.
 | Waiting and control | `wait-for group members=N \| map=ID \| evt=KIND [timeout=S]`, `wait-for-server-pos NAME x,y,z [tol=] [timeout=]`, `wait-file PATH [timeout=S]`, `soap COMMAND...` |
 | Targeting and group | `select`, `target GUID`, `group-state`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, `difficulty normal\|heroic`, `raid-difficulty [10-normal\|25-normal\|10-heroic\|25-heroic]`, `raid`, `icon`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
 | Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/challenge-mode.md) |
-| Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. [Travel guide](docs/travel.md) |
+| Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. In the Bastion of Twilight use `671 checkpoint` in place of the map and coordinates. [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
 | Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID\|npc=ENTRY [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport) and [shipboard quests](docs/travel.md#visiting-captain-ellis-on-the-sister-mercy) |
 | Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |

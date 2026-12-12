@@ -112,7 +112,7 @@ class InstanceProgressTests(unittest.TestCase):
         world = self.world
         world.map_id, world.party.group = 409, None
 
-        def arriving(_):
+        def arriving(_, timeout):
             world.map_id = 389
             world.instance_progress.reset()
             return [{"map_id": 409, "difficulty_id": 9, "instance_guid": "12345", "reset_seconds": 1200,
