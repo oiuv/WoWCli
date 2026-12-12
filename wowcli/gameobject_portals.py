@@ -82,6 +82,7 @@ class LocalDevice(NamedTuple):
     script: str = ""
     landing: tuple[float, float, float] | None = None
     allow_cross_map: bool = False
+    required_faction: str | None = None
 
     def accepts(self, source, spell, target):
         return self.spell == spell and (self.allow_cross_map if source != target else source == self.map_id)
@@ -119,6 +120,9 @@ LOCAL_DEVICES = {
     # Pandaria
     215766: LocalDevice(870, 22, 131469),
     215834: LocalDevice(870, 22, 131603),
+    # From the faction ships on the Isle of Thunder.
+    218837: LocalDevice(1064, 22, 139553, required_faction="alliance"),
+    218839: LocalDevice(1064, 22, 139556, required_faction="horde"),
     223664: LocalDevice(1136, 10, 149407),
 }
 
@@ -131,6 +135,9 @@ OBJECT_QUESTS = {
     # The garrison's detection auras (65053 / 65497) require The Storm Gathers.
     218462: (32680, ("rewarded",)),
     218463: (32681, ("rewarded",)),
+    # Both shipboard devices disappear when the assault opens the base.
+    218837: (32644, ("none", "incomplete")),
+    218839: (32212, ("none", "incomplete")),
 }
 
 # Phased return portals. The same Alliance template appears aboard ship

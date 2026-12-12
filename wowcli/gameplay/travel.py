@@ -203,18 +203,26 @@ def _blocked_gate_keys(world, edges, target_map, destination):
     return blocked
 
 
+def _player_edges(world, edges):
+    for edge in edges:
+        if isinstance(edge, GameObjectPortal):
+            edge = edge.for_player(world.play)
+            if edge is None:
+                continue
+        elif isinstance(edge, CreaturePortal) and edge.spawn_id is None:
+            if edge.source_map != world.map_id or not _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG):
+                continue
+        yield edge
+
+
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
+    edges = list(_player_edges(world, edges))
     blocked = _blocked_gate_keys(world, edges, target_map, destination)
     retrying = bool(excluded)
     if blocked:
         excluded = blocked.union(excluded)
     source = world.pos
-    edges = [
-        edge.for_player(world.play) if isinstance(edge, GameObjectPortal) and edge.landing else edge
-        for edge in edges if not isinstance(edge, CreaturePortal) or edge.spawn_id is not None
-        or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))
-    ]
     args = edges, world.map_id, source, target_map, destination, excluded
     if world.map_id != target_map or destination is None or len(destination) != 3:
         route = plan_route(*args)

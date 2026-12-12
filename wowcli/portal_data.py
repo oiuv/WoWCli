@@ -73,6 +73,10 @@ class GameObjectPortal:
     landing: QuestLanding | None = None
 
     def for_player(self, play):
+        # Gates available before a quest disappear with the old phase.
+        # They cannot be unlocked by completing another prerequisite.
+        if "none" in self.quest_states and play.quest_status(self.required_quest) not in self.quest_states:
+            return None
         if self.landing is None:
             return self
         point = self.landing.for_status(play.quest_status(self.landing.quest))
@@ -164,6 +168,7 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
     for row in rows:
         spell, map_id = row["spell_id"], row["map_id"]
         link = FORCED_PORTALS.get((map_id, row["entry"]))
+        device = LOCAL_DEVICES.get(row["entry"])
         teleport = row.get("teleport_spell_id")
         if link:
             if (spell, teleport) != (link.cast_spell, link.teleport_spell) or (spell, teleport) not in force_casts:
@@ -179,7 +184,7 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         if link:
             if target_map != link.target_map or (link.landing and destination != link.landing.ship):
                 continue
-        elif device := LOCAL_DEVICES.get(row["entry"]):
+        elif device:
             if not device.accepts(map_id, spell, target_map):
                 continue
             destination = device.landing or destination
@@ -197,7 +202,7 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
             quest, states = OBJECT_QUESTS.get(row["entry"], (None, ()))
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
                                tuple(row["entrance"]), target_map, destination, quest, states, level, teleport,
-                               required_faction=link.required_faction if link else None,
+                               required_faction=getattr(link or device, "required_faction", None),
                                landing=link.landing if link else None)
 
 

@@ -1507,6 +1507,25 @@ the garrison portals were unavailable before turn-in. The second pair
 used saved assault rewards in the test database to verify the later
 landings and return trips. The assault scenarios were not played through.
 
+### From the ships to the shore
+
+Before completing the faction assault, supply the landing coordinates to
+go straight from the Shado-Pan Garrison to shore. The first leg crosses
+maps to the ship. The character walks on deck to a teleporter and takes
+a second leg within map 1064. The same commands also work on board.
+
+| Faction | Destination | Command |
+| --- | --- | --- |
+| Alliance | Za'Tual | `travel-to 1064 5839.8,6348.69,1.7397` |
+| Horde | Court of Bones | `travel-to 1064 6691.65,6286.9,1.5266` |
+
+Use `travel-route` with the same arguments to inspect the legs. Both
+trips from the garrison were tested on an isolated realm, including
+the two alternative Horde devices on deck. These ship-to-shore links are
+one-way. After the assault, the planner skips the old ship
+and starts the walk from the faction base. The shore devices for
+returning to the ships were invisible in both story phases.
+
 ## Live check
 
 Two ordinary players accepted The Storm Gathers at their faction's NPC

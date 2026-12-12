@@ -183,6 +183,45 @@ class ForcedPortalTests(unittest.TestCase):
             self.assertEqual(travel.plan_ground_route(world, [ship, base], 870, base.destination), [goal])
             self.assertIsNone(travel.plan_ground_route(world, [ship, base], 870, None, {goal.key}))
 
+    def test_island_ship_to_shore_transfers_use_only_friendly_active_ships(self):
+        for entry, cast, spell, race, quest, point in (
+            (218837, 138024, 139553, 1, 32644, (5839.8, 6348.69, 1.7397)),
+            (218839, 138022, 139556, 2, 32212, (6691.65, 6286.9, 1.5266)),
+        ):
+            rows = objects(entry, 1064, spell, spell, 1064)
+            rows[0]["targets"][0]["destination"] = point
+            portal, = load(rows, cast, spell)
+            self.assertIsNone(portal.teleport_spell_id)
+            self.assertEqual(portal.required_quest, quest)
+            self.assertEqual(portal.quest_states, ("none", "incomplete"))
+            self.assertFalse(objects(entry, 1126, spell, spell, 1064))
+            self.assertFalse(objects(entry, 1064, spell, spell, 870))
+            self.assertFalse(objects(entry, 1064, spell, spell, 1064, party=1))
+            self.assertFalse(load(rows, cast, spell, landing_effect=77))
+            catalog = SimpleNamespace(travel_portals=[portal], transport_routes=[])
+            self.assertEqual(travel.available_edges(catalog, race, include_same_map=True), [portal])
+            self.assertFalse(travel.available_edges(catalog, 3 - race, include_same_map=True))
+            for status in ("none", "incomplete", "complete", "rewarded"):
+                world = SimpleNamespace(play=SimpleNamespace(quest_status=lambda q: status))
+                self.assertEqual(travel._missing_quests(world, portal), status in ("complete", "rewarded"))
+
+    def test_garrison_to_shore_plans_a_crossing_and_a_short_deck_walk(self):
+        start, = load(self.isle_rows(218463, 138024, 138023), 138024, 138023)
+        shore, = load(objects(218837, 1064, 139553, 139553, 1064), 138024, 139553)
+        shore = replace(shore, spawn_id=546864, entrance=(5683.5, 6212.47, 12.8678),
+                        destination=(5839.8, 6348.69, 1.7397))
+        states = {32681: "rewarded", 32644: "none"}
+        world = SimpleNamespace(pos=start.entrance, map_id=870, play=SimpleNamespace(quest_status=states.get))
+        self.assertEqual(travel.plan_ground_route(world, [start, shore], 1064, shore.destination), [start, shore])
+        self.assertEqual(travel.plan_ground_route(world, [start, shore], 1064, None), [start])
+        for status in ("complete", "rewarded"):
+            states[32644] = status
+            leg, = travel.plan_ground_route(world, [start, shore], 1064, shore.destination)
+            self.assertEqual(leg.destination, start.landing.base)
+            world.map_id, world.pos = 1064, leg.destination
+            self.assertEqual(travel.plan_ground_route(world, [shore], 1064, shore.destination), [])
+            world.map_id, world.pos = 870, start.entrance
+
     def test_unrelated_or_incomplete_spell_sequences_are_not_routes(self):
         params = 212558, 870, 122716, 122717, 870
         rows = objects(*params)
