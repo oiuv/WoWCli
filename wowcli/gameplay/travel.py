@@ -512,6 +512,17 @@ def _approach_interactive(world, portal, kind, remaining, *, stop_at_contact=Fal
         if outcome != "ok" and not in_contact() and math.dist(world.pos, goal()) > INTERACTION_RANGE:
             return None, {"status": _walk_failure(play, outcome, remaining)}
     obj = visible()
+    if obj is None and kind == "unit" and portal.source_map == 1136 and portal.entry == 73536:
+        # Both portals share one event. On grid load the script reveals
+        # them after 1.5 seconds. Do not walk across the boss room if hidden.
+        play._wait(lambda: visible() or changed_maps() or play.is_dead(), min(2.0, remaining()))
+        if changed_maps():
+            return None, {"status": "unexpected_arrival", "arrival": play.teleport_arrival}
+        if play.is_dead():
+            return None, {"status": "character_unavailable"}
+        obj = visible()
+        if obj is None and remaining():
+            return None, {"status": "portal_unavailable", "unlock_event": "sha_of_pride_aftermath"}
     if not remaining():
         return None, {"status": "timed_out"}
     if obj is None or math.dist(world.pos, obj.position()) > contact_range(obj):
@@ -543,7 +554,7 @@ def _cross_click(world, portal, remaining):
     if not creature:
         world.gameobject_use(obj.guid)
     elif portal.interaction == "spellclick" or click_ride:
-        if click_ride and not obj.npc_flags & NPC_SPELLCLICK_FLAG:
+        if (click_ride or portal.activation_spell is not None) and not obj.npc_flags & NPC_SPELLCLICK_FLAG:
             return {"status": "portal_locked"}
         if flight:
             return taxi_ride.take_flight(world, portal, obj.guid, remaining)
@@ -705,8 +716,12 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         status = outcome["status"]
         if outcome.get("alternate_landing"):
             excluded.add(edge.key)
-        if outcome.get("interaction_blocks") and _direct_landing(edge, target_map, routing_destination):
-            return dict(report, **outcome, blocked_leg=leg)
+        if outcome.get("unlock_event"):
+            excluded.update(other.key for other in edges if isinstance(other, CreaturePortal)
+                            and other.source_map == edge.source_map and other.entry == edge.entry)
+        if outcome.get("interaction_blocks") or outcome.get("unlock_event"):
+            if _direct_landing(edge, target_map, routing_destination):
+                return dict(report, **outcome, blocked_leg=leg)
         if status in {"entrance_unreachable", "portal_unavailable", "portal_locked", "gossip_option_unavailable"}:
             excluded.add(edge.key)
             if isinstance(edge, (GameObjectPortal, CreaturePortal)):

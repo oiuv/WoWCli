@@ -698,6 +698,21 @@ character in 25-player normal started about 20 yards from object
 the same-map landing for spell `149407`. The return is usable before
 the forward portals open. An uncleared vault can still be dangerous.
 
+To reach the docks from the vault, run `travel-to 1136 1440.35,-5016.03,12.09`.
+The two portals (`73536`, spell `148032`) share the event after the Sha
+of Pride encounter. The instance script can take 1.5 seconds to show
+them. At the entrance, WoWCli allows up to two seconds within your
+travel budget. If the portal is still hidden, an explicit trip to the
+docks returns `portal_unavailable` with
+`unlock_event=sha_of_pride_aftermath`. This identifies the event to
+check. The client cannot read its completion state.
+
+In an isolated 10-player normal save prepared with the event complete,
+two characters took different spawns (`559525` and `559902`) and both
+returned using the dock portal. In a separate 25-player normal save
+before the event, the character stayed at the first entrance without
+clicking or walking across the room to try the other one.
+
 ### Naxxramas return portals and orbs
 
 In a cleared wing, use the landing in the central hub. Each of the four

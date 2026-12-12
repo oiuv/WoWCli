@@ -218,7 +218,11 @@ def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *
         raise ValueError(f"invalid gossip portal row in {FILENAME}") from exc
     try:
         for interaction in ("spellclick", "gossip_hello", "vehicle_ride", "spell_area"):
-            portals.extend(load_creature_portals(data.get(interaction, ()), interaction))
+            for portal in load_creature_portals(data.get(interaction, ()), interaction):
+                if interaction == "spellclick" and portal.activation_spell is not None:
+                    if (portal.activation_spell, 0) not in teleport_effects:
+                        continue
+                portals.append(portal)
         if flight_lookup and (rides := data.get("taxi_ride")):
             flights = flight_lookup({row["activation_spell"] for row in rides})
             portals.extend(load_taxi_rides(rides, flights))

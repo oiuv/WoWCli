@@ -349,6 +349,67 @@ class CreaturePortalTests(unittest.TestCase):
             (341048, 54367, (362.498, -97.7795, 78.3288), (-359.944, 206.012, 52.32)),
         ))
 
+    def test_siege_dock_portals_require_script_click_target_and_client_teleport(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        template = [0] * 82
+        script = "npc_siege_of_orgrimmar_portal_to_galakras"
+        template[0], template[8], template[80] = 73536, "Portal to Orgrimmar", script
+        base = [sql("creature_template", template)]
+        for spawn, x, override in ((559525, 691, ""), (559902, 785, ""), (1, 691, "other")):
+            row = [0] * 30
+            row[:6], row[11:14], row[27] = [spawn, 73536, 1136, 0, 0, 24], (x, 1150, 356), override
+            base.append(sql("creature", row))
+
+        def export(spell=148032, flags=3, map_id=1136, effect=0):
+            return export_creature_portals(base + [
+                sql("npc_spellclick_spells", [73536, spell, flags, 0]),
+                sql("spell_target_position", [148032, effect, map_id, 1440, -5016, 12, 1.65]),
+            ])["spellclick"]
+
+        for changes in (dict(spell=1), dict(flags=1), dict(map_id=1), dict(effect=1)):
+            self.assertEqual(export(**changes), [])
+        rows = export()
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            data = {"build": 18414, "portals": [], "spellclick": rows}
+            (folder / FILENAME).write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(load_portals(folder, ()), [])
+            portals = load_portals(folder, (), {(148032, 0)})
+        self.assertEqual([p.spawn_id for p in portals], [559525, 559902])
+        for portal in portals:
+            self.assertEqual(portal.activation_spell, 148032)
+            self.assertEqual(portal.destination, (1440, -5016, 12))
+            self.assertEqual(travel.describe_leg(portal)["spell_id"], 148032)
+
+    def test_siege_hidden_portal_waits_for_spawn_and_skips_its_shared_unlock(self):
+        start, landing = (0, 0, 0), (1000, 0, 0)
+        pair = [CreaturePortal(i, 73536, "Dock", 1136, point, landing, "spellclick", activation_spell=148032)
+                for i, point in enumerate((start, (90, 0, 0)), 1)]
+        play = SimpleNamespace(nearest=Mock(return_value=None), walk_to=Mock(), _wait=Mock(),
+                               is_dead=lambda: False, pending_worldport=None, teleport_arrival=None,
+                               transfer_aborts={}, run_speed=lambda: 7, nav_path=lambda a, b, **kw: ([a, b], "ok"))
+        world = SimpleNamespace(pos=start, map_id=1136, play=play, spellclick=Mock())
+        result = travel.follow_route(world, pair, 1136, landing, travel.TravelDeadline(10))
+        self.assertEqual(result["status"], "portal_unavailable")
+        self.assertEqual(result["unlock_event"], "sha_of_pride_aftermath")
+        self.assertEqual(result["blocked_leg"]["spawn_id"], 1)
+        self.assertEqual(len(result["legs"]), 1)
+        play.walk_to.assert_not_called()
+        world.spellclick.assert_not_called()
+        self.assertEqual(play._wait.call_args.args[1], 2.0)
+
+        obj = SimpleNamespace(guid=33, npc_flags=travel.NPC_SPELLCLICK_FLAG, position=lambda: start)
+        play._wait.side_effect = lambda predicate, seconds: setattr(play.nearest, "return_value", obj)
+        arrival = {"kind": "same_map", "map_id": 1136, "position": landing}
+        world.spellclick.side_effect = lambda guid: setattr(play, "teleport_arrival", arrival)
+        self.assertEqual(travel._cross_click(world, pair[0], lambda: 6)["status"], "arrived")
+        world.spellclick.assert_called_once_with(33)
+        obj.npc_flags = 0
+        self.assertEqual(travel._cross_click(world, pair[0], lambda: 6)["status"], "portal_locked")
+        world.spellclick.assert_called_once_with(33)
+
     def test_firelands_event_uses_gossip_and_distinguishes_the_two_platforms(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
