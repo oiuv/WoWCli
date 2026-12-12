@@ -34,6 +34,38 @@ When `data/dbc/AreaTrigger.dbc` is available, normal walking reports entering an
 area triggers to the realm. A quest POI indicates the area to explore. Walk through the
 actual trigger and check the quest log for progress.
 
+## Find quest turn-ins
+
+`quest-turnins` queries every quest in your log. Supply up to 50 quest
+IDs to check specific quests, including ones you have not yet accepted.
+The output keeps the first occurrence of each requested ID.
+
+```text
+quest-turnins
+quest-turnins 123 26353
+quest-offer 240 123
+quest-offer 35 26353 go=1
+```
+
+Each row in `quest_turnins.quests` includes the character's quest
+`status` and the possible `targets` listed by the realm. For a `unit`
+use its entry with `quest-offer`. For a `go` add `go=1`. A target's
+`visible` list contains the observed instances with GUIDs, coordinates
+and distances, nearest first. An empty list means the target is out of
+view or has no known position. Use `quest-poi` to look for a turn-in
+marker. An empty `targets` list means the reply listed no recipient.
+
+Finding a target does not open a dialog or guarantee eligibility.
+For a completed quest, approach the target and check `quest-offer`
+before claiming a reward.
+
+An ordinary character on an isolated 18414 realm queried four completed
+quests. Quest 123 listed Marshal Dughan and Marshal McCree. Only Dughan
+was in view in Goldshire. The character opened the reward previews at
+Dughan (240) and at the Captain's Footlocker (35) in Westfall. A separate
+query for quest 27675 returned six possible NPCs. The realm sent two
+zero bytes when no requested quest had a listed recipient.
+
 ## Accept a quest
 
 Use `accept GIVER_ENTRY QUEST_ID` for an NPC or `accept-go OBJECT_ENTRY QUEST_ID`

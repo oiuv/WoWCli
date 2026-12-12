@@ -3,6 +3,7 @@
 import math
 import struct
 
+from wowcli.gameplay import quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.session import emit_data
 
@@ -14,7 +15,7 @@ QUEST_LIST = 0x02D4
 QUEST_STATUS_QUERY, QUEST_STATUS_REPLY = 0x02F1, 0x06CE
 QUEST_POI_QUERY, QUEST_POI_REPLY = 0x10C2, 0x067F
 AVAILABLE, TURN_IN, IN_PROGRESS = 0x0994, 0x3648, 0x0020
-COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go"}
+COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go", "quest-turnins"}
 
 
 def _read_text(reader, length):
@@ -261,7 +262,7 @@ def decode_poi(reader):
 
 DECODERS = {
     CREATURE_REPLY: decode_creature, GAME_OBJECT_REPLY: decode_game_object,
-    QUEST_LIST: decode_giver_list,
+    QUEST_LIST: decode_giver_list, quest_turnins.REPLY: quest_turnins.decode,
     QUEST_REPLY: decode_quest, QUEST_POI_REPLY: decode_poi,
 }
 
@@ -272,6 +273,7 @@ class QuestDiscovery:
         self.game_objects = {}
         self.quests = {}
         self.pois = {}
+        self.turnins = None
         self.menu = None
         self.catalog = catalog
 
@@ -283,21 +285,33 @@ class QuestDiscovery:
             self.game_objects[result["entry"]] = result
         elif op == QUEST_REPLY:
             self.quests[result["quest"]] = result
+        elif op == quest_turnins.REPLY:
+            self.turnins = result
         elif op == QUEST_LIST:
             self.menu = result
         else:
             self.pois.update(result)
 
+    def prime_givers(self, world, entries):
+        pending = []
+        for kind, entry in entries:
+            cache = self.creatures if kind == "unit" else self.game_objects
+            if entry in cache:
+                continue
+            pending.append((cache, entry))
+            if kind == "unit":
+                world.send_packet(CREATURE_QUERY, struct.pack("<I", entry))
+            else:
+                world.send_packet(GAME_OBJECT_QUERY, struct.pack("<I", entry) + b"\x00")
+        if pending:
+            world.play._wait(lambda: all(entry in cache for cache, entry in pending), 4.0)
+
     def creature(self, world, entry):
-        if entry not in self.creatures:
-            world.send_packet(CREATURE_QUERY, struct.pack("<I", entry))
-            world.play._wait(lambda: entry in self.creatures, 4.0)
+        self.prime_givers(world, [("unit", entry)])
         return self.creatures.get(entry)
 
     def game_object(self, world, entry):
-        if entry not in self.game_objects:
-            world.send_packet(GAME_OBJECT_QUERY, struct.pack("<I", entry) + b"\x00")
-            world.play._wait(lambda: entry in self.game_objects, 4.0)
+        self.prime_givers(world, [("go", entry)])
         return self.game_objects.get(entry)
 
     def prime_quests(self, world, quests):
@@ -435,6 +449,8 @@ class QuestDiscovery:
             if not 0 < quest_id <= 0xFFFFFFFF:
                 raise ValueError("quest ID is out of range")
             data = self.go(world, writer, navigation, quest_id, objective_index)
+        elif command == "quest-turnins":
+            data = quest_turnins.query(world, self, args)
         elif command == "quest-nearby":
             if len(args) > 1:
                 raise ValueError("usage: quest-nearby [RADIUS]")
