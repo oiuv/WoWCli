@@ -84,6 +84,47 @@ class ProfessionTests(unittest.TestCase):
         self.assertEqual(professions.unlearn(world, 0, skill, True)["status"], "unconfirmed")
         world.send_packet.assert_called_once()
 
+    def test_unlearn_specialty_previews_only_its_own_known_recipes(self):
+        world = Mock()
+        world.client_catalog.lookup.side_effect = lambda _kind, sid: {"name": str(sid)}
+        world.play.spellbook_seen = True
+        world.play.known_spells = {20219, 12895, 3918, 28675, 12715}
+        skills = [{"skill_id": 202}, {"skill_id": 171}]
+        result = professions.unlearn_specialty(world, skills, 20219, False)
+        self.assertEqual(result["command"], "profession-spec-unlearn 20219 confirm=1")
+        self.assertEqual(result["affected_recipes"], [{"spell_id": 12895, "name": "12895"}])
+        for sid in (0, 202, 20222, 28672, 9787):
+            with self.assertRaises(ValueError):
+                professions.unlearn_specialty(world, skills, sid, True)
+        with self.assertRaises(ValueError):
+            professions.execute(world, 0, "profession-spec-unlearn", ["20219", "confirm=0"])
+        world.send_packet.assert_not_called()
+
+        def wait(check, _timeout):
+            world.play.known_spells.remove(20219)
+            self.assertFalse(check())
+            world.play.known_spells.remove(12895)
+            return check()
+
+        world.play._wait.side_effect = wait
+        result = professions.unlearn_specialty(world, skills, 20219, True)
+        world.send_packet.assert_called_once_with(0x1841, bytes([0]))
+        self.assertEqual(result["status"], "unlearned")
+        self.assertEqual(result["observed_removed_recipe_ids"], [12895])
+
+    def test_unlearn_specialty_uses_realm_indices_and_needs_spellbook_confirmation(self):
+        for i, sid in enumerate((20219, 20222, 28677, 28675, 28672)):
+            world = Mock()
+            world.play.spellbook_seen = True
+            world.play.known_spells = {sid}
+            world.play._wait.return_value = False
+            world.client_catalog.lookup.return_value = None
+            skills = [{"skill_id": 202 if i < 2 else 171}]
+            result = professions.unlearn_specialty(world, skills, sid, True)
+            self.assertEqual(result["status"], "unconfirmed")
+            self.assertFalse(result["specialty_removed"])
+            world.send_packet.assert_called_once_with(0x1841, bytes([i]))
+
     def test_craft_confirms_each_product_before_sending_the_next_cast(self):
         recipe = {"spell_id": 3275, "product_item_ids": [1251],
                   "materials": [{"item_id": 2589, "required_count": 1}]}

@@ -9,6 +9,23 @@ SPECIALIZATIONS = {
     202: (20219, 20222),                    # Engineering
 }
 
+# CMSG_UNLEARN_SPECIALIZATION uses a one-byte index unrelated to the spell
+# or profession IDs. SkillHandler.cpp also clears one quest per specialty.
+UNLEARN_SPECIALIZATIONS = {
+    # spell -> (index, profession, quest)
+    20219: (0, 202, 29477),
+    20222: (1, 202, 29475),
+    28677: (2, 171, 29481),
+    28675: (3, 171, 29067),
+    28672: (4, 171, 29482),
+}
+SPECIALTY_RECIPES = {
+    20219: {12759, 12895, 12897, 12899, 12902, 12903, 12905, 12906, 12907, 23096, 23129,
+            23489, 30568, 30569, 30570, 30574, 30575, 36955, 56473, 95705},
+    20222: {8895, 12715, 12716, 12717, 12718, 12754, 12755, 12758, 12760, 12908, 13240,
+            23078, 23486, 30558, 30560, 30563, 30565, 30566, 36954, 56514, 95707},
+}
+
 # spell_generic.cpp research handlers. Normal Alchemy crafting can also
 # discover recipes through the Discovery spell mechanic.
 RESEARCH_SPELLS = {

@@ -7,12 +7,14 @@ from wowcli.gameplay.inventory import carried_counts
 from wowcli.session import emit_data
 
 
-COMMANDS = {"professions", "profession-unlearn", "profession-recipes", "profession-specializations", "craft"}
+COMMANDS = {"professions", "profession-unlearn", "profession-recipes", "profession-specializations",
+            "profession-spec-unlearn", "craft"}
 PRIMARY = 11
 SECONDARY = 9
 # SkillLine category 9 also contains riding and racial traits.
 SECONDARY_SKILLS = {129, 185, 356, 794, *range(975, 981)}
 UNLEARN_SKILL = 0x0268
+UNLEARN_SPECIALIZATION = 0x1841
 SPELL_FAILED_NOT_READY = 70
 _SKILL_WORDS = 64
 _SKILL_TIER = 64
@@ -57,6 +59,8 @@ def specializations(world, skills):
             spell = catalog.lookup("spell", spell_id)
             options.append({"spell_id": spell_id, "name": spell["name"] if spell else None,
                             "active": spell_id in known})
+            if spell_id in known and spell_id in profession_data.UNLEARN_SPECIALIZATIONS:
+                options[-1]["unlearn_preview"] = f"profession-spec-unlearn {spell_id}"
         if options:
             rows.append({"skill": skill, "specializations": options})
     return {"spellbook_received": world.play.spellbook_seen, "professions": rows}
@@ -85,6 +89,38 @@ def unlearn(world, base, skill, confirm):
     confirmed = world.play._wait(removed, 5.0)
     return dict(result, status="unlearned" if confirmed else "unconfirmed",
                 observed_removed_recipes=sum(s not in world.play.known_spells for s in recipe_ids))
+
+
+def unlearn_specialty(world, skills, spell_id, confirm):
+    if spell_id not in profession_data.UNLEARN_SPECIALIZATIONS:
+        raise ValueError("choose a supported spell ID from profession-specializations")
+    if not world.play.spellbook_seen:
+        raise ValueError("wait for the spellbook")
+    index, skill_id, quest = profession_data.UNLEARN_SPECIALIZATIONS[spell_id]
+    skill = next((row for row in skills if row["skill_id"] == skill_id), None)
+    known = world.play.known_spells
+    if not skill or spell_id not in known:
+        raise ValueError("the selected profession specialization is not active")
+
+    def describe(sid):
+        spell = world.client_catalog.lookup("spell", sid)
+        return {"spell_id": sid, "name": spell["name"] if spell else None}
+
+    recipes = known.intersection(profession_data.SPECIALTY_RECIPES.get(spell_id, ()))
+    result = {"skill": skill, "specialization": describe(spell_id), "reset_quest_id": quest,
+              "affected_recipes": [describe(sid) for sid in sorted(recipes)]}
+    if not confirm:
+        return dict(result, status="preview", command=f"profession-spec-unlearn {spell_id} confirm=1")
+
+    def removed():
+        return (world.play.spellbook_seen and spell_id not in world.play.known_spells
+                and recipes.isdisjoint(world.play.known_spells))
+
+    world.send_packet(UNLEARN_SPECIALIZATION, bytes([index]))
+    confirmed = world.play._wait(removed, 5.0)
+    return dict(result, status="unlearned" if confirmed else "unconfirmed",
+                specialty_removed=spell_id not in world.play.known_spells,
+                observed_removed_recipe_ids=sorted(recipes.difference(world.play.known_spells)))
 
 
 def _cooldown(world, spell_id):
@@ -173,8 +209,10 @@ def execute(world, base, command, args):
         raise ValueError("player state has not arrived yet")
     if command == "professions" and args:
         raise ValueError("usage: professions")
-    if command == "profession-unlearn" and (not args or list(args[1:]) not in ([], ["confirm=1"])):
-        raise ValueError("usage: profession-unlearn SKILL_ID [confirm=1]")
+    if command in ("profession-unlearn", "profession-spec-unlearn"):
+        if not args or list(args[1:]) not in ([], ["confirm=1"]):
+            key = "SPELL_ID" if command == "profession-spec-unlearn" else "SKILL_ID"
+            raise ValueError(f"usage: {command} {key} [confirm=1]")
     if command == "profession-recipes" and (not 1 <= len(args) <= 2
                                             or len(args) == 2 and not args[1].startswith("spell=")):
         raise ValueError("usage: profession-recipes SKILL_ID [spell=ID]")
@@ -192,6 +230,11 @@ def execute(world, base, command, args):
 
         if command == "profession-specializations" and not args:
             emit_data(world, "profession_specializations", specializations(world, skills))
+            return
+
+        if command == "profession-spec-unlearn":
+            result = unlearn_specialty(world, skills, int(args[0]), len(args) == 2)
+            emit_data(world, "profession_spec_unlearn", result)
             return
 
         skill_id = int(args[0])

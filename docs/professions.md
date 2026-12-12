@@ -38,6 +38,26 @@ the realm has added to the character's spellbook. Learn or change a specialty
 through the appropriate quest or trainer dialogue. Use `gossip-open` and
 `gossip-choose` to follow the trainer's current menu.
 
+To drop a specialty while keeping the profession, look for
+`unlearn_preview` on the active option. This build supports two Engineering
+and three Alchemy specialties. Use the **specialty spell ID** for this
+command. For example, preview Gnomish Engineering with
+`profession-spec-unlearn 20219`.
+
+Read `affected_recipes` and `reset_quest_id` first. Engineering may lose
+specialty recipes. To proceed, run the returned command with `confirm=1`.
+The `profession_spec_unlearn` event reports `unlearned` only after the
+specialty and its listed recipes leave the spellbook. The quest ID is the
+expected reset from the realm's handler. Check `profession-specializations`
+and `profession-recipes` if the result is `unconfirmed`.
+
+On an isolated realm an ordinary character learned both primary professions
+from trainers. The fixture supplied the five specialties in turn and two
+specialty recipes. Each removal succeeded. Gnomish Engineering removed
+12895 and Goblin Engineering removed 12715. The ordinary Engineering and
+Alchemy recipes stayed available. A new login after removing Gnomish
+Engineering and Potion Master confirmed the profession ranks and spellbook.
+
 ## Craft an item or research a recipe
 
 Run `craft SPELL_ID [count=N]`. The client checks bag materials and visible
