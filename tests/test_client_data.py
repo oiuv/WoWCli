@@ -38,7 +38,7 @@ class ClientTableTests(unittest.TestCase):
             records = {
                 "Spell": spell,
                 "SpellCategories": [24815, 105361, 0, 47, 1, 0, 0, 1, 133, 0],
-                "SpellCooldowns": [9093, 105361, 0, 4500, 0, 1000],
+                "SpellCooldowns": [9093, 105361, 0, 4500, 8000, 1000],
             }
             for table, fields in records.items():
                 header = struct.pack("<4sIIII", b"WDBC", 1, len(fields), len(fields) * 4, 0)
@@ -46,6 +46,7 @@ class ClientTableTests(unittest.TestCase):
             catalog = ClientCatalog(root)
             self.assertEqual(catalog.spell_global_recovery(105361), (133, 1000))
             self.assertEqual(catalog.spell_category_recovery(105361), (47, 4500))
+            self.assertEqual(catalog.spell_recovery_ms(105361), 8000)
 
 
     def test_profession_recipes_join_only_learned_recipe_spells(self):

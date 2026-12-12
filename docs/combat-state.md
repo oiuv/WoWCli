@@ -91,7 +91,7 @@ The built-in rotation also checks shared cooldowns. It reads the
 category from SpellCategories and its duration from SpellCooldowns,
 separately from the global cooldown and the rotation's own spell delay.
 For example, Crusader Strike and Hammer of the Righteous share 4.5
-seconds. Flame Shock's 15-second refresh interval delays Earth Shock
+seconds. Flame Shock's 18-second refresh interval delays Earth Shock
 for only the shared six seconds. The rotation keeps its per-spell
 timers when the tables are missing. Battle Shout reserves a 1.5-second
 global cooldown after a successful opener.
@@ -100,7 +100,17 @@ On the local realm, a paladin and warrior finished fights without the
 previous `NOT_READY` responses to Hammer of the Righteous and Thunder
 Clap. A shaman landed Earth Shock 8.5 seconds after the first Flame
 Shock hit. Earth Shock landed six times. Neither shock returned `NOT_READY`.
-A separate Lava Burst cooldown rejection was observed.
+
+When the realm reports the completion of a player cast, the rotation
+counts the spell's individual cooldown from that confirmation. The
+caster, spell ID and sequence must match the active cast. Lightning
+Bolt has no individual cooldown and can be used again after its cast
+and global cooldown finish. Local delays still apply if the client
+cannot read the tables or match a completion packet.
+
+A follow-up shaman fight recorded five Lava Burst hits and one
+interrupted Lava Burst. The shortest interval between hits was 9.01
+seconds, with no `NOT_READY` rejection.
 
 Automatic combat stops its own repeated cast when a fight ends. This
 also applies on target loss, retreat or timeout. A hunter can continue

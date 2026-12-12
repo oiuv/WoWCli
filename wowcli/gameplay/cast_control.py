@@ -123,6 +123,8 @@ class CastControl:
         if (self.is_casting() and cast["caster_guid"] == str(player_guid)
                 and self.active.matches(cast["spell_id"], cast["cast_sequence"])):
             self._finish("completed")
+            return True
+        return False
 
     def receive(self, world, opcode, reader):
         own = world.char_guid

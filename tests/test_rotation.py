@@ -238,10 +238,11 @@ class RotationTests(unittest.TestCase):
         self.play.char_class = 7
         self.play.known_spells = {8050, 8042}
         self.world.client_catalog.spell_category_recovery.return_value = (19, 6000)
-        rotation.start_cooldown(self.play, 8050, 20., 15.)
-        self.assertEqual(self.play.spell_cd, {8050: 35., 8042: 26.})
+        refresh = next(delay for spell, _, _, delay in rotation.CLASS_ROTATIONS[7] if spell == 8050)
+        rotation.start_cooldown(self.play, 8050, 20., refresh)
+        self.assertEqual(self.play.spell_cd, {8050: 20. + refresh, 8042: 26.})
         rotation.start_cooldown(self.play, 8042, 27., 6.)
-        self.assertEqual(self.play.spell_cd[8050], 35.)
+        self.assertEqual(self.play.spell_cd[8050], 20. + refresh)
 
     def test_failed_cast_and_missing_tables_do_not_lock_a_sibling(self):
         self.play.char_class = 2
@@ -267,6 +268,29 @@ class RotationTests(unittest.TestCase):
         self.assertIsNone(self.play.rotation_step(self.target, 3.))
         self.play.gcd_until = 0.
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 78))
+
+    def test_individual_cooldown_is_timed_from_release_in_either_packet_order(self):
+        self.play.char_class = 7
+        self.world.client_catalog.spell_recovery_ms = Mock(return_value=8000)
+        rotation.finish_cast(self.play, 51505, 102.)
+        rotation.start_cooldown(self.play, 51505, 100., 8.)
+        self.assertEqual(self.play.spell_cd[51505], 110.)
+        rotation.start_cooldown(self.play, 51505, 111., 8.)
+        rotation.finish_cast(self.play, 51505, 113.4)
+        self.assertAlmostEqual(self.play.spell_cd[51505], 121.4)
+
+    def test_completed_cast_does_not_add_a_second_global_delay_to_filler(self):
+        self.play.char_class = 7
+        lookup = self.world.client_catalog.spell_recovery_ms = Mock(return_value=0)
+        rotation.start_cooldown(self.play, 403, 200., 1.5)
+        rotation.finish_cast(self.play, 403, 202.)
+        rotation.finish_cast(self.play, 99999, 202.)
+        lookup.assert_called_once_with(403)
+        self.assertEqual(self.play.spell_cd, {403: 201.5})
+        lookup.side_effect = FileNotFoundError
+        rotation.start_cooldown(self.play, 51505, 300., 8.)
+        rotation.finish_cast(self.play, 51505, 302.)
+        self.assertEqual(self.play.spell_cd[51505], 308.)
 
     def test_target_eligibility_preserves_the_rage_check(self):
         self.play.char_class = 1

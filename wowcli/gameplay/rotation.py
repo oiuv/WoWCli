@@ -45,9 +45,22 @@ _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging 
 _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
 
 
+def finish_cast(play, spell, completed):
+    """A cast-time spell's individual recovery starts when the realm executes it."""
+    if not any(row[0] == spell for row in CLASS_ROTATIONS.get(play.char_class, ())):
+        return
+    try:
+        duration = play.w.client_catalog.spell_recovery_ms(spell)
+    except (OSError, ValueError, struct.error):
+        return
+    if duration:
+        play.spell_cd[spell] = max(play.spell_cd.get(spell, 0.), completed + duration / 1000)
+
+
 def start_cooldown(play, spell, started, seconds):
     """Keep a spell's own rotation delay separate from its shared category."""
-    play.spell_cd[spell] = started + max(seconds, .5)
+    # The cast result may have arrived during the rotation's failure check.
+    play.spell_cd[spell] = max(play.spell_cd.get(spell, 0.), started + max(seconds, .5))
     try:
         recovery = play.w.client_catalog.spell_category_recovery
         group = recovery(spell)

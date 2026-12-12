@@ -77,11 +77,12 @@ class CastControlTests(unittest.TestCase):
 
     def test_matching_success_completes_a_cast_while_other_units_are_ignored(self):
         self.begin_cast()
-        self.control.observe_success(PLAYER, {"spell_id": HEARTHSTONE, "cast_sequence": 1,
-                                              "caster_guid": str(PLAYER + 1)})
+        reply = {"spell_id": HEARTHSTONE, "cast_sequence": 1, "caster_guid": str(PLAYER)}
+        self.assertFalse(self.control.observe_success(PLAYER, dict(reply, caster_guid=str(PLAYER + 1))))
+        self.assertFalse(self.control.observe_success(PLAYER, dict(reply, cast_sequence=2)))
         self.assertEqual(self.command("cast-state")["status"], "casting")
-        self.control.observe_success(PLAYER, {"spell_id": HEARTHSTONE, "cast_sequence": 1,
-                                              "caster_guid": str(PLAYER)})
+        self.assertTrue(self.control.observe_success(PLAYER, reply))
+        self.assertFalse(self.control.observe_success(PLAYER, reply))
         self.assertEqual(self.command("cast-state")["status"], "idle")
 
     def test_stop_does_not_send_for_a_different_spell_or_an_inactive_timer(self):

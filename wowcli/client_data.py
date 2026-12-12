@@ -752,7 +752,12 @@ class ClientCatalog:
     def spell_category_recovery(self, spell_id):
         return self._spell_recovery(spell_id, category_column=3, duration_column=3)
 
-    def _spell_recovery(self, spell_id, category_column, duration_column):
+    def spell_recovery_ms(self, spell_id):
+        """Individual recovery after casting, excluding category and global cooldowns."""
+        row = self._spell_cooldown(spell_id, 4)
+        return row[1] if row else None
+
+    def _spell_cooldown(self, spell_id, duration_column):
         spell, _ = self._table("spell")
         row = spell.records.get(spell_id)
         if row is None:
@@ -767,7 +772,13 @@ class ClientCatalog:
         duration = cooldowns.number(cooldown_row, duration_column)
         if not duration:
             return None
-        categories_id = spell.number(row, 13)
+        return spell.number(row, 13), duration
+
+    def _spell_recovery(self, spell_id, category_column, duration_column):
+        data = self._spell_cooldown(spell_id, duration_column)
+        if not data:
+            return None
+        categories_id, duration = data
         if not categories_id:
             return 0, duration
         categories, _ = self._table("spell-categories")
