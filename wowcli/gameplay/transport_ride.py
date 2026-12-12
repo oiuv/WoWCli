@@ -10,7 +10,8 @@ from navpath import nav
 from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import (
-    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, LOCAL_TRANSPORT_MODELS, SISTER_MERCY, UNDERCITY_GATES, Dock, Route,
+    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, LOCAL_TRANSPORT_MODELS, SISTER_MERCY, STOLEN_ZEPPELIN,
+    UNDERCITY_GATES, WESTGUARD_PIER, Dock, Route,
     world_point as _world_point,
 )
 
@@ -82,6 +83,8 @@ GANGWAYS = {
                          tuple((x, -y, z) for x, y, z in SMALL_SHIP_DECK)),
     (176310, 5): Gangway((-3, 14.4, 5.75), SMALL_SHIP_DECK),
     (176310, 16): Gangway((-3, 14.4, 6.96), SMALL_SHIP_DECK),
+    (STOLEN_ZEPPELIN, 1): Gangway(WESTGUARD_PIER, ZEPPELIN_CENTER_DECK),
+    (STOLEN_ZEPPELIN, 24): Gangway(WESTGUARD_PIER, ZEPPELIN_CENTER_DECK),
     (164871, 4): Gangway((-6, 1.5, -17.307), ZEPPELIN_CENTER_DECK),
     (164871, 19): Gangway((-6, 1.5, -17.837), ZEPPELIN_CENTER_DECK),
     (175080, 3): Gangway((-6, -17.1, -17.61), GROMGOL_DECK),
@@ -136,6 +139,7 @@ GANGWAYS = {
 
 
 SHIP_MODELS = {
+    STOLEN_ZEPPELIN: 3031,
     20808: 3015, 176231: 3015, 176310: 3015,
     164871: 3031, 175080: 3031, 176495: 3031, 190549: 3031, 190536: 7446,
     181646: 7087, 186238: 7546, 181689: 7546, 181688: 7446,
@@ -148,6 +152,12 @@ SHIP_MODELS = {
 def usable_docks(route):
     if SHIP_MODELS.get(route.entry) != route.display_id:
         return ()
+    if route.entry == STOLEN_ZEPPELIN:
+        # The outbound and inbound stops share a pier but have different headings.
+        if (route.track is None or tuple(d.node.index for d in route.docks) != (1, 24)
+                or not all(d.station and d.node.map_id == 571 for d in route.docks)):
+            return ()
+        return route.docks
     if route.entry == HORDE_SUBMARINE:
         stops = tuple(dock for dock in route.docks if dock.station and dock.node.map_id == 0
                       and dock.node.index in HORDE_SUBMARINE_STOPS)
@@ -207,8 +217,8 @@ def available_routes(catalog):
 
 def ride_legs(routes):
     for route in routes:
-        # The two submarine crossings are not walkable links for the overland planner.
-        if route.entry == HORDE_SUBMARINE:
+        # Neither the swimming crossings nor a loop at one pier is an overland link.
+        if route.entry in (HORDE_SUBMARINE, STOLEN_ZEPPELIN):
             continue
         docks = usable_docks(route)
         if any(GANGWAYS[(route.entry, dock.node.index)].swim for dock in docks):
@@ -241,7 +251,8 @@ def _quest_leg(route, selector):
 
 
 def _valid_selector(selector):
-    return any(selector.removeprefix(prefix).isdecimal() for prefix in ("dock=", "quest=", "npc="))
+    return selector == "board" or any(selector.removeprefix(prefix).isdecimal()
+                                      for prefix in ("dock=", "quest=", "npc="))
 
 
 def script_budget(catalog, entry, selector):
@@ -249,6 +260,8 @@ def script_budget(catalog, entry, selector):
     if not entry.isdecimal() or not _valid_selector(selector):
         return 0
     entry = int(entry)
+    if selector == "board":
+        return DEFAULT_TIMEOUT if entry == STOLEN_ZEPPELIN else 0
     if selector.startswith("npc="):
         return DEFAULT_TIMEOUT if entry == SISTER_MERCY else 0
     if selector.startswith("quest="):
@@ -453,8 +466,10 @@ def _board(world, route, origin, target, deadline, arrival_allowance=12):
     while not unavailable():
         guid = _docked(world, route, origin, minimum=minimum)
         if guid is not None:
-            phase, _ = _phase(world, route)
-            to_arrival = ((target.arrival_ms - phase) % route.period_ms) / 1000
+            to_arrival = 0
+            if target is not None:
+                phase, _ = _phase(world, route)
+                to_arrival = ((target.arrival_ms - phase) % route.period_ms) / 1000
             if remaining() < to_arrival + arrival_allowance:
                 return "insufficient_time_for_voyage"
 
@@ -530,7 +545,7 @@ def execute(world, args):
     if (len(positional) != 2 or not positional[0].isdecimal()
             or not _valid_selector(positional[1])
             or timeout is not None and (not math.isfinite(timeout) or timeout <= 0)):
-        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY [timeout=SECONDS]")
+        raise ValueError("usage: transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board [timeout=SECONDS]")
     entry, selector = int(positional[0]), positional[1]
     route = next((route for route in available_routes(world.client_catalog) if route.entry == entry), None)
     if route is None:
@@ -543,6 +558,19 @@ def execute(world, args):
     if selector.startswith("quest="):
         _take_quest_voyage(world, route, selector, timeout)
         return
+    if selector == "board":
+        docks = usable_docks(route) if entry == STOLEN_ZEPPELIN else ()
+        seconds = DEFAULT_TIMEOUT if timeout is None else timeout
+        if not docks:
+            status = "departure_dock_unavailable"
+        elif _is_transport(world, route):
+            status = "boarded"
+        elif world.on_transport or world.map_id != docks[0].node.map_id:
+            status = "departure_dock_unavailable"
+        else:
+            status = _board(world, route, docks[0], None, time.monotonic() + seconds, arrival_allowance=3)
+        _report(world, route, status, timeout_seconds=seconds)
+        return
     if entry == SISTER_MERCY:
         from wowcli.gameplay import sister_mercy
         seconds = DEFAULT_TIMEOUT if timeout is None else timeout
@@ -553,7 +581,10 @@ def execute(world, args):
         _report(world, route, "npc_route_unavailable", npc_entry=int(selector[4:]))
         return
     docks = usable_docks(route)
-    targets = _target_docks(docks, selector)
+    origins = targets = docks
+    if entry == STOLEN_ZEPPELIN:
+        origins, targets = docks[:1], docks[1:]
+    targets = _target_docks(targets, selector)
     if not targets:
         _report(world, route, "destination_dock_unavailable", destination=selector)
         return
@@ -563,8 +594,8 @@ def execute(world, args):
         return
     target = targets[0]
     aboard = _is_transport(world, route)
-    origins = (dock for dock in docks if dock.node.map_id == world.map_id and not aboard)
-    origin = min(origins, key=lambda dock: math.dist(world.pos, dock.node.position), default=None)
+    candidates = (dock for dock in origins if dock.node.map_id == world.map_id and not aboard)
+    origin = min(candidates, key=lambda dock: math.dist(world.pos, dock.node.position), default=None)
     if timeout is None:
         timeout = DEFAULT_TIMEOUT
         if aboard:

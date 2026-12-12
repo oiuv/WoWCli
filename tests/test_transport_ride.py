@@ -103,6 +103,56 @@ class TransportRideTests(unittest.TestCase):
         args = SimpleNamespace(hold=0, max_session=0)
         self.assertEqual(_session_budget(args, ["transport-take 190549 dock=4"], catalog), 925)
 
+    def westguard(self):
+        start = Dock(PathNode(1, 571, (1414., -3091., 183.5), 2, 60), 0, 60_000, 2.38, "Departure")
+        end = Dock(PathNode(24, 571, start.node.position, 2, 60), 423_414, 483_414, 2.16, "Return")
+        route = Route(30, 186371, "Stolen Zeppelin", "Zeppelin", 3031, 483_414, (start, end), track=Mock())
+        play = SimpleNamespace(pending_worldport=None, is_dead=lambda: False, on_taxi=lambda: False, vehicle=False)
+        world = SimpleNamespace(play=play, map_id=571, pos=transport_ride._world_point(end, (-6, 1.5, -17.403)),
+                                on_transport=False, transport_guid=None, emit=Mock(),
+                                client_catalog=SimpleNamespace(transport_routes=(route,)))
+        return world, route, start, end
+
+    def test_westguard_loop_always_departs_from_outbound_stop(self):
+        world, route, start, end = self.westguard()
+        self.assertFalse(list(transport_ride.ride_legs([route])))
+        self.assertEqual(transport_ride.script_budget(world.client_catalog, "186371", "571"), 877)
+        with patch.object(transport_ride, "ride", return_value="arrived") as ride:
+            transport_ride.execute(world, ["186371", "dock=1"])
+            ride.assert_not_called()
+            for selector in ("571", "dock=24"):
+                transport_ride.execute(world, ["186371", selector])
+                self.assertEqual(ride.call_args.args[:4], (world, route, start, end))
+                data = json.loads(world.emit.call_args.kwargs["data"])
+                self.assertEqual((data["departure_node"], data["arrival_node"], data["timeout_seconds"]), (1, 24, 877))
+
+    def test_westguard_board_returns_control_and_resumes_at_the_return_stop(self):
+        world, route, start, end = self.westguard()
+        with patch.object(transport_ride, "_board", return_value="boarded") as board:
+            transport_ride.execute(world, ["186371", "board"])
+            self.assertEqual(board.call_args.args[:4], (world, route, start, None))
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "boarded")
+            world.on_transport = True
+            world.transport_guid = 0x1FC000000000001E
+            world.transport_local = (-6, -0.9, -17.67, 0)
+            world.play.objs = {}
+            transport_ride.execute(world, ["186371", "board"])
+            board.assert_called_once()
+        with patch.object(transport_ride, "_step_off", return_value="arrived") as leave:
+            transport_ride.execute(world, ["186371", "dock=24"])
+            self.assertEqual(leave.call_args.args[:3], (world, route, end))
+
+    def test_westguard_rejects_unknown_ship_and_map(self):
+        from dataclasses import replace
+        world, route, start, end = self.westguard()
+        for bad in (replace(route, display_id=7546), replace(route, track=None), replace(route, docks=(end, start))):
+            self.assertFalse(transport_ride.usable_docks(bad))
+        world.map_id = 0
+        with patch.object(transport_ride, "_board") as board:
+            transport_ride.execute(world, ["186371", "board"])
+            board.assert_not_called()
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "departure_dock_unavailable")
+
     def test_quest_voyage_confirms_rescue_position_and_quest_completion(self):
         voyage = quest_transport.VOYAGES[14482]
         play = SimpleNamespace(is_dead=lambda: False, pending_worldport=None, teleport_arrival=None)

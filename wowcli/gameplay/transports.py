@@ -8,7 +8,7 @@ from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
 from wowcli.transport_data import (
     CAPTAIN_ELLIS, FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, MERCY_ISLAND, MERCY_PIER,
-    SISTER_MERCY, world_point,
+    SISTER_MERCY, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
 )
 
 
@@ -92,6 +92,9 @@ def snapshot(world, routes, entry=None):
                     "departure_ms": dock.departure_ms}
             if dock.station is not None:
                 item["station"] = dock.station
+                if route.entry == STOLEN_ZEPPELIN and route.display_id == 3031:
+                    role = "boarding_position" if node.index == 1 else "exit_position"
+                    item[role] = world_point(dock, WESTGUARD_PIER)
                 if route.entry == SISTER_MERCY and route.display_id == 7570 and node.index == MERCY_ISLAND:
                     item.update(boarding_position=world_point(dock, MERCY_PIER), onboard_npcs=[CAPTAIN_ELLIS])
                 if route.entry == HORDE_SUBMARINE and route.display_id == 9583 and node.index in HORDE_SUBMARINE_STOPS:

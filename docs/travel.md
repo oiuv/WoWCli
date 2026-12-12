@@ -1262,6 +1262,32 @@ connecting movement, then continues on foot after disembarkation. Its
 explicit `timeout=SECONDS` remains fixed. `transports` lists additional
 routes and schedules.
 
+### Westguard Keep and the Stolen Zeppelin
+
+At the tower in Howling Fjord near `1402.7,-3103.07,166.01`, use
+`transports 186371` to check the schedule. The two stops share a platform.
+Node 1 faces out for departure and node 24 is the return stop.
+
+| Goal | Command |
+| --- | --- |
+| Walk aboard and return control to the player | `transport-take 186371 board` |
+| Check the character's position in flight | `state` |
+| Wait for the return stop and walk ashore | `transport-take 186371 dock=24` |
+
+The last command from shore rides the whole circuit. You can also use
+`transport-take 186371 571`. A full circuit can include a wait for the next
+departure and about six minutes in the air. The command budgets 877 seconds
+from the pier. The ground planner omits this loop.
+
+Two ordinary Alliance characters accepted Break the Blockade (11153)
+on the isolated realm. One stayed in the command throughout the trip.
+The other used `board`, checked the journal and position in flight, then
+resumed the ride. The position in `state` is an estimate from the ship's
+progress and the player's deck offset. Six in-flight comparisons with
+realm coordinates were within 1.2 yards at the sampling midpoints.
+Both players got off at the tower and walked back to Harrowmeiser.
+Boarding by itself does not complete the quest.
+
 ### Visiting Captain Ellis on the Sister Mercy
 
 A small island in Howling Fjord has a gangway called Stairway to Mercy.

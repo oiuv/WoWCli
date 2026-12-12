@@ -10,6 +10,8 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 
 
 FILENAME = "travel-transports.json"
+STOLEN_ZEPPELIN = 186371
+WESTGUARD_PIER = (-6, 1.5, -17.403)
 SISTER_MERCY = 187038
 MERCY_ISLAND = 10
 MERCY_PIER = (1.0, -24.3, 1.788)
@@ -44,6 +46,7 @@ ROUTE_NAMES = {
     (206328, 2477): "Dragonmaw Port and Krazzworks",
 }
 ROUTE_STATIONS = {
+    (STOLEN_ZEPPELIN, 727): {1: "Westguard Keep (departure)", 24: "Westguard Keep (return)"},
     (SISTER_MERCY, 778): {MERCY_ISLAND: "Stairway to Mercy"},
     (HORDE_SUBMARINE, 2209): {2: "Stygian Bounty", 23: "Tenebrous Cavern"},
     (203620, 2208): {2: "Vashj'ir waters", 17: "Leviathan Cave"},
@@ -455,7 +458,7 @@ def load_routes(path, table, animation=None):
         if period and len(docks) > 1:
             name = ROUTE_NAMES.get(key, row["name"])
             track = None
-            if key == (SISTER_MERCY, 778) and all(node.map_id == 571 for node in nodes):
+            if key in {(SISTER_MERCY, 778), (STOLEN_ZEPPELIN, 727)} and all(node.map_id == 571 for node in nodes):
                 track = build_track(nodes, row["speed"], row["acceleration"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks, track=track))
