@@ -25,6 +25,42 @@ A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 | 15-18 | `main-hand`, `off-hand`, `ranged`, `tabard` |
 | 19-22 | `bag1`, `bag2`, `bag3`, `bag4` |
 
+## Gear sets
+
+Use `gear-sets` to list up to ten sets saved on this character. Each
+set reports the slots that differ from your current gear. Inspect a set by its zero-based index or quoted name.
+The detailed view shows each target item, its GUID and the current GUID.
+
+```text
+inventory-state
+gear-set-save "Field gear"
+gear-set-save 远行 ignore=feet,tabard
+gear-sets
+gear-sets "Field gear"
+gear-sets 1
+```
+
+The server stores the 19 wearable slots. A filled slot requests the exact
+item, an empty slot requests removal, and an ignored slot keeps whatever
+is worn there. The four bags are outside the set. Use a nonnumeric name
+of up to 31 characters when creating a set. The client reports `saved`
+after receiving its server ID.
+
+To replace a set with your current gear, use `gear-set-save 远行 replace=1`.
+This keeps the existing ignored slots. Use `ignore=none` to save all slots.
+To preview deletion, run `gear-set-delete 远行`. Add `confirm=1` to remove
+the saved set. This leaves the items on your character or in your bags.
+
+This build sends no immediate acknowledgement for replacing or deleting
+a set. The results `update_sent` and `delete_sent` leave a pending marker
+until the next login. Inspect `gear-sets` after logging back in. A pending
+deletion reserves its index to prevent accidental reuse.
+
+On the isolated realm, a warrior and a paladin each saved three sets,
+updated one and deleted another. After relogging both still had the
+original four items and two sets, including the Chinese name and ignored
+slots of the updated set.
+
 ## Repairs
 
 Use `npc-services [RADIUS]` to find NPCs with the repair flag.

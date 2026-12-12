@@ -159,6 +159,8 @@ COMMAND_HELP = {
     "Bags": ["use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]", "item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT"],
     "Equipment": ["equip ITEM_ENTRY", "equip-from BAG SLOT [to=EQUIPMENT_SLOT]", "unequip EQUIPMENT_SLOT [bag=BAG]",
+                  "gear-sets [NAME_OR_INDEX]", "gear-set-save NAME [ignore=SLOT,...|none] [replace=1]",
+                  "gear-set-delete NAME_OR_INDEX [confirm=1]",
                   "item-sockets ITEM_GUID|EQUIPMENT_SLOT", "item-enchants ITEM_GUID|EQUIPMENT_SLOT",
                   "enchant-preview ENCHANT_ID|spell=SPELL_ID|scroll=ITEM_GUID [level=N]",
                   "enchant-spell SPELL_ID ITEM_GUID|EQUIPMENT_SLOT [replace=1]",

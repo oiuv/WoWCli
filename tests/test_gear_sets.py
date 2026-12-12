@@ -1,0 +1,106 @@
+import json
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli.cli import BitWriter, ByteReader, packed_guid
+from wowcli.gameplay import gear_set_packets as packets, gear_sets
+
+
+ITEM = 0x4000000000001234
+LIST = bytes.fromhex(
+    "00 00 42 50 40 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06 03 "
+    "10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 08 41 "
+    "13 35 00 02 00 00 00 e9 9b a8 36 28 58 04 00 00 00 54 65 73 74 05")
+ASSIGNED = bytes.fromhex("44 02 00 00 00 28 36")
+
+
+class EquipmentPacketTests(unittest.TestCase):
+    def test_load_two_interleaved_headers_then_utf8_names_and_sparse_items(self):
+        first, second = packets.decode_sets(ByteReader(LIST)).values()
+        self.assertEqual(first, packets.GearSet(2, 0x2937, "雨", "X", (ITEM, 1) + (0,) * 17))
+        self.assertEqual(second, packets.GearSet(4, 4, "Test", "", (0,) * 19))
+        self.assertEqual(packets.decode_id(ByteReader(ASSIGNED)), (2, 0x2937))
+        self.assertEqual(packets.decode_sets(ByteReader(bytes(3))), {})
+        for invalid in (bytes.fromhex("00 01 60"), LIST + bytes(1)):
+            with self.assertRaises(ValueError):
+                packets.decode_sets(ByteReader(invalid))
+
+    def test_save_mask_ignore_sentinel_and_delete_use_their_own_byte_orders(self):
+        gear = packets.GearSet(2, 0x2937, "雨", "X", (ITEM, 1) + (0,) * 17)
+        expected = (bytes.fromhex("02 00 00 00 62 40") + bytes(17)
+                    + bytes.fromhex("44 0c 01 00 36 13 35 41 00 58 e9 9b a8 28"))
+        self.assertEqual(packets.encode_save(BitWriter, gear), expected)
+        self.assertEqual(packets.encode_delete(packed_guid, gear.guid), bytes.fromhex("14 36 28"))
+
+
+class EquipmentSetTests(unittest.TestCase):
+    def setUp(self):
+        self.sets = gear_sets.EquipmentSets()
+        self.worn = {0: ITEM, 1: ITEM + 1, 19: ITEM + 2}
+        player = SimpleNamespace(u64=lambda field: self.worn.get(field // 2, 0))
+        self.world = SimpleNamespace(
+            play=SimpleNamespace(me=lambda: player, objs={}, _wait=lambda done, timeout: done()),
+            client_catalog=SimpleNamespace(lookup=lambda *_: None), emit=Mock(), send_packet=Mock(),
+        )
+
+    def command(self, line):
+        self.sets.execute(self.world, BitWriter, packed_guid, 0, line.split()[0], line)
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def load(self):
+        self.sets.receive(packets.LOAD, ByteReader(LIST))
+
+    def test_save_requires_the_list_and_an_assigned_id_at_the_correct_index(self):
+        with self.assertRaisesRegex(ValueError, "wait"):
+            self.command("gear-set-save Test")
+        self.sets.receive(packets.LOAD, ByteReader(bytes(3)))
+
+        def send(op, body):
+            self.assertEqual(op, packets.SAVE)
+            self.assertEqual(body[:4], bytes(4))
+            self.sets.receive(packets.ASSIGNED_ID, ByteReader(ASSIGNED))
+
+        self.world.send_packet.side_effect = send
+        result = self.command('gear-set-save "Healer set" ignore=neck')
+        self.assertEqual((result["status"], result["guid"]), ("unconfirmed", None))
+        self.assertEqual(self.command('gear-set-save "Healer set"')["status"], "pending")
+        self.sets.receive(packets.ASSIGNED_ID, ByteReader(bytes.fromhex("04 00 00 00 00 03")))
+        self.assertEqual(self.command("gear-sets 0")["sets"][0]["guid"], "2")
+        self.world.send_packet.assert_called_once()
+
+    def test_listing_distinguishes_empty_and_ignored_slots(self):
+        self.load()
+        first, second = self.command("gear-sets")["sets"]
+        self.assertEqual((first["matches"], first["ignored_slots"]), (True, ["neck"]))
+        self.assertEqual(second["different_slots"], ["head", "neck"])
+        rows = self.command("gear-sets 雨")["sets"][0]["slots"]
+        self.assertEqual(len(rows), 19)
+        self.assertEqual([row["action"] for row in rows[:3]], ["equip", "ignore", "clear"])
+
+    def test_creation_and_explicit_replacement_preserve_ignore_mask(self):
+        self.load()
+        for invalid in ("gear-set-save Foo ignore=bag1", "gear-set-save 5", "gear-set-save Foo replace=1",
+                        "gear-set-save Foo ignore=head ignore=legs", "gear-set-save " + "x" * 32):
+            with self.assertRaises(ValueError):
+                self.command(invalid)
+        self.assertEqual(self.command("gear-set-save 雨")["status"], "already_exists")
+        self.assertEqual(self.command("gear-set-save 2 replace=1")["status"], "unchanged")
+        self.world.send_packet.assert_not_called()
+        self.worn.pop(0)
+        result = self.command("gear-set-save 2 replace=1")
+        self.assertEqual((result["status"], result["ignored_slots"]), ("update_sent", ["neck"]))
+        self.assertEqual(self.sets.sets[2].items[:2], (0, 1))
+        self.assertEqual(self.command("gear-set-save 2 ignore=none replace=1")["ignored_slots"], [])
+        self.load()
+        self.assertIsNone(self.command("gear-sets 2")["sets"][0]["pending"])
+
+    def test_delete_needs_confirmation_and_reserves_the_index_until_relogin(self):
+        self.load()
+        self.assertEqual(self.command("gear-set-delete 雨")["status"], "confirmation_required")
+        result = self.command("gear-set-delete 2 confirm=1")
+        self.assertEqual(result["status"], "delete_sent")
+        self.assertEqual(self.command("gear-set-delete 2 confirm=1")["status"], "pending")
+        self.world.send_packet.assert_called_once_with(packets.DELETE, bytes.fromhex("14 36 28"))
+        self.sets.receive(packets.LOAD, ByteReader(bytes(3)))
+        self.assertEqual(self.command("gear-sets")["sets"], [])
