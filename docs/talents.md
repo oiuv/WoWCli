@@ -17,6 +17,31 @@ realm sends a talent update containing the requested ID. A repeated selection re
 With no local `Talent.dbc`, the realm's talent groups and selected IDs remain visible.
 Extract the table before using `talent-learn`.
 
+## Change one talent
+
+Run `talent-unlearn` with a selected talent ID from the active group.
+Inspect `talent_unlearn.material` for the required item, quantity and
+carried count. Only add `confirm=1` when ready to spend that item.
+
+```text
+talent-unlearn 16035
+talent-unlearn 16035 confirm=1
+talents
+talent-learn 15774
+```
+
+In this warrior example, wait for `unlearned` and check that 15774 is
+available before learning it. The client confirms removal when a fresh
+update preserves the other talents in the same group and the material
+count decreases. If the result is `unconfirmed`, recheck `talents` and
+`inventory-state` before retrying.
+
+On the isolated realm a warrior and a paladin each changed one first-tier
+talent for one Tome of the Clear Mind. Both kept their second-tier talent
+and glyphs after relogging. Repeating the removal returned `not_selected`.
+Another warrior without a tome received `missing_material` and kept both
+talents.
+
 ## Learn a glyph
 
 Use `glyphs` to inspect the active group's six slots, the character's

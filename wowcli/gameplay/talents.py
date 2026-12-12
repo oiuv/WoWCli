@@ -5,10 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 import struct
 
+from wowcli.gameplay import talent_changes
 from wowcli.session import emit_data
 
 
-COMMANDS = {"talents", "talent-learn"}
+COMMANDS = {"talents", "talent-learn", "talent-unlearn"}
+UNLEARN_SPELLS = (127650, 127649, 113873)
 SMSG_TALENTS_INFO = 0x0A9B
 CMSG_LEARN_TALENT = 0x02A7
 GLYPH_SLOTS = 6
@@ -90,16 +92,45 @@ def snapshot(layout, choices, specialization_names, unlocked_tiers):
     }
 
 
-def execute(world, writer, tiers_field, command, args):
+def _unlearn(world, layout, level, talent_id, confirm):
+    result = {"talent_id": talent_id, "group": layout.active_group}
+    if talent_id not in layout.selected:
+        return dict(result, status="not_selected")
+    if not world.play.spellbook_seen:
+        raise ValueError("wait for the character's spellbook")
+    result.update(talent_changes.removal_cost(world, level, UNLEARN_SPELLS))
+    if confirm and result["status"] == "confirmation_required":
+        expected = set(layout.selected) - {talent_id}
+        result.update(talent_changes.cast(world, result["spell_id"], talent_id,
+                                          lambda group: set(group.talent_ids) == expected,
+                                          "unlearned", result["material"]))
+    return result
+
+
+def execute(world, writer, tiers_field, level_field, command, args):
     if command == "talents" and args:
         raise ValueError("usage: talents")
     if command == "talent-learn" and len(args) != 1:
         raise ValueError("usage: talent-learn TALENT_ID")
+    if command == "talent-unlearn" and (not args or list(args[1:]) not in ([], ["confirm=1"])):
+        raise ValueError("usage: talent-unlearn TALENT_ID [confirm=1]")
 
     player = world.play.me()
     layout = world.play.talent_layout
     if player is None or layout is None:
         raise ValueError("talent state has not arrived from the realm")
+
+    if command != "talents":
+        talent_id = int(args[0])
+        if not 0 < talent_id <= 0xFFFF:
+            raise ValueError("talent ID must be between 1 and 65535")
+        group = layout.active_group
+        if group is None:
+            raise ValueError("the realm has not set an active talent group")
+        if command == "talent-unlearn":
+            result = _unlearn(world, layout, player.u32(level_field), talent_id, len(args) == 2)
+            emit_data(world, "talent_unlearn", result)
+            return
 
     catalog = world.client_catalog
     try:
@@ -116,12 +147,6 @@ def execute(world, writer, tiers_field, command, args):
         emit_data(world, "talents", snapshot(layout, choices, names, unlocked))
         return
 
-    talent_id = int(args[0])
-    if not 0 < talent_id <= 0xFFFF:
-        raise ValueError("talent ID must be between 1 and 65535")
-    group = layout.active_group
-    if group is None:
-        raise ValueError("the realm has not set an active talent group")
     if talent_id in layout.selected:
         emit_data(world, "talent_learn", {
             "talent_id": talent_id, "group": group, "status": "already_selected",

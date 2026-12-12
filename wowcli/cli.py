@@ -3608,12 +3608,17 @@ class WorldClient:
             item_guid = trade.NONTRADED_SLOT
         item_flag = TARGET_FLAG_TRADE_ITEM if trade_item else TARGET_FLAG_ITEM
         ib = int(item_guid).to_bytes(8, "little") if item_guid else bytes(8)
+        # EffectRemoveTalent takes a talent ID in the same field as a glyph
+        # slot, but its spell has no explicit glyph target.
+        glyph_target = glyph_index is not None and spell_id not in talents.UNLEARN_SPELLS
         if glyph_index is not None:
             if target_guid is not None or dest is not None or item_guid is not None or research:
-                raise ValueError("a glyph slot must be the only cast target")
-            if not 0 <= glyph_index < talents.GLYPH_SLOTS:
+                raise ValueError("a glyph slot or talent must be the only cast target")
+            if glyph_target and not 0 <= glyph_index < talents.GLYPH_SLOTS:
                 raise ValueError("invalid glyph slot")
-        has_mask = target_guid is not None or dest is not None or bool(item_guid) or glyph_index is not None
+            if not glyph_target and not 0 < glyph_index <= 0xFFFF:
+                raise ValueError("invalid talent ID")
+        has_mask = target_guid is not None or dest is not None or bool(item_guid) or glyph_target
         bw.bit(0 if has_mask else 1)  # hasTargetMask (inverted)
         bw.bit(0 if speed is not None else 1)  # hasMissileSpeed (inverted)
         for material, _, _ in research:
@@ -3639,7 +3644,7 @@ class WorldClient:
             mask = ((tflag if target_guid is not None else 0)
                     | (TARGET_FLAG_DEST_LOCATION if dest is not None else 0)
                     | (item_flag if item_guid else 0)
-                    | (TARGET_FLAG_GLYPH_SLOT if glyph_index is not None else 0))
+                    | (TARGET_FLAG_GLYPH_SLOT if glyph_target else 0))
             bw.bits(mask, 20)             # hasTargetMask=true
         if research:
             bw.bits(0x8, 5)  # Archaeology cast flag.
@@ -4475,7 +4480,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         glyphs.execute(w, verb, rest, UF_UNIT_LEVEL, UF_PLAYER_GLYPH_SLOTS, UF_PLAYER_GLYPH_SLOTS_ENABLED)
         return
     if verb in talents.COMMANDS:
-        talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, verb, rest)
+        talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, UF_UNIT_LEVEL, verb, rest)
         return
     if verb == "repair-list":
         if rest:
