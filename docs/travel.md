@@ -312,6 +312,27 @@ round trip. A separate observer checked their positions after each
 direction. A fresh Death Knight and a warrior stayed in place when
 the quest and class restrictions applied.
 
+### Acherus in the Eastern Plaguelands
+
+On map 0, start in the lower hall. Re-export `travel-portals.json`
+with the two Eastern Plaguelands spawns, then preview the climb,
+take the pad to the Heart of Acherus and return to the hall.
+
+```text
+travel-route 0 2418.67,-5621.41,420.644
+travel-to 0 2418.67,-5621.41,420.644
+travel-to 0 2402.15,-5633.74,377.021
+```
+
+The upward `proximity` leg uses unit `29588` and spell `54744`.
+The downward leg uses unit `29589` and spell `54746`. The planner
+keeps these pads separate from the ones on map 609.
+
+On the isolated 18414 realm, two characters made round trips in
+opposite directions. Two others walked from the west and south
+landing points of triggers `5128` and `5130` to the upper pad.
+All six transfers matched the server's same-map arrival coordinates.
+
 ## Blackwing Lair
 
 Re-export `travel-portals.json` to include the Orb of Command in Blackrock

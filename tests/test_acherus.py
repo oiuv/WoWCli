@@ -16,11 +16,11 @@ def insert(table, fields):
     return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
 
 
-def creature_rows(entry, spawn, entrance):
+def creature_rows(entry, spawn, entrance, map_id=609):
     template = [0] * 82
     template[0], template[8], template[80] = entry, "Acherus", ""
     row = [0] * 30
-    row[:6] = [spawn, entry, 609, 4298, 4342, 1]
+    row[:6] = [spawn, entry, map_id, 4298, 4342, 1]
     row[11:14], row[27] = entrance, ""
     return [insert("creature", row), insert("creature_template", template)]
 
@@ -49,6 +49,25 @@ class AcherusTests(unittest.TestCase):
             upper, = load_portals(path, [], {(54699, 0)})
         self.assertEqual((lower.entry, lower.entrance, lower.destination), (29581, UPPER, HALL))
         self.assertEqual((upper.entry, upper.entrance, upper.destination), (29580, LOWER, HEART))
+
+    def test_eastern_plaguelands_pads_only_use_matching_spawns_and_destinations(self):
+        hall = (2402.15, -5633.74, 377.021)
+        heart = (2418.67, -5621.41, 420.644)
+        rows = creature_rows(29588, 102564, LOWER, 0) + creature_rows(29589, 102565, UPPER, 0)
+        rows += creature_rows(29588, 114712, LOWER, 609)
+        rows.extend([insert("creature_template_addon", [29588, 0, "54742"]),
+                     insert("creature_template_addon", [29589, 0, "54745"]),
+                     insert("spell_target_position", [54744, 0, 609, *HEART, 0]),
+                     insert("spell_target_position", [54746, 0, 0, *hall, 0]),
+                     insert("spell_target_position", [54744, 0, 0, *heart, 0])])
+        self.assertEqual([row["entry"] for row in export_creature_portals(rows[:-1])["proximity"]], [29589])
+        export = export_creature_portals(rows)
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / FILENAME).write_text(json.dumps(dict(build=18414, portals=[], **export)), encoding="utf-8")
+            pads = load_portals(path, [], {(54744, 0), (54746, 0)})
+        self.assertCountEqual([(pad.source_map, pad.entry, pad.activation_spell, pad.destination) for pad in pads],
+                              [(0, 29588, 54744, heart), (0, 29589, 54746, hall)])
 
     def test_same_map_walk_needs_a_pad_only_across_the_floor_gap(self):
         pads = [CreaturePortal(11, 29581, "Down", 609, UPPER, HALL, "proximity", activation_spell=54725),

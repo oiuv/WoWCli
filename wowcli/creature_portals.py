@@ -9,9 +9,12 @@ from wowcli.world_dump import iter_insert_rows
 
 
 # The caster on each floor pulses a teleport from its template aura.
-# Values are (creature_template_addon aura, SpellEffect trigger spell).
+# Values are (map, creature_template_addon aura, SpellEffect trigger spell).
 ACHERUS_MAP = 609
-ACHERUS_PADS = {29580: (54700, 54699), 29581: (54724, 54725)}
+ACHERUS_PADS = {
+    29580: (ACHERUS_MAP, 54700, 54699), 29581: (ACHERUS_MAP, 54724, 54725),
+    29588: (0, 54742, 54744), 29589: (0, 54745, 54746),
+}
 ACHERUS_GRYPHONS = {29488: 54568, 29501: 54575}
 TAXI_SPEED = 32.0  # PLAYER_FLIGHT_SPEED in WaypointMovementGenerator.cpp
 
@@ -166,10 +169,10 @@ def export_creature_portals(lines):
     templates, clickable, spawns = {}, set(), []
     flights, conditions = set(), {}
     vortex_instance = False
-    pad_casters, clicks, teleport_targets = set(), set(), {}
+    pad_casters, clicks, teleport_targets = {}, set(), {}
     visibility = defaultdict(list)
     visibility_keys = set(VISIBILITY_AURAS.values())
-    teleports = {(ACHERUS_MAP, spell) for _, spell in ACHERUS_PADS.values()}
+    teleports = {(map_id, spell) for map_id, _, spell in ACHERUS_PADS.values()}
     teleports.update((m, click[0]) for (m, _, _), click in SPELLCLICK_TELEPORTS.items())
     tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template",
               b"creature_template_addon", b"spell_target_position", b"conditions", b"spell_area"}
@@ -191,8 +194,10 @@ def export_creature_portals(lines):
             continue
         entry = int(fields[1] if table == b"creature" else fields[0])
         if table == b"creature_template_addon":
-            if entry in ACHERUS_PADS and str(ACHERUS_PADS[entry][0]) in fields[-1].split():
-                pad_casters.add(entry)
+            if entry in ACHERUS_PADS:
+                pad_map, aura, spell = ACHERUS_PADS[entry]
+                if str(aura) in fields[-1].split():
+                    pad_casters[pad_map, entry] = spell
             continue
         if table == b"spell_target_position":
             key = int(fields[2]), entry
@@ -233,8 +238,7 @@ def export_creature_portals(lines):
                 row["required_class"] = 6
             routes["taxi_ride"].append(row)
             continue
-        if map_id == ACHERUS_MAP and entry in pad_casters:
-            spell = ACHERUS_PADS[entry][1]
+        if spell := pad_casters.get((map_id, entry)):
             if (map_id, spell) in teleport_targets:
                 routes["proximity"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
                                             "entrance": entrance, "destination": teleport_targets[map_id, spell],
