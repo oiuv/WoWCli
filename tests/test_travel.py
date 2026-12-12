@@ -9,6 +9,7 @@ from wowcli.cli import PlayState, TrackedObject
 from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
 from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
+from wowcli.gameobject_portals import export_objects
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
 from wowcli.transport_data import Dock, PathNode, Route
@@ -682,6 +683,62 @@ INSERT INTO spell_target_position VALUES
 class ClickablePortalTests(unittest.TestCase):
     def setUp(self):
         self.portal = GameObjectPortal(7, 195141, 65728, "Portal", 1, (8.0, 0.0, 0.0), 2, (3.0, 4.0, 5.0))
+
+    def test_scripted_devices_combine_spawn_template_and_matching_teleport_effect(self):
+        def sql(table, fields):
+            return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
+
+        for entry, map_id, kind, script, spell, target, expected in (
+                (189985, 578, 22, "go_nexus_portal", 49305, (982.173, 1055.45, 359.967), (985.33, 1057.04, 359.97)),
+                (204979, 644, 10, "go_halls_of_origination_transit_device_2", 82916, (1, 2, 3), (1, 2, 3))):
+            with self.subTest(entry=entry):
+                template = [0] * 50
+                template[0], template[1], template[3], template[48] = entry, kind, "Device", script
+                slot = 14 if kind == 22 else 24
+                template[slot] = spell
+                obj = [0] * 22
+                obj[:3], obj[9:12], obj[20] = [77, entry, map_id], (10, 20, 30), ""
+                targets = [sql("spell_target_position", [spell, 0, map_id, *target, 0])]
+
+                def export():
+                    return export_objects([sql("gameobject_template", template), sql("gameobject", obj), *targets])
+
+                rows = export()
+                self.assertEqual(list(_gameobject_portals(rows, {(spell, 0)})), [
+                    GameObjectPortal(77, entry, spell, "Device", map_id, (10, 20, 30), map_id, expected),
+                ])
+                self.assertEqual(list(_gameobject_portals(rows, {(spell, 1)})), [])
+                effects = {(spell, 0), (spell, 1)}
+                targets.append(sql("spell_target_position", [spell, 1, map_id, 5, 6, 7, 0]))
+                self.assertEqual(list(_gameobject_portals(export(), effects)), [])
+                targets.pop()
+                for record, index, changed in ((obj, 2, map_id + 1), (obj, 20, "custom"), (template, 48, ""),
+                                               (template, 48, "custom"), (template, 1, 2), (template, slot, 1)):
+                    old, record[index] = record[index], changed
+                    self.assertEqual(export(), [])
+                    record[index] = old
+
+    def test_device_measurement_finds_the_detour_to_a_disconnected_platform(self):
+        start, gate, end = (0, 0, 0), (0, 100, 0), (10, 0, 0)
+        portal = GameObjectPortal(7, 189985, 49305, "Nexus Portal", 578, gate, 578, end)
+
+        def walk(a, b, *, allow_partial):
+            self.assertFalse(allow_partial)
+            return ([a, (0, 97, 0)], "ok") if (a, b) == (start, gate) else (None, "nopath")
+
+        world = SimpleNamespace(map_id=578, pos=start, play=SimpleNamespace(nav_path=walk))
+        self.assertEqual(travel.plan_ground_route(world, [portal], 578, end), [portal])
+        self.assertIsNone(travel.plan_ground_route(world, [portal], 578, end, {portal.key}))
+        world.play.nav_path = lambda a, b, **kwargs: ([a, b], "ok")
+        self.assertEqual(travel.plan_ground_route(world, [portal], 578, end), [])
+
+    def test_unverified_local_spellcasters_stay_out_of_routes(self):
+        row = {"spawn_id": 7, "entry": 1, "spell_id": 82916, "name": "Device", "map_id": 644,
+               "entrance": (0, 1, 2), "targets": [{"effect_index": 0, "target_map": 644, "destination": (7, 8, 9)}]}
+        self.assertEqual(list(_gameobject_portals([row], {(82916, 0)})), [])
+        row["entry"] = 204979
+        row["targets"][0]["target_map"] = 0
+        self.assertEqual(list(_gameobject_portals([row], {(82916, 0)})), [])
 
     def test_exports_the_orb_only_when_its_native_script_is_bound(self):
         def insert(table, fields):

@@ -110,7 +110,7 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
                 interaction = edge.estimated_seconds if ride_time is None else ride_time(edge, seconds + approach)
             elif isinstance(edge, CreaturePortal) and edge.ride_seconds:
                 interaction = edge.ride_seconds
-            elif isinstance(edge, (GossipPortal, CreaturePortal)) and not changes_map:
+            elif isinstance(edge, (GameObjectPortal, GossipPortal, CreaturePortal)) and not changes_map:
                 interaction = CHECKPOINT_INTERACTION_SECONDS
             enqueue(edge.key, node, (hops + changes_map, seconds + approach + interaction))
     return None
@@ -123,7 +123,7 @@ def _visible_interactive(play, portal, kind, npc_flag=0):
 
 
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
-    """Compare walkable routes around local transports and vehicle rides."""
+    """Compare walkable routes around local portals, transports and vehicle rides."""
     source = world.pos
     edges = [edge for edge in edges if not isinstance(edge, CreaturePortal) or edge.spawn_id is not None
              or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))]
@@ -132,6 +132,8 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         return plan_route(*args)
 
     local_npcs = [edge for edge in edges if isinstance(edge, CreaturePortal) and edge.source_map == target_map]
+    devices = {edge.entrance for edge in edges if isinstance(edge, GameObjectPortal)
+               and edge.source_map == edge.target_map == target_map}
     # A short line between two portals can cross a gap, as at Baleroc's bridge.
     scripted_links = any(edge.interaction in {"vehicle_ride", "spell_area", "proximity", "taxi_ride", "spellclick"}
                          for edge in local_npcs)
@@ -142,9 +144,13 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         and math.dist(source, edge.entrance) <= 100 and math.dist(destination, edge.destination) <= 100
         for edge in edges
     )
-    if not scripted_links and not nearby_transport:
+    if not scripted_links and not devices and not nearby_transport:
         return plan_route(*args)
-    npc_approaches = {edge.approach_point or edge.entrance for edge in local_npcs} if scripted_links else set()
+    interactions = {edge.approach_point or edge.entrance for edge in local_npcs} if scripted_links else set()
+    if devices:
+        interactions.update(devices)
+        interactions.update(edge.entrance for edge in edges if isinstance(edge, GossipPortal)
+                            and edge.source_map == edge.target_map == target_map)
 
     @cache
     def walking_distance(start, end):
@@ -154,7 +160,7 @@ def plan_ground_route(world, edges, target_map, destination, excluded=()):
         path, status = world.play.nav_path(start, end, allow_partial=False)
         if status in {"nonav", "error"}:
             return direct
-        tolerance = INTERACTION_RANGE if end in npc_approaches else 2.0
+        tolerance = INTERACTION_RANGE if end in interactions else 2.0
         if not path or math.dist(path[-1], end) > tolerance:
             return math.inf
         points = (start, *path, end)

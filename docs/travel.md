@@ -31,8 +31,9 @@ travel-to 530 timeout=180
 
 A route can combine walking through a trigger with clicking a portal. The
 client approaches the portal and uses it when the expected object is visible
-within five yards. Fixed portals are eligible when a direct spell has a single
-cross-map destination in the matching game data.
+within five yards. Fixed portals use a single cross-map spell destination
+or a verified same-map device. Re-export the portal data after updating
+WoWCli to pick up newly supported devices.
 
 The overall timeout defaults to at least 600 seconds and can grow with
 scheduled transport legs. `timeout=SECONDS` sets the time allowed for the
@@ -649,10 +650,25 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Nexus Portal in the Oculus
+
+From the entrance on the first ring, run the following commands.
+
+```text
+travel-route 578 985.33,1057.04,359.97
+travel-to 578 985.33,1057.04,359.97
+```
+
+The platform is close in a straight line. The walkable route follows the
+ring to the Nexus Portal (`189985`). With navigation data installed,
+WoWCli approaches the device, uses it and checks for a new same-map
+teleport. Both normal and heroic tests on an isolated realm reached
+the scripted landing, about 3.5 yards from spell 49305's database target.
+
 ### Halls of Origination transit devices
 
-Re-export `travel-portals.json` to include the two transit devices in Halls
-of Origination (map 644). Run `travel-route 644 X,Y,Z` to preview a trip and
+Re-export `travel-portals.json` to include the two menu devices and four
+return devices in Halls of Origination (map 644). Run `travel-route 644 X,Y,Z` to preview a trip and
 `travel-to 644 X,Y,Z` to follow it. Interact with the device out of combat.
 
 | Destination | Required encounter | Coordinates |
@@ -672,6 +688,18 @@ all five available routes on an isolated 5.4.8 realm. The normal run used
 staged boss states and the heroic run used a prepared save. The heroic
 `travel-to` command entered the dungeon, walked to the device around the
 exit trigger, and reached the Vault of Lights in about nine seconds.
+
+Four other devices (`204979`) return to the Chamber of Prophecy without
+a menu. Use `travel-to 644 -536.462,193.262,80.25` from either end of
+the Tomb or Vault. For a trip between wings, give the final coordinates
+from the table. The route can use the return device first and then the
+Chamber's menu. Keep clear of enemies along the walking segments.
+
+Ordinary characters tested the two directions between the Tomb and Vault
+on isolated normal and heroic saves with the first three bosses marked
+complete. All four return devices produced the expected same-map landing.
+One approach ended in combat and another in death. The two far devices
+were verified separately out of combat from 12 and 14 yards away.
 
 ### Karazhan shortcut to the Guardian's Library
 
