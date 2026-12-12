@@ -2019,52 +2019,34 @@ class WorldClient:
             watches_tortos = self.tortos_observations.watches_spell(self, body)
             watches_emperor = self.emperor_observations.watches_spell(self, body)
             watches_unsok = self.unsok_observations.watches_spell(self, body)
-            if watches_cast or watches_credit or defense_cast is not None or watches_tortos or watches_emperor or watches_unsok:
-                try:
-                    reply = casting.decode_spell_go(ByteReader(body))
-                    if watches_cast:
-                        self.casts.match_success(self.char_guid, reply)
-                        if self.play.cast_control.observe_success(self.char_guid, reply):
-                            finish_cast(self.play, reply["spell_id"], time.time())
-                        category = self.spell_charges.observe_cast(self.char_guid, reply)
-                        if category is not None:
-                            session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
-                    if watches_credit:
-                        self.instance_progress.observe_spell_credit(self, reply)
-                    if watches_tortos:
-                        self.tortos_observations.observe_spell(self, reply)
-                    if watches_emperor:
-                        self.emperor_observations.observe_spell(self, reply)
-                    if watches_unsok:
-                        self.unsok_observations.observe_success(reply)
-                    if defense_cast is not None:
-                        defense_cast.observe(reply)
-                except (IndexError, struct.error, ValueError) as exc:
-                    if self.casts.pending is not None:
-                        log("spell result decode failed: %s" % exc)
-            # Spell.cpp:4873-5358 SendSpellGo (bit-packed, variable length). The spellId is a uint32
-            # near the END of the packet, followed by [elevation float if ADJUST_MISSILE] and the
-            # non-zero bytes of casterUnitGuid[0,3,4] and casterGuid[7] (5343-5351). For a self-cast
-            # we know casterUnitGuid, so report the candidate ids (casterGuid[7] is the item guid's
-            # byte for an item use, else the same unit guid byte). Casts by other units decode as
-            # garbage candidates - match them against the spell you expect.
-            cands = []
             try:
-                cg = (self.char_guid or 0).to_bytes(8, "little")
-                n = sum(1 for i in (0, 3, 4) if cg[i])
-                for k in (n, n + 1):
-                    if len(body) >= k + 4:
-                        v = struct.unpack("<I", body[len(body) - k - 4:len(body) - k])[0]
-                        if v not in cands:
-                            cands.append(v)
-            except (struct.error, AttributeError, OverflowError):
-                pass
-            cand_s = "|".join(str(c) for c in cands) or "?"
-            log("SMSG_SPELL_GO (%d bytes) spell_candidates=%s %s" % (len(body), cand_s, body[:16].hex()))
+                reply = casting.decode_spell_go(ByteReader(body))
+            except (IndexError, struct.error, ValueError) as exc:
+                reply = None
+                if self.casts.pending is not None:
+                    log("spell result decode failed: %s" % exc)
+            else:
+                if watches_cast:
+                    self.casts.match_success(self.char_guid, reply)
+                    if self.play.cast_control.observe_success(self.char_guid, reply):
+                        finish_cast(self.play, reply["spell_id"], time.time())
+                    category = self.spell_charges.observe_cast(self.char_guid, reply)
+                    if category is not None:
+                        session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
+                if watches_credit:
+                    self.instance_progress.observe_spell_credit(self, reply)
+                if watches_tortos:
+                    self.tortos_observations.observe_spell(self, reply)
+                if watches_emperor:
+                    self.emperor_observations.observe_spell(self, reply)
+                if watches_unsok:
+                    self.unsok_observations.observe_success(reply)
+                if defense_cast is not None:
+                    defense_cast.observe(reply)
+            spell = casting.record_spell_go(self, reply, len(body))
+            log("SMSG_SPELL_GO (%d bytes) spell=%s" % (len(body), spell))
             if os.environ.get("HEADLESS_DUMP_SPELLGO") == "1":
-                log("SMSG_SPELL_GO-FULL %s" % body.hex())   # diagnostics: the whole packet, to decode the spell id offline
-            self.events.append(("spell_go", cand_s))
-            self.emit("spell_go", size=len(body), spell=cand_s)
+                log("SMSG_SPELL_GO-FULL %s" % body.hex())
         elif op in black_market.REPLIES:
             try:
                 self.black_market.receive(self, op, ByteReader(body))

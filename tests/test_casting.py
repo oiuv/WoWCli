@@ -1,8 +1,9 @@
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from wowcli import cli, session
 from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay.casting import CastConfirmation, decode_spell_go, decode_spell_start
 
@@ -38,6 +39,44 @@ def spell_hit(source_byte=0, caster_byte=0):
     if caster_byte:
         body += bytes((caster_byte ^ 1,))
     return bits.flush() + body
+
+
+class SpellEventTests(unittest.TestCase):
+    def setUp(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            self.world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        self.world.emit = Mock()
+        self.world.char_guid = 7
+
+    def observe(self, body):
+        self.world.emit.reset_mock()
+        with patch("wowcli.gameplay.casting.decode_spell_go", wraps=decode_spell_go) as decode:
+            self.world.auto(cli.SMSG_SPELL_GO, body)
+        decode.assert_called_once()
+        fields, = [call.kwargs for call in self.world.emit.call_args_list if call.args == ("spell_go",)]
+        self.assertEqual(fields["size"], len(body))
+        self.assertEqual(self.world.events[-1], ("spell_go", fields["spell"]))
+        return session.event_fields(fields)
+
+    def test_unwatched_cast_has_the_actual_caster_source_and_hits(self):
+        fields = self.observe(spell_hit(source_byte=0x5A, caster_byte=0x7B))
+        self.assertEqual(fields["spell"], "1234")
+        data = fields["data"]
+        self.assertEqual(data["status"], "decoded")
+        self.assertEqual(data["spell_id"], 1234)
+        self.assertEqual(data["cast_source_guid"], str((0x5A << 24) | 7))
+        self.assertEqual(data["caster_guid"], str((0x7B << 24) | 7))
+        self.assertEqual(data["target_guid"], "8")
+        self.assertEqual(data["hits"], ["8"])
+
+    def test_truncation_gives_no_guess_and_does_not_consume_the_pending_cast(self):
+        self.world.casts.pending = (1234, 9)
+        fields = self.observe(spell_hit()[:-4])
+        self.assertEqual(fields["spell"], "?")
+        self.assertEqual(fields["data"], {"status": "undecoded", "spell_id": None})
+        self.assertIsNone(self.world.casts.result)
+        data = self.observe(spell_hit())["data"]
+        self.assertEqual(self.world.casts.result, dict(data, status="executed"))
 
 
 class CastConfirmationTests(unittest.TestCase):

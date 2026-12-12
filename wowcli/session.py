@@ -211,8 +211,8 @@ class EventLog:
         print(json.dumps(row, ensure_ascii=True, separators=(",", ":")), file=self.stream, flush=True)
 
 
-def emit_data(world, event, data):
-    world.emit(event, data=json.dumps(data, ensure_ascii=True, separators=(",", ":")))
+def emit_data(world, event, data, **fields):
+    world.emit(event, **fields, data=json.dumps(data, ensure_ascii=True, separators=(",", ":")))
 
 
 def _command(line, number):

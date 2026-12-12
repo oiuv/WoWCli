@@ -251,6 +251,19 @@ def decode_spell_go(reader):
     }
 
 
+def record_spell_go(world, reply, size):
+    """Expose the same decoded observation to scripts, plugins and the event log."""
+    if reply is None:
+        data = {"status": "undecoded", "spell_id": None}
+        spell = "?"
+    else:
+        data = dict(reply, status="decoded")
+        spell = str(reply["spell_id"])
+    world.events.append(("spell_go", spell))
+    emit_data(world, "spell_go", data, size=size, spell=spell)
+    return spell
+
+
 SPELL_INTERRUPT_LOG = 0x1851
 
 

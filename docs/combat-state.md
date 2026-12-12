@@ -201,6 +201,22 @@ Names and passive flags come from the extracted `Spell.dbc` and
 - `action-cast SLOT [GUID] [timeout=SECONDS]` casts the spell in an observed
   player slot and returns the usual `cast_result`.
 
+## Observe spell results
+
+Each `spell_go` event carries the packet size and a single `spell` ID. Its
+`data` includes the caster, cast source, explicit target, sequence, hit
+GUIDs and miss reasons. GUIDs are decimal strings. A decoded event can come
+from another player or an NPC, even without a pending `cast-confirm`.
+An unsupported or truncated packet reports `spell=?`, `status=undecoded`
+and a null `spell_id`. It cannot confirm a pending cast.
+
+Check `hits` separately from `target_guid`. On the local 18414 realm,
+Lothos Riftwaker (14387) cast 25139 on the player after quest 7848.
+The event identified the player as the target, but the hit list was empty
+and the player remained on map 0. Battle Shout (6673) had target GUID `"0"`
+and three hits. The caster and a nearby party member observed the same
+sequence, timestamp and hit list. The caster's `cast_result` matched them.
+
 ## Confirm a cast
 
 Use `cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]` to wait for the realm's result.
