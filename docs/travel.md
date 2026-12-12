@@ -681,6 +681,23 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Siege of Orgrimmar
+
+From the docks, use the one-way portal back to the Vault of Y'Shaarj.
+Re-export `travel-portals.json` to include the portal. Preview and then
+take the route with these commands.
+
+```text
+travel-route 1136 740.76,1146.38,356.07
+travel-to 1136 740.76,1146.38,356.07
+```
+
+On a local realm, an Alliance character in 10-player normal and a Horde
+character in 25-player normal started about 20 yards from object
+`223664` on different sides. Both walked to spawn `539643` and received
+the same-map landing for spell `149407`. The return is usable before
+the forward portals open. An uncleared vault can still be dangerous.
+
 ### Naxxramas return portals and orbs
 
 In a cleared wing, use the landing in the central hub. Each of the four

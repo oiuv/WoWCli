@@ -51,6 +51,7 @@ LOCAL_DEVICES = {
     # Pandaria
     215766: LocalDevice(870, 22, 131469),
     215834: LocalDevice(870, 22, 131603),
+    223664: LocalDevice(1136, 10, 149407),
 }
 
 # go_scripts.cpp checks quest status on the way down and the hidden reward on the way up.
