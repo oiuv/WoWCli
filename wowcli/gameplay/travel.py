@@ -7,6 +7,7 @@ import math
 import struct
 import time
 
+from wowcli import portal_visibility
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import game_error, gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
@@ -137,6 +138,16 @@ def _below_level(world, edge):
     return bool(level and level < edge.required_level)
 
 
+def _missing_quests(world, edge):
+    if not isinstance(edge, CreaturePortal) or not edge.visibility:
+        return False
+    if any(all(condition.allows(world) for condition in option) for option in edge.visibility):
+        return False
+    # A clickable spawn in view takes precedence over the exported phase rules.
+    return (world.map_id != edge.source_map
+            or _visible_interactive(world.play, edge, "unit", NPC_SPELLCLICK_FLAG) is None)
+
+
 def _object_block(play, portal, obj):
     # Naxxramas can clear NOT_SELECTABLE as soon as a wing boss engages.
     if portal.source_map == 533 and portal.entry in (181575, 181576, 181577, 181578) and play.in_combat():
@@ -155,6 +166,8 @@ def _route_failure(world, route, target_map, destination):
     for edge in route:
         if _below_level(world, edge):
             return {"status": "level_required", "level": world.play.player_level(), "blocked_leg": describe_leg(edge)}
+        if _missing_quests(world, edge):
+            return {"status": "quest_required", "blocked_leg": describe_leg(edge)}
     if route and isinstance(route[0], GameObjectPortal) and _direct_landing(route[0], target_map, destination):
         obj = _visible_interactive(world.play, route[0], "go")
         if block := _object_block(world.play, route[0], obj):
@@ -164,9 +177,9 @@ def _route_failure(world, route, target_map, destination):
 
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
-    # Route around level gates on the way elsewhere. For an explicit portal
-    # landing let the caller report the requirement before walking to the gate.
-    blocked = {edge.key for edge in edges if _below_level(world, edge)
+    # Skip inaccessible shortcuts. Keep an explicitly requested landing so
+    # the caller can explain the requirement before walking to the gate.
+    blocked = {edge.key for edge in edges if (_below_level(world, edge) or _missing_quests(world, edge))
                and not _direct_landing(edge, target_map, destination)}
     if blocked:
         excluded = blocked.union(excluded)
@@ -248,6 +261,8 @@ def describe_leg(portal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id)
         if portal.activation_spell is not None:
             result["spell_id"] = portal.activation_spell
+        if portal.visibility:
+            result["quest_options"] = portal_visibility.describe(portal.visibility)
         if portal.taxi_path_id is not None:
             result["taxi_path_id"] = portal.taxi_path_id
         if portal.required_quest is not None:

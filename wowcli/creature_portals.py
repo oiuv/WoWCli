@@ -1,8 +1,10 @@
 """Travel through NPC teleports, scripted rides and spell areas."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 import math
 
+from wowcli import portal_visibility
 from wowcli.world_dump import iter_insert_rows
 
 
@@ -19,10 +21,17 @@ STONECORE_SCRIPT = "npc_stonecore_instance_portal"
 FIRELANDS_SCRIPT = "npc_firelands_instance_portal"
 CIRCLE_OF_THORNS = 54247
 THORNS_SCRIPT = "npc_firelands_circle_of_thorns_portal"
-# These creatures expose a player-cast teleport when their event is complete.
-# Read its landing from spell_target_position and check the effect in the DBC.
+# Value = (spell, cast flags, user type) in npc_spellclick_spells.
+# Read the landing from spell_target_position and check the effect in the DBC.
 SPELLCLICK_TELEPORTS = {
-    (1136, "npc_siege_of_orgrimmar_portal_to_galakras", 73536): 148032,
+    (1136, "npc_siege_of_orgrimmar_portal_to_galakras", 73536): (148032, 3, 0),
+    (0, "", 45731): (85317, 1, 0),
+    (0, "", 45732): (85318, 1, 0),
+}
+# Detection or phasing aura and the zone/subzone covering the spawn.
+VISIBILITY_AURAS = {
+    45731: (85320, 130),  # The Sepulcher
+    45732: (85320, 279),  # Dalaran Crater
 }
 # OnSpellClick defines each landing in C++. The realm checks boss progress.
 SPELLCLICK_DESTINATIONS = {
@@ -128,6 +137,7 @@ class CreaturePortal:
     taxi_path_id: int | None = None
     required_quest: int | None = None
     required_class: int | None = None
+    visibility: tuple[tuple[portal_visibility.QuestState, ...], ...] = ()
 
     @property
     def target_map(self):
@@ -148,12 +158,19 @@ def export_creature_portals(lines):
     templates, clickable, spawns = {}, set(), []
     flights, conditions = set(), {}
     vortex_instance = False
-    pad_casters, self_casts, teleport_targets = set(), set(), {}
+    pad_casters, clicks, teleport_targets = set(), set(), {}
+    visibility = defaultdict(list)
+    visibility_keys = set(VISIBILITY_AURAS.values())
     teleports = {(ACHERUS_MAP, spell) for _, spell in ACHERUS_PADS.values()}
-    teleports.update((m, spell) for (m, _, _), spell in SPELLCLICK_TELEPORTS.items())
+    teleports.update((m, click[0]) for (m, _, _), click in SPELLCLICK_TELEPORTS.items())
     tables = {b"creature", b"creature_template", b"npc_spellclick_spells", b"instance_template",
-              b"creature_template_addon", b"spell_target_position", b"conditions"}
+              b"creature_template_addon", b"spell_target_position", b"conditions", b"spell_area"}
     for table, fields in iter_insert_rows(lines, tables):
+        if table == b"spell_area":
+            key = int(fields[0]), int(fields[1])
+            if key in visibility_keys:
+                visibility[key].append(portal_visibility.from_spell_area(fields))
+            continue
         if table == b"conditions":
             # Only record positive conditions on the player for these two spell clicks.
             if fields[0] == "18" and ACHERUS_GRYPHONS.get(int(fields[1])) == int(fields[2]):
@@ -180,12 +197,10 @@ def export_creature_portals(lines):
             templates[entry] = fields[8], fields[80]
         elif table == b"npc_spellclick_spells":
             clickable.add(entry)
-            if fields[2] == "3":
-                spell = int(fields[1])
-                if ACHERUS_GRYPHONS.get(entry) == spell:
-                    flights.add(entry)
-                if fields[3] == "0":
-                    self_casts.add((entry, spell))
+            spell, flags, user = map(int, fields[1:4])
+            clicks.add((entry, spell, flags, user))
+            if ACHERUS_GRYPHONS.get(entry) == spell and flags == 3:
+                flights.add(entry)
         elif int(fields[5]):
             spawns.append((int(fields[0]), entry, int(fields[2]), fields[27], fields[11:14], fields[14]))
 
@@ -215,11 +230,18 @@ def export_creature_portals(lines):
                                             "entrance": entrance, "destination": teleport_targets[map_id, spell],
                                             "activation_spell": spell})
             continue
-        if spell := SPELLCLICK_TELEPORTS.get((map_id, script, entry)):
+        if click := SPELLCLICK_TELEPORTS.get((map_id, script, entry)):
+            spell = click[0]
             target = teleport_targets.get((map_id, spell))
-            if target and (entry, spell) in self_casts:
-                routes["spellclick"].append({"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
-                                             "entrance": entrance, "destination": target, "activation_spell": spell})
+            if target and (entry, *click) in clicks:
+                row = {"spawn_id": spawn, "entry": entry, "name": name, "map_id": map_id,
+                       "entrance": entrance, "destination": target, "activation_spell": spell}
+                if aura := VISIBILITY_AURAS.get(entry):
+                    rules = visibility.get(aura)
+                    if not rules or not all(rules):
+                        continue
+                    row["visibility"] = rules
+                routes["spellclick"].append(row)
             continue
         if area := SPELL_AREAS.get((map_id, entry)):
             spell, destination = area
@@ -310,4 +332,5 @@ def load_creature_portals(rows, interaction):
             raise ValueError("invalid vehicle ride interaction")
         yield CreaturePortal(spawn, entry, str(row["name"]), map_id, _point(row["entrance"]),
                              _point(row["destination"]), interaction, seconds, possible_arrivals,
-                             _point(approach) if approach is not None else None, ride_trigger, carrier_entry, activation_spell)
+                             _point(approach) if approach is not None else None, ride_trigger, carrier_entry, activation_spell,
+                             visibility=portal_visibility.load_rules(row.get("visibility", ())))

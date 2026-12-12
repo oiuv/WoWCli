@@ -681,6 +681,30 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### The Sepulcher and Dalaran Crater
+
+Re-export `travel-portals.json` to include the two spell-click portals.
+Use these commands in order when starting near Dalar Dawnweaver.
+
+```text
+travel-to 0 294.061,377.439,-63.9923
+travel-to 0 452.427,1465.43,125.141
+```
+
+The local realm applies detection aura `85320` if quest `27476` is
+complete or rewarded, or if `27483` is incomplete or complete.
+`travel-route` and `travel-to` report `quest_required` for a blocked
+portal landing. In `blocked_leg.quest_options`, choose one group and
+satisfy all the conditions in it. Other trips skip locked shortcuts.
+A visible, clickable portal takes priority. If past rewards are unknown,
+the client can approach the portal to check it.
+
+On an isolated realm with prerequisite progress prepared, one Horde
+character accepted `27476` and kept it complete without handing it in.
+A second had already turned it in and accepted `27483`. They approached
+from opposite sides and made round trips. Two characters without either
+quest stayed at their starting positions and received the requirements.
+
 ### Siege of Orgrimmar
 
 From the docks, use the one-way portal back to the Vault of Y'Shaarj.
