@@ -10,7 +10,7 @@ from navpath import nav
 from wowcli.gameplay import quest_transport, swimming, transports
 from wowcli.session import emit_data
 from wowcli.transport_data import (
-    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, ICECROWN_AIRSHIPS, LOCAL_TRANSPORT_MODELS,
+    HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, AIRSHIPS, LOCAL_TRANSPORT_MODELS,
     DUROTAR_DECK, DUROTAR_PIER, SISTER_MERCY, SPEAR_OF_DUROTAR, STOLEN_ZEPPELIN,
     UNDERCITY_GATES, WESTGUARD_PIER, Dock, Route,
     world_point as _world_point,
@@ -267,11 +267,11 @@ def script_budget(catalog, entry, selector):
         route = next((r for r in available_routes(catalog) if r.entry == entry), None)
         return spear_of_durotar.budget(route, selector) if route else 0
     if selector == "board":
-        return DEFAULT_TIMEOUT if entry == STOLEN_ZEPPELIN else 0
+        return DEFAULT_TIMEOUT if entry == STOLEN_ZEPPELIN or entry in AIRSHIPS else 0
     if selector == "depart":
-        return DEFAULT_TIMEOUT if entry in ICECROWN_AIRSHIPS else 0
+        return DEFAULT_TIMEOUT if entry in AIRSHIPS else 0
     if selector.startswith("npc="):
-        return DEFAULT_TIMEOUT if entry in ICECROWN_AIRSHIPS or entry == SISTER_MERCY else 0
+        return DEFAULT_TIMEOUT if entry in AIRSHIPS or entry == SISTER_MERCY else 0
     if selector.startswith("quest="):
         route = next((route for route in available_routes(catalog) if route.entry == entry), None)
         if route is None:
@@ -563,6 +563,12 @@ def execute(world, args):
     if world.pos is None or play.pending_worldport is not None or play.is_dead() or play.on_taxi() or play.vehicle:
         _report(world, route, "character_unavailable")
         return
+    if entry in AIRSHIPS and (selector in ("board", "depart") or selector.startswith("npc=")):
+        from wowcli.gameplay import airships
+        seconds = DEFAULT_TIMEOUT if timeout is None else timeout
+        result = airships.visit(world, route, selector, time.monotonic() + seconds)
+        _report(world, route, timeout_seconds=seconds, **result)
+        return
     if route.patrol_map is not None:
         _report(world, route, "no_scheduled_docks")
         return
@@ -587,12 +593,6 @@ def execute(world, args):
         else:
             status = _board(world, route, docks[0], None, time.monotonic() + seconds, arrival_allowance=3)
         _report(world, route, status, timeout_seconds=seconds)
-        return
-    if entry in ICECROWN_AIRSHIPS:
-        from wowcli.gameplay import icecrown_airships
-        seconds = DEFAULT_TIMEOUT if timeout is None else timeout
-        result = icecrown_airships.visit(world, route, selector, time.monotonic() + seconds)
-        _report(world, route, timeout_seconds=seconds, **result)
         return
     if selector == "depart":
         _report(world, route, "departure_dock_unavailable")

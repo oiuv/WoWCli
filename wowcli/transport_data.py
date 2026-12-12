@@ -13,15 +13,18 @@ from wowcli.world_dump import iter_insert_rows, read_world_dump
 class Airship:
     path: int
     model: int
-    faction: str
+    faction: str | None
     npc: int
     landing: tuple[float, float, float]
+    map_id: int
+    cruise_z: float
 
 
 # The open deck is clear above these offsets in the 18414 collision models.
-ICECROWN_AIRSHIPS = {
-    192241: Airship(1095, 8253, "horde", 30824, (33., 0., 30.79)),
-    192242: Airship(1094, 8254, "alliance", 30344, (13., 0., 20.79)),
+AIRSHIPS = {
+    192241: Airship(1095, 8253, "horde", 30824, (33., 0., 30.79), 571, 950.),
+    192242: Airship(1094, 8254, "alliance", 30344, (13., 0., 20.79), 571, 950.),
+    204018: Airship(2222, 8254, None, 42684, (44., 6., 40.08), 646, 565.),
 }
 
 
@@ -29,7 +32,6 @@ ICECROWN_AIRSHIPS = {
 PATROL_MAPS = {
     (207227, 2600, 3031): 0,     # Krazzworks attack zeppelin
     (203730, 2216, 10308): 0,    # Horde submarine at the Abyssal Maw
-    (204018, 2222, 8254): 646,   # Alliance gunship in Deepholm
 }
 
 
@@ -496,7 +498,11 @@ def load_routes(path, table, animation=None):
         nodes = paths.get(row["path_id"], ())
         key = row["entry"], row["path_id"]
         period, docks = _schedule(nodes, row["speed"], row["acceleration"], station_names=ROUTE_STATIONS.get(key))
-        patrol = PATROL_MAPS.get((*key, row["display_id"]))
+        ship = AIRSHIPS.get(row["entry"])
+        if ship and (row["path_id"] != ship.path or row["display_id"] != ship.model
+                     or any(node.map_id != ship.map_id for node in nodes)):
+            continue
+        patrol = ship.map_id if ship and not docks else PATROL_MAPS.get((*key, row["display_id"]))
         if patrol is not None:
             if docks or not period or any(node.map_id != patrol for node in nodes):
                 continue
@@ -506,12 +512,10 @@ def load_routes(path, table, animation=None):
         elif period and len(docks) > 1:
             name = ROUTE_NAMES.get(key, row["name"])
             track = None
-            ship = ICECROWN_AIRSHIPS.get(row["entry"])
-            tracked = key in {(SISTER_MERCY, 778), (STOLEN_ZEPPELIN, 727)} or (
-                ship and row["path_id"] == ship.path and row["display_id"] == ship.model)
+            tracked = key in {(SISTER_MERCY, 778), (STOLEN_ZEPPELIN, 727)}
             spear = (key == (SPEAR_OF_DUROTAR, 2265) and row["display_id"] == 7546
                      and {node.map_id for node in nodes} == {0, 1})
-            if spear or (tracked and all(node.map_id == 571 for node in nodes)):
+            if spear or ship or (tracked and all(node.map_id == 571 for node in nodes)):
                 track = build_track(nodes, row["speed"], row["acceleration"])
             routes.append(Route(row["spawn_id"], row["entry"], name, row["ship_name"],
                                 row["display_id"], period, docks, track=track))

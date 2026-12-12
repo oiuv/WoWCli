@@ -1,4 +1,4 @@
-"""Visit the moving faction airships over Icecrown using an ordinary flying mount."""
+"""Visit a moving airship on a flying mount, then walk to an onboard quest giver."""
 
 import math
 import time
@@ -8,13 +8,9 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import flight_route, mounts, transport_deck as deck, transports
 from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
-from wowcli.transport_data import ICECROWN_AIRSHIPS
+from wowcli.transport_data import AIRSHIPS
 
 
-MAP_ID = 571
-# Both patrols and their superstructures fit below this altitude. There is
-# no ground dock. Follow the ship's heading through the final vertical leg.
-CRUISE_Z = 950.0
 LANDING_RADIUS = 2.0
 NPC_RANGE = 3.0
 
@@ -29,18 +25,18 @@ def _open_deck(hit, landing):
     return True
 
 
-def _clear(collision, start, end):
+def _clear(collision, map_id, start, end):
     # Terrain tiles also cover the steep cliffs with no walkable mesh.
     steps = max(1, math.ceil(math.dist(start[:2], end[:2]) / 5.0))
     directory = nav.default_data_dir()
     for i in range(steps + 1):
         point = tuple(a + (b - a) * i / steps for a, b in zip(start, end))
-        height = water.ground_at(directory, MAP_ID, *point[:2])
+        height = water.ground_at(directory, map_id, *point[:2])
         if height is None:
             return "terrain_unavailable"
         if height > point[2] + 0.5:
             return "terrain_clearance"
-    if flight_route.model_hit(collision, MAP_ID, start, end) is not None:
+    if flight_route.model_hit(collision, map_id, start, end) is not None:
         return "model_clearance"
     return None
 
@@ -69,7 +65,7 @@ class Visit:
     def __init__(self, world, route, guid, collision, deadline):
         self.world = world
         self.route = route
-        self.ship = ICECROWN_AIRSHIPS[route.entry]
+        self.ship = AIRSHIPS[route.entry]
         self.flight = world.play.flight
         self.guid = guid
         self.collision = collision
@@ -81,7 +77,7 @@ class Visit:
         return max(0.0, self.deadline - time.monotonic())
 
     def progress(self, status):
-        emit_data(self.world, "transport_ride_progress", {"entry": self.route.entry, "map_id": MAP_ID,
+        emit_data(self.world, "transport_ride_progress", {"entry": self.route.entry, "map_id": self.ship.map_id,
                                                          "status": status})
 
     def phase(self):
@@ -97,8 +93,8 @@ class Visit:
         play = world.play
         if not self.remaining():
             return "timed_out"
-        if (world.map_id != MAP_ID or play.pending_worldport is not None or play.is_dead() or play.vehicle
-                or play.on_taxi() or play.pos_corrected != self.correction):
+        if (world.map_id != self.ship.map_id or play.pending_worldport is not None or play.is_dead()
+                or play.vehicle or play.on_taxi() or play.pos_corrected != self.correction):
             return "character_unavailable"
         if play.rooted:
             return "movement_locked"
@@ -115,12 +111,12 @@ class Visit:
     def cruise(self):
         world, flight = self.world, self.flight
         start = world.pos
-        above = (*start[:2], max(start[2], CRUISE_Z))
+        above = (*start[:2], max(start[2], self.ship.cruise_z))
         climb = above[2] - start[2]
         aim = _intercept(self.route.track, self.phase(), self.ship.landing, above, flight.speed)
         if climb / 7 + math.dist(above, aim) / flight.speed > self.remaining():
             return "insufficient_time_for_voyage"
-        if climb and (error := _clear(self.collision, start, above)):
+        if climb and (error := _clear(self.collision, self.ship.map_id, start, above)):
             return error
         self.progress("taking_off")
         if not flight.airborne:
@@ -135,7 +131,7 @@ class Visit:
             goal = _intercept(self.route.track, self.phase(), self.ship.landing, world.pos, flight.speed)
             if math.dist(world.pos, goal) < 0.8:
                 return None
-            if error := _clear(self.collision, world.pos, goal):
+            if error := _clear(self.collision, self.ship.map_id, world.pos, goal):
                 return error
             result = flight._advance(world, world.pos, goal, self.remaining())
             if result != "arrived":
@@ -160,11 +156,11 @@ class Visit:
                 if error := self.blocked(False):
                     return error
                 point, _ = passenger_pose(*self.frame(), (*self.ship.landing, 0))
-                goal = (*point[:2], CRUISE_Z if ascending else point[2])
+                goal = (*point[:2], self.ship.cruise_z if ascending else point[2])
                 target = _follow(world.pos, goal, min(speed, flight.speed) * interval)
                 if target is None:
                     return "airship_moved"
-                if error := _clear(self.collision, world.pos, target):
+                if error := _clear(self.collision, self.ship.map_id, world.pos, target):
                     return error
                 dx, dy, dz = (b - a for a, b in zip(world.pos, target))
                 heading = math.atan2(dy, dx) % math.tau
@@ -176,7 +172,8 @@ class Visit:
                 if abs(goal[2] - target[2]) < 0.001:
                     return None
         finally:
-            if moving and flight.airborne and world.map_id == MAP_ID and world.play.pending_worldport is None:
+            if (moving and flight.airborne and world.map_id == self.ship.map_id
+                    and world.play.pending_worldport is None):
                 world.move_stop()
 
     def board(self):
@@ -208,7 +205,7 @@ class Visit:
         if error := mounts.flight_blocker(world):
             return error
         position, heading = passenger_pose(*self.frame(), world.transport_local)
-        if (CRUISE_Z - position[2]) / self.flight.speed + 1 > self.remaining():
+        if (self.ship.cruise_z - position[2]) / self.flight.speed + 1 > self.remaining():
             return "insufficient_time_for_voyage"
         world.pos, world.orientation = position, heading
         world.leave_transport_natural()
@@ -238,13 +235,13 @@ class Visit:
 
 
 def visit(world, route, selector, deadline):
-    ship = ICECROWN_AIRSHIPS[route.entry]
+    ship = AIRSHIPS[route.entry]
     leaving = selector == "depart"
-    if not leaving and selector != f"npc={ship.npc}":
+    if not leaving and selector not in ("board", f"npc={ship.npc}"):
         return {"status": "npc_route_unavailable" if selector.startswith("npc=") else "destination_dock_unavailable"}
-    if world.map_id != MAP_ID or route.track is None or route.display_id != ship.model:
+    if world.map_id != ship.map_id or route.track is None or route.display_id != ship.model:
         return {"status": "transport_route_unavailable"}
-    if FACTION_BY_RACE.get(world.char_race) != ship.faction:
+    if ship.faction and FACTION_BY_RACE.get(world.char_race) != ship.faction:
         return {"status": "wrong_faction", "required_faction": ship.faction}
     sample = transports._observation(world, route, time.monotonic())
     if sample["status"] != "observed":
@@ -270,6 +267,8 @@ def visit(world, route, selector, deadline):
             return {"status": trip.depart() or "airborne"}
         if not world.on_transport and (error := trip.board()):
             return {"status": error}
+        if selector == "board":
+            return {"status": "boarded"}
         return dict(trip.npc(), npc_entry=ship.npc)
     except flight_route.COLLISION_ERRORS:
         return {"status": "collision_data_unavailable"}

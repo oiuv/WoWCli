@@ -9,7 +9,7 @@ from wowcli.gameplay.vehicles import passenger_pose
 from wowcli.session import emit_data
 from wowcli.transport_data import (
     CAPTAIN_ELLIS, FILENAME, HORDE_SUBMARINE, HORDE_SUBMARINE_STOPS, MERCY_ISLAND, MERCY_PIER,
-    DUROTAR_PIER, ICECROWN_AIRSHIPS, SISTER_MERCY, SPEAR_OF_DUROTAR, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
+    DUROTAR_PIER, AIRSHIPS, SISTER_MERCY, SPEAR_OF_DUROTAR, STOLEN_ZEPPELIN, WESTGUARD_PIER, world_point,
 )
 
 
@@ -144,9 +144,11 @@ def snapshot(world, routes, entry=None):
                "observation": observed, "docks": docks}
         if route.patrol_map is not None:
             row.update(continuous=True, map_id=route.patrol_map)
-        ship = ICECROWN_AIRSHIPS.get(route.entry)
+        ship = AIRSHIPS.get(route.entry)
         if ship and route.track and route.display_id == ship.model:
-            row.update(boarding_method="flying_mount", required_faction=ship.faction, onboard_npcs=[ship.npc])
+            row.update(boarding_method="flying_mount", onboard_npcs=[ship.npc], cruise_z=ship.cruise_z)
+            if ship.faction:
+                row["required_faction"] = ship.faction
         result.append(row)
     return result
 

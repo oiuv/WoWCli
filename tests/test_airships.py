@@ -5,16 +5,16 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import icecrown_airships as ships, mounts, transport_ride, transports
-from wowcli.transport_data import Dock, ICECROWN_AIRSHIPS, PathNode, Route
+from wowcli.gameplay import airships as ships, mounts, transport_ride, transports
+from wowcli.transport_data import Dock, AIRSHIPS, PathNode, Route
 
 
 GUID = 0x1FC000000000001A
 
 
-class IcecrownAirshipTests(unittest.TestCase):
+class AirshipTests(unittest.TestCase):
     def setUp(self):
-        self.ship = ICECROWN_AIRSHIPS[192242]
+        self.ship = AIRSHIPS[192242]
         dock = Dock(PathNode(5, 571, (7000., 1500., 645.), 2, 5), 0, 5000, 0)
         track = SimpleNamespace(pose=lambda t: ((7000., 1500. + t / 500, 645.), 0))
         self.route = Route(26, 192242, "The Skybreaker", "", 8254, 1048702, (dock,), track=track)
@@ -34,6 +34,45 @@ class IcecrownAirshipTests(unittest.TestCase):
         self.assertIn("estimated_position", info["observation"])
         self.assertFalse(list(transport_ride.ride_legs([self.route])))
         self.assertGreater(transport_ride.script_budget(self.world.client_catalog, "192242", "depart"), 0)
+
+    def test_deepholm_supports_both_factions_and_has_no_dock(self):
+        from dataclasses import replace
+        self.world.map_id = 646
+        ship = AIRSHIPS[204018]
+        route = replace(self.route, entry=204018, docks=(), patrol_map=646,
+                        track=SimpleNamespace(pose=self.route.track.pose, map_at=lambda _: 646))
+        self.world.client_catalog.transport_routes = [route]
+        self.world.play.objs[GUID].entry = route.entry
+        info, = transports.snapshot(self.world, [route])
+        self.assertNotIn("required_faction", info)
+        self.assertEqual((info["onboard_npcs"], info["cruise_z"]), ([42684], 565))
+        self.assertTrue(info["continuous"])
+        self.assertEqual(info["docks"], [])
+        self.assertEqual(ship.map_id, 646)
+        self.assertFalse(list(transport_ride.ride_legs([route])))
+
+        def status(selector):
+            transport_ride.execute(self.world, ["204018", selector])
+            return json.loads(self.world.emit.call_args.kwargs["data"])["status"]
+
+        for race in (1, 2):
+            self.world.char_race = race
+            self.assertEqual(status("npc=42684"), "not_mounted")
+            self.assertEqual(status("board"), "not_mounted")
+        self.assertEqual(status("npc=30344"), "npc_route_unavailable")
+        self.assertEqual(status("dock=1"), "no_scheduled_docks")
+        self.assertEqual(status("depart"), "passenger_unconfirmed")
+        self.assertGreater(transport_ride.script_budget(self.world.client_catalog, "204018", "board"), 0)
+        self.world.map_id = 571
+        self.assertEqual(status("board"), "transport_route_unavailable")
+
+    def test_board_does_not_start_an_npc_visit(self):
+        self.visit_on_deck(self.ship.landing)
+        with patch.object(ships.flight_route, "model_data", return_value=Mock()), \
+                patch.object(ships, "_open_deck", return_value=True), patch.object(ships.Visit, "npc") as npc:
+            transport_ride.execute(self.world, ["192242", "board"])
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"])["status"], "boarded")
+        npc.assert_not_called()
 
     def test_only_the_correct_ship_and_faction_can_be_approached(self):
         def status(selector="npc=30344"):

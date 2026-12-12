@@ -1539,6 +1539,45 @@ three times. At each of the nine server progress samples the reconstructed
 position was within 0.01 yards of the reported ship origin. Estimates between
 samples also depend on network delay and the realm clock.
 
+### Flying to Stormcaller Mylra in Deepholm
+
+Both factions can visit Mylra on the Alliance gunship (204018). The ship
+does not stop. On map 646, use `transports 204018` to check the current
+observation, boarding method and supported NPCs. Use a known flying mount.
+The client checks the extracted terrain, static models and the gunship's
+moving deck. Allow time to climb from the Temple of Earth.
+
+```text
+accept 43065 26247
+goto-path 901,496,-50.143
+mount 32235
+fly-state
+transport-take 204018 npc=42684
+nearby 4 kind=unit entry=42684
+turnin 42684 26247
+quest-journal 26247
+transport-take 204018 depart
+```
+
+The mount in the example is an Alliance gryphon. A Horde rider can use
+`mount 32243` if learned. Check for `flight_authorized` outside the temple.
+Use `transport-take 204018 board` to stop on the open deck before walking
+to the NPC. The two Icecrown ships also accept `board`. The NPC command
+requires a living passenger on this ship within three yards. A stationary
+copy of Mylra on map 646 cannot satisfy that check. If dismounted, summon
+the mount on the open deck before departure. An `airborne` result leaves
+the rider flying at altitude 565.
+
+An Alliance and a Horde character on an isolated 18414 realm each accepted
+Diplomacy First after the fixture provided the prerequisite quest records.
+Both walked outside, flew aboard, reached Mylra at 2.24 yards, received the
+reward and accepted The Admiral's Cabin. Dismounted attempts and a three-second
+flight budget kept both riders on the ground.
+After logging back in on the moving ship both riders could reach Mylra
+again. A one-second timeout stopped the return walk on deck. With three
+seconds left for takeoff the riders stayed aboard. Both then flew off
+using the default budget.
+
 ### The Spear of Durotar
 
 The Horde air fleet leaves Southern Rocketway Terminus in Azshara.
