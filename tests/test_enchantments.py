@@ -15,6 +15,52 @@ def table(fields, rows, strings=b"\x00"):
 
 
 class EnchantmentTests(unittest.TestCase):
+    def test_temporary_cancel_matches_equipped_guid_and_never_targets_permanent_slot(self):
+        slots = {15: 531}
+        values = {100: 8, 103: 5, 104: 3600000}
+        item = SimpleNamespace(entry=36, u32=lambda field: values.get(field, 0))
+        me = SimpleNamespace(u64=lambda field: slots.get((field - 200) // 2, 0))
+        play = SimpleNamespace(me=lambda: me, inventory=lambda: [], objs={531: item})
+        world = SimpleNamespace(play=play, client_catalog=Mock(), send_packet=Mock())
+        world.client_catalog.enchantment_details.return_value = None
+        world.client_catalog.lookup.return_value = None
+        manager = enchantments.Enchantments()
+        manager.timers[531, 1] = (1, 0)
+
+        def invoke(*args):
+            return manager.cancel_temporary(world, 200, 100, 90, list(args))
+
+        preview = invoke("mainhand")
+        self.assertEqual(preview["command"], "enchant-cancel-temp 531 confirm=1")
+        self.assertEqual(preview["temporary"]["enchantment_id"], 5)
+        self.assertEqual(equipment.slot_number("offhand"), 16)
+        with self.assertRaisesRegex(ValueError, "usage"):
+            invoke("main-hand", "confirm=0")
+        world.send_packet.assert_not_called()
+
+        def wait(check, _timeout):
+            self.assertFalse(check())
+            del values[103]
+            slots[15] = 123
+            self.assertFalse(check())
+            slots[15] = 531
+            return check()
+
+        play._wait = wait
+        self.assertEqual(invoke("531", "confirm=1")["status"], "removed")
+        self.assertNotIn((531, 1), manager.timers)
+        self.assertEqual(invoke("main-hand", "confirm=1")["status"], "no_temporary_enchant")
+        self.assertEqual(values[100], 8)
+        world.send_packet.assert_called_once_with(0x024B, struct.pack("<I", 15))
+
+    def test_temporary_cancel_rejects_a_carried_item(self):
+        play = SimpleNamespace(me=lambda: None, inventory=lambda: [(255, 23, 42, 36, 1)],
+                               objs={42: SimpleNamespace(entry=36)})
+        world = SimpleNamespace(play=play, send_packet=Mock())
+        with self.assertRaisesRegex(ValueError, "equipped gear"):
+            enchantments.Enchantments().cancel_temporary(world, 200, 100, 90, ["42", "confirm=1"])
+        world.send_packet.assert_not_called()
+
     def test_preview_uses_profession_scaling_limits_and_formats_description(self):
         columns = [0] * 26
         columns[0], columns[2], columns[5], columns[8], columns[11] = 4643, 5, 160, 3, 1

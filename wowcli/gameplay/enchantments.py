@@ -10,9 +10,11 @@ from wowcli.session import emit_data
 
 
 TIME_UPDATE = 0x10A2
-COMMANDS = {"item-enchants", "enchant-preview", "enchant-spell", "enchant-scroll", "enchant-vellum"}
+CANCEL_TEMP = 0x024B
+COMMANDS = {"item-enchants", "enchant-cancel-temp", "enchant-preview", "enchant-spell", "enchant-scroll", "enchant-vellum"}
 SLOTS = ("permanent", "temporary", "gem-1", "gem-2", "gem-3", "socket-bonus", "extra-socket",
          "engineering", "random-1", "random-2", "random-3", "random-4", "random-5")
+TEMPORARY = SLOTS.index("temporary")
 _TIMER_MASKS = (
     (0, 4), (0, 0), (1, 3), (0, 3), (1, 2), (1, 6), (1, 7), (0, 1),
     (1, 4), (0, 6), (0, 5), (1, 0), (0, 2), (1, 5), (1, 1), (0, 7),
@@ -107,6 +109,34 @@ class Enchantments:
                          "remaining_seconds": remaining, "charges": charges, "details": details})
         return {"item": inventory.describe_item(world, item.guid, item.obj.entry, item.count),
                 "character_level": level, "enchantments": rows}
+
+    def cancel_temporary(self, world, inventory_field, field, level, args):
+        if not args or list(args[1:]) not in ([], ["confirm=1"]):
+            raise ValueError("usage: enchant-cancel-temp ITEM_GUID|EQUIPMENT_SLOT [confirm=1]")
+        item = equipment.owned_item(world.play, inventory_field, args[0])
+        if item.bag != inventory.BACKPACK or item.slot >= len(inventory.GEAR_NAMES):
+            raise ValueError("temporary enchantment cancellation requires equipped gear")
+
+        preview = self.inspect(world, item, field, level)
+        temporary = next((row for row in preview["enchantments"] if row["slot"] == "temporary"), None)
+        result = {"item": preview["item"], "equipment_slot": inventory.GEAR_NAMES[item.slot],
+                  "temporary": temporary, "request_sent": False}
+        if not temporary:
+            return dict(result, status="no_temporary_enchant")
+        if len(args) == 1:
+            return dict(result, status="preview", command=f"enchant-cancel-temp {item.guid} confirm=1")
+
+        def removed():
+            current = world.play.objs.get(item.guid)
+            return (current is not None and inventory.equipment_slots(world.play, inventory_field).get(item.slot) == item.guid
+                    and not enchantment_field(current, field, TEMPORARY)[0])
+
+        # This request carries the equipment position, not the enchantment slot.
+        world.send_packet(CANCEL_TEMP, struct.pack("<I", item.slot))
+        confirmed = world.play._wait(removed, 5.0)
+        if confirmed:
+            self.timers.pop((item.guid, TEMPORARY), None)
+        return dict(result, status="removed" if confirmed else "unconfirmed", request_sent=True)
 
     def apply(self, world, target, source, recipe, slot, field, replace, charge_field):
         player = world.play
@@ -221,6 +251,10 @@ class Enchantments:
         if me is None:
             raise ValueError("the player must be in the world")
         level = me.u32(level_field)
+        if command == "enchant-cancel-temp":
+            result = self.cancel_temporary(world, inventory_field, enchantment_field_index, level, args)
+            emit_data(world, "enchant_cancel_temp", result)
+            return
         if command == "item-enchants":
             if len(args) != 1:
                 raise ValueError("usage: item-enchants ITEM_GUID|EQUIPMENT_SLOT")

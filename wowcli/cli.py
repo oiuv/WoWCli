@@ -5191,7 +5191,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             me_ = w.play.me()
             ig = 0
             if me_ is not None:
-                slot_ = {"mainhand": 15, "offhand": 16}.get(kvc["item"].lower())
+                slot_ = {"main-hand": 15, "off-hand": 16}.get(equipment.slot_name(kvc["item"]))
                 if slot_ is not None:
                     ig = me_.u64(UF_PLAYER_INV_SLOTS + 2 * slot_)
                 else:

@@ -200,6 +200,7 @@ COMMAND_HELP = {
                   "gear-set-use NAME_OR_INDEX [preview=1]", "gear-set-delete NAME_OR_INDEX [confirm=1]",
                   "item-info ENTRY|ITEM_GUID|EQUIPMENT_SLOT", "item-info BAG SLOT",
                   "item-sockets ITEM_GUID|EQUIPMENT_SLOT", "item-enchants ITEM_GUID|EQUIPMENT_SLOT",
+                  "enchant-cancel-temp ITEM_GUID|EQUIPMENT_SLOT [confirm=1]",
                   "enchant-preview ENCHANT_ID|spell=SPELL_ID|scroll=ITEM_GUID [level=N]",
                   "enchant-spell SPELL_ID ITEM_GUID|EQUIPMENT_SLOT [replace=1]",
                   "enchant-scroll SCROLL_GUID ITEM_GUID|EQUIPMENT_SLOT [replace=1]", "enchant-vellum SPELL_ID VELLUM_GUID",

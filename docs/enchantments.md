@@ -20,6 +20,20 @@ Replacing an existing enchant requires `replace=1`. `enchant_result` reports `ap
 
 To enchant another character's item using a learned spell, use the non-transfer slot. [Trade-slot enchanting](trade.md#trade-slot-enchanting)
 
+## Cancel a temporary enchantment
+
+```text
+item-enchants main-hand
+enchant-cancel-temp mainhand
+enchant-cancel-temp ITEM_GUID confirm=1
+```
+
+Run the exact command returned by the preview to avoid selecting a replacement weapon. Only equipped items are eligible. The request removes the current temporary effect on that item. Inspect again if you have changed the effect since the preview.
+
+`enchant_cancel_temp` reports `removed` only when the same item remains equipped and its temporary slot clears. A missing effect returns `no_temporary_enchant` without a request. For `unconfirmed`, check `item-enchants` again.
+
+A shaman on an isolated build 18414 realm cast Flametongue Weapon with `cast 8024 item=main-hand`. The preview retained enchantment 5 and its timer. Confirmation cleared the effect, and the same weapon still had an empty temporary slot after login.
+
 ## Live verification
 
 On an isolated build 18414 realm, an ordinary level-90 priest used and replaced a chest scroll, cast a learned bracer enchant, and consumed vellum and reagents to make a scroll. Weapon oil spent one charge and showed a temporary timer. A steel buckle opened a prismatic socket on a carried belt. A fresh login confirmed the permanent enchants and the crafted scroll. The level comparison showed +6 and +160 Agility at levels 60 and 90, and the socket bonus displayed +120 Intellect at level 90.

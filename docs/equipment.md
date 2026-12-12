@@ -25,6 +25,8 @@ A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 | 15-18 | `main-hand`, `off-hand`, `ranged`, `tabard` |
 | 19-22 | `bag1`, `bag2`, `bag3`, `bag4` |
 
+Equipment commands and `cast item=` accept both `mainhand` and `main-hand`, and both `offhand` and `off-hand`.
+
 ## Inspect an item
 
 Use `item-info` to look up an item on the connected realm. No world database

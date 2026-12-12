@@ -10,8 +10,13 @@ AUTO_EQUIP_ITEM = 0x025F
 AUTO_STORE_BAG_ITEM = 0x067C
 COMMANDS = {"equip-from", "unequip"}
 
+def slot_name(value):
+    name = value.casefold()
+    return {"mainhand": "main-hand", "offhand": "off-hand"}.get(name, name)
+
+
 def slot_number(value):
-    name = value.lower()
+    name = slot_name(value)
     if name in inventory.SLOT_NAMES:
         return inventory.SLOT_NAMES.index(name)
     if name.isdecimal() and int(name) < len(inventory.SLOT_NAMES):
@@ -30,8 +35,8 @@ class OwnedItem:
 
 def owned_item(player, inventory_field, target):
     worn = inventory.equipment_slots(player, inventory_field)
-    if target.casefold() in inventory.SLOT_NAMES:
-        guid = worn.get(slot_number(target.casefold()))
+    if slot_name(target) in inventory.SLOT_NAMES:
+        guid = worn.get(slot_number(target))
     else:
         try:
             guid = int(target, 16 if target.lower().startswith("0x") else 10)

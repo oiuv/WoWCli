@@ -471,6 +471,7 @@ its last position, so a later verb for the same entry walks back there.
 | `black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]` | Read live black market listings and your highest bids. [Black market auctions](docs/black-market.md) |
 | `black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER` | Place an explicit bid and verify the reply and wallet debit. [Black market auctions](docs/black-market.md) |
 | `item-enchants ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the installed enchantments and any temporary timers. [Equipment enchantments](docs/enchantments.md) |
+| `enchant-cancel-temp ITEM_GUID\|EQUIPMENT_SLOT [confirm=1]` | [Preview or remove a temporary enchant on equipped gear](docs/enchantments.md#cancel-a-temporary-enchantment) |
 | `enchant-preview ENCHANT_ID\|spell=SPELL_ID\|scroll=GUID [level=N]` | Preview the level-scaled effect. [Equipment enchantments](docs/enchantments.md) |
 | `enchant-spell SPELL_ID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a known spell to owned equipment. [Equipment enchantments](docs/enchantments.md) |
 | `enchant-scroll SCROLL_GUID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a carried enhancement. [Equipment enchantments](docs/enchantments.md) |
