@@ -18,7 +18,7 @@ the player. GUIDs are decimal strings.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
 
-## Automatic combat and target health
+## Automatic combat and spell requirements
 
 In the built-in `kill` and `collect` rotations, the client waits for the
 target's low-health flag before using Execute (`5308`), Hammer of Wrath
@@ -35,6 +35,11 @@ specific spell manually and inspect the realm's response. Use
 Local checks on a warrior, paladin and hunter recorded damage from all
 three spells without a target aura state rejection (result 114). Unit
 tests cover the two temporary aura exceptions.
+
+The same rotation checks the player's `UNIT_FIELD_AURA_STATE` for Judgment
+(state 5) and Victory Rush (state 10). It skips Judgment when the paladin
+has no seal. It uses Victory Rush only when the warrior receives the
+required state, which can end as soon as the spell is used.
 
 ## Cancel a beneficial aura
 

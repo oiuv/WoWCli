@@ -40,6 +40,15 @@ _LOW_HEALTH_SPELLS = {5308, 24275, 53351}  # Execute, Hammer of Wrath, Kill Shot
 _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging Wrath
 
 
+# SpellAuraRestrictions.dbc: states 5 (Judgment) and 10 (Victory Rush).
+_CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
+
+
+def caster_ready(spell, caster_state):
+    required = _CASTER_STATES.get(spell)
+    return required is None or bool(caster_state & required)
+
+
 def target_ready(spell, target_state, caster_auras):
     """Choose a starter rotation spell using the last state sent by the realm."""
     if spell not in _LOW_HEALTH_SPELLS or target_state & _LOW_HEALTH:

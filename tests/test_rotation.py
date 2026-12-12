@@ -54,6 +54,28 @@ class RotationTests(unittest.TestCase):
         })}
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 5308))
 
+    def test_judgment_needs_a_seal_and_victory_rush_needs_its_actual_proc(self):
+        for cls, spell, flag, other in ((1, 34428, 512, 16), (2, 20271, 16, 512)):
+            with self.subTest(cls=cls):
+                self.play.char_class = cls
+                self.play.known_spells = {spell}
+                self.play.gcd_until = 0.
+                self.play.me().fields[cli.UF_UNIT_AURA_STATE] = other
+                self.assertIsNone(self.play.rotation_step(self.target, 3.))
+                self.assertNotIn(spell, self.play.spell_cd)
+                self.play.me().fields[cli.UF_UNIT_AURA_STATE] |= flag
+                self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", spell))
+                self.play.spell_cd.clear()
+                self.play.gcd_until = 0.
+                self.play.me().fields[cli.UF_UNIT_AURA_STATE] = 0
+                self.assertIsNone(self.play.rotation_step(self.target, 3.))
+
+    def test_no_seal_skips_judgment_without_delaying_unrestricted_spells(self):
+        self.play.char_class = 2
+        self.play.known_spells = {20271, 879}
+        self.assertEqual(self.play.rotation_step(self.target, 15.), ("cast", 879))
+        self.world.cast.assert_called_once_with(879, self.target.guid)
+
     def test_target_eligibility_preserves_the_rage_check(self):
         self.play.char_class = 1
         self.play.known_spells = {5308}
