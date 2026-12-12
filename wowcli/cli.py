@@ -6209,12 +6209,16 @@ def mv_read_create_movement(r):
     if has_tpos:
         if tp_t2:
             r.u32()
-        r.f32(); r.i8(); r.f32()
+        # UPDATEFLAG_GO_TRANSPORT_POSITION carries deck offsets separately
+        # from the object's initial world position in the stationary block.
+        ty, seat, tx = r.f32(), r.i8(), r.f32()
         tp.seqs(r, (2, 4, 1))
         if tp_t3:
             r.u32()
-        r.u32(); r.f32(); r.f32()
+        stamp, to, tz = r.u32(), r.f32(), r.f32()
         tp.seqs(r, (6, 0, 5, 3, 7))
+        out.update(transport=tp.value(), transport_local=(tx, ty, tz, to),
+                   transport_time=stamp, transport_seat=seat)
     if has_target:
         victim.seqs(r, (7, 1, 5, 2, 6, 3, 0, 4))
     if has_vehicle:

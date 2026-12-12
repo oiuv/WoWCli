@@ -1610,6 +1610,21 @@ Captain or Crew. Both logged back in below deck and walked out while
 the gunship completed a circuit. Both remounted outside, visited Mylra
 and returned to Moody.
 
+### Finding cargo on a moving ship
+
+On the Deepholm gunship, try `nearby 85 kind=go entry=204279` for a
+Spool of Rope and `nearby 85 kind=go entry=204280` for bottles of whiskey.
+A shipboard object with a matching `transport_guid` uses the same ship
+pose as the player. Use `deck_position` for the ship-relative coordinates.
+The `position` marked `transport_estimate` follows the ship through turns.
+
+The client's create-block reader retains the offsets from
+`UPDATEFLAG_GO_TRANSPORT_POSITION` separately from the initial world
+position. On an isolated 18414 realm, two riders standing by First Mate
+Moody saw one rope and three bottles. Across four samples per rider,
+each object moved 76–80 yards in the world while its distance to each
+rider stayed constant. The rope remained 29.85 yards away.
+
 ### The Spear of Durotar
 
 The Horde air fleet leaves Southern Rocketway Terminus in Azshara.

@@ -1,9 +1,10 @@
+import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import (MV_SEQ_PLAYER_MOVE, PlayState, SMSG_PLAYER_MOVE, TrackedObject, UF_ENTRY,
-                        UF_GO_BYTES_1, UF_GO_FLAGS, build_movement_body)
+from wowcli.cli import (BitWriter, MV_SEQ_PLAYER_MOVE, MvReader, PlayState, SMSG_PLAYER_MOVE, TrackedObject,
+                        UF_ENTRY, UF_GO_BYTES_1, UF_GO_FLAGS, build_movement_body, mv_read_create_movement)
 from wowcli.transport_data import Dock, PathNode, Route
 from wowcli.gameplay.world_view import UnitFields, nearby
 
@@ -47,6 +48,61 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(read()["interaction_blocks"], [])
         del gate.fields[UF_GO_FLAGS]
         self.assertEqual(read()["go_flags"], 0)
+
+    def test_game_object_create_retains_deck_offset_and_initial_world_position(self):
+        guid = 0x1FC0102000300018
+        raw = guid.to_bytes(8, "little")
+
+        def sequence(*order):
+            return bytes(raw[i] ^ 1 for i in order if raw[i])
+
+        for time2, time3 in ((False, False), (False, True), (True, False), (True, True)):
+            bits = BitWriter()
+            bits.bits(0, 39)
+            bits.bits(0b101, 3)  # transport position, unused, stationary position
+            for i in (4, 1, 0):
+                bits.bit(raw[i])
+            bits.bit(time2)
+            for i in (6, 5, 3, 2, 7):
+                bits.bit(raw[i])
+            bits.bit(time3)
+            packet = bits.flush() + (struct.pack("<I", 15) if time2 else b"")
+            packet += struct.pack("<fbf", 18.25, -1, 3.0) + sequence(2, 4, 1)
+            packet += struct.pack("<I", 21) if time3 else b""
+            packet += struct.pack("<Iff", 9050, 1.5, 20.5) + sequence(6, 0, 5, 3, 7)
+            packet += struct.pack("<4f", -140., 443., 0.75, 1096.)
+            reader = MvReader(packet)
+            movement = mv_read_create_movement(reader)
+            self.assertEqual(reader.p, len(packet))
+            self.assertEqual((movement["transport_time"], movement["transport_seat"]), (9050, -1))
+            world = SimpleNamespace(char_guid=99)
+            play = PlayState(world)
+            play._on_create(3, 5, movement, {UF_ENTRY: 204279})
+            rope = play.objs[3]
+            self.assertEqual(rope.deck_attachment, (guid, (3., 18.25, 20.5, 1.5)))
+            self.assertEqual(rope.position(), (1096., -140., 443.))
+
+    def test_quest_object_moves_with_its_ship_and_stays_within_the_same_radius(self):
+        ship = TrackedObject(0x1FC0000000000018, 5)
+        ship.fields[UF_ENTRY] = 204018
+        ship.pos, ship.transport_progress = (1280., -195., 422.), (1000, 1.)
+        track = SimpleNamespace(pose=Mock(side_effect=[(ship.pos, 0.), ((990., -152., 422.), 1.5)]),
+                                map_at=lambda t: 646)
+        route = Route(24, 204018, "Gunship", "", 8254, 177974, (), track=track, patrol_map=646)
+        rope = TrackedObject(12, 5)
+        rope.pos = (1096., -140., 443.)
+        rope.fields[UF_ENTRY] = 204279
+        rope.observe_transport({"transport": ship.guid, "transport_local": (3., 18., 20., 1.5)})
+        world = SimpleNamespace(on_transport=True, transport_local=(0., 14., 20., 0.), transport_guid=ship.guid,
+                                pos=(0., 0., 0.), char_guid=99, map_id=646, group_members={},
+                                client_catalog=SimpleNamespace(transport_routes=(route,)), quest_discovery=Mock(),
+                                play=SimpleNamespace(vehicle=False, objs={ship.guid: ship, rope.guid: rope}))
+        world.quest_discovery.game_object.return_value = None
+        rows = [nearby(world, UnitFields(1, 2, 3), 5.1, "go", 204279)["objects"][0] for _ in range(2)]
+        self.assertNotEqual(rows[0]["position"], rows[1]["position"])
+        self.assertEqual([row["distance"] for row in rows], [5., 5.])
+        self.assertEqual(rows[0]["deck_position"], (3., 18., 20.))
+        self.assertEqual(rope.pos, (1096., -140., 443.))
 
     def test_passenger_uses_one_ship_pose_for_world_targets_ship_and_other_players(self):
         ship = TrackedObject(0x1FC000000000001E, 5)
