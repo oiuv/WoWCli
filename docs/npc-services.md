@@ -79,6 +79,17 @@ takeoff height, landing height and terrain clearance. `fly-route` chooses
 a cruise altitude at least 25 yards above the highest sampled surface.
 A character already flying above that altitude keeps its height for the cruise.
 
+With `AreaTrigger.dbc` installed, mounted flight reports trigger entries
+and exits along the way. If the realm teleports you during `fly-takeoff`,
+`fly-to` or `fly-land`, the old segment stops. Read `flight_result.arrival`
+when the status is `teleported`. For `transfer_pending`, wait for the map
+change before planning further movement.
+
+On an isolated 5.4.8 realm, flights through Mount Hyjal (6215) and
+Acherus (5128) stopped at their same-map destinations. Descending through
+6215 also triggered the transfer. Entering the Halls of Stone (5010)
+reported map 599 and the dungeon entrance coordinates.
+
 For steep slopes and cliffs without a walkable polygon, the flight
 planner and manual `fly-to` read the outdoor height tile in `maps/`.
 This also works for a character already airborne above a gap. Takeoff

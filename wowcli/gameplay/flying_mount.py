@@ -32,6 +32,7 @@ STOP_ASCEND = 0x115A
 FALL_LAND = 0x08FA
 
 HEARTBEAT = 0.25
+TRIGGER_STEP = 3.0  # Yards between samples on fast mounts.
 
 
 def decode_update(reader, opcode):
@@ -137,6 +138,7 @@ class Flight:
             return
 
         value, timeout = _arguments(verb, args)
+        transfer = {}
         temporary_flight = jikun_wings.active_flight(world) is not None
         status = self._readiness(world, observe_mount, allow_unmounted=temporary_flight)
         if status is None:
@@ -147,8 +149,16 @@ class Flight:
             elif terrain is None:
                 status = "terrain_unavailable"
             else:
+                previous = world.play.teleport_arrival
                 status = self._flight(world, verb, value, timeout, terrain, collision, local_floor=temporary_flight)
-        emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount), status=status, command=verb))
+                if world.play.pending_worldport is not None:
+                    status = "transfer_pending"
+                    transfer["target_map_id"] = world.play.pending_worldport
+                elif world.play.teleport_arrival is not previous:
+                    status = "teleported"
+                    transfer["arrival"] = world.play.teleport_arrival
+        emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount), status=status,
+                                               command=verb, **transfer))
 
     def _readiness(self, world, observe_mount, *, allow_unmounted=False):
         if not self.available(world):
@@ -284,11 +294,11 @@ class Flight:
         ascending = goal[2] >= start[2]
         movement = ASCENDING if ascending else DESCENDING
         opcode, fields = (START_ASCEND, packets.START_ASCEND_FIELDS) if ascending else (START_DESCEND, packets.START_DESCEND_FIELDS)
-        map_id = world.map_id
+        origin = world.map_id, world.play.pos_corrected
         world.flight_packet(opcode, fields, flags=self.flags | movement)
         arrived = self._segment(world, start, goal, min(self.speed, 7.0), timeout,
                                 lambda point: world.flight_heartbeat(point, movement))
-        if world.map_id == map_id and self.authorized and self.airborne and world.play.pending_worldport is None:
+        if self._can_stop(world, origin):
             world.flight_packet(STOP_ASCEND, packets.STOP_ASCEND_FIELDS, flags=self.flags)
         return arrived
 
@@ -300,39 +310,54 @@ class Flight:
         else:
             heading = math.atan2(dy, dx) % math.tau
         pitch = math.atan2(dz, horizontal) if math.dist(start, goal) else 0.0
-        map_id = world.map_id
+        origin = world.map_id, world.play.pos_corrected
         world.move_forward(start, heading, start=True, pitch=pitch)
         arrived = self._segment(world, start, goal, self.speed, timeout,
                                 lambda point: world.move_forward(point, heading, pitch=pitch))
-        if world.map_id == map_id and self.authorized and self.airborne and world.play.pending_worldport is None:
+        if self._can_stop(world, origin):
             world.move_stop()
         return "arrived" if arrived else "flight_interrupted"
+
+    def _can_stop(self, world, origin):
+        return (origin == (world.map_id, world.play.pos_corrected) and self.authorized
+                and self.airborne and world.play.pending_worldport is None)
 
     def _segment(self, world, start, goal, speed, timeout, move):
         def active():
             return self.authorized and self.airborne and self.available(world)
 
-        return pace_segment(world, start, goal, speed, timeout, active, lambda: self.speed, move)
+        return pace_segment(world, start, goal, speed, timeout, active, lambda: self.speed, move,
+                            observe_triggers=True)
 
 
-def pace_segment(world, start, goal, speed, timeout, active, current_speed, move):
+def pace_segment(world, start, goal, speed, timeout, active, current_speed, move, *, observe_triggers=False):
     map_id = world.map_id
     corrected = world.play.pos_corrected
     deadline = time.monotonic() + timeout
     distance = math.dist(start, goal)
     travelled = 0.0
+
+    def interrupted():
+        return (not active() or world.map_id != map_id or world.play.pos_corrected != corrected
+                or time.monotonic() > deadline)
+
     while travelled < distance:
         rate = min(speed, current_speed())
-        interval = min(HEARTBEAT, (distance - travelled) / rate)
+        step = min(distance - travelled, TRIGGER_STEP) if observe_triggers else distance - travelled
+        interval = min(HEARTBEAT, step / rate)
         world.pump(interval)
-        if (not active() or world.map_id != map_id or world.play.pos_corrected != corrected
-                or time.monotonic() > deadline):
+        if interrupted():
             return False
         travelled += min(rate, current_speed()) * interval
         if distance - travelled < 0.001:
             travelled = distance
         fraction = travelled / distance
         move(tuple(a + (b - a) * fraction for a, b in zip(start, goal)))
+        if observe_triggers and world._observe_walk_area_triggers():
+            # The final sample can itself start a transfer.
+            world.pump(min(HEARTBEAT, max(0.0, deadline - time.monotonic())))
+            if interrupted():
+                return False
     return True
 
 

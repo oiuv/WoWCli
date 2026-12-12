@@ -2,11 +2,80 @@ import json
 import struct
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from navpath.vmap import VMapHit
 from wowcli import cli
 from wowcli.gameplay import flying_mount as flight
+
+
+class FlightTriggerTests(unittest.TestCase):
+    def setUp(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            self.world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        world = self.world
+        world.map_id, world.char_guid, world.pos = 1, 7, (0., 0., 10.)
+        world.emit, world.pump, world.send_packet = Mock(), Mock(), Mock()
+        world.move_stop, world.areatrigger = Mock(), Mock()
+        world.play.is_dead = Mock(return_value=False)
+        world.play.flight.authorized = world.play.flight.airborne = True
+        world.play.flight.speed = 28.
+        self.terrain = SimpleNamespace(height=lambda *args, **kwargs: [0.])
+
+    def trigger(self, x, z, radius=1.8):
+        gate = cli.AreaTrigger(6215, 1, (x, 0., z), 0, radius, (0., 0., 0.), 0.)
+        self.world._walk_trigger_tracker = cli.AreaTriggerTracker([gate])
+
+    def fly(self, verb, args):
+        self.world.play.flight.command(self.world, verb, args, lambda: {"mounted": True}, self.terrain)
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_fast_flight_crosses_a_small_volume_once_without_replaying_an_old_arrival(self):
+        self.trigger(3, 10)
+        self.world.play.teleport_arrival = {"kind": "same_map"}
+        result = self.fly("fly-to", ["14,0,10"])
+        self.assertEqual(result["status"], "arrived")
+        self.assertNotIn("arrival", result)
+        self.assertEqual(self.world.areatrigger.call_args_list, [call(6215, entered=True), call(6215, entered=False)])
+        self.world.move_stop.assert_called_once()
+
+    def test_teleport_before_and_at_the_endpoint_stops_the_old_leg(self):
+        world = self.world
+
+        def pump(_seconds):
+            if world.areatrigger.called:
+                world.pos = (4., 3., 2.)
+                world.play.pos_corrected += 1
+                world.play.teleport_arrival = {"kind": "same_map", "map_id": 1, "position": world.pos}
+
+        world.pump.side_effect = pump
+        for distance in (3, 30):
+            with self.subTest(distance=distance):
+                world.pos = (0., 0., 10.)
+                world.areatrigger.reset_mock()
+                self.trigger(3, 10)
+                result = self.fly("fly-to", [f"{distance},0,10"])
+                self.assertEqual(result["status"], "teleported")
+                self.assertEqual(result["arrival"]["position"], [4., 3., 2.])
+                self.assertEqual(result["position"], [4., 3., 2.])
+                world.areatrigger.assert_called_once_with(6215, entered=True)
+        world.move_stop.assert_not_called()
+
+    def test_vertical_flight_stops_before_landing_when_a_world_transfer_starts(self):
+        world = self.world
+        self.trigger(0, 6)
+
+        def pump(_seconds):
+            if world.areatrigger.called:
+                world.play.pending_worldport = 0
+                world.play.pos_corrected += 1
+
+        world.flight_packet = Mock()
+        world.pump.side_effect = pump
+        result = self.fly("fly-land", [])
+        self.assertEqual((result["status"], result["target_map_id"]), ("transfer_pending", 0))
+        self.assertTrue(all(c.args[0] not in (flight.FALL_LAND, flight.STOP_ASCEND)
+                            for c in world.flight_packet.call_args_list))
 
 
 class FlyingMountTests(unittest.TestCase):
@@ -83,7 +152,8 @@ class FlyingMountTests(unittest.TestCase):
         state._set_airborne = Mock()
         aura = {"spell_id": 133755}
         world = SimpleNamespace(map_id=1098, char_guid=10, pos=(0.0, 0.0, -31.5), emit=Mock(),
-                                play=SimpleNamespace(combat=SimpleNamespace(auras={10: {1: (0, aura)}})))
+                                play=SimpleNamespace(teleport_arrival=None, pending_worldport=None,
+                                                     combat=SimpleNamespace(auras={10: {1: (0, aura)}})))
         terrain = SimpleNamespace(height=lambda *_args, **_opts: [-31.7, 151.5])
         collision = SimpleNamespace(first_hit=lambda *_args: None)
         mount = lambda: {"mounted": False}
