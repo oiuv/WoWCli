@@ -55,11 +55,12 @@ from wowcli import characters, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
+from wowcli.gameplay import knockback, pvp_sewers
 from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
-from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
+from wowcli.gameplay import flight_route, flying_mount, ground_links, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, garajal, garalon, gate_signal, gathering, gossip, guild, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
@@ -2367,7 +2368,7 @@ class WorldClient:
             deadline = min(deadline, self._action_deadline)
         events = []
         while time.monotonic() < deadline:
-            self.play.roll.tick()
+            next_move = self.play.tick_forced_movement()
             # #209 w14: never block past the deadline waiting for the NEXT packet. read_packet() runs on
             # the 20 s socket timeout, so on a quiet map (the Deeprun Tram) pump(1) between two steps took
             # 11 s and the master stepped off the car 24 s after it left the Stormwind dock. Wait for the
@@ -2375,13 +2376,13 @@ class WorldClient:
             # aligned), then read the whole packet as before. Same bound headless335.py's pump() has.
             try:
                 wait = deadline - time.monotonic()
-                if self.play.roll.active:
-                    wait = min(wait, self.play.roll.next_at - time.monotonic())
+                if next_move is not None:
+                    wait = min(wait, next_move - time.monotonic())
                 ready, _, _ = select.select([self.s], [], [], max(0.0, wait))
             except (OSError, ValueError):
                 ready = [self.s]
             if not ready:
-                if self.play.roll.active:
+                if next_move is not None:
                     continue
                 break
             try:
@@ -2401,7 +2402,7 @@ class WorldClient:
                 events.append(op)
                 break
         self.check_action_budget()
-        self.play.roll.tick()
+        self.play.tick_forced_movement()
         self.play.tick()
         return events
 
@@ -3383,7 +3384,7 @@ class WorldClient:
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
     def move_fall(self, position, orientation, elapsed_ms, speed, *,
-                  landed=False, jump=False, slow=False, vertical_speed=0.0):
+                  landed=False, jump=False, slow=False, vertical_speed=0.0, forced_direction=None):
         self.pos, self.orientation = position, orientation
         if jump:
             opcode, fields = MSG_MOVE_JUMP, MSE_JUMP
@@ -3391,12 +3392,13 @@ class WorldClient:
             opcode, fields = flying_mount.FALL_LAND, flying_mount.packets.FALL_LAND_FIELDS
         else:
             opcode, fields = MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT
-        flags = MOVEMENTFLAG_FORWARD if speed else 0
+        flags = MOVEMENTFLAG_FORWARD if speed and forced_direction is None else 0
         if not landed:
             flags |= 0x800  # MOVEMENTFLAG_FALLING
             if slow:
                 flags |= 0x08000000  # MOVEMENTFLAG_FALLING_SLOW
-        fall = (elapsed_ms, vertical_speed, math.sin(orientation), math.cos(orientation), speed)
+        direction = forced_direction or (math.sin(orientation), math.cos(orientation))
+        fall = (elapsed_ms, vertical_speed, *direction, speed)
         self.send_packet(opcode, build_movement_body(
             fields, self._mguid(), *position, orientation, movement_flags=flags,
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), fall=fall,
@@ -4270,6 +4272,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in pvp_mine_actions.COMMANDS:
         pvp_mine_actions.execute(w, verb, rest, UF_GO_BYTES_1)
+        return
+    if verb == "pvp-sight":
+        pvp_sight.execute(w, rest)
         return
     if verb == "pvp-ctf":
         pvp_ctf.execute(w, rest)
@@ -5279,6 +5284,8 @@ def _session_budget(args_cli, steps, catalog=None):
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
+        if verb == "pvp-sight" and len(parts) > 1:
+            t = {"wait": pvp_sight.WAIT_TIMEOUT, "take": pvp_sight.TAKE_TIMEOUT}.get(parts[1], t)
         if verb == "pvp-cart" and len(parts) > 1 and parts[1] in pvp_ctf.ACTIONS:
             t = pvp_ctf.CART_TIMEOUT
         if verb == "pvp-capture" and len(parts) == 2:
@@ -7038,6 +7045,7 @@ class PlayState:
         self.cast_control = cast_control.CastControl()
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
+        self.knockback = knockback.Knockback(self)
         self.cast_fail = []             # (t, spell, result)
         self.swing_error = None         # (t, code)
         self.death = death_recovery.DeathRecovery()
@@ -7426,6 +7434,15 @@ class PlayState:
         log("OK %s %s%s" % (verb, " ".join(args), (" " + extra) if extra else ""))
 
     # ------------------------------------------------------------------ packets
+    def tick_forced_movement(self):
+        self.knockback.tick()
+        self.roll.tick()
+        if self.knockback.active:
+            return self.knockback.next_at
+        if self.roll.active:
+            return self.roll.next_at
+        return None
+
     def on_packet(self, op, body):
         try:
             self._on_packet(op, body)
@@ -7450,6 +7467,8 @@ class PlayState:
             self._update_object(body)
         elif op == SMSG_COMPRESSED_UPDATE_OBJECT:
             self._update_object(zlib.decompress(body[4:]))
+        elif op == knockback.START and w.map_id == pvp_sewers.MAP_ID:
+            self.knockback.receive(ByteReader(body), nav_module(), build_movement_body)
         elif op == posture.UPDATE:
             self.posture.receive(w, body)
         elif op in (vehicles.SET_VEHICLE_RECORD, vehicles.DISMOUNT):
@@ -8159,7 +8178,7 @@ class PlayState:
                 if w.map_id != map_id:
                     result = "abort"
                     return result
-                if self.roll.active:
+                if self.roll.active or self.knockback.active:
                     moving = False
                     path = None
                     w.pump(roll_movement.HEARTBEAT)

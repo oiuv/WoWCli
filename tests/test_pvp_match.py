@@ -50,7 +50,8 @@ class PvpMatchTests(unittest.TestCase):
         self.emitted = []
         self.sent = []
         self.world = SimpleNamespace(
-            map_id=489, events=[], pos=(10, 20, 30), play=SimpleNamespace(objs={}),
+            map_id=489, events=[], pos=(10, 20, 30), char_guid=1,
+            play=SimpleNamespace(objs={}, combat=SimpleNamespace(auras={})),
             emit=lambda event, data: self.emitted.append((event, json.loads(data))),
             send_packet=lambda opcode, body: self.sent.append((opcode, body)),
         )
@@ -71,6 +72,18 @@ class PvpMatchTests(unittest.TestCase):
             self.assertIsNone(self.match.snapshot(self.world)["start_countdown"])
         self.match.reset()
         self.assertIsNone(self.match.start_countdown)
+
+    def test_battleground_score_maps_have_named_live_objectives(self):
+        for map_id in pvp.BATTLEGROUND_MAPS:
+            with self.subTest(map_id=map_id):
+                self.world.map_id = map_id
+                self.match.reset()
+                fields = pvp._fields(map_id)
+                self.assertTrue(fields)
+                self.match.world_states.update(dict.fromkeys(fields, 1))
+                snapshot = self.match.snapshot(self.world)
+                self.assertEqual(snapshot["mode"], "battleground")
+                self.assertTrue(set(fields.values()).issubset(snapshot["objectives"]))
 
     def test_world_state_changes_do_not_claim_completion(self):
         self.match.receive_initial(self.world, ByteReader(WS_INITIAL))

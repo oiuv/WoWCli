@@ -5,7 +5,7 @@ import time
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_flags, pvp_halaa, pvp_hellfire,
     pvp_markers,
-    pvp_mines, pvp_objects, pvp_scoreboard, pvp_silithus, pvp_strand, pvp_strand_siege, pvp_temple,
+    pvp_mines, pvp_objects, pvp_scoreboard, pvp_sight, pvp_silithus, pvp_strand, pvp_strand_siege, pvp_temple,
     pvp_terokkar, pvp_tol_barad,
     pvp_wintergrasp, pvp_zangarmarsh,
 )
@@ -437,8 +437,10 @@ class PvpMatch:
                 result["personal_silithyst"] = pvp_silithus.personal_silithyst(world.play.combat, world.char_guid)
             if battlefield is pvp_zangarmarsh and objectives:
                 result["personal_standard"] = pvp_zangarmarsh.personal_standard(world.play.combat, world.char_guid)
-        elif world.map_id == pvp_sewers.MAP_ID:
-            result["arena_hazards"] = {"waterfall": self.sewers_waterfall}
+        elif world.map_id in pvp_sight.POINTS:
+            result["shadow_sight"] = pvp_sight.describe(world, result["start_countdown"])
+            if world.map_id == pvp_sewers.MAP_ID:
+                result["arena_hazards"] = {"waterfall": self.sewers_waterfall}
         elif world.map_id in pvp_bases.BANNER_POSITIONS:
             result["capture_banners"] = pvp_bases.visible_banners(world, objectives)
         elif world.map_id == pvp_alterac.MAP_ID:

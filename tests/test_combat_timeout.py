@@ -25,6 +25,7 @@ class CombatTimeoutTests(unittest.TestCase):
                 play = cli.PlayState.__new__(cli.PlayState)
                 play.w = world
                 play.roll = SimpleNamespace(active=False, tick=Mock())
+                play.knockback = SimpleNamespace(active=False, tick=Mock())
                 play.tick = Mock()
                 play.auto_shot = {17}
                 play.vehicle = False

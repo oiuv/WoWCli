@@ -19,7 +19,7 @@ class RollMovementTests(unittest.TestCase):
         )
         self.auras = {PLAYER: {1: (100.0, {"spell_id": roll_movement.AURA_ID, "remaining_ms": 800})}}
         self.play = SimpleNamespace(
-            w=self.world, pos_corrected=0, rooted=False, vehicle=False, own_spline=None,
+            w=self.world, pos_corrected=0, knockback=SimpleNamespace(active=False), rooted=False, vehicle=False, own_spline=None,
             extra_move_flags=0, is_dead=lambda: False, on_taxi=lambda: False,
             run_speed=Mock(return_value=20.0), combat=SimpleNamespace(auras=self.auras),
             nav_path=Mock(return_value=([ORIGIN, (16.0, 20.0, 3.3), (26.0, 20.0, 3.8)], "ok")),

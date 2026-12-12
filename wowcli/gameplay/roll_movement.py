@@ -49,7 +49,7 @@ class RollMovement:
         w = play.w
         return (w.pos is not None and w.map_id is not None and not w.on_transport
                 and w.move_guid in (None, w.char_guid) and not play.vehicle
-                and not play.on_taxi() and play.own_spline is None)
+                and not play.knockback.active and not play.on_taxi() and play.own_spline is None)
 
     def _can_roll(self):
         play = self.play

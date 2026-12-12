@@ -516,7 +516,49 @@ alongside Irondeep crates in the north. If collection stops after two,
 keep Coldtooth under your faction's control and resume `collect` near the
 remaining crates in Irondeep. Nearby enemies can interrupt opening a crate.
 
+## Arena Shadow Sight
+
+```text
+pvp-sight status
+pvp-sight wait
+pvp-sight take
+pvp-sight wait north timeout=90
+pvp-sight take north timeout=25
+```
+
+`pvp-sight status` and `pvp-status` (under `shadow_sight`) show the two
+spawn names, observed positions, distances in yards, preparation state
+and your own Shadow Sight aura. Use `north` or `south` in Nagrand,
+Ruins of Lordaeron and Ring of Valor. Use `east` or `west` in Blade's
+Edge, Dalaran Sewers, Tol'viron and The Tiger's Peak.
+
+`wait` stays in place until preparation ends and a point is visible.
+Its 165-second default covers the starting countdown and the first
+spawn. A visible object behind closed gates can still report
+`preparing` on `take`. Use `take` after `wait` to walk to the nearest
+visible pickup or specify a point. The walk has a 30-second default
+and keeps the selected object even if a different one appears.
+
+The aura reveals stealth and invisibility and increases damage taken
+by 5% on build 18414. `take` is an explicit action.
+
+Read `pvp_sight_result.status`. Both triggers grant spell `34709`.
+`acquired` requires a new personal aura within five yards of the
+selected point. `point_unconfirmed` means the aura appeared too far
+away to attribute it to that point. `already_active` leaves the
+character in place. If another player takes the pickup, a disappearance
+without a personal aura reports `pickup_gone`.
+
 ## Dalaran Sewers
+
+When the realm flushes the starting pipes, WoWCli acknowledges your
+knockback and follows its direction and speeds. The client uses the
+extracted `vmaps/` to find the first floor on the arc. It pauses normal
+walking in the air and replans from the landing. `knockback_movement`
+reports `started`, `landed` or `interrupted` on a position correction.
+`landing_unknown` means no floor could be verified. Check that the
+matching VMAP files are installed. This response is scoped to Dalaran
+Sewers.
 
 In a Dalaran Sewers arena, `pvp-status` includes the central waterfall
 under `arena_hazards.waterfall`. Its `warning` phase means the water
@@ -539,9 +581,33 @@ realm updates the waterfall objects.
 | `SMSG_PVP_LOG_DATA` | `0x1E8F` | Scoreboard, rated results, and final winner |
 | `SMSG_PLAY_SOUND` | `0x102A` | Battleground flag delivery and return broadcasts |
 | `SMSG_BATTLEGROUND_PLAYER_POSITIONS` | `0x060A` | Flag, orb, and cart carrier teams and map positions |
+| `SMSG_MOVE_KNOCK_BACK` | `0x0562` | Receive the player's launch direction and speeds |
+| `CMSG_MOVE_KNOCK_BACK_ACK` | `0x00F2` | Acknowledge the launch with the character's starting position and fall vector |
 | `MSG_MOVE_JUMP` | `0x1153` | Start the character's jump, with a transport offset while above the ship deck |
 
 ## Live checks
+
+Four ordinary level-90 characters queued for 2v2 skirmishes on an
+isolated 18414 realm. The fixture selected the arena. Both Shadow
+Sight positions were claimed on Nagrand, Blade's Edge, Ruins of
+Lordaeron, Dalaran Sewers, Tol'viron and The Tiger's Peak. An early
+`take` stayed behind the gates. Only the characters who reached the
+pickups received the aura. A second `take` returned `already_active`
+and leaving the arena cleared the pickup state.
+
+In two Dalaran Sewers matches the four characters left the pipes
+under the realm's knockback and landed on the two ramps. Before the
+second pickup run each teammate checked their partner's landing with
+`nearby`. All four observations agreed to within 0.01 yard.
+
+Ring of Valor is disabled in the tested database. Enabling it in the
+temporary database reproduced an early draw with both teams alive.
+The server could not create elevator `194582` because its animation
+was missing from `TransportAnimation.dbc`. The default start records
+`1966` and `1967` also placed the teams near the map origin. Testing
+with in-arena locations `1364` and `1365` reproduced the same elevator
+error. The point names for this map come from `BattlegroundRV.cpp`.
+A live pickup remains unverified there.
 
 Four ordinary characters joined a 2v2 Dalaran Sewers match on an isolated
 build 18414 realm. All four received the 60-second preparation timer.

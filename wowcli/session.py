@@ -92,6 +92,7 @@ COMMAND_HELP = {
             "pvp-halaa status|land [timeout=SECONDS]",
             "pvp-halaa repair|fly|sabotage north|south|east|west [timeout=SECONDS]",
             "pvp-ctf take|return|deliver [POINT] [timeout=SECONDS]",
+            "pvp-sight status | wait|take [POINT] [timeout=SECONDS]",
             "pvp-relic [timeout=SECONDS]",
             "pvp-gunship board|cannon|jump [timeout=SECONDS]",
             "pvp-seaforium take|plant [GATE] [timeout=SECONDS]",
