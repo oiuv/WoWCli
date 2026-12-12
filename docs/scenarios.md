@@ -28,6 +28,19 @@ The client data lookups use `Scenario.dbc`, `ScenarioStep.dbc`, and
 `CriteriaTree.dbc` for names and objectives, and `LfgDungeons.dbc` to match
 the settlement to the current map.
 
+### Battle on the High Seas
+
+Walking on map `1099` requires a complete path on the deck. A path that
+stops at the edge of a different ship returns `deck_unreachable`. This
+also applies to automatic recovery before a gameplay action. As a ghost,
+use `corpse-location` and `corpse-return` to check whether the body is
+reachable. `no_path` leaves the character in place.
+
+On an isolated realm, two ghosts separated from their bodies by open
+water stopped in place. A test character placed back at the ship entrance
+reclaimed the corpse and walked upstairs and back. A direct walk to a
+different ship stopped on the upper deck.
+
 ### Proving Grounds
 
 Queue for the solo instance, accept the proposal, and select an available

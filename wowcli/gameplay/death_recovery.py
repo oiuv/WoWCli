@@ -129,8 +129,10 @@ class DeathRecovery:
         if verb == "corpse-return":
             if distance >= RECLAIM_RADIUS:
                 goal = self.corpse.position
-                world.play.walk_to(lambda: goal, RETURN_RANGE, verb, [], timeout=timeout, fail="return",
-                                   abort_fn=lambda: not world.play.is_ghost())
+                result = world.play.walk_to(lambda: goal, RETURN_RANGE, verb, [], timeout=timeout, fail="return",
+                                            abort_fn=lambda: not world.play.is_ghost())
+                if result == "no_path" and self.state(world) == "ghost":
+                    return "no_path"
             if self.state(world) != "ghost":
                 return "resurrected"
             distance = self.distance(world)

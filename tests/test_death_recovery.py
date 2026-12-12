@@ -63,6 +63,13 @@ class DeathRecoveryTests(unittest.TestCase):
         self.assertIsNone(self.recovery.corpse)
         self.assertIsNone(self.recovery.remaining_ms())
 
+    def test_disconnected_deck_reports_no_path_without_reclaiming(self):
+        self.recovery.receive(self.world, death_recovery.CORPSE_QUERY_REPLY, corpse_reply())
+        self.world.pos = (240., -24., 17.)
+        self.play.walk_to.return_value = "no_path"
+        self.assertEqual(self.recovery.return_or_reclaim(self.world, "corpse-return", 20), "no_path")
+        self.world.reclaim_corpse.assert_not_called()
+
     def test_zero_delay_replaces_an_active_reclaim_timer(self):
         for payload in (b"", b"\x80"):
             with self.subTest(payload=payload), patch.object(death_recovery.time, "monotonic", return_value=10):

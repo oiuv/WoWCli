@@ -17,6 +17,9 @@ shown as 0, including the empty form sent by some 18414 realms. The commands
 use the realm's 39-yard reclaim radius. For an alternate resurrection path,
 use the existing `spirit-healer [ENTRY]` command.
 
+In [Battle on the High Seas](scenarios.md#battle-on-the-high-seas),
+`corpse-return` reports `no_path` if the deck ends before the corpse.
+
 ## Battleground resurrection
 
 Run `bg-resurrect [timeout=SECONDS]` in a battleground after dying.
