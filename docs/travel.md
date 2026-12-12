@@ -651,6 +651,29 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Fixed portals on the same map
+
+Use the destination coordinates, even when the entrance and exit have
+the same map ID. The planner checks the walking approach and compares it
+with the other routes. Each click still needs the matching spawn to be
+visible in the character's phase.
+
+| Start near | Run |
+| --- | --- |
+| Violet Citadel in Dalaran | `travel-to 571 5848.48,853.706,843.182` |
+| The Purple Parlor or Wintergrasp Fortress | `travel-to 571 5819.26,829.774,680.22` |
+| Surface Portal in Naz'anak, Icecrown | `travel-to 571 6203.87,2262.17,497.197` |
+| Temple of Earth | `travel-to 646 2338.16,143.69,179.19` |
+| Therazane's Throne | `travel-to 646 1076.78,537.665,-44.5984` |
+| Bloodstone pair `203753` / `203752` | `travel-to 0 -11315.5,-3441.84,7.46792` or `travel-to 0 -11216.2,-3508.11,8.09556` |
+| Bloodstone pair `203181` / `203180` | `travel-to 0 -11361.5,-2717,13.23` or `travel-to 0 -11457,-2633.3,3.84` |
+| Garrosh'ar Point Gunship Portal `215834` | `travel-to 870 -668.426,-1482.39,130.3` |
+| Honeydew Glade Gunship Portal `215766` | `travel-to 870 3139.04,-721.228,325` |
+
+Four ordinary characters on a local realm verified the selected spawns and
+server arrivals for all twelve entrances. The Dalaran, Deepholm and
+Bloodstone round trips included walking from the landing to the next portal.
+
 ### Dalaran teleport crystals
 
 Re-export the portal data and start with Archmage Celindra (`29156`)

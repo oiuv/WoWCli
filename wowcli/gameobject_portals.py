@@ -11,7 +11,7 @@ class LocalDevice(NamedTuple):
     map_id: int
     kind: int
     spell: int
-    script: str
+    script: str = ""
     landing: tuple[float, float, float] | None = None
 
 
@@ -22,6 +22,22 @@ LOCAL_DEVICES = {
     191230: LocalDevice(571, 10, 54620, "go_tele_to_dalaran_crystal"),
     189985: LocalDevice(578, 22, 49305, "go_nexus_portal", (985.33, 1057.04, 359.97)),
     204979: LocalDevice(644, 10, 82916, "go_halls_of_origination_transit_device_2"),
+    # Static spellcasters and goober pairs with one matching DBC/SQL destination.
+    # Northrend
+    193952: LocalDevice(571, 22, 60905),
+    194011: LocalDevice(571, 22, 61419),
+    194012: LocalDevice(571, 22, 61420),
+    # Blasted Lands
+    203180: LocalDevice(0, 10, 76897),
+    203181: LocalDevice(0, 10, 76896),
+    203752: LocalDevice(0, 10, 78923),
+    203753: LocalDevice(0, 10, 78924),
+    # Deepholm
+    205359: LocalDevice(646, 22, 84699),
+    205360: LocalDevice(646, 22, 84700),
+    # Pandaria
+    215766: LocalDevice(870, 22, 131469),
+    215834: LocalDevice(870, 22, 131603),
 }
 
 # go_scripts.cpp checks quest status on the way down and the hidden reward on the way up.

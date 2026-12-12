@@ -101,11 +101,13 @@ def plan_route(edges, source_map, source, target_map, destination=None, excluded
             if map_id == target_map and changes_map:
                 continue
             entrance = getattr(edge, "approach_point", None) or edge.entrance
-            # Even a straight walk to a distant device may already cost more than finishing here.
-            if map_id == target_map and finish in best:
-                earliest = seconds + math.dist(position, entrance) / GROUND_SPEED_ESTIMATE
-                if (hops, earliest) >= best[finish]:
-                    continue
+            # Skip mesh queries that cannot improve this leg or the trip as a whole.
+            earliest = seconds + math.dist(position, entrance) / GROUND_SPEED_ESTIMATE
+            lower_bound = (hops + changes_map, earliest)
+            if edge.key in best and lower_bound >= best[edge.key]:
+                continue
+            if finish in best and lower_bound >= best[finish]:
+                continue
             walking = walk_distance(position, entrance)
             if not math.isfinite(walking):
                 continue

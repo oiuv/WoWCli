@@ -696,11 +696,22 @@ class ClickablePortalTests(unittest.TestCase):
     def setUp(self):
         self.portal = GameObjectPortal(7, 195141, 65728, "Portal", 1, (8.0, 0.0, 0.0), 2, (3.0, 4.0, 5.0))
 
-    def test_scripted_devices_combine_spawn_template_and_matching_teleport_effect(self):
+    def test_devices_combine_spawn_template_and_matching_teleport_effect(self):
         def sql(table, fields):
             return f"INSERT INTO {table} VALUES ({','.join(map(repr, fields))});".encode()
 
         for entry, map_id, kind, script, spell, target, expected in (
+                (193952, 571, 22, "", 60905, (4, 5, 6), (4, 5, 6)),
+                (194011, 571, 22, "", 61419, (4, 5, 6), (4, 5, 6)),
+                (194012, 571, 22, "", 61420, (4, 5, 6), (4, 5, 6)),
+                (203180, 0, 10, "", 76897, (4, 5, 6), (4, 5, 6)),
+                (203181, 0, 10, "", 76896, (4, 5, 6), (4, 5, 6)),
+                (203752, 0, 10, "", 78923, (4, 5, 6), (4, 5, 6)),
+                (203753, 0, 10, "", 78924, (4, 5, 6), (4, 5, 6)),
+                (205359, 646, 22, "", 84699, (4, 5, 6), (4, 5, 6)),
+                (205360, 646, 22, "", 84700, (4, 5, 6), (4, 5, 6)),
+                (215766, 870, 22, "", 131469, (4, 5, 6), (4, 5, 6)),
+                (215834, 870, 22, "", 131603, (4, 5, 6), (4, 5, 6)),
                 (189985, 578, 22, "go_nexus_portal", 49305, (982.173, 1055.45, 359.967), (985.33, 1057.04, 359.97)),
                 (204979, 644, 10, "go_halls_of_origination_transit_device_2", 82916, (1, 2, 3), (1, 2, 3))):
             with self.subTest(entry=entry):
@@ -726,6 +737,8 @@ class ClickablePortalTests(unittest.TestCase):
                 targets.pop()
                 for record, index, changed in ((obj, 2, map_id + 1), (obj, 20, "custom"), (template, 48, ""),
                                                (template, 48, "custom"), (template, 1, 2), (template, slot, 1)):
+                    if record[index] == changed:
+                        continue
                     old, record[index] = record[index], changed
                     self.assertEqual(export(), [])
                     record[index] = old
@@ -795,6 +808,17 @@ class ClickablePortalTests(unittest.TestCase):
         world = SimpleNamespace(map_id=571, pos=a, play=SimpleNamespace(nav_path=Mock(return_value=([a, b], "ok"))))
         self.assertEqual(travel.plan_ground_route(world, [gate], 571, b), [])
         world.play.nav_path.assert_called_once_with(a, b, allow_partial=False)
+
+    def test_revisiting_a_costlier_device_skips_the_mesh_query(self):
+        start, first, second = (0, 0, 0), (100, 0, 0), (200, 0, 0)
+        goal = (500, 0, 0)
+        a = GameObjectPortal(1, 205359, 84699, "Throne", 646, start, 646, first)
+        b = GameObjectPortal(2, 205360, 84700, "Temple", 646, second, 646, goal)
+        walk = Mock(side_effect=lambda x, y, **kw: ([x, y], "ok"))
+        world = SimpleNamespace(map_id=646, pos=start, play=SimpleNamespace(nav_path=walk))
+        self.assertEqual(travel.plan_ground_route(world, [a, b], 646, goal), [a, b])
+        self.assertNotIn((first, start), [call.args for call in walk.call_args_list])
+        self.assertIn((first, second), [call.args for call in walk.call_args_list])
 
     def test_halls_blocks_both_devices_before_using_them_in_combat(self):
         for entry in (204972, 204979):
