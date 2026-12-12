@@ -7096,6 +7096,10 @@ class PlayState:
     def me(self):
         return self.objs.get(self.w.char_guid)
 
+    def player_level(self):
+        me = self.me()
+        return me.u32(UF_UNIT_LEVEL) if me is not None else None
+
     def money_copper(self):
         me = self.me()
         return me.u64(UF_PLAYER_COINAGE) if me is not None else None

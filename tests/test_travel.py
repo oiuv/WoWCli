@@ -9,7 +9,7 @@ from wowcli.cli import PlayState, TrackedObject
 from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
 from wowcli.gameplay import transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
-from wowcli.gameobject_portals import export_objects
+from wowcli.gameobject_portals import LOCAL_DEVICES, export_objects
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
 from wowcli.transport_data import Dock, PathNode, Route
@@ -742,6 +742,52 @@ class ClickablePortalTests(unittest.TestCase):
                     old, record[index] = record[index], changed
                     self.assertEqual(export(), [])
                     record[index] = old
+
+    def test_blasted_lands_gates_export_one_caster_level_condition_on_all_continents(self):
+        def sql(name, *values):
+            return f"INSERT INTO {name} VALUES ({','.join(map(repr, values))});".encode()
+
+        for entry, spell in ((195141, 65728), (195142, 65729)):
+            template = [0] * 50
+            template[0], template[1], template[3], template[14], template[48] = entry, 22, "Gate", spell, ""
+            rows = [sql("gameobject_template", *template), sql("spell_target_position", spell, 0, 0, 5, 6, 7, 0)]
+            for source in (0, 1, 530):
+                obj = [0] * 22
+                obj[:3], obj[9:12], obj[20] = [source + 1, entry, source], (1, 2, 3), ""
+                rows.append(sql("gameobject", *obj))
+
+            rule = [17, 0, spell, 0, 0, 27, 0, 58, 3, 0, 0, 184, 66, "", "level"]
+
+            def exported(*conditions):
+                data = export_objects([*rows, *(sql("conditions", *c) for c in conditions)])
+                return list(_gameobject_portals(data, {(spell, 0)}))
+
+            gates = exported(rule)
+            self.assertEqual([(p.source_map, p.target_map, p.required_level) for p in gates],
+                             [(0, 0, 58), (1, 0, 58), (530, 0, 58)])
+            self.assertEqual(exported([*rule[:7], 62, *rule[8:]])[0].required_level, 62)
+            self.assertFalse(LOCAL_DEVICES[entry].accepts(1, spell, 1))
+            self.assertIsNone(exported()[0].required_level)
+            self.assertIsNone(exported(rule, rule)[0].required_level)
+            for index, value in ((4, 1), (5, 26), (6, 1), (8, 1), (10, 1)):
+                self.assertIsNone(exported([*rule[:index], value, *rule[index + 1:]])[0].required_level)
+
+    def test_level_gate_reports_the_block_before_walking_and_allows_other_crossings(self):
+        start, end = (0, 0, 0), (100, 0, 0)
+        city = GameObjectPortal(1, 195141, 65728, "Gate", 1, start, 0, end, required_level=58)
+        alternate = GameObjectPortal(2, 9, 10, "Other", 1, (300, 0, 0), 0, end)
+        play = SimpleNamespace(player_level=lambda: 57, walk_to=Mock())
+        world = SimpleNamespace(map_id=1, pos=start, play=play, gameobject_use=Mock())
+        self.assertEqual(travel.plan_ground_route(world, [city, alternate], 0, None), [alternate])
+        result = travel.follow_route(world, [city], 0, end, travel.TravelDeadline(60))
+        self.assertEqual((result["status"], result["level"], result["blocked_leg"]["required_level"]),
+                         ("level_required", 57, 58))
+        play.walk_to.assert_not_called()
+        world.gameobject_use.assert_not_called()
+        for level in (58, 90, None):
+            play.player_level = lambda: level
+            self.assertEqual(travel.plan_ground_route(world, [city, alternate], 0, None), [city])
+            self.assertEqual(travel._level_failure(world, [city]), {})
 
     def test_device_measurement_finds_the_detour_to_a_disconnected_platform(self):
         start, gate, end = (0, 0, 0), (0, 100, 0), (10, 0, 0)

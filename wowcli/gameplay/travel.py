@@ -129,8 +129,29 @@ def _visible_interactive(play, portal, kind, npc_flag=0):
                         and math.dist(obj.position(), portal.entrance) <= 6.0)
 
 
+def _below_level(world, edge):
+    if not isinstance(edge, GameObjectPortal) or edge.required_level is None:
+        return False
+    level = world.play.player_level()
+    return bool(level and level < edge.required_level)
+
+
+def _level_failure(world, route):
+    for edge in route:
+        if _below_level(world, edge):
+            return {"status": "level_required", "level": world.play.player_level(), "blocked_leg": describe_leg(edge)}
+    return {}
+
+
 def plan_ground_route(world, edges, target_map, destination, excluded=()):
     """Compare walkable routes around local portals, transports and vehicle rides."""
+    # Route around level gates on the way elsewhere. For an explicit portal
+    # landing let the caller report the requirement before walking to the gate.
+    blocked = {edge.key for edge in edges if _below_level(world, edge) and not (
+        destination is not None and target_map == edge.target_map and
+        math.dist(destination, edge.destination[:len(destination)]) <= CHECKPOINT_ARRIVAL_RADIUS)}
+    if blocked:
+        excluded = blocked.union(excluded)
     source = world.pos
     edges = [edge for edge in edges if not isinstance(edge, CreaturePortal) or edge.spawn_id is not None
              or (edge.source_map == world.map_id and _visible_interactive(world.play, edge, "unit", NPC_GOSSIP_FLAG))]
@@ -200,6 +221,8 @@ def describe_leg(portal):
                     schedule_budget_seconds=portal.schedule_budget)
     if isinstance(portal, GameObjectPortal):
         result.update(entry=portal.entry, spawn_id=portal.spawn_id, spell_id=portal.spell_id)
+        if portal.required_level is not None:
+            result["required_level"] = portal.required_level
         if portal.required_quest is not None:
             result.update(required_quest_id=portal.required_quest, allowed_quest_states=portal.quest_states)
         return result
@@ -594,6 +617,8 @@ def follow_route(world, edges, target_map, destination, budget, *, routing_desti
         budget.include(route)
         if not remaining():
             return dict(report, status="timed_out")
+        if failure := _level_failure(world, route):
+            return dict(report, **failure)
         for ride in route:
             if isinstance(ride, CreaturePortal) and ride.interaction == "taxi_ride":
                 if reason := taxi_ride.requirement(world, ride):
@@ -715,6 +740,7 @@ def execute(world, verb, args):
         result.update(status="planned" if route is not None else "route_unavailable", from_map_id=world.map_id,
                       legs=legs, portals=[leg for leg in legs if leg["kind"] != "transport"])
         if route is not None:
+            result.update(_level_failure(world, route))
             budget = TravelDeadline(None)
             budget.include(route)
             result["timeout_seconds"] = budget.seconds

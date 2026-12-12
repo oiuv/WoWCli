@@ -13,6 +13,10 @@ class LocalDevice(NamedTuple):
     spell: int
     script: str = ""
     landing: tuple[float, float, float] | None = None
+    allow_cross_map: bool = False
+
+    def accepts(self, source, spell, target):
+        return self.spell == spell and (self.allow_cross_map if source != target else source == self.map_id)
 
 
 # Accept only verified local links. go_nexus_portal teleports before the spell
@@ -27,7 +31,9 @@ LOCAL_DEVICES = {
     193952: LocalDevice(571, 22, 60905),
     194011: LocalDevice(571, 22, 61419),
     194012: LocalDevice(571, 22, 61420),
-    # Blasted Lands
+    # Blasted Lands. The same capital portals occur on three continents.
+    195141: LocalDevice(0, 22, 65728, allow_cross_map=True),
+    195142: LocalDevice(0, 22, 65729, allow_cross_map=True),
     203180: LocalDevice(0, 10, 76897),
     203181: LocalDevice(0, 10, 76896),
     203752: LocalDevice(0, 10, 78923),
@@ -64,10 +70,24 @@ def _spellcaster(template):
     return 0
 
 
+def _required_level(conditions):
+    # A single positive CONDITION_LEVEL >= N on the caster. Leave compound
+    # conditions and other comparisons to the realm.
+    if len(conditions) != 1:
+        return None
+    fields = conditions[0]
+    if (len(fields) < 11 or fields[1] != "0" or fields[3:7] != ["0", "0", "27", "0"]
+            or fields[8:11] != ["3", "0", "0"]):
+        return None
+    level = int(fields[7])
+    return level if level > 0 else None
+
+
 def export_objects(lines):
     templates, targets = {}, defaultdict(list)
     spawns = []
-    tables = {b"gameobject", b"gameobject_template", b"spell_target_position", b"spell_scripts"}
+    tables = {b"gameobject", b"gameobject_template", b"spell_target_position", b"spell_scripts", b"conditions"}
+    conditions = defaultdict(list)
     crystal_returns = []
     for table, fields in iter_insert_rows(lines, tables):
         if table == b"gameobject_template":
@@ -76,6 +96,9 @@ def export_objects(lines):
             spell = _spellcaster(fields)
             if spell:
                 templates[int(fields[0])] = (fields[3], spell)
+        elif table == b"conditions":
+            if fields[0] == "17" and fields[2] in {"65728", "65729"}:  # CONDITION_SOURCE_TYPE_SPELL
+                conditions[int(fields[2])].append(fields)
         elif table == b"spell_scripts":
             # Effect 0 of 54620 uses an immediate SCRIPT_COMMAND_TELEPORT_TO for the player.
             if fields[:7] == ["54620", "0", "0", "6", "571", "0", "0"] and len(fields) == 11:
@@ -102,10 +125,13 @@ def export_objects(lines):
             spell_targets = crystal_returns if entry == 191230 else targets.get(spell, ())
             device = LOCAL_DEVICES.get(entry)
             if device:
-                if (map_id, spell) != (device.map_id, device.spell) or not spell_targets:
+                if not any(device.accepts(map_id, spell, target["target_map"]) for target in spell_targets):
                     continue
             elif not any(target["target_map"] != map_id for target in spell_targets):
                 continue
-            objects.append({"spawn_id": spawn, "entry": entry, "name": name, "spell_id": spell,
-                            "map_id": map_id, "entrance": entrance, "targets": spell_targets})
+            row = {"spawn_id": spawn, "entry": entry, "name": name, "spell_id": spell,
+                   "map_id": map_id, "entrance": entrance, "targets": spell_targets}
+            if level := _required_level(conditions.get(spell, ())):
+                row["required_level"] = level
+            objects.append(row)
     return objects

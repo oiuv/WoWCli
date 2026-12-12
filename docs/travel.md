@@ -651,6 +651,29 @@ targets present. After three invaders spawned, selecting the crystal by
 GUID produced a new defense system, the final pulse, and matching hit
 GUIDs for all three invaders.
 
+### Capital portals to the Blasted Lands
+
+Stand near a capital portal labelled *Portal to Hellfire Peninsula*.
+The first landing is on map 0 in the Blasted Lands. Include its coordinates
+when starting on the same continent.
+
+```text
+travel-route 0 -11708.4,-3168,-5.07
+travel-to 0 -11708.4,-3168,-5.07
+```
+
+Re-export the portal bundle to read the minimum level for spells 65728 and
+65729 from the realm's `conditions` table. A simple minimum is shown as
+`required_level`. If this route is selected for its landing and the character
+is below the minimum, both commands return `level_required` with `level` and
+`blocked_leg`. Other destinations skip the locked gates. With missing or
+compound conditions, the server decides whether to allow the spell.
+
+On the local realm all nine portals rejected direct use at level 57 (cast
+failure 184) and teleported at level 58. The same characters then checked
+both commands at every entrance. At 57 they stayed in place without a
+click. At 58 all three same-map and six cross-map arrivals matched.
+
 ### Fixed portals on the same map
 
 Use the destination coordinates, even when the entrance and exit have

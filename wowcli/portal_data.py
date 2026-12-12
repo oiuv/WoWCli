@@ -65,6 +65,7 @@ class GameObjectPortal:
     destination: tuple[float, float, float]
     required_quest: int | None = None
     quest_states: tuple[str, ...] = ()
+    required_level: int | None = None
 
     @property
     def key(self):
@@ -158,14 +159,17 @@ def _gameobject_portals(rows, teleport_effects, script_effects=()):
             continue
         target_map, destination = destinations.pop()
         if device := LOCAL_DEVICES.get(row["entry"]):
-            if map_id != target_map or (map_id, spell) != (device.map_id, device.spell):
+            if not device.accepts(map_id, spell, target_map):
                 continue
             destination = device.landing or destination
         elif target_map == map_id:
             continue
+        level = row.get("required_level")
+        if level is not None and (type(level) is not int or level <= 0):
+            raise ValueError("invalid portal level")
         quest, states = CRYSTAL_QUESTS.get(row["entry"], (None, ()))
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
-                               tuple(row["entrance"]), target_map, destination, quest, states)
+                               tuple(row["entrance"]), target_map, destination, quest, states, level)
 
 
 def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=()):
