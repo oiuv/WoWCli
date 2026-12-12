@@ -5,9 +5,9 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import PlayState, TrackedObject
+from wowcli.cli import ByteReader, PlayState, TrackedObject
 from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
-from wowcli.gameplay import transfer_abort, transport_ride, travel
+from wowcli.gameplay import game_error, transfer_abort, transport_ride, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.gameobject_portals import LOCAL_DEVICES, export_objects
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
@@ -86,6 +86,40 @@ class TravelPlannerTests(unittest.TestCase):
                                 _observe_walk_area_triggers=Mock())
         self.assertEqual(travel._cross(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
         world._observe_walk_area_triggers.assert_called_once_with()
+
+    def test_game_errors_preserve_unknown_codes_and_optional_arguments(self):
+        code = bytes.fromhex("EF 03 00 00")
+        for args, first, second in (("", None, None), ("00", None, None), ("80 07 00 00 00", 7, None),
+                                    ("40 08 00 00 00", None, 8), ("C0 07 00 00 00 08 00 00 00", 7, 8)):
+            self.assertEqual(game_error.decode(ByteReader(code + bytes.fromhex(args))),
+                             {"error_code": 1007, "argument1": first, "argument2": second})
+        with self.assertRaises(ValueError):
+            game_error.decode(ByteReader(code + b"\x00\x01"))
+
+    def test_only_fresh_instance_errors_end_a_cross_map_wait(self):
+        portal, local = edge(9245, 870, 0, 1136, 0), edge(3, 870, 0, 870, 0)
+        world = SimpleNamespace(pos=(0, 0, 0), map_id=870, emit=Mock(), challenge_mode=Mock(),
+                                _observe_walk_area_triggers=Mock())
+        play = world.play = PlayState(world)
+        play.is_dead = Mock(return_value=False)
+        for code, status in ((459, "level_required"), (460, "raid_group_required"), (462, "access_requirements_unmet")):
+            payload = code.to_bytes(4, "little")
+            play.on_packet(game_error.OPCODE, payload)
+            before = travel._portal_snapshot(play, local)
+
+            def wait(resolved, _timeout):
+                self.assertFalse(resolved())
+                play.on_packet(game_error.OPCODE, bytes.fromhex("EA 01 00 00 00"))
+                self.assertFalse(resolved())
+                play.on_packet(game_error.OPCODE, payload)
+                self.assertTrue(resolved())
+
+            play._wait = wait
+            error = {"error_code": code, "argument1": None, "argument2": None}
+            self.assertEqual(travel._cross(world, portal, lambda: 15), {"status": status, "game_error": error})
+            self.assertEqual(world.emit.call_args.args, ("game_error",))
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), error)
+            self.assertFalse(any(travel._portal_response(play, local, before)))
 
     def test_only_a_fresh_abort_for_the_attempted_map_ends_the_route_wait(self):
         portal = edge(3, 0, 0, 939, 0)

@@ -65,7 +65,7 @@ from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, a
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import calendar, calendar_packets, instance_history, transfer_abort
+from wowcli.gameplay import calendar, calendar_packets, game_error, instance_history, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -344,6 +344,7 @@ OPCODE_NAMES = {
     0x1C0F: "SMSG_LOGIN_VERIFY_WORLD", 0x1A8F: "SMSG_TIME_SYNC_REQUEST",
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    game_error.OPCODE: "SMSG_DISPLAY_GAME_ERROR",
     0x0433: "SMSG_BATTLEFIELD_STATUS", 0x122E: "SMSG_BATTLEFIELD_STATUS_QUEUED",
     0x1EAF: "SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION",
     0x1AAF: "SMSG_BATTLEFIELD_STATUS_ACTIVE", 0x1140: "SMSG_BATTLEFIELD_STATUS_FAILED",
@@ -1763,8 +1764,7 @@ class WorldClient:
                 start_timer.receive(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("Start timer decode failed: %s" % exc)
-        elif (op in challenge_mode.REPLIES
-              or (op == challenge_mode.GAME_ERROR and self.challenge_mode.reset_pending)):
+        elif op in challenge_mode.REPLIES:
             try:
                 self.challenge_mode.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
@@ -7080,6 +7080,7 @@ class PlayState:
         self.teleport_arrival = None
         self.cross_map_arrival = None
         self.transfer_aborts = {}
+        self.entry_error = None
         self.own_spline = None          # (t_end, end_pos) of a server spline moving this character
         self.taxi_spline = None         # (t_end, map, spline_id, end_pos) awaiting client confirmation
         self.errors = {}
@@ -7572,6 +7573,13 @@ class PlayState:
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
             self.objs = keep
             log("[MOVE] worldport map=%d pos=(%.1f, %.1f, %.1f)" % (mapid, x, y, z))
+        elif op == game_error.OPCODE:
+            record = game_error.decode(ByteReader(body))
+            code = record["error_code"]
+            if code in game_error.ENTRY_ERRORS:
+                self.entry_error = record
+            w.challenge_mode.observe_game_error(code)
+            session.emit_data(w, "game_error", record)
         elif op == transfer_abort.OPCODE:
             record = transfer_abort.decode(ByteReader(body))
             self.transfer_aborts[record["map_id"]] = record

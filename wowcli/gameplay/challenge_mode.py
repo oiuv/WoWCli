@@ -14,7 +14,7 @@ START, STOP = 0x0E1A, 0x101E
 REQUEST_RECORDS, RECORDS, RECORD_UPDATE = 0x1C5A, 0x11C2, 0x083E
 COMPLETE, NEW_BEST = 0x14E0, 0x10C3
 REPLIES = {START, STOP, RECORDS, RECORD_UPDATE, COMPLETE, NEW_BEST} | journal.REPLIES
-RESET, GAME_ERROR = 0x1D61, 0x181F
+RESET = 0x1D61
 RESET_ERRORS = {88: "not_leader", 490: "in_combat"}
 UNIT_FLAG_IN_COMBAT = 0x00080000
 MEDALS = {0: "none", 1: "bronze", 2: "silver", 3: "gold"}
@@ -181,12 +181,12 @@ class ChallengeMode:
         self.timer, self.timer_observed_at = timer, monotonic()
         emit_data(world, "challenge_timer", dict(timer, map_id=world.map_id))
 
+    def observe_game_error(self, error):
+        if self.reset_pending and error in RESET_ERRORS:
+            self.reset_error = error
+
     def receive(self, world, opcode, reader):
-        if opcode == GAME_ERROR:
-            error = reader.read_u32()
-            if self.reset_pending and error in RESET_ERRORS:
-                self.reset_error = error
-        elif opcode == journal.LEADERS:
+        if opcode == journal.LEADERS:
             self.journal_reply = (opcode, journal.decode_leaders(reader))
         elif opcode == journal.REWARDS:
             self.journal_reply = (opcode, journal.decode_rewards(reader))

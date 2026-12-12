@@ -56,9 +56,28 @@ Brief roots can clear during the walk without a retry.
 If the server returns a transfer abort for the attempted destination,
 `travel-to` ends that leg with `transfer_aborted`. The leg's `transfer_abort`
 includes `map_id`, `reason`, `reason_code`, and the optional server `argument`
-(`null` if absent). The session also emits a `transfer_aborted` event. A
-transfer with neither an abort nor an arrival reports `portal_unconfirmed`
-when its confirmation window ends with time left in the trip.
+(`null` if absent). The session also emits a `transfer_aborted` event.
+When no arrival or rejection is observed before the confirmation window
+ends, the leg reports `portal_unconfirmed` if the trip still has time left.
+
+The realm can also send a `game_error` event. It includes `error_code`,
+`argument1` and `argument2` with `null` for absent arguments. A fresh
+instance error during a cross-map attempt ends the trip and appears in
+the leg's `game_error`. The packet has no map ID. Other error codes and
+messages seen before the attempt do not end the wait.
+
+| Code | Travel status |
+| --- | --- |
+| 459 | `level_required` |
+| 460 | `raid_group_required` |
+| 462 | `access_requirements_unmet` |
+
+For `raid_group_required`, form a group, have its leader run `raid`, then
+check `group-state` for `raid=true`. At the Siege of Orgrimmar entrance
+on the local realm, both solo and party attempts returned 460 within a
+second. Four level-90 characters entered after forming raids. A level-89
+member received a separate transfer abort (reason 20). The 459 and 462
+cases were checked with packet tests.
 
 An isolated realm test exhausted short time limits before an area trigger,
 while approaching an NPC, and during a walk after a confirmed teleport in

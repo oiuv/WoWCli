@@ -9,7 +9,7 @@ import time
 
 from wowcli.creature_portals import CreaturePortal
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
+from wowcli.gameplay import game_error, gossip, spell_areas, taxi_ride, transport_ride, transports, vehicle_ride
 from wowcli.gameplay.world_view import interaction_blocks
 from wowcli.gossip_portals import GossipPortal
 from wowcli.portal_data import GameObjectPortal
@@ -330,13 +330,13 @@ def _portal_arrival(play, portal):
 
 
 def _portal_snapshot(play, portal):
-    return _portal_arrival(play, portal), play.transfer_aborts.get(portal.target_map)
+    error = getattr(play, "entry_error", None) if portal.target_map != portal.source_map else None
+    return _portal_arrival(play, portal), play.transfer_aborts.get(portal.target_map), error
 
 
 def _portal_response(play, portal, previous):
-    arrival, abort = _portal_snapshot(play, portal)
-    previous_arrival, previous_abort = previous
-    return arrival if arrival is not previous_arrival else None, abort if abort is not previous_abort else None
+    current = _portal_snapshot(play, portal)
+    return tuple(value if value is not old else None for value, old in zip(current, previous))
 
 
 def _wait_arrival(world, portal, previous, remaining):
@@ -347,10 +347,12 @@ def _wait_arrival(world, portal, previous, remaining):
 
     if not resolved() and remaining() > 0:
         play._wait(resolved, min(12.0, remaining()))
-    arrival, abort = _portal_response(play, portal, previous)
+    arrival, abort, error = _portal_response(play, portal, previous)
     if arrival is None:
         if abort is not None:
             return {"status": "transfer_aborted", "transfer_abort": abort}
+        if error is not None:
+            return {"status": game_error.ENTRY_ERRORS[error["error_code"]], "game_error": error}
         return {"status": "portal_unconfirmed" if remaining() else "timed_out"}
     expected = arrival["map_id"] == world.map_id == portal.target_map
     if portal.source_map == portal.target_map:

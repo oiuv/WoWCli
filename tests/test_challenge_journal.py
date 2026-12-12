@@ -3,8 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import challenge_journal as journal, challenge_mode
+from wowcli.cli import BitWriter, ByteReader, PlayState
+from wowcli.gameplay import challenge_journal as journal, challenge_mode, game_error
 
 
 class ChallengeJournalPacketTests(unittest.TestCase):
@@ -89,7 +89,8 @@ class ChallengeResetTests(unittest.TestCase):
         self.assertEqual(self.mode._reset_challenge(self.world)["status"], "unconfirmed")
 
         def rejected(ready, timeout):
-            self.mode.receive(self.world, challenge_mode.GAME_ERROR, ByteReader(struct.pack("<IB", 490, 0)))
+            receiver = PlayState(SimpleNamespace(challenge_mode=self.mode, emit=Mock()))
+            receiver.on_packet(game_error.OPCODE, struct.pack("<IB", 490, 0))
             return ready()
 
         self.world.play._wait = rejected
