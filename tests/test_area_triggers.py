@@ -11,6 +11,15 @@ from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 
 
 class AreaTriggerTests(unittest.TestCase):
+    def test_exit_points_leave_rotated_boxes_and_round_triggers_nearest_first(self):
+        for shape in (0, 1, 4):
+            trigger = AreaTrigger(1, 0, (0, 0, 0), shape, 4, (8, 6, 4), 0.82)
+            points = trigger.exit_points((2, 0, 0), 1.5)
+            self.assertEqual(len(points), 4 if shape == 1 else 8)
+            self.assertTrue(all(not trigger.contains(p) for p in points))
+            distances = [(p[0] - 2) ** 2 + p[1] ** 2 for p in points]
+            self.assertEqual(distances[0], min(distances))
+
     def test_reads_build_18414_area_trigger_record(self):
         record = struct.pack(
             "<II3f3I5f3I",

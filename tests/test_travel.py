@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from wowcli.cli import ByteReader, PlayState, TrackedObject
 from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
 from wowcli.gameplay import game_error, transfer_abort, transport_ride, travel
-from wowcli.gameplay.area_triggers import AreaTrigger
+from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameobject_portals import LOCAL_DEVICES, export_objects
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
@@ -86,6 +86,46 @@ class TravelPlannerTests(unittest.TestCase):
                                 _observe_walk_area_triggers=Mock())
         self.assertEqual(travel._cross(world, portal, lambda: 10), {"status": "portal_unconfirmed"})
         world._observe_walk_area_triggers.assert_called_once_with()
+
+    def test_retry_inside_a_portal_walks_out_and_only_returns_when_needed(self):
+        portal = edge(12, 0, 0, 939, 5)
+        for transfer_on_leave in (True, False):
+            with self.subTest(transfer_on_leave=transfer_on_leave):
+                tracker = AreaTriggerTracker([portal.trigger])
+                start = (0, 0, 0)
+                self.assertEqual(tracker.observe(0, start), [(12, True)])
+                play = SimpleNamespace(cross_map_arrival=None, pending_worldport=None, transfer_aborts={},
+                                       is_dead=lambda: False, _wait=lambda ready, _: ready(),
+                                       nav_path=lambda a, b, **kw: ([a, b], "ok"))
+                world = SimpleNamespace(map_id=0, pos=start, play=play, _walk_trigger_tracker=tracker,
+                                        _observe_walk_area_triggers=Mock())
+                moves = []
+
+                def walk(goal, *args, **kwargs):
+                    self.assertTrue(kwargs["require_path"])
+                    world.pos = goal()
+                    moves.extend(tracker.observe(world.map_id, world.pos))
+                    if transfer_on_leave or len(moves) == 2:
+                        world.map_id, world.pos = 939, portal.destination
+                        play.cross_map_arrival = {"map_id": 939, "kind": "cross_map", "position": world.pos}
+                    return "ok"
+
+                play.walk_to = walk
+                self.assertEqual(travel._cross(world, portal, lambda: 12)["status"], "arrived")
+                self.assertEqual(moves, [(12, False)] if transfer_on_leave else [(12, False), (12, True)])
+                world._observe_walk_area_triggers.assert_not_called()
+
+    def test_retry_without_a_walkable_exit_never_sends_a_duplicate_enter(self):
+        portal = edge(12, 0, 0, 939, 5)
+        tracker = AreaTriggerTracker([portal.trigger])
+        tracker.observe(0, (0, 0, 0))
+        play = SimpleNamespace(cross_map_arrival=None, transfer_aborts={}, walk_to=Mock(),
+                               nav_path=lambda *a, **kw: (None, "nopath"))
+        world = SimpleNamespace(map_id=0, pos=(0, 0, 0), play=play, _walk_trigger_tracker=tracker,
+                                _observe_walk_area_triggers=Mock())
+        self.assertEqual(travel._cross(world, portal, lambda: 12), {"status": "trigger_exit_unreachable"})
+        play.walk_to.assert_not_called()
+        world._observe_walk_area_triggers.assert_not_called()
 
     def test_game_errors_preserve_unknown_codes_and_optional_arguments(self):
         code = bytes.fromhex("EF 03 00 00")

@@ -79,6 +79,17 @@ second. Four level-90 characters entered after forming raids. A level-89
 member received a separate transfer abort (reason 20). The 459 and 462
 cases were checked with packet tests.
 
+If you are still standing inside a cross-map entrance after a rejection,
+repeat `travel-to` when ready. The client walks out along a short mesh
+path and checks for a transfer or a fresh refusal. If neither arrives,
+it walks back in. A missing exit path gives `trigger_exit_unreachable`.
+The command never resends an entry event while standing still.
+
+At trigger 9245, a second party attempt returned 460 again after walking
+out. After raid conversion, all four characters entered map 1136 on
+request, including the member who retried after reaching level 90.
+Offline tests cover realms that require a walk back into the entrance.
+
 An isolated realm test exhausted short time limits before an area trigger,
 while approaching an NPC, and during a walk after a confirmed teleport in
 Shadowfang Keep. The character resumed from the reported position and reached

@@ -35,6 +35,26 @@ class AreaTrigger:
             return 0 <= dz <= self.box[2] and distance_sq < self.radius * self.radius
         return False
 
+    def exit_points(self, position, clearance):
+        """Ground candidates beyond the trigger, nearest side first."""
+        x, y, _ = self.center
+        dx, dy = position[0] - x, position[1] - y
+        z = position[2]
+        if self.shape == 1:
+            cosine, sine = math.cos(self.yaw), math.sin(self.yaw)
+            along, across = dx * cosine + dy * sine, dy * cosine - dx * sine
+            u, v = (axis / 2 + clearance for axis in self.box[:2])
+            sides = ((u, across), (-u, across), (along, v), (along, -v))
+            points = [(x + a * cosine - b * sine, y + a * sine + b * cosine, z) for a, b in sides]
+        elif self.shape in (0, 4):
+            radius = self.radius + clearance
+            angle = math.atan2(dy, dx)
+            angles = (angle + i * math.pi / 4 for i in range(8))
+            points = [(x + radius * math.cos(a), y + radius * math.sin(a), z) for a in angles]
+        else:
+            return []
+        return sorted(points, key=lambda p: math.dist(p, position))
+
     def crosses_path(self, points):
         for start, end in zip(points, points[1:]):
             # Check between mesh vertices, which can straddle a small trigger volume.

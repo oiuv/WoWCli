@@ -323,6 +323,18 @@ def reachable_trigger(world, trigger, position):
     return None
 
 
+def _retry_exit(play, trigger, position):
+    # The edge of the volume can fall between mesh polygons. Try a second
+    # ring before giving up. Avoid partial paths and long detours.
+    for clearance in (1.5, 4.5):
+        for point in trigger.exit_points(position, clearance):
+            path, _ = play.nav_path(position, point, allow_partial=False)
+            if (path and not trigger.contains(path[-1]) and math.dist(point[:2], path[-1][:2]) <= 2
+                    and sum(math.dist(a, b) for a, b in zip(path, path[1:])) <= math.dist(position, point) + INTERACTION_RANGE):
+                return path[-1]
+    return None
+
+
 def _portal_arrival(play, portal):
     if portal.source_map == portal.target_map:
         return play.teleport_arrival
@@ -384,6 +396,29 @@ def _cross(world, portal, remaining):
 
     def resolved():
         return any(_portal_response(play, portal, previous))
+
+    tracker = getattr(world, "_walk_trigger_tracker", None)
+    retry = (tracker is not None and tracker.map_id == trigger.map_id and trigger.id in tracker.inside
+             and portal.source_map != portal.target_map and trigger.contains(world.pos))
+    if retry:
+        # Ordinary movement emits the leave/enter edges. Some realms transfer
+        # on the leave packet itself, so check for a reply before walking back.
+        goal = _retry_exit(play, trigger, world.pos)
+        if not remaining():
+            return {"status": "timed_out"}
+        if goal is None:
+            return {"status": "trigger_exit_unreachable"}
+        outcome = play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
+                               abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
+                               fail="return", require_path=True, allow_ground_links=False)
+        if play.is_dead():
+            return {"status": "character_unavailable"}
+        if not resolved() and play.pending_worldport is None and trigger.contains(world.pos):
+            return {"status": _walk_failure(play, outcome, remaining, "trigger_exit_unreachable")}
+        if not resolved() and remaining():
+            play._wait(resolved, min(1.0, remaining()))
+        if resolved() or play.pending_worldport is not None or not remaining():
+            return _wait_arrival(world, portal, previous, remaining)
 
     if not trigger.contains(world.pos):
         goal = reachable_trigger(world, trigger, world.pos)
