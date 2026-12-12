@@ -24,7 +24,8 @@ and clean logout have been verified on a live realm. Route generation has been v
 Core gameplay priorities are the actions and observations AI agents need for
 quests, exploration, combat, group play, and dungeons. Paid storefronts such
 as BattlePay and social administration such as guild recruitment and calendar
-management are outside the development scope.
+management are deferred. They can be reconsidered once core development and
+known bug fixes are complete.
 
 Ordinary in-game trade includes NPC merchants, player auctions, and the Black Market Auction House.
 
