@@ -464,6 +464,53 @@ The fixture preset earlier encounters, adjusted Garalon's initial
 spawn and combat stats, and used administrator placement before the
 pull.
 
+## Wind Lord Mel'jarak's spears, prisons, and resin
+
+`meljarak status` shows weapon racks, nearby adds, spear control,
+Amber Prisons and their visible party members, personal debuffs, and
+the positions of resin pools and Wind Bombs.
+
+```text
+meljarak status
+meljarak take-spear [RACK_GUID]
+meljarak spear ADD_GUID
+meljarak free ALLY_OR_PRISON_GUID
+meljarak clear-resin X,Y,Z
+```
+
+Actions accept `timeout=SECONDS`. `take-spear` walks to the nearest
+available rack unless a GUID is supplied. A ready result confirms the
+extra-action aura. For `spear`, choose an add GUID from the status output.
+The result confirms that the spear aura stays on the target through a
+brief interval in which Watchful Eye can clear it during combat. `control_limits` shows the encounter's limit for
+its observed aura and difficulty. `speared_count` counts visible
+Impaling Spear auras. Include other crowd-control effects when
+coordinating the raid's total.
+
+WoWCli matches each prison to a visible trapped party member. If the
+server omits the creator, the prison must be next to exactly one
+visible trapped player for the client to resolve it.
+
+Use the trapped party member's name or GUID, or the prison's GUID, with
+`free`. Rescue is confirmed when the prison despawns, the ally loses
+the prison aura, and the rescuer gains Amber Residue. A trapped player
+or a player with residue has to wait for another party member to act.
+
+With Corrosive Resin, choose a reachable destination away from the
+group, existing pools, and bombs. The selected route is where the new
+pools will drop. `clear-resin` stops when the aura clears or the
+destination is reached. The result reports the remaining stacks if the
+route ends with the aura active, including when an Amber-Trapper
+reapplies it during movement.
+
+Two ordinary party members tested these actions on an isolated 5.4.8
+realm in 10-player Normal. They took a spear from a native rack,
+controlled a Battle-Mender, identified the same prison from both
+clients, and confirmed the escape and the rescuer's Amber Residue.
+They moved to clear five resin stacks and observed five new pools.
+The fixture preset earlier encounters, adjusted combat stats, and
+used administrator placement before the pull.
+
 ## Immerseus's split phase
 
 In Siege of Orgrimmar, `immerseus status` shows the encounter phase,
