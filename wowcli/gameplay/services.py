@@ -12,12 +12,13 @@ from wowcli.session import emit_data
 TRAINER_LIST_REQUEST, TRAINER_LIST = 0x034B, 0x189F
 TRAINER_BUY, TRAINER_BUY_FAILED = 0x0352, 0x042E
 TRAINER_KNOWN, TRAINER_AVAILABLE = 0, 1
+TAXI_STATUS_REQUEST, TAXI_STATUS = 0x02E1, 0x169E
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
 TRAINER_FLAG, FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 0x10, 0x2000, 0x10000
-COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-list", "taxi-route", "taxi-take", "vendor-list",
+COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-status", "taxi-list", "taxi-route", "taxi-take", "vendor-list",
             "home-location", "bind-home"}
 
 
@@ -53,6 +54,17 @@ def decode_trainer_failure(reader):
     guid.seqs(reader, (5, 6, 7))
     spell_id = reader.read_u32()
     return {"guid": str(guid.value()), "spell_id": spell_id, "reason": reason}
+
+
+def decode_taxi_status(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (6, 2, 7, 5, 4, 1))
+    code = reader.read_bits(2)
+    guid.masks(reader, (3, 0))
+    guid.seqs(reader, (0, 5, 2, 1, 4, 6, 7, 3))
+    if not guid.value() or reader.remaining():
+        raise ValueError("invalid flight master status")
+    return {"guid": str(guid.value()), "code": code, "known": {1: True, 3: False}.get(code)}
 
 
 def decode_taxi(reader):
@@ -124,7 +136,7 @@ def decode_player_bound(reader):
 DECODERS = {
     BIND_POINT_UPDATE: decode_bind_point, PLAYER_BOUND: decode_player_bound,
     TRAINER_LIST: decode_trainer, TRAINER_BUY_FAILED: decode_trainer_failure,
-    TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
+    TAXI_STATUS: decode_taxi_status, TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
     VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
     auction.HELLO: auction.decode_hello, auction.SEARCH_RESULT: auction.decode_search,
     auction_sales.OWN_LIST: auction.decode_listings, auction_sales.COMMAND_RESULT: auction_sales.decode_result,
@@ -242,6 +254,22 @@ class NpcServices:
             raise ValueError("merchant has multiple offers for this item; use vendor-list and provide slot=")
         return candidates[0]
 
+    def taxi_status(self, world, encode, npc_flags, entry):
+        # Opening the ordinary taxi menu can learn a node. Query the visible
+        # flight master directly, without walking up or opening the menu.
+        npc = world.play.nearest(entry, ("unit",), pred=lambda obj: bool(obj.u32(npc_flags) & FLIGHT_MASTER_FLAG))
+        if not npc:
+            return {"status": "not_visible", "entry": entry, "known": None}
+        self.replies.pop(TAXI_STATUS, None)
+        request = encode(npc.guid, (7, 4, 1, 3, 0, 5, 2, 6), (7, 1, 5, 2, 4, 0, 6, 3))
+        world.send_packet(TAXI_STATUS_REQUEST, request)
+        if not world.play._wait(lambda: self.replies.get(TAXI_STATUS, {}).get("guid") == str(npc.guid), 5.0):
+            return {"status": "unconfirmed", "entry": entry, "guid": str(npc.guid), "known": None}
+        result = dict(self.replies[TAXI_STATUS], status="received", entry=entry)
+        if result["known"] is False:
+            result["learn_command"] = f"taxi-list {entry}"
+        return result
+
     def open_taxi(self, world, encode, npc):
         self.replies.pop(TAXI_LIST, None)
         self.replies.pop(NEW_TAXI_PATH, None)
@@ -358,6 +386,10 @@ class NpcServices:
             if args:
                 raise ValueError("usage: home-location")
             data = self.home_location(world)
+        elif command == "taxi-status":
+            if len(args) != 1 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
+                raise ValueError("usage: taxi-status NPC_ENTRY")
+            data = self.taxi_status(world, encode, npc_flags, int(args[0]))
         elif command == "npc-services":
             if len(args) > 1:
                 raise ValueError("usage: npc-services [RADIUS]")

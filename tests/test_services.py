@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import SPLINEFLAG_FLYING, BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState
+from wowcli.cli import SPLINEFLAG_FLYING, BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState, packed_guid
 from wowcli.gameplay import services
 
 
@@ -91,6 +91,34 @@ class NpcServiceTests(unittest.TestCase):
         offer = result["offers"][0]
         self.assertEqual((offer["entry"], offer["slot"], offer["price_copper"]), (500, 14, 45))
         self.assertEqual((offer["stock"], offer["extended_cost"], offer["bundle_count"]), (-1, 12, 3))
+
+    def test_flight_master_status_observes_a_visible_npc_without_learning(self):
+        state = services.NpcServices()
+        npc = SimpleNamespace(guid=0x0807060504030201, u32=lambda _: services.FLIGHT_MASTER_FLAG)
+        play = SimpleNamespace(nearest=Mock(return_value=npc), _wait=lambda predicate, _: predicate())
+        world = SimpleNamespace(play=play, send_packet=Mock())
+
+        def reply(code, low=0):
+            data = bytes([0xFC | code, 0xC0, low, 7, 2, 3, 4, 6, 9, 5])
+            state.receive(0x169E, ByteReader(data))
+
+        def query():
+            return state.taxi_status(world, packed_guid, 123, 352)
+
+        reply(1)
+        self.assertEqual(query()["status"], "unconfirmed")
+        world.send_packet.assert_called_once_with(0x02E1, bytes.fromhex("ff 09 03 07 02 04 00 06 05"))
+        world.send_packet.side_effect = lambda *_: reply(3, 8)
+        self.assertIsNone(query()["known"])
+        world.send_packet.side_effect = lambda *_: reply(3)
+        self.assertEqual(query()["learn_command"], "taxi-list 352")
+        world.send_packet.side_effect = lambda *_: reply(1)
+        self.assertTrue(query()["known"])
+        play.nearest.return_value = None
+        self.assertEqual(query()["status"], "not_visible")
+        self.assertEqual(world.send_packet.call_count, 4)
+        with self.assertRaises(ValueError):
+            services.decode_taxi_status(ByteReader(bytes(2)))
 
     def test_taxi_node_mask_keeps_one_based_node_ids(self):
         bits = BitWriter()
