@@ -94,7 +94,7 @@ COMMAND_HELP = {
     ],
     "Loot": ["open-item BAG SLOT [timeout=SECONDS]", "loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
              "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]",
-             "loot-rolls", "loot-roll pass|need|greed|disenchant [LOOT_GUID SLOT]",
+             "loot-rolls", "loot-auto-pass [on|off]", "loot-roll pass|need|greed|disenchant [LOOT_GUID SLOT]",
              "loot-master-list [LOOT_GUID]", "master-give LOOT_GUID SLOT NAME_OR_GUID",
              "bonus-rolls", "bonus-roll OFFER_ID confirm=1",
              "roll pass|need|greed|disenchant [LOOT_GUID SLOT]",

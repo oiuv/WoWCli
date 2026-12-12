@@ -49,6 +49,44 @@ class LootRollTests(unittest.TestCase):
         self.assertEqual(self.world.emit.call_args.args, (event,))
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def test_session_auto_pass_is_separate_from_observed_passes_and_manual_votes(self):
+        event = "loot_auto_pass"
+        self.assertIsNone(self._dispatch("loot-auto-pass", event)["requested"])
+        with self.assertRaises(ValueError):
+            self._dispatch("loot-auto-pass maybe", event)
+        self.world.send_packet.assert_not_called()
+        self._prompt(1)
+        result = self._dispatch("loot-auto-pass on", event)
+        self.assertTrue(result["requested"])
+        self.assertIsNone(result["last_auto_pass"])
+        self.world.send_packet.assert_called_once_with(0x06E0, b"\x80")
+        info = dict(loot_guid=str(LOOT_GUID), slot=2, entry=123, count=1, player_guid="30", choice="pass", number=128)
+        self.tracker._update(self.world, info)
+        self.assertEqual(self.world.emit.call_args.args[0], "loot_auto_passed")
+        self.assertTrue(self._dispatch("loot-auto-pass", event)["last_auto_pass"]["is_self"])
+        self.assertEqual(self._dispatch(f"loot-roll need {LOOT_GUID} 2", "loot_roll_vote")["status"], "no_pending_roll")
+        self.assertEqual(self._dispatch("loot-rolls", "loot_rolls")["active"][0]["vote_status"], "unvoted")
+        self.tracker.leave_map()
+        self.assertTrue(self._dispatch("loot-auto-pass", event)["requested"])
+        result = self._dispatch("loot-auto-pass off", event)
+        self.assertFalse(result["requested"])
+        self.assertIsNone(result["last_auto_pass"])
+        self.world.send_packet.assert_called_with(0x06E0, b"\x00")
+
+    def test_automatic_pass_preceding_start_matches_group_slot_and_item(self):
+        info = dict(loot_guid=str(LOOT_GUID), slot=3, entry=100, count=1, player_guid="20", choice="pass", number=128)
+        self.tracker._update(self.world, info)
+        self.tracker._update(self.world, dict(info, entry=101, player_guid="21"))
+        self._prompt(2)
+        self._prompt(3)
+        self.assertEqual(self.tracker.active[str(LOOT_GUID), 2]["votes"], {})
+        self.assertEqual(self.tracker.active[str(LOOT_GUID), 3]["votes"], {"20": "pass"})
+        self.assertEqual(self.tracker.active[str(LOOT_GUID), 3]["vote_status"], "unvoted")
+        self.tracker._update(self.world, dict(info, slot=4))
+        self.world.party.group = {"guid": "99"}
+        self._prompt(4)
+        self.assertEqual(self.tracker.active[str(LOOT_GUID), 4]["votes"], {})
+
     def test_vote_uses_an_observed_slot_and_rejects_repeated_or_disallowed_choices(self):
         first = self._prompt(1)
         self._prompt(2)

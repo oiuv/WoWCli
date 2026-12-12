@@ -47,6 +47,24 @@ win, `loot_roll_receipt` reports the matching increase in your bags. With
 instance history enabled, that receipt is saved to the visit with its source.
 Disenchant outcomes show the winner and mark the material receipt unconfirmed.
 
+## Pass on future group rolls
+
+Use `loot-auto-pass on` to give up your chance on **every new group roll**
+during this session. Use `loot-auto-pass off` to resume manual choices.
+An existing offer still needs your vote. Logging in starts a new session.
+
+Run `loot-auto-pass` without an argument to inspect the requested setting
+and the last automatic pass seen since that request. The realm sends no
+immediate acknowledgement. A `loot_auto_passed` event with `is_self: true`
+identifies a real automatic pass. Other players see the passing member's
+GUID in `votes` when the roll opens.
+
+Two characters on an isolated 18414 realm defeated Adarogg in Ragefire
+Chasm. One automatically passed on all three items and received no prompts.
+After switching the setting off, the same character manually passed on all
+three items from Dark Shaman Koranthal. The other player's six Greed wins
+were verified in the bags.
+
 ## Assign master loot
 
 The group leader can run `loot-method master NAME_OR_GUID` to select the

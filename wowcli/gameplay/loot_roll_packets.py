@@ -6,6 +6,7 @@ from wowcli.packet import PacketGuid
 
 
 VOTE = 0x15C2
+OPT_OUT = 0x06E0
 START, UPDATE, WON, ALL_PASSED, COMPLETE = 0x0EAA, 0x1840, 0x0A3A, 0x0EBB, 0x101B
 CHOICES = ("pass", "need", "greed", "disenchant")
 

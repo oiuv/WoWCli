@@ -9,7 +9,7 @@ from wowcli.gameplay import loot_roll_packets as packets
 from wowcli.session import emit_data
 
 
-COMMANDS = {"loot-roll", "loot-rolls", "roll"}
+COMMANDS = {"loot-auto-pass", "loot-roll", "loot-rolls", "roll"}
 _ACK_NUMBERS = {"pass": -1, "need": 0, "greed": -7, "disenchant": -8}
 _RECEIPT_SECONDS = 6.0
 _EXPIRED_RETENTION_SECONDS = 30.0
@@ -25,6 +25,9 @@ class LootRolls:
         self.recent = deque(maxlen=30)
         self.receipts = {}
         self.last_guid = 0
+        self.pass_requested = None
+        self.last_auto_pass = None
+        self.early_passes = deque(maxlen=128)
 
     def _view(self, row, now):
         visible = {key: value for key, value in row.items() if key not in {"deadline", "visit_token", "group_guid"}}
@@ -45,6 +48,40 @@ class LootRolls:
                 roll["status"] = "expired"
                 self.recent.append(roll)
 
+    def _auto_pass(self, world, args):
+        if len(args) > 1 or args and args[0] not in {"on", "off"}:
+            raise ValueError("usage: loot-auto-pass [on|off]")
+        if args:
+            enabled = args[0] == "on"
+            world.send_packet(packets.OPT_OUT, bytes([0x80 if enabled else 0]))
+            self.pass_requested = enabled
+            self.last_auto_pass = None
+        emit_data(world, "loot_auto_pass", {"request_sent": bool(args), "requested": self.pass_requested,
+                                            "last_auto_pass": self.last_auto_pass})
+
+    def _observe_pass(self, world, info):
+        # Group::SendLootRoll(..., 128, ROLL_PASS, ...) precedes START.
+        # The passing player never gets a voting window for this slot.
+        mine = info["player_guid"] == str(world.char_guid)
+        observation = dict(info, is_self=mine)
+        if mine:
+            self.last_auto_pass = observation
+        else:
+            group_guid = (world.party.group or {}).get("guid")
+            self.early_passes.append((time.monotonic(), group_guid, info))
+        emit_data(world, "loot_auto_passed", observation)
+
+    def _take_passes(self, roll, now):
+        remaining = deque(maxlen=self.early_passes.maxlen)
+        for when, group_guid, info in self.early_passes:
+            if group_guid != roll["group_guid"] or now - when > 5.0:
+                continue
+            if _key(info) == _key(roll) and info["entry"] == roll["entry"]:
+                roll["votes"][info["player_guid"]] = "pass"
+            else:
+                remaining.append((when, group_guid, info))
+        self.early_passes = remaining
+
     def _start(self, world, info):
         now = time.monotonic()
         self._discard_expired(now)
@@ -63,6 +100,7 @@ class LootRolls:
             deadline=now + info["countdown_ms"] / 1000, visit_token=world.instance_progress.visit_token,
             allowed=[choice for i, choice in enumerate(packets.CHOICES) if info["vote_mask"] & (1 << i)],
         )
+        self._take_passes(roll, now)
         self.active[_key(roll)] = roll
         self.last_guid = int(info["loot_guid"])
         world.emit("roll_start", item=info["entry"], slot=info["slot"], guid=self.last_guid, countdown=info["countdown_ms"])
@@ -71,6 +109,9 @@ class LootRolls:
     def _update(self, world, info):
         world.emit("roll", item=info["entry"], slot=info["slot"], by=int(info["player_guid"]), choice=info["choice"],
                    number=info["number"], guid=int(info["loot_guid"]))
+        if info["choice"] == "pass" and info["number"] == 128:
+            self._observe_pass(world, info)
+            return
         roll = self.active.get(_key(info))
         if roll is None or roll["entry"] != info["entry"]:
             return
@@ -137,6 +178,7 @@ class LootRolls:
 
     def leave_map(self):
         self.active.clear()
+        self.early_passes.clear()
         self.last_guid = 0
         for _, _, rolls in self.receipts.values():
             for roll in rolls:
@@ -168,6 +210,9 @@ class LootRolls:
     def execute(self, world, writer, verb, args):
         now = time.monotonic()
         self._discard_expired(now)
+        if verb == "loot-auto-pass":
+            self._auto_pass(world, args)
+            return
         if verb == "loot-rolls":
             if args:
                 raise ValueError("Usage: loot-rolls")
