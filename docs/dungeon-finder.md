@@ -69,6 +69,12 @@ completing an eligible first random heroic of the day.
   during this session, plus the latest queue update, join result, and role check.
   The realm periodically reports elapsed seconds, estimated waits, and needed
   roles in `lfg_queue_wait`. An estimate is `null` when the realm has no sample.
+- `lfg-status refresh=1` requests fresh updates for current queues.
+  Use `lfg-status 22 refresh=1` to wait for queue 22. The `refresh` field
+  contains only new status replies for the selection. Its status is
+  `received`, `partial` or `unconfirmed`. Check `unconfirmed_queue_ids`
+  for missing replies. The realm sends no end marker and stays silent when
+  idle, so a timeout alone cannot prove that a queue ended.
 - `lfg-leave [QUEUE_ID]` requests removal from the queue. The realm's
   `lfg_queue_update` with status `removed` confirms that it left the queue.
 
@@ -82,6 +88,11 @@ queue for Wailing Caverns. The realm reported the party member's level lock.
 An existing five-member party then started the Random Classic Dungeon role
 check. All four bots submitted roles and the realm finished the check.
 The test queue was cancelled and the original party roster was preserved.
+
+An isolated build 18414 hunter queued for Random Mists of Pandaria Scenario
+(493). Both the general and queue-specific refresh returned a new type-15
+update for queue 1. Querying a different ID stayed unconfirmed. After the
+removal event a refresh returned no updates.
 
 On an isolated realm, a solo character entered the queue and received elapsed
 time and missing role counts. A two-player party selected tank and healer,

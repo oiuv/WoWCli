@@ -34,6 +34,7 @@ class LfgQueue:
         self.queues = {}
         self.last_update = None
         self.join_result = None
+        self.refresh_replies = None
         self.role_check = None
         self.match = lfg_match.LfgMatch()
 
@@ -69,6 +70,11 @@ class LfgQueue:
         previous = self.queues.get(queue_id, {})
         status = "queued" if update["queued"] else UPDATE_STATES.get(code, "observed")
         self.last_update = dict(update, status=status)
+        if code == packets.STATUS_UPDATE:
+            if self.refresh_replies is not None:
+                self.refresh_replies[queue_id] = self.last_update
+            if not update["queued"] and previous.get("status") == "queued":
+                self.queues.pop(queue_id, None)
         if status in ACTIVE_STATES:
             wait = previous.get("wait") if status == "queued" and previous.get("status") == "queued" else None
             self.queues[queue_id] = dict(self.last_update, wait=wait)
@@ -80,6 +86,23 @@ class LfgQueue:
         world.emit("lfg", action="status", type=code, join=int(update["join"]), queued=int(update["queued"]),
                    dungeons=len(update["dungeon_ids"]), roles=update["role_mask"], queue_id=queue_id)
         emit_data(world, "lfg_queue_update", self.last_update)
+
+    def _refresh(self, world, queue_id):
+        # HandleLfgGetStatus sends one type-15 update per queue, without an
+        # end marker. It sends nothing when the character is not using LFG.
+        expected = set(self.queues) if queue_id is None else {queue_id}
+        replies = {}
+        self.refresh_replies = replies
+        try:
+            world.send_packet(packets.GET_STATUS)
+            world.play._wait(lambda: bool(replies) and expected.issubset(replies), 3.0)
+        finally:
+            self.refresh_replies = None
+        if queue_id is not None:
+            replies = {key: row for key, row in replies.items() if key == queue_id}
+        missing = sorted(expected.difference(replies))
+        status = "unconfirmed" if not replies else "partial" if missing else "received"
+        return {"status": status, "updates": list(replies.values()), "unconfirmed_queue_ids": missing}
 
     def _snapshot(self, world, queue_id):
         queues = list(self.queues.values())
@@ -130,7 +153,13 @@ class LfgQueue:
                 raise ValueError("usage: lfg-roles ROLE[,ROLE]|none")
             world.lfg_set_roles(0 if args[0].casefold() == "none" else _roles(args[0]))
         else:
-            if len(args) > 1 or (args and not args[0].isdecimal()):
-                raise ValueError("usage: lfg-status [QUEUE_ID]")
-            queue_id = int(args[0]) if args else None
-            emit_data(world, "lfg_status", self._snapshot(world, queue_id))
+            refresh = args[-1:] == ["refresh=1"]
+            ids = args[:-1] if refresh else args
+            if len(ids) > 1 or (ids and not ids[0].isdecimal()):
+                raise ValueError("usage: lfg-status [QUEUE_ID] [refresh=1]")
+            queue_id = int(ids[0]) if ids else None
+            replies = self._refresh(world, queue_id) if refresh else None
+            result = self._snapshot(world, queue_id)
+            if replies is not None:
+                result["refresh"] = replies
+            emit_data(world, "lfg_status", result)

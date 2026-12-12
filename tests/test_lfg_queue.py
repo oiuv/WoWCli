@@ -93,6 +93,49 @@ class LfgQueueTests(unittest.TestCase):
         self.assertEqual(snapshot["last_update"]["status"], "removed")
         self.assertEqual(self.world.events, [("lfg_queued", 22), ("lfg_queued", 23)])
 
+    def test_refresh_requires_new_type_15_updates_for_the_requested_queue(self):
+        self._receive(packets.UPDATE, queue_update(15))
+        self._receive(packets.WAIT, wait_status())
+        self.world.play = SimpleNamespace(_wait=lambda check, _: check())
+        self.world.send_packet = Mock()
+        cached = self._command("lfg-status 22", "lfg_status")
+        self.assertNotIn("refresh", cached)
+        self.world.send_packet.assert_not_called()
+
+        def unrelated(*_):
+            self._receive(packets.UPDATE, queue_update(15, queue_id=23))
+            self._receive(packets.UPDATE, queue_update(13, queue_id=22))
+
+        self.world.send_packet.side_effect = unrelated
+        result = self._command("lfg-status 22 refresh=1", "lfg_status")
+        self.world.send_packet.assert_called_once_with(0x032D)
+        self.assertEqual(result["refresh"], {"status": "unconfirmed", "updates": [], "unconfirmed_queue_ids": [22]})
+        self.assertEqual(result["queues"], [dict(cached["queues"][0], update_code=13)])
+        self.assertIsNone(self.queue.refresh_replies)
+
+        self.world.send_packet.side_effect = lambda *_: self._receive(packets.UPDATE, queue_update(15))
+        result = self._command("lfg-status refresh=1", "lfg_status")
+        self.assertEqual(result["refresh"]["status"], "partial")
+        self.assertEqual(result["refresh"]["unconfirmed_queue_ids"], [23])
+        result = self._command("lfg-status 22 refresh=1", "lfg_status")
+        self.assertEqual(result["refresh"]["status"], "received")
+        self.assertEqual(result["refresh"]["updates"][0]["queue_id"], 22)
+        self.assertEqual(result["queues"][0]["wait"], cached["queues"][0]["wait"])
+
+    def test_nonqueued_update_stops_showing_a_stale_queued_row(self):
+        self._receive(packets.UPDATE, queue_update())
+        self.world.play = SimpleNamespace(_wait=lambda check, _: check())
+        self.world.send_packet = Mock(side_effect=lambda *_: self._receive(
+            packets.UPDATE, queue_update(15, queued=False)))
+        for command in ("lfg-status refresh=0", "lfg-status refresh=1 refresh=1", "lfg-status 3 2"):
+            with self.assertRaises(ValueError):
+                self._command(command, "lfg_status")
+        self.world.send_packet.assert_not_called()
+        result = self._command("lfg-status refresh=1", "lfg_status")
+        self.assertEqual(result["queues"], [])
+        self.assertEqual(result["refresh"]["status"], "received")
+        self.assertFalse(result["refresh"]["updates"][0]["queued"])
+
     def test_join_uses_fresh_result_and_explains_denial(self):
         self.world.play = SimpleNamespace(_wait=lambda condition, timeout: condition())
         request = self._command("lfg-join 1 roles=damage", "lfg_join")

@@ -115,7 +115,7 @@ COMMAND_HELP = {
     "Challenge mode": ["difficulty normal|heroic|challenge", "challenge-status", "challenge-records [MAP_ID]",
                        "challenge-leaders MAP_ID", "challenge-rewards [MAP_ID]", "challenge-reset confirm=1"],
     "Dungeon finder": ["lfg-list [ID_OR_NAME]", "lfr-progress [ID_OR_NAME]", "lfg-locks [ID_OR_NAME]", "lfg-party-locks [ID_OR_NAME]",
-                       "lfg-status [QUEUE_ID]", "lfg-bonus [NAME_OR_ID|index=N|off]", "instance-encounters", "instance-progress", "instance-history [MAP_ID] [limit=N]",
+                       "lfg-status [QUEUE_ID] [refresh=1]", "lfg-bonus [NAME_OR_ID|index=N|off]", "instance-encounters", "instance-progress", "instance-history [MAP_ID] [limit=N]",
                        "instance-visit VISIT_ID", "culling-crates", "violet-hold status|start|reenter [timeout=SECONDS]", "violet-hold crystal [GUID] [timeout=SECONDS]",
                        "chess status|release", "chess reward [timeout=SECONDS]", "chess control|move|face SQUARE", "chess cast SLOT [target=SQUARE]",
                        "scenario-state", "scenario-pois [all]", "high-seas status | climb [ENTRY] | cross [ENTRY] | zip [ENTRY] [timeout=SECONDS] | land",
