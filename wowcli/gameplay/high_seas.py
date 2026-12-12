@@ -143,7 +143,7 @@ def _land(world, deadline, result):
         return "no_pending_landing"
     _, _, deck = ZIPLINES[entry]
     result["zipline_entry"] = entry
-    return vehicle_ride.descend_to_deck(world, MAP, (*world.pos[:2], deck), deadline=deadline)
+    return vehicle_ride.descend_to_surface(world, MAP, (*world.pos[:2], deck), deadline=deadline)
 
 
 def _cross(world, action, entry, deadline, result):

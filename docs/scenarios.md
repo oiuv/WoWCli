@@ -210,6 +210,32 @@ At the stones, check `combat-state GUID` on a tower. Each guardian
 maintains a separate copy of aura `133615`. The tower loses that protection
 when all its guardians have fallen.
 
+After the last towers fall, use `zanvess land [timeout=SECONDS]` (default
+60 seconds). The pilot stays aboard until the realm releases the character.
+At the beach, the client reads the ground height at that character's actual
+exit point from `maps/` and completes the short vertical drop. You can
+also run this command after release.
+
+```text
+zanvess land
+zanvess status
+```
+
+While still aboard, `flight_pending` means you can retry. After release,
+`landing_pending: true` identifies a drop that can be resumed. If time is
+too short to finish, `landing_unconfirmed` leaves the character in place.
+`terrain_unavailable` means the client could not confirm the ground height.
+`landing` gives the intended point and `position` the observed position.
+An extra `land` on the ground returns `no_pending_landing`.
+
+In an isolated Horde run three players left the aircraft at Z 12.17.
+One character logged back in there. A teammate saw no movement during a
+0.1-second attempt, then saw the same character at Z -0.104 after a retry.
+
+An Alliance pilot waited through the last tower objective and the flight
+to the beach. The pilot landed at Z -0.036. Teammates in both runs
+confirmed the landing and the subsequent walk to the island.
+
 ### Proving Grounds
 
 Queue for the solo instance, accept the proposal, and select an available

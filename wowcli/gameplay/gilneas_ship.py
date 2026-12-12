@@ -91,4 +91,4 @@ def land(world, hit):
         return "collision_data_unavailable"
     if floor is None:
         return "deck_unconfirmed"
-    return vehicle_ride.descend_to_deck(world, MAP, floor)
+    return vehicle_ride.descend_to_surface(world, MAP, floor)

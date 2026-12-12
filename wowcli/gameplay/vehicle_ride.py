@@ -26,8 +26,8 @@ def movement_busy(world):
             or play.rooted or play.own_spline is not None or world._mguid() != world.char_guid)
 
 
-def descend_to_deck(world, map_id, floor, *, deadline=None):
-    """Finish a short vertical drop onto a known deck after a passenger exit."""
+def descend_to_surface(world, map_id, floor, *, deadline=None):
+    """Finish a short vertical drop onto a known surface after a passenger exit."""
     start = world.pos
     correction = world.play.pos_corrected
     duration = math.sqrt(2 * (start[2] - floor[2]) / GRAVITY)

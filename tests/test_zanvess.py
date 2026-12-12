@@ -1,7 +1,7 @@
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.gameplay import high_seas, zanvess
@@ -129,6 +129,62 @@ class ZanvessTests(unittest.TestCase):
         self.play._wait.side_effect = changed
         self.assertEqual(self.call("wait stones")["status"], "flight_interrupted")
 
+    def exit_over_shore(self, point):
+        self.call("board")
+        self.play.pos_corrected = 0
+        self.world.orientation = .5
+        self.world.pump = Mock()
+        self.world.move_fall = Mock(side_effect=lambda p, *a, **kw: setattr(self.world, "pos", p))
+
+        def release(check, timeout, step):
+            self.assertFalse(check())
+            self.play.vehicle = False
+            self.play.vehicle_control_guid = self.play.vehicle_guid = self.play.vehicle_seat = None
+            self.world.pos = point
+            return check()
+
+        self.play._wait.side_effect = release
+
+    def test_land_waits_for_exit_then_descends_at_the_actual_release_point(self):
+        self.exit_over_shore((-981., 4294.31, 12.17))
+        with patch.object(zanvess.nav, "default_data_dir", return_value="data"), \
+                patch.object(zanvess.water, "ground_at", return_value=-.78) as height:
+            result = self.call("land")
+        height.assert_called_once_with("data", 1050, -981., 4294.31)
+        self.assertEqual((result["vehicle_guid"], result["status"]), ("41", "arrived"))
+        self.assertEqual(result["position"], [-981., 4294.31, -.78])
+        self.assertFalse(result["landing_pending"])
+        self.assertTrue(self.world.move_fall.call_args.kwargs["landed"])
+        self.assertEqual(self.call("land")["status"], "no_pending_landing")
+        self.world.spellclick.assert_called_once_with(32)
+
+    def test_land_can_resume_before_and_after_release(self):
+        self.exit_over_shore(zanvess.BEACH_EXIT)
+        with patch.object(self.play, "_wait", side_effect=lambda cond, *a, **kw: cond()):
+            result = self.call("land timeout=1")
+        self.assertEqual(result["status"], "flight_pending")
+        self.assertTrue(self.play.vehicle)
+        with patch.object(zanvess.nav, "default_data_dir", return_value="data"), \
+                patch.object(zanvess.water, "ground_at", return_value=-.4):
+            self.assertEqual(self.call("land timeout=.1")["status"], "landing_unconfirmed")
+            self.world.move_fall.assert_not_called()
+            self.assertTrue(self.call("status")["landing_pending"])
+            self.assertEqual(self.call("land")["status"], "arrived")
+
+    def test_land_rejects_wrong_exit_busy_player_and_unconfirmed_terrain(self):
+        self.assertEqual(self.call("land")["status"], "no_pending_landing")
+        self.exit_over_shore((-987., 4265., 12.17))
+        self.assertEqual(self.call("land")["status"], "flight_interrupted")
+        self.world.pos = zanvess.BEACH_EXIT
+        self.play.rooted = True
+        self.assertEqual(self.call("land")["status"], "movement_unavailable")
+        self.play.rooted = False
+        with patch.object(zanvess.nav, "default_data_dir", return_value="data"):
+            for ground in (None, -20., 5., float("nan")):
+                with self.subTest(ground=ground), patch.object(zanvess.water, "ground_at", return_value=ground):
+                    self.assertEqual(self.call("land")["status"], "terrain_unavailable")
+        self.world.move_fall.assert_not_called()
+
     def test_disappearing_aircraft_stops_the_approach(self):
         self.play.walk_to.side_effect = lambda *args, **kwargs: self.play.objs.pop(32) and "ok"
         self.assertEqual(self.call("board")["status"], "aircraft_unavailable")
@@ -137,7 +193,8 @@ class ZanvessTests(unittest.TestCase):
     def test_unavailable_and_invalid_requests(self):
         self.world.map_id = 0
         self.assertEqual(self.call("status")["status"], "outside_scenario")
-        for text in ("", "board 0", "board 1 2", "board timeout=nan", "board timeout=0", "status 1", "wait", "wait deck", "wait pits timeout=0"):
+        for text in ("", "board 0", "board 1 2", "board timeout=nan", "board timeout=0", "status 1",
+                     "wait", "wait deck", "wait pits timeout=0", "land pits", "land timeout=inf"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.call(text)
         self.world.spellclick.assert_not_called()
@@ -145,6 +202,7 @@ class ZanvessTests(unittest.TestCase):
     def test_scenario_script_budgets_include_the_whole_ride(self):
         args = SimpleNamespace(hold=0)
         steps = ["high-seas zip 216074", "zanvess board", "zanvess wait stones",
-                 "zanvess board 32 timeout=120"]
-        expected = 60. + len(steps) * 4. + high_seas.ZIP_TIMEOUT + zanvess.BOARD_TIMEOUT + zanvess.WAIT_TIMEOUT + 120.
+                 "zanvess board 32 timeout=120", "zanvess land"]
+        expected = 60. + len(steps) * 4. + high_seas.ZIP_TIMEOUT + zanvess.BOARD_TIMEOUT
+        expected += 2 * zanvess.WAIT_TIMEOUT + 120.
         self.assertEqual(cli._session_budget(args, steps), expected)

@@ -3,7 +3,8 @@
 import math
 import time
 
-from wowcli.gameplay import vehicle_ride, vehicles
+from navpath import nav, water
+from wowcli.gameplay import flight_route, vehicle_ride, vehicles
 from wowcli.session import emit_data
 
 
@@ -20,6 +21,8 @@ PATROLS = {
     "pits": (-1249.85, 4863.99, 127.20),
 }
 WAIT_TIMEOUT = 60.
+# beachPath applies a random X offset up to 7.5 yards and a fixed +10 on Y.
+BEACH_EXIT = (-987.16, 4294.31, 12.17)
 
 
 def _unavailable(world):
@@ -150,19 +153,64 @@ def _wait_patrol(world, destination, timeout):
     return "arrived" if reached() else "flight_pending"
 
 
+def _above_beach(point):
+    return all(abs(a - b) <= margin for a, b, margin in zip(point, BEACH_EXIT, (9., 2., 1.5)))
+
+
+def _land(world, timeout, result):
+    play = world.play
+    deadline = time.monotonic() + timeout
+    pilot = _pilot(world)
+    if pilot:
+        result["vehicle_guid"] = str(pilot.guid)
+
+        def released():
+            if _unavailable(world):
+                return True
+            if play.vehicle:
+                return play.vehicle_guid != pilot.guid
+            return play.own_spline is None
+
+        play._wait(released, timeout, step=.1)
+        if error := _unavailable(world):
+            return error
+        if play.vehicle:
+            return "flight_pending" if play.vehicle_guid == pilot.guid and _pilot(world) else "flight_interrupted"
+        if play.own_spline is not None:
+            return "landing_unconfirmed"
+
+    if vehicle_ride.movement_busy(world):
+        return "movement_unavailable"
+    if not _above_beach(world.pos):
+        return "flight_interrupted" if pilot else "no_pending_landing"
+
+    x, y, _ = world.pos
+    directory = nav.default_data_dir()
+    try:
+        ground = water.ground_at(directory, MAP, x, y) if directory else None
+    except flight_route.COLLISION_ERRORS:
+        return "terrain_unavailable"
+    if ground is None or not -2. <= ground <= 1.:
+        return "terrain_unavailable"
+    result["landing"] = (x, y, ground)
+    return vehicle_ride.descend_to_surface(world, MAP, result["landing"], deadline=deadline)
+
+
 def _parse(args):
     if args == ["status"]:
         return "status", None, 0.
     parts = list(args)
-    timeout = WAIT_TIMEOUT if parts[:1] == ["wait"] else BOARD_TIMEOUT
+    timeout = BOARD_TIMEOUT if parts[:1] == ["board"] else WAIT_TIMEOUT
     if parts and parts[-1].startswith("timeout="):
         timeout = float(parts.pop().partition("=")[2])
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
+    if parts == ["land"]:
+        return "land", None, timeout
     if len(parts) == 2 and parts[0] == "wait" and parts[1] in PATROLS:
         return "wait", parts[1], timeout
     if not (1 <= len(parts) <= 2 and parts[0] == "board"):
-        raise ValueError("usage: zanvess status | board [GUID] [timeout=SECONDS] | wait quarry|stones|pits [timeout=SECONDS]")
+        raise ValueError("usage: zanvess status | board [GUID] [timeout=SECONDS] | wait quarry|stones|pits [timeout=SECONDS] | land [timeout=SECONDS]")
     guid = None
     if len(parts) == 2:
         guid = int(parts[1], 0)
@@ -179,12 +227,15 @@ def execute(world, args):
         if action == "status":
             result["aircraft"] = _launches(world)
             status = "observed"
+        elif action == "land":
+            status = _land(world, timeout, result)
         elif action == "wait":
             result["destination"] = target
             status = _wait_patrol(world, target, timeout)
         else:
             status = _board(world, target, time.monotonic() + timeout, result)
         if not _unavailable(world):
+            result["landing_pending"] = _above_beach(world.pos) and not vehicle_ride.movement_busy(world)
             result["vehicle"] = vehicles.snapshot(world)
             result["patrol"] = _patrol(world.pos) if _pilot(world) else None
     emit_data(world, "zanvess_result", dict(result, status=status, map_id=world.map_id, position=world.pos))
