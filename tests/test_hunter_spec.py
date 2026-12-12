@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 from wowcli import cli
 from wowcli.gameplay.pets.hunter import HunterPets
-from wowcli.gameplay.vehicles import ControlBar
+from wowcli.gameplay.control_bar import ControlBar
 
 
 class HunterSpecTests(unittest.TestCase):

@@ -64,6 +64,7 @@ from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
+from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
@@ -4771,9 +4772,11 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise SystemExit(str(exc)) from None
         return
 
-    if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS:
+    if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS or verb in pet_actions.COMMANDS:
         fields = (UF_UNIT_SUMMON, UF_UNIT_PET_NUMBER, UF_UNIT_LEVEL, UF_UNIT_NPC_FLAGS)
-        if verb in hunter_care.COMMANDS:
+        if verb in pet_actions.COMMANDS:
+            pet_actions.execute(w, fields, rest)
+        elif verb in hunter_care.COMMANDS:
             w.hunter_care.execute(w, packed_guid, BitWriter, fields, UF_UNIT_BYTES_2, verb, line)
         else:
             w.hunter_pets.execute(w, packed_guid, fields, verb, rest)

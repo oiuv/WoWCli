@@ -49,6 +49,7 @@ class VehicleTests(unittest.TestCase):
     def test_bar_identifies_owner_across_cooldown_and_spell_lists(self):
         bar = vehicles.decode_control_bar(ByteReader(bar_packet(GUID, spec=81)))
         self.assertEqual(bar.specialization_id, 81)
+        self.assertEqual(bar.spells, ((1234, 0),))
         self.assertEqual((bar.owner, bar.buttons[1], bar.flags), (GUID, (SPELL, 9), 0x800))
         self.assertIsNone(vehicles.decode_control_bar(ByteReader(bytes(17))))
         with self.assertRaisesRegex(ValueError, "size"):

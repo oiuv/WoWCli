@@ -6,6 +6,7 @@ name and slot come from the observed pet roster.
 
 | Command | Use |
 | --- | --- |
+| `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
 | `hunter-pets` | Read the observed pet roster and unlocked active slots. |
 | `hunter-spec [ferocity\|tenacity\|cunning]` | Inspect or change the active pet's specialization. |
 | `hunter-tame CREATURE_ENTRY` | Approach a living creature and cast Tame Beast. Dismiss the current pet first. |
@@ -23,6 +24,32 @@ The list returned by `stable-list` has the permanent pet IDs used by `stable-mov
 Each hunter has up to five active slots, unlocked by the Call Pet spells, and 50 stable slots.
 When moving a summoned pet into the stable, the server dismisses that pet.
 Re-read the roster with `hunter-pets` or `stable-list` after an unconfirmed action.
+
+## Inspect pet spells
+
+```text
+pet-spells
+pet-spells 2649
+pet-spells growl
+```
+
+Each call asks the realm for the current combat pet's spellbook and
+action bar. The optional filter accepts an exact spell ID or part of a
+name. `pet_spells.spells` includes learned spells with no action slot.
+`action_slots` uses the same 1–10 numbering as `pet-cast`. The realm
+reports `autocast` as on or off for toggleable spells. Other spells
+have a null value. Names and `passive` come from local client tables
+and can be null without them.
+
+Check `status` first. An empty match with `ok` means the filter found
+nothing. Other results include `no_pet`, `not_controlled` and
+`unconfirmed`. A vehicle's buttons never substitute for a pet spellbook.
+
+On an isolated realm, Growl (2649) matched by ID and name in slot 6.
+A boar had 18 spell records each in Cunning and Tenacity. Five spells
+differed, including Dash and Charge. Switching back restored the first
+list. A second character drove a vehicle (34775), saw two vehicle
+actions and no pet spells, used a vehicle action and dismounted.
 
 ## Choose a pet specialization
 
@@ -60,6 +87,7 @@ permanent pet still had Cunning (79).
 
 | Direction | Opcode | Observation |
 | --- | --- | --- |
+| Client → server | `CMSG_REQUEST_PET_INFO` (`0x135B`) | Empty payload. The response refreshes the active control bar. |
 | Client → server | `CMSG_LEARN_PET_SPECIALIZATION_GROUP` (`0x1463`) | Selection index 0, 1 or 2 followed by the packed pet GUID. |
 | Server → client | `SMSG_PET_SPELLS_MESSAGE` (`0x095A`) | The pet GUID, action bar, family and specialization identify the active choice. |
 | Client → server | `CMSG_LIST_PETS` (`0x02CA`) | Packed stable master GUID. |

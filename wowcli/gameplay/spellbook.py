@@ -119,7 +119,7 @@ class ActionBar:
         world.casts.execute(world, [str(button[0]), *args])
 
 
-def _describe_spell(world, spell, slots):
+def describe_spell(world, spell, slots):
     name = _client_name(world, "spell", spell)
     try:
         passive = world.client_catalog.spell_passive(spell)
@@ -140,7 +140,7 @@ def describe_spellbook(world, query):
     for spell in sorted(world.play.known_spells):
         if query_id is not None and spell != query_id:
             continue
-        row = _describe_spell(world, spell, slots.get(spell, []))
+        row = describe_spell(world, spell, slots.get(spell, []))
         if query_id is not None or query_name in (row["name"] or "").casefold():
             spells.append(row)
     return {"received": world.play.spellbook_seen, "action_bar_received": buttons is not None,
