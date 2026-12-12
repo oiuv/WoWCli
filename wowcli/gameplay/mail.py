@@ -8,11 +8,13 @@ from wowcli.session import emit_data
 
 MAILBOX_TYPE = 19
 BLACK_MARKET_MAIL = 6
+UNREAD_REQUEST, UNREAD_RESULT, ARRIVAL, MARK_READ = 0x077B, 0x089B, 0x182B, 0x0241
+READ_FLAG = 0x01
 LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
 TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
 MONEY_TAKEN, ITEM_TAKEN = 1, 2
 MAX_COD_COPPER = 2_147_483_647
-COMMANDS = {"mail-list", "mail-take", "mail-money"}
+COMMANDS = {"mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
 
 
 def _decode_attachment(reader, unlocked):
@@ -44,6 +46,56 @@ def decode_black_market_subject(subject):
         return None
     return {"auction_id": auction_id, "entry": entry, "count": count,
             "status": "won" if response else "outbid"}
+
+
+def decode_unread(reader):
+    count = reader.read_bits(20)
+    if count > 3:
+        raise ValueError("invalid unread mail preview count")
+    headers = []
+    for _ in range(count):
+        sender = PacketGuid()
+        sender.masks(reader, (3,))
+        virtual = reader.read_bit()
+        sender.masks(reader, (2,))
+        native = reader.read_bit()
+        sender.masks(reader, (6, 1, 4, 0, 5, 7))
+        headers.append((sender, native, virtual))
+    rows = []
+    for sender, native, virtual in headers:
+        sender_id = reader.read_u32()
+        sender.seqs(reader, (5, 4, 6, 1))
+        kind = reader.read_u8()
+        sender.seqs(reader, (0,))
+        offset = reader.read_f32()
+        if native:
+            reader.read_u32()
+        stationery = reader.read_u32()
+        sender.seqs(reader, (3, 2))
+        if virtual:
+            reader.read_u32()
+        sender.seqs(reader, (7,))
+        rows.append({"type": kind, "sender_guid": str(sender.value()) if sender.value() else None,
+                     "sender_id": sender_id or None, "stationery": stationery, "delivery_offset_seconds": offset})
+    indicator = reader.read_f32()
+    if reader.remaining() or indicator not in (-1.0, 0.0):
+        raise ValueError("invalid unread mail trailer")
+    return {"has_unread": indicator == 0, "preview": rows, "preview_full": count == 3}
+
+
+def decode_arrival(reader):
+    if reader.remaining() != 4:
+        raise ValueError("invalid mail arrival")
+    return {"delay_seconds": reader.read_f32()}
+
+
+def query_unread(world):
+    replies = world.npc_services.replies
+    replies.pop(UNREAD_RESULT, None)
+    world.send_packet(UNREAD_REQUEST)
+    if not world.play._wait(lambda: UNREAD_RESULT in replies, 5.0):
+        return {"status": "unconfirmed", "has_unread": None, "preview": None}
+    return dict(replies[UNREAD_RESULT], status="received")
 
 
 def decode_list(reader):
@@ -79,7 +131,7 @@ def decode_list(reader):
         messages.append({
             "mail_id": mail_id, "type": message_type, "subject": subject, "body": body,
             "sender_guid": str(guid.value()) if guid.value() else None, "sender_id": sender_id,
-            "template_id": template, "stationery": stationery, "flags": flags,
+            "template_id": template, "stationery": stationery, "flags": flags, "read": bool(flags & READ_FLAG),
             "cod_copper": cod, "money_copper": money, "days_left": days_left, "attachments": attachments,
         })
         if message_type == BLACK_MARKET_MAIL:
@@ -180,6 +232,28 @@ def _take_money(world, encode_guid, box, message, money_field):
     return {"mail_id": mail_id, "money_copper": amount, **status}
 
 
+def mark_read_packet(encode_guid, mailbox, mail_id):
+    packed = encode_guid(mailbox, (0, 2, 3, 4, 6, 7, 1, 5), (1, 7, 2, 5, 6, 3, 4, 0))
+    # The realm skips one bit between the third and fourth GUID mask bits.
+    mask = packed[0]
+    header = bytes([(mask & 0xE0) | ((mask & 0x1F) >> 1), (mask & 1) << 7])
+    return struct.pack("<I", mail_id) + header + packed[1:]
+
+
+def _mark_read(world, encode_guid, box, message):
+    mail_id = message["mail_id"]
+    if message["read"]:
+        return {"mail_id": mail_id, "status": "already_read", "request_sent": False}
+    world.send_packet(MARK_READ, mark_read_packet(encode_guid, box.guid, mail_id))
+    # No action reply. Only the same ID's checked bit confirms the update.
+    try:
+        messages = _read(world, encode_guid, box)["messages"]
+    except ValueError:
+        messages = []
+    read = any(row["mail_id"] == mail_id and row["read"] for row in messages)
+    return {"mail_id": mail_id, "status": "read" if read else "unconfirmed", "request_sent": True}
+
+
 def open_box(world, command, args, entry):
     if world.play.is_dead():
         raise ValueError("the player must be alive")
@@ -193,6 +267,11 @@ def open_box(world, command, args, entry):
 
 
 def execute(world, encode_guid, command, pos, options, money_field):
+    if command == "mail-unread":
+        if pos or options:
+            raise ValueError("usage: mail-unread")
+        emit_data(world, "mail_unread", query_unread(world))
+        return
     listing = command == "mail-list"
     taking_item = command == "mail-take"
     suffix = "" if listing else " MAIL_ID ATTACHMENT_ID [cod=N]" if taking_item else " MAIL_ID"
@@ -210,7 +289,9 @@ def execute(world, encode_guid, command, pos, options, money_field):
         message = next((row for row in result["messages"] if row["mail_id"] == mail_id), None)
         if message is None:
             raise ValueError("the message is not present in the mailbox")
-        if taking_item:
+        if command == "mail-mark-read":
+            result = _mark_read(world, encode_guid, box, message)
+        elif taking_item:
             attachment_id = identifiers[2]
             attachment = next((row for row in message["attachments"] if row["attachment_id"] == attachment_id), None)
             if attachment is None:

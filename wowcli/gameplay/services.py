@@ -129,6 +129,7 @@ DECODERS = {
     auction.HELLO: auction.decode_hello, auction.SEARCH_RESULT: auction.decode_search,
     auction_sales.OWN_LIST: auction.decode_listings, auction_sales.COMMAND_RESULT: auction_sales.decode_result,
     auction_buyer.BIDS_RESULT: auction.decode_listings,
+    mail.UNREAD_RESULT: mail.decode_unread, mail.ARRIVAL: mail.decode_arrival,
     mail.LIST_RESULT: mail.decode_list, mail.RESULT: mail.decode_result,
     **merchant.DECODERS,
     **vendor_refunds.DECODERS,

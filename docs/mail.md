@@ -16,6 +16,30 @@ error code and any inventory error. Use `mail-list` to refresh the inbox.
 The attachment's `unlocked` field describes its item lock flag. The realm
 confirms collection in a separate result.
 
+## Check unread mail
+
+Run `mail-unread` anywhere. The realm returns up to three delivered,
+unread sender previews. `preview_full` means the three slots are filled.
+Open a mailbox for message IDs and the full subjects. `mail_arrived` can
+also appear at login. Refresh the preview after a notification.
+
+```text
+mail-unread
+mail-list 197134
+mail-mark-read 197134 MAIL_ID
+```
+
+`mail-list` exposes `read` and leaves the flag alone. Marking a message
+requires a nearby mailbox. The client reads the list again to verify the
+same ID. `already_read` skips a duplicate request. If the result is
+`unconfirmed`, refresh the list before retrying.
+
+On an isolated 18414 realm, five delivered unread messages produced three
+previews. A repeated mark sent no second request. After clearing the inbox's
+unread flags, a delayed test message triggered a fresh arrival event and
+appeared in the preview. All read flags persisted across login. The check
+also compared the original messages, money and attachments.
+
 ## Live check
 
 After cancelling a test auction, the character opened the Stormwind mailbox

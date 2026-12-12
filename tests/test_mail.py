@@ -1,13 +1,60 @@
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader, packed_guid
 from wowcli.gameplay import mail
 
 
 class MailTests(unittest.TestCase):
+    def test_unread_preview_and_arrival(self):
+        bits = BitWriter()
+        bits.bits(2, 20)
+        bits.bits(0b0000000101, 10)  # Player sender bytes 0 and 7.
+        bits.bits(0, 10)
+        first = struct.pack("<IBBfIB", 0, 0, 11, -30.0, 41, 6)
+        second = struct.pack("<IBfI", 7, 2, -2.0, 62)
+        body = bits.flush() + first + second + struct.pack("<f", 0.0)
+        result = mail.decode_unread(ByteReader(body))
+        self.assertTrue(result["has_unread"])
+        player, auction = result["preview"]
+        self.assertEqual(player["sender_guid"], str((7 << 56) + 10))
+        self.assertIsNone(player["sender_id"])
+        self.assertEqual(auction["sender_id"], 7)
+        self.assertIsNone(auction["sender_guid"])
+        self.assertEqual(mail.decode_arrival(ByteReader(bytes(4))), {"delay_seconds": 0})
+        empty = mail.decode_unread(ByteReader(bytes(3) + struct.pack("<f", -1.0)))
+        self.assertFalse(empty["has_unread"])
+        for bad in (bytes.fromhex("00 00 40"), body + b"X"):
+            with self.assertRaises(ValueError):
+                mail.decode_unread(ByteReader(bad))
+        with self.assertRaises(ValueError):
+            mail.decode_arrival(ByteReader(b""))
+
+    def test_unread_request_discards_old_replies(self):
+        replies = {0x089B: {"has_unread": True}}
+        world = SimpleNamespace(send_packet=Mock(), npc_services=SimpleNamespace(replies=replies),
+                                play=SimpleNamespace(_wait=lambda check, _: check()))
+        self.assertEqual(mail.query_unread(world)["status"], "unconfirmed")
+        world.send_packet.assert_called_once_with(0x077B)
+        world.send_packet.side_effect = lambda *_: replies.update({0x089B: {"has_unread": False}})
+        self.assertFalse(mail.query_unread(world)["has_unread"])
+
+    def test_mark_read_requires_same_id_and_does_not_resend(self):
+        box = SimpleNamespace(guid=0x0807060504030201)
+        world = SimpleNamespace(send_packet=Mock())
+        message = {"mail_id": 17, "read": False}
+        with patch.object(mail, "_read") as fetch:
+            fetch.return_value = {"messages": [{"mail_id": 18, "read": True}]}
+            self.assertEqual(mail._mark_read(world, packed_guid, box, message)["status"], "unconfirmed")
+            world.send_packet.assert_called_once_with(0x0241, bytes.fromhex("11000000 ef80 0309020706050400"))
+            fetch.return_value = {"messages": [dict(message, read=True)]}
+            self.assertEqual(mail._mark_read(world, packed_guid, box, message)["status"], "read")
+            message["read"] = True
+            self.assertEqual(mail._mark_read(world, packed_guid, box, message)["status"], "already_read")
+            self.assertEqual(world.send_packet.call_count, 2)
+
     def test_empty_mailbox(self):
         result = mail.decode_list(ByteReader(bytes(7)))
         self.assertEqual(result, {"total": 0, "returned": 0, "messages": []})

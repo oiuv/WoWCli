@@ -1881,6 +1881,8 @@ class WorldClient:
         elif op in services.DECODERS:
             try:
                 self.npc_services.receive(op, ByteReader(body))
+                if op == mail.ARRIVAL:
+                    session.emit_data(self, "mail_arrived", self.npc_services.replies[op])
             except (ValueError, IndexError, struct.error) as exc:
                 log("NPC service decode failed for 0x%04X: %s" % (op, exc))
         elif op in hunter_pets.REPLIES:
