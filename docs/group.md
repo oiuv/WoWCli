@@ -15,6 +15,30 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Follow a teammate
+
+```text
+follow-member Kargan
+follow-member Kargan range=4 seconds=12
+```
+
+The first command walks within four yards of a visible group member
+and stops. It allows up to 30 seconds to reach the member. Add `seconds`
+to track the same member throughout a time window, even if the member
+starts walking after you arrive. A full player GUID also works.
+
+Read `follow_member` for the final positions, distance and number of
+walks. `arrived` confirms a one-time approach. `followed` means the
+member was within range when the interval ended. The command stops on
+combat, loss of visibility, a group change or a map transfer.
+`no_path` reports the ground route problem. Ships, taxis and flying
+require separate travel commands.
+
+On a build 18414 test realm the follower closed a 35.11-yard gap to
+3.67 yards. During a 12-second follow the other player moved another
+22 yards. Both clients' final positions put them 3.76 yards apart.
+Leaving the party during a second follow returned `group_changed`.
+
 ## Assist a teammate
 
 ```text

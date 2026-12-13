@@ -13,7 +13,7 @@ def within_range(position, goal, radius):
             (math.dist(position[:2], goal[:2]) <= radius and abs(position[2] - goal[2]) <= 4.0))
 
 
-def _route(play, start, goal, radius, info):
+def checked_route(play, start, goal, radius, info):
     points, status = play.nav_path(start, goal)
     info.clear()
     if not points:
@@ -57,7 +57,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     info = {}
 
     def checked(start, end):
-        return _route(play, start, end, radius, info)
+        return checked_route(play, start, end, radius, info)
 
     if preview:
         result = {"preview": True, "map_id": origin, "position": world.pos, "destination": goal}
