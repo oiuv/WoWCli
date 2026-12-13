@@ -1539,7 +1539,8 @@ For example, `cooldowns spell=6552` tracks Pummel through category 88.
 These estimates skip charge-based abilities, item casts and triggered
 spells with no sequence. Look up [spell charges](#check-skill-charges)
 separately. A talent, aura or encounter rule can change the true duration.
-An estimate alone never blocks a request. Explicit timer updates, clears
+An estimate alone never blocks a manual request. The [starter rotation](gameplay/rotations.md)
+can wait or choose a different spell. Explicit timer updates, clears
 and login history take priority.
 
 With the extracted tables, `cooldowns spell=ID` also checks timers started

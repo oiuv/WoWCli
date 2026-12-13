@@ -486,10 +486,10 @@ class RotationTests(unittest.TestCase):
         self.play.char_class = 1
         self.play.known_spells = {6673, 78}
         self.play._cast_result.return_value = 70
-        self.play._warrior_openers("kill", self.target, 3.)
+        rotation.warrior_opener(self.play, self.target, 3., opening=True)
         self.assertLessEqual(self.play.gcd_until, time.time())
         self.play._cast_result.return_value = None
-        self.play._warrior_openers("kill", self.target, 3.)
+        rotation.warrior_opener(self.play, self.target, 3., opening=True)
         self.assertEqual(self.play.gcd_until, self.play._bshout_t + 1.5)
         self.assertIsNone(self.play.rotation_step(self.target, 3.))
         self.play.gcd_until = 0.

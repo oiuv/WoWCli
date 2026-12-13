@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from wowcli import cli
 from wowcli.client_data import ClientCatalog, SpellControlLimits
 from wowcli.gameplay import rotation
+from wowcli.gameplay.combat_state import Cooldown
 
 
 class RotationPreviewTests(unittest.TestCase):
@@ -120,6 +121,42 @@ class RotationPreviewTests(unittest.TestCase):
         w.cast.assert_called_once_with(6673)
         play.pet_attack.assert_called_once_with(self.target.guid)
         w.attack.assert_called_once_with(self.target.guid)
+
+    def test_preview_and_step_carry_a_manual_cast_into_the_rotation(self):
+        w, play = self.world, self.play
+        play.char_class, play.known_spells = 2, {35395, 879}
+        w.client_catalog.spell_cooldown_category = {35395: 1264}.get
+        now = time.monotonic()
+        play.combat.spell_estimates[w.char_guid] = {53595: Cooldown(0, 1264, now + 60, now + 4)}
+        preview = self.preview()
+        first = preview["actions"][0]
+        self.assertEqual((first["reason"], preview["selected_spell_id"]), ("estimated_cooldown", 879))
+        self.assertTrue(0 < first["remaining_ms"] <= 4000)
+        play.combat.history[w.char_guid] = {35395: Cooldown(0, 0, now + 2, 0)}
+        first = self.preview()["actions"][0]
+        self.assertEqual(first["reason"], "cooldown")
+        self.assertTrue(0 < first["remaining_ms"] <= 2000)
+        self.assertEqual(play.rotation_step(self.target, 3.), ("cast", 879))
+        w.cast.assert_called_once_with(879, self.target.guid)
+
+    def test_warrior_reads_both_openers_recovery_before_approaching(self):
+        w, play = self.world, self.play
+        play.char_class, play.known_spells = 1, {100, 6673}
+        w.client_catalog.spell_cooldown_category = {6673: 1261}.get
+        until = time.monotonic() + 10
+        play.combat.history[w.char_guid] = {100: Cooldown(0, 0, until, 0)}
+        play.combat.spell_estimates[w.char_guid] = {469: Cooldown(0, 1261, 0, until)}
+        self.assertIsNone(rotation.warrior_opener(play, self.target, 15., opening=True))
+        w.cast.assert_not_called()
+        play.combat.history[w.char_guid].clear()
+        play.face, w.pump = Mock(), Mock()
+        self.assertEqual(rotation.warrior_opener(play, self.target, 15., opening=True), 100)
+        self.assertIsNone(rotation.warrior_opener(play, self.target, 15., opening=True))
+        w.cast.assert_called_once_with(100, self.target.guid)
+        self.assertGreater(play.spell_cd[100], time.time() + 19)
+        play.combat.spell_estimates.clear()
+        self.assertIsNone(rotation.warrior_opener(play, self.target, 3., opening=False))
+        self.assertEqual(rotation.warrior_opener(play, self.target, 3., opening=True), 6673)
 
     def test_warrior_area_priority_and_fallback(self):
         self.play.char_class, self.play.known_spells = 1, {6343, 78}

@@ -198,6 +198,46 @@ def _pause(play, now):
     return None, None
 
 
+def recovery(play, spell, now):
+    """Allow the rotation to wait on casts made outside its own action loop."""
+    until = play.spell_cd.get(spell, 0)
+    if until > now:
+        return "spell_delay", math.ceil((until - now) * 1000)
+    timer = play.combat.blocking_cooldown(play.w.char_guid, spell_id=spell,
+                                          catalog=play.w.client_catalog, include_spell_estimates=True)
+    if timer:
+        return ("estimated_cooldown" if timer.get("estimated") else "cooldown"), timer.get("remaining_ms")
+    return None
+
+
+def warrior_opener(play, target, distance, opening):
+    """Try one opener, returning the successful spell ID so the caller can recheck range."""
+    now = time.time()
+    if play.gcd_until > now or control_pause(play):
+        return None
+    if (8.0 <= distance <= 25.0 and 100 in play.known_spells
+            and not prevention(play, 100) and not recovery(play, 100, now)):
+        play.face(target.position())
+        play.w.set_selection(target.guid)
+        play.w.cast(100, target.guid)
+        result = play._cast_result(100, now, 0.8)
+        play.spell_cd[100] = now + (20.0 if result is None else 3.0)
+        if result is None:
+            play.w.pump(0.8)
+            return 100
+        if control_pause(play):
+            return None
+    now = time.time()
+    if (opening and 6673 in play.known_spells and now - getattr(play, "_bshout_t", 0) > 110
+            and not prevention(play, 6673) and not recovery(play, 6673, now)):
+        play.w.cast(6673)
+        if play._cast_result(6673, now, 0.6) is None:
+            play._bshout_t = now
+            play.gcd_until = max(play.gcd_until, now + 1.5)
+            return 6673
+    return None
+
+
 def _check(play, target, distance, unit_start, now, action):
     requested, spell, kind, _, _ = action
     actor = play.w.char_guid
@@ -206,9 +246,8 @@ def _check(play, target, distance, unit_start, now, action):
         return reason, None
     if spell in (2098, 32645) and not play.combo_points.points_for(actor, target.guid):
         return "combo_points", None
-    until = play.spell_cd.get(spell, 0)
-    if until > now:
-        return "spell_delay", math.ceil((until - now) * 1000)
+    if wait := recovery(play, spell, now):
+        return wait
     if kind == "area":
         pos = play.w.pos
         if not pos or sum(1 for a in play.attackers() if a.position() and math.dist(a.position(), pos) <= 8) < 2:
@@ -220,9 +259,6 @@ def _check(play, target, distance, unit_start, now, action):
     if kind == "heal":
         if not player or not player.max_health or 100 * player.health >= 55 * player.max_health:
             return "health_threshold", None
-        cooldown = play.combat.blocking_cooldown(actor, spell_id=spell)
-        if cooldown:
-            return "cooldown", cooldown.get("remaining_ms")
     elif kind != "area" and distance > (MELEE_RANGE if kind == "m" else SPELL_RANGE) + 0.5:
         return "out_of_range", None
     if kind == "auto" and target.guid in play.auto_shot:

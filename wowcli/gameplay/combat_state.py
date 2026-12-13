@@ -346,7 +346,8 @@ class CombatState:
 
         # SpellHistory::IsReady checks the requested spell and its category separately.
         shared_category = None
-        if spell_id is not None and item_id is None and catalog is not None:
+        if (spell_id is not None and item_id is None and catalog is not None
+                and (history or self.spell_estimates.get(guid))):
             try:
                 shared_category = catalog.spell_cooldown_category(spell_id)
             except (OSError, ValueError, struct.error):
@@ -378,10 +379,14 @@ class CombatState:
                 "estimated_spells": rows(self.spell_estimates.get(guid, {})),
                 "estimated_items": rows(self.item_estimates.get(guid, {}))}
 
-    def blocking_cooldown(self, guid, **filters):
-        observed = self.cooldown_snapshot(guid, **filters)["observed"]
-        return max((row for row in observed if row["on_hold"] or row["remaining_ms"]),
-                   key=lambda row: (row["on_hold"], row["remaining_ms"] or 0), default=None)
+    def blocking_cooldown(self, guid, *, include_spell_estimates=False, **filters):
+        snapshot = self.cooldown_snapshot(guid, **filters)
+        if snapshot["observed"]:
+            return max(snapshot["observed"], key=lambda row: (row["on_hold"], row["remaining_ms"] or 0))
+        if include_spell_estimates and snapshot["estimated_spells"]:
+            timer = max(snapshot["estimated_spells"], key=lambda row: row["remaining_ms"])
+            return dict(timer, estimated=True)
+        return None
 
     def observe_cast_start(self, guid, cast, catalog):
         if not cast["cast_sequence"] or cast["flags"] & 1:  # CAST_FLAG_PENDING

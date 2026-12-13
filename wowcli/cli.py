@@ -8486,36 +8486,6 @@ class PlayState:
                 return None
             self.w.pump(min(0.1, max(0.0, end - time.time())))
 
-    def _warrior_openers(self, verb, tgt, d):
-        """Warrior (class-gated, additive): Battle Shout (6673) when it is not running, then Charge (100) from 8-25 yd,
-        like a player opens a fight. Both only when the spellbook has them (SMSG_INITIAL_SPELLS / LEARNED_SPELL)."""
-        now = time.time()
-        if not getattr(self, "_war_known_logged", False):
-            self._war_known_logged = True
-            log("[WARRIOR] known: %s" % ", ".join("%d=%d" % (sp, int(sp in self.known_spells))
-                                                 for sp in (100, 6673, 6343, 78, 34428, 5308, 1464, 12294)))
-        if (6673 in self.known_spells and now - getattr(self, "_bshout_t", 0) > 110
-                and not rotation.prevention(self, 6673)):
-            t0 = time.time()
-            self.w.cast(6673)
-            if self._cast_result(6673, t0, 0.6) is None:
-                self._bshout_t = t0
-                self.gcd_until = max(self.gcd_until, t0 + 1.5)
-                log("%s: Battle Shout" % verb)
-        if rotation.control_pause(self):
-            return
-        if (100 in self.known_spells and 8.0 <= d <= 25.0 and self.spell_cd.get(100, 0) <= now
-                and not rotation.prevention(self, 100)):
-            self.face(tgt.position())
-            self.w.set_selection(tgt.guid)
-            t0 = time.time()
-            self.w.cast(100, tgt.guid)
-            res = self._cast_result(100, t0, 0.8)
-            self.spell_cd[100] = t0 + (20.0 if res is None else 3.0)
-            log("%s: Charge -> %s" % (verb, "ok" if res is None else SPELL_FAILED_NAMES.get(res, res)))
-            if res is None:
-                self.w.pump(0.8)
-
     def spell_equipment(self, spell):
         return spell_equipment.report(self.w, spell, UF_PLAYER_INV_SLOTS, (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY))
 
@@ -8620,22 +8590,14 @@ class PlayState:
             p = tgt.position()
             d = _d3(w.pos, p)
             thr = engage + 1.5 if engage > 5 else MELEE_RANGE
-            # warrior opener: Charge (100, 8-25 yd) closes in, stuns and gives the rage a low-level warrior lacks
-            if (d > thr and self.char_class == 1 and 100 in self.known_spells and 8.5 <= d <= 24.0
-                    and self.spell_cd.get(100, 0) <= time.time() and time.time() >= self.gcd_until
-                    and not rotation.prevention(self, 100)):
-                self.face(p)
-                t_c = time.time()
-                w.cast(100, guid)
-                res_c = self._cast_result(100, t_c, 0.6)
-                self.spell_cd[100] = t_c + (15.0 if res_c is None else 3.0)
-                if res_c is None:
-                    log("%s: charge -> guid=%d (%.1f yd)" % (verb, guid, d))
-                    w.pump(1.0)
+            if self.char_class == 1 and (not engaged or d > thr):
+                opener = rotation.warrior_opener(self, tgt, d, opening=not engaged)
+                if opener == 100:
+                    log("%s: Charge -> guid=%d (%.1f yd)" % (verb, guid, d))
                     engaged = False
                     continue
-            if self.char_class == 1 and not engaged:
-                self._warrior_openers(verb, tgt, d)
+                if opener == 6673:
+                    log("%s: Battle Shout" % verb)
                 if rotation.control_pause(self):
                     continue
                 d = _d3(w.pos, tgt.position()) if tgt.position() else d

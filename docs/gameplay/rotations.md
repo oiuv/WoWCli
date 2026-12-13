@@ -45,6 +45,14 @@ For example, use `combo-points` for `combo_points`, `spell-cost` for
 `target_state` checks use the realm's latest aura states. Timed skips
 include a remaining duration when available.
 
+When switching from manual casts to automatic combat, the preview also
+checks [timers](../combat-state.md#check-spell-and-item-cooldowns)
+for that spell and its shared category. `cooldown` uses an observed timer,
+including those received at login. `estimated_cooldown` uses a local
+estimate from a confirmed cast. `spell_delay` is the rotation's own
+delay. The rotation can choose a different action during these waits.
+You can still manually try a spell when only an estimate exists.
+
 The [starter rotation](../combat-state.md#automatic-combat-and-spell-requirements)
 runs after approach, facing, warrior Charge and starting normal attacks.
 The preview covers spell selection only. Moving into range or generating
@@ -52,6 +60,13 @@ a resource can change the choice. Check hostility and line of sight
 separately. Use [combat events](../combat-state.md) for actual outcomes.
 
 ## Local checks
+
+After manually using Commanding Shout, a warrior charged once from
+13 yards and finished the fight without trying Battle Shout. A second
+fight after relogging began with 27 seconds left on that shared timer.
+Both ended without cast failures. A paladin used Exorcism manually,
+started another fight, used Crusader Strike three times, then landed
+Exorcism again 15.384 seconds after the first cast.
 
 With Hand of Protection active, a paladin skipped Crusader Strike
 (35395) and Judgment (20271). The preview selected Exorcism (879),
