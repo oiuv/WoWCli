@@ -50,6 +50,28 @@ The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
 
+## Identify the service window
+
+Check `gossip_open` or `gossip_choose` for `status=window`. The window must
+come from the NPC named by `guid`. A previous reply, a reply from a
+different NPC or a packet that failed to decode cannot confirm the window.
+
+| Window | Result and next command |
+| --- | --- |
+| `vendor` | Compare `service.offer_count` with `vendor-list NPC_ENTRY`. The realm also sends a numeric `service.reason`. |
+| `trainer` | Read `service.spell_count` and `service.trainer_type`. Use `trainer-list NPC_ENTRY` for prices and requirements. |
+| `flight_map` | `service.source` identifies the departure node. Check `service.known_node_count` against `taxi-list NPC_ENTRY`. |
+| `auction_house` | Check `service.house_id` and `service.enabled` before an [auction search](auction-house.md). |
+| `pet_stable` | `service.pet_count` includes active and stored pets. A hunter can use `stable-list NPC_ENTRY` for slots. |
+| `bank` | Read `bank-list NPC_ENTRY` to see the available storage. |
+| `mailbox` | Use [mail-list npc:ENTRY](mail.md#use-a-mailbox-npc) for this NPC. |
+| `bind_confirmation` | The innkeeper is asking for confirmation. Check `home-location` or use `bind-home NPC_ENTRY` to bind here. |
+
+On the isolated realm, Auctioneer Fitch returned house 7 with service
+enabled. The vendor, trainer, flight map and stable summaries matched the
+corresponding lists. Opening the innkeeper prompt left the bind point
+unchanged.
+
 ## Read a quest window
 
 Use `gossip-open 1427` to talk to Harlan Bagley. Both `gossip-open` and

@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import dialogue_text, gossip
+from wowcli.gameplay import auction, bank, dialogue_text, gossip, services
+from wowcli.gameplay.pets import hunter
 
 
 GUID = 0xF130000044002202
@@ -86,15 +87,52 @@ class GossipTests(unittest.TestCase):
             conversation.receive_quest(opcode, dict(data, giver_guid=str(GUID)))
             self.assertEqual(conversation.response, {"window": window, "guid": str(GUID), "quests": [data]})
 
-    def test_mailbox_window_requires_the_current_speaker(self):
+    def test_service_windows_require_a_fresh_decoded_reply_from_the_current_speaker(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        conversation = world.conversation
+        conversation.source_guid = GUID
+        cases = (
+            (services.SHOW_MAILBOX, "mailbox", lambda g: g.to_bytes(8, "little")),
+            (services.BINDER_CONFIRM, "bind_confirmation", lambda g: cli.packed_guid(
+                g, (4, 6, 2, 1, 5, 3, 0, 7), (6, 2, 5, 0, 4, 7, 1, 3))),
+            (bank.SHOW_BANK, "bank", lambda g: cli.packed_guid(
+                g, (2, 4, 3, 6, 5, 1, 7, 0), (7, 0, 5, 3, 6, 1, 4, 2))),
+        )
+        for opcode, window, wire in cases:
+            with self.subTest(window=window):
+                conversation.response = {}
+                world.npc_services.replies[opcode] = GUID
+                for bad in (wire(GUID)[:-1], wire(GUID) + b"x", wire(GUID + 1)):
+                    world.auto(opcode, bad)
+                    self.assertEqual(conversation.response, {})
+                world.auto(opcode, wire(GUID))
+                self.assertEqual(conversation.response, {"window": window})
+
+    def test_unrelated_service_replies_never_replace_the_window(self):
         conversation = gossip.Conversation()
         conversation.source_guid = GUID
-        conversation.response = {}
-        conversation.receive_window(gossip.SHOW_MAILBOX, bytes(7))
-        conversation.receive_window(gossip.SHOW_MAILBOX, (GUID + 1).to_bytes(8, "little"))
-        self.assertFalse(conversation.response)
-        conversation.receive_window(gossip.SHOW_MAILBOX, GUID.to_bytes(8, "little"))
-        self.assertEqual(conversation.response, {"window": "mailbox"})
+        cases = (
+            (services.VENDOR_LIST, "vendor", {"offers": [1, 2], "reason": 0}, "offer_count", 2),
+            (services.TRAINER_LIST, "trainer", {"spells": [1], "trainer_type": 4}, "spell_count", 1),
+            (services.TAXI_LIST, "flight_map", {"source": 5, "known_nodes": [4, 5]}, "known_node_count", 2),
+            (auction.HELLO, "auction_house", {"house_id": 7, "enabled": True}, "house_id", 7),
+            (hunter.STABLE_LIST, "pet_stable", [], "pet_count", 0),
+        )
+        for opcode, window, data, field, expected in cases:
+            with self.subTest(window=window):
+                conversation.response = {}
+
+                def reply(guid):
+                    return (guid, data) if opcode == hunter.STABLE_LIST else dict(data, guid=str(guid))
+
+                conversation.receive_window(opcode, reply(GUID + 1))
+                self.assertEqual(conversation.response, {})
+                conversation.receive_window(opcode, reply(GUID))
+                self.assertEqual(conversation.response["window"], window)
+                self.assertEqual(conversation.response["service"][field], expected)
+                conversation.receive_window(bank.SHOW_BANK, GUID + 1)
+                self.assertEqual(conversation.response["window"], window)
 
     def test_menu_contains_quest_and_priced_coded_option(self):
         title = "\u4efb\u52a1".encode()

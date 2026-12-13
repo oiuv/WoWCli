@@ -1498,9 +1498,7 @@ class WorldClient:
             self.bonus_rolls.observe_auras(self)
         if op == pandaren.PROMPT:
             self.pandaren_faction.receive(self, body)
-        if op in gossip.WINDOWS:
-            self.conversation.receive_window(op, body)
-        elif op == gossip.COMPLETE:
+        if op == gossip.COMPLETE:
             self.conversation.receive_close(self)
         elif op == gossip.RESPEC_QUOTE:
             try:
@@ -1664,13 +1662,17 @@ class WorldClient:
         elif op in services.DECODERS:
             try:
                 self.npc_services.receive(op, ByteReader(body))
-                if op == mail.ARRIVAL:
+                if op in gossip.WINDOWS:
+                    self.conversation.receive_window(op, self.npc_services.replies[op])
+                elif op == mail.ARRIVAL:
                     session.emit_data(self, "mail_arrived", self.npc_services.replies[op])
             except (ValueError, IndexError, struct.error) as exc:
                 log("NPC service decode failed for 0x%04X: %s" % (op, exc))
         elif op in hunter_pets.REPLIES:
             try:
                 self.hunter_pets.receive(op, ByteReader(body))
+                if op == hunter_pets.STABLE_LIST:
+                    self.conversation.receive_window(op, self.hunter_pets.list_reply)
             except (ValueError, IndexError, struct.error) as exc:
                 log("hunter pet decode failed for 0x%04X: %s" % (op, exc))
         elif op in hunter_care.REPLIES:

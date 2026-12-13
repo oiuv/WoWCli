@@ -2,8 +2,9 @@
 
 import shlex
 
-from wowcli.gameplay import npc_approach, quest_dialog, quest_rewards, quests, respec
+from wowcli.gameplay import auction, bank, npc_approach, quest_dialog, quest_rewards, quests, respec, services
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
+from wowcli.gameplay.pets import hunter
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -11,16 +12,15 @@ from wowcli.session import emit_data
 COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose", "respec-confirm"}
 RESPEC_QUOTE = 0x02AB
 MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
-SHOW_MAILBOX = 0x1F13
 GOSSIP_FLAG, QUESTGIVER_FLAG = 0x01, 0x02
 QUEST_WINDOWS = {
     quests.QUEST_LIST: "quest_list", quest_dialog.DETAILS: "quest_details",
     quest_rewards.REQUEST_ITEMS: "quest_request_items", quest_rewards.OFFER: "quest_reward",
 }
 WINDOWS = {
-    SHOW_MAILBOX: "mailbox",
-    0x1AAE: "vendor", 0x189F: "trainer", 0x1E1A: "flight_map", 0x0007: "bank",
-    0x1287: "bind_confirmation", 0x1613: "pet_stable",
+    services.SHOW_MAILBOX: "mailbox", services.BINDER_CONFIRM: "bind_confirmation",
+    services.VENDOR_LIST: "vendor", services.TRAINER_LIST: "trainer", services.TAXI_LIST: "flight_map",
+    bank.SHOW_BANK: "bank", hunter.STABLE_LIST: "pet_stable", auction.HELLO: "auction_house",
 }
 
 
@@ -154,11 +154,31 @@ class Conversation:
         if self.response is not None and self.source_guid == guid:
             self.response.update(self.quest_window)
 
-    def receive_window(self, opcode, body):
-        if opcode == SHOW_MAILBOX and (len(body) != 8 or int.from_bytes(body, "little") != self.source_guid):
+    def receive_window(self, opcode, reply):
+        """Accept only the speaker's decoded service reply for the pending request."""
+        if self.response is None:
             return
-        if self.response is not None:
-            self.response["window"] = WINDOWS[opcode]
+        if opcode == hunter.STABLE_LIST:
+            guid = reply[0]
+        elif opcode in (bank.SHOW_BANK, services.SHOW_MAILBOX, services.BINDER_CONFIRM):
+            guid = reply
+        else:
+            guid = int(reply["guid"])
+        if guid != self.source_guid:
+            return
+
+        self.response["window"] = WINDOWS[opcode]
+        self.response.pop("service", None)
+        if opcode == services.VENDOR_LIST:
+            self.response["service"] = {"offer_count": len(reply["offers"]), "reason": reply["reason"]}
+        elif opcode == services.TRAINER_LIST:
+            self.response["service"] = {"spell_count": len(reply["spells"]), "trainer_type": reply["trainer_type"]}
+        elif opcode == services.TAXI_LIST:
+            self.response["service"] = {"source": reply["source"], "known_node_count": len(reply["known_nodes"])}
+        elif opcode == hunter.STABLE_LIST:
+            self.response["service"] = {"pet_count": len(reply[1])}
+        elif opcode == auction.HELLO:
+            self.response["service"] = {"house_id": reply["house_id"], "enabled": reply["enabled"]}
 
     def _with_text(self, world, writer, packed, menu):
         if menu is not None:

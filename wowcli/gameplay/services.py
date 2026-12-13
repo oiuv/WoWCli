@@ -18,6 +18,7 @@ TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
+BINDER_CONFIRM, SHOW_MAILBOX = 0x1287, 0x1F13
 TRAINER_FLAG, FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 0x10, 0x2000, 0x10000
 COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-status", "taxi-learn", "taxi-list",
             "taxi-route", "taxi-take", "vendor-list", "home-location", "bind-home"}
@@ -122,6 +123,22 @@ def decode_new_node(_reader):
     return True
 
 
+def decode_innkeeper(reader):
+    # WorldPackets::Misc::BinderConfirm::Write in build 18414.
+    guid = PacketGuid()
+    guid.masks(reader, (4, 6, 2, 1, 5, 3, 0, 7))
+    guid.seqs(reader, (6, 2, 5, 0, 4, 7, 1, 3))
+    if reader.remaining():
+        raise ValueError("unexpected innkeeper confirmation trailer")
+    return guid.value()
+
+
+def decode_mailbox(reader):
+    if reader.remaining() != 8:
+        raise ValueError("invalid mailbox GUID")
+    return reader.read_u64()
+
+
 def decode_bind_point(reader):
     position = [reader.read_f32() for _ in range(3)]
     return {"position": position, "area_id": reader.read_u32(), "map_id": reader.read_u32()}
@@ -136,6 +153,7 @@ def decode_player_bound(reader):
 
 DECODERS = {
     BIND_POINT_UPDATE: decode_bind_point, PLAYER_BOUND: decode_player_bound,
+    BINDER_CONFIRM: decode_innkeeper, SHOW_MAILBOX: decode_mailbox,
     TRAINER_LIST: decode_trainer, TRAINER_BUY_FAILED: decode_trainer_failure,
     TAXI_STATUS: decode_taxi_status, TAXI_LIST: decode_taxi, TAXI_REPLY: decode_taxi_result, NEW_TAXI_PATH: decode_new_node,
     VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
