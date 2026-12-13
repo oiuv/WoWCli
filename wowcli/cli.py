@@ -69,6 +69,7 @@ from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, a
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
 from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
+from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay import pvp_record, raid_roster
@@ -1804,7 +1805,7 @@ class WorldClient:
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:
-            self.wild_battle.receive(op, body)
+            self.wild_battle.receive(self, ByteReader, op, body)
         elif op == SMSG_TIME_SYNC_REQUEST:
             counter = struct.unpack("<I", body[:4])[0] if len(body) >= 4 else 0
             # w32: a sync request before login_time is set made ticks = epoch ms (1.8e12) and struct.pack('<I') raised, killing the
@@ -4679,6 +4680,11 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in bank.COMMANDS:
         fields = (UF_PLAYER_BYTES_2, UF_PLAYER_INV_SLOTS, UF_CONTAINER_NUM_SLOTS)
         bank.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest, fields)
+        return
+    if verb == "pet-battle-state":
+        if rest:
+            raise ValueError("usage: pet-battle-state")
+        session.emit_data(w, "pet_battle_snapshot", pet_battle_view.snapshot(w))
         return
     if verb == "pet-battle-find":
         result = wild_pets.find(w, UF_UNIT_WILD_BATTLE_PET_LEVEL, *_kv_split(rest))

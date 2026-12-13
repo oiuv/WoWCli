@@ -1,0 +1,74 @@
+"""Read-only views of a build 18414 wild pet encounter."""
+
+TRAP_STATUS = {
+    0: "disabled", 1: "ready", 3: "dead_pet", 4: "health_too_high",
+    5: "collection_limit", 6: "not_capturable", 7: "npc_pet", 8: "already_trapped",
+}
+
+
+def _identity(pet):
+    return {"side": "wild" if pet["team"] else "player", "slot": pet["index"] + 1,
+            "pet_id": str(pet["pet_id"]) if pet["pet_id"] else None,
+            "species": pet["species"], "quality": pet["quality"]}
+
+
+def snapshot(world):
+    game = world.wild_battle
+    if not game.active:
+        return game.result or {"status": "idle"}
+    if game.error:
+        return {"status": "invalid", "error": game.error}
+    try:
+        names = world.client_catalog.battle_pet_ability_names
+    except (OSError, ValueError):
+        names = {}
+    pets = []
+    for index, pet in sorted(game.pets.items()):
+        abilities = [{"id": skill["id"], "name": names.get(skill["id"]), "slot": skill["slot"] + 1,
+                      "cooldown": skill["cooldown"], "lockdown": skill["lockdown"]}
+                     for skill in pet["abilities"]]
+        pets.append(dict(_identity(pet), front=index in game.fronts, level=pet["level"], xp=pet["xp"],
+                         health=pet["health"], max_health=pet["max_health"], abilities=abilities))
+    return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
+            "round": game.round, "input_flags": game.flags, "must_replace": bool(game.flags & 0x08),
+            "swap_locked": bool(game.flags & 0x04), "abilities_locked": bool(game.flags & 0x03),
+            "trap_code": game.trap, "trap_status": TRAP_STATUS.get(game.trap, "unknown"),
+            "trap_ready": game.trap == 1, "pets": pets}
+
+
+def final_header(reader):
+    reader.read_bit()
+    player_won, wild_won = reader.read_bit(), reader.read_bit()
+    count = reader.read_bits(20)
+    if count > 6:
+        raise ValueError("too many pets in final battle data")
+    pet_bits = [reader.read_bits(7) for _ in range(count)]
+    winner = "player" if player_won else "wild" if wild_won else "none"
+    return winner, pet_bits
+
+
+def settlement(game, reader):
+    winner, flags = final_header(reader)
+    # This realm always sets the trailing UI bit, including on wins.
+    reader.read_bit()
+    pets = {}
+    for bits in flags:
+        health = reader.read_u32()
+        old_level = None if bits & 0x02 else reader.read_u16()
+        xp = None if bits & 0x08 else reader.read_u16()
+        index = reader.read_u8()
+        level = None if bits & 0x40 else reader.read_u16()
+        maximum = reader.read_u32()
+        if index in pets or index not in game.pets:
+            raise ValueError("invalid slot in final battle data")
+        pet = game.pets[index]
+        pets[index] = dict(_identity(pet), participated=bool(bits & 0x10), captured=bool(bits & 0x04),
+                           level_before=pet["level"], reported_old_level=old_level, level=level,
+                           xp_before=pet["xp"], xp=xp, health=health, max_health=maximum)
+    reader.read_u32()  # Player team NPC template
+    reader.read_u32()  # Opponent team NPC template
+    if reader.pos != len(reader.data) or pets.keys() != game.pets.keys():
+        raise ValueError("inconsistent final battle data")
+    rows = [pets[index] for index in sorted(pets)]
+    return {"status": "finished", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
+            "winner": winner, "captured": sum(row["captured"] for row in rows), "pets": rows}

@@ -46,9 +46,16 @@ class WildPetBattleTests(unittest.TestCase):
             session.active = True
             session.round = 4
             session.fronts = [index, 3]
-            session.pets[index] = {"team": 0, "health": 50}
-            session.packets[FINAL_ROUND] = bytes(3)
+            session.pets[index] = {"team": 0, "health": 50, "pet_id": 7, "level": 1, "xp": 0,
+                                   "species": 40, "quality": 2, "index": index}
             world = Mock()
+            bits = BitWriter()
+            bits.bits(0b010, 3)
+            bits.bits(1, 20)
+            bits.bits(0x11, 7)
+            bits.bit(1)
+            final = bits.flush() + struct.pack("<IHHBHIII", 50, 1, 20, index, 1, 120, 0, 0)
+            world.pump.side_effect = lambda _: session.receive(world, ByteReader, FINAL_ROUND, final)
             session.move(world, ByteReader, BitWriter, "pet-battle-pass", [])
             world.send_packet.assert_called_once_with(BATTLE_INPUT, bytes.fromhex("a80204000000") + bytes([index]))
 

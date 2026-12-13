@@ -10,6 +10,7 @@ the account's existing Pet Journal loadout.
 | --- | --- |
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
 | `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
+| `pet-battle-state` | Review the current round or the latest settlement in this session. |
 | `pet-battle-cast ABILITY_ID` | Submit a skill from the active pet's ability list. |
 | `pet-battle-pass` | Keep the active pet in front and skip its action. An opponent can still deal damage. |
 | `pet-battle-swap SLOT` | Swap to a living player-side pet. Use the one-based battle slot from the team event. |
@@ -67,6 +68,36 @@ identify the pets and their abilities. `pet_battle_state` reports health, wild q
 the trap is enabled, and the next round number. The `pet_battle_finished` event records the
 server's winner and capture count.
 
+## Check a round or result
+
+```text
+pet-battle-state
+pet-battle-cast 429
+pet-battle-state
+```
+
+Read `pet_battle_snapshot` before choosing an action. Use an ability ID
+from your current front pet. The example uses a cat with Claw (429).
+Reading the snapshot consumes no turn and sends no battle request.
+
+- `idle` means this session has no encounter to show.
+- `active` includes both teams, the next round, front slots, health,
+  ability IDs, names if available, cooldowns and lockdowns. Check
+  `must_replace`, `abilities_locked`, `swap_locked` and `trap_status`
+  before acting. A forced replacement takes priority over a swap lock.
+  The player slots are 1–3 and the wild slots start at 4.
+- `finished` includes the winner, capture count and each pet's final
+  health, level and XP. Compare `level_before` and `xp_before` with
+  `level` and `xp`. XP is progress in the current level. The final packet
+  can show a new level and different health from the last damage event.
+  `reported_old_level` is the realm's separate historical field.
+- `interrupted` means the encounter ended without a final score.
+  `invalid` means a battle update could not be decoded.
+
+The client also emits `pet_battle_result` on settlement. A result stays
+available until another battle opens or the session ends. Check
+`pet-lineup` after a capture to see the new journal ID.
+
 ## Pass a turn
 
 Build 18414 uses the same move for passing and swapping. A pass explicitly
@@ -110,6 +141,24 @@ Protocol reference from LoA-Pandaria-Playerbots at the migration revision.
 [Pet Journal reference](battle-pet-journal.md)
 
 On the same level 11 test character, swapping the two occupied slots and restoring the original lineup both produced the expected journal state.
+
+## Round and settlement live check
+
+On an isolated 18414 realm, a Siamese ended a fight at level 2 with
+55 XP. In the next battle, Rake (492) showed two turns of cooldown,
+then one. The victory took the cat to level 3 with 236/236 health and 0 XP. A Bombay that
+forfeited a separate battle went from 160 to 144 health. All three results
+matched the journal.
+
+Level 3 unlocked the second slot and the trap on this realm. In the
+next encounter the player switched to the second cat, passed with it
+and switched back. A Rabbit at 9/197 health enabled the trap. The final
+packet reported one capture and the cats ended with 22 and 33 XP. A new
+login confirmed both totals and the level 2 Rabbit in the journal.
+
+In another encounter the front pet reached zero health. Input flags
+were 12. Passing was rejected without consuming a turn and
+`pet-battle-swap 2` brought the remaining cat forward.
 
 ## Wild target live check
 

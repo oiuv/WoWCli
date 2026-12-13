@@ -3,6 +3,7 @@
 import math
 import struct
 
+from wowcli.gameplay.pets import battle_view
 from wowcli.session import emit_data
 
 REQUEST_WILD = 0x06C5
@@ -269,10 +270,7 @@ def decode_round(reader):
 
 
 def decode_final(reader):
-    reader.read_bit()
-    player_won, wild_won = reader.read_bit(), reader.read_bit()
-    pet_bits = [reader.read_bits(7) for _ in range(reader.read_bits(20))]
-    winner = "player" if player_won else "wild" if wild_won else "none"
+    winner, pet_bits = battle_view.final_header(reader)
     return winner, sum(1 for bits in pet_bits if bits & 0x04)
 
 
@@ -288,11 +286,52 @@ class WildBattle:
         self.winner = None
         self.captured = 0
         self.wild_guid = None
+        self.result = None
+        self.error = None
 
-    def receive(self, op, body):
-        self.packets[op] = body
-        if op == FINISHED:
+    def receive(self, world, reader, op, body):
+        if op in (INITIAL_UPDATE, FIRST_ROUND, REQUEST_FAILED):
+            self.packets[op] = body
+            return
+        if not self.active:
+            return
+        # Apply replies in arrival order, including automatic turns and late settlements.
+        try:
+            self._update(world, reader(body), op)
+        except (ValueError, IndexError, struct.error) as exc:
+            self.error = "invalid pet battle update: " + str(exc)
+            if op == FINAL_ROUND:
+                self.active = False
+                self.result = {"status": "invalid", "error": self.error}
+
+    def _update(self, world, reader, op):
+        if op == ROUND_RESULT:
+            last, self.trap, self.flags, health, swaps, cooldowns = decode_round(reader)
+            if any(slot not in self.pets for slot in (*health, *swaps)):
+                raise ValueError("unknown pet in round result")
+            self.round = last + 1
+            for index, value in health.items():
+                self.pets[index]["health"] = value
+            for index in swaps:
+                self.fronts[self.pets[index]["team"]] = index
+            for index, ability, cooldown, lockdown in cooldowns:
+                if index in self.pets:
+                    for option in self.pets[index]["abilities"]:
+                        if option["id"] == ability:
+                            option.update(cooldown=cooldown, lockdown=lockdown)
+            self._emit_state(world)
+        elif op == FINAL_ROUND:
+            self.result = battle_view.settlement(self, reader)
+            self.error = None
             self.active = False
+            self.winner, self.captured = self.result["winner"], self.result["captured"]
+            emit_data(world, "pet_battle_result", self.result)
+            world.emit("pet_battle_finished", winner=self.winner, captured=self.captured)
+        elif op == FINISHED:
+            self.error = None
+            self.active = False
+            self.result = {"status": "interrupted", "wild_guid": str(self.wild_guid) if self.wild_guid else None}
+            emit_data(world, "pet_battle_result", self.result)
 
     def _wait(self, world, *opcodes):
         for _ in range(15):
@@ -318,8 +357,6 @@ class WildBattle:
         if self.active:
             raise ValueError("a wild pet battle is already in progress")
         self.packets.clear()
-        self.pets.clear()
-        self.winner, self.captured, self.wild_guid = None, 0, None
         world.send_packet(REQUEST_WILD, wild_request(writer(), target, world.pos, position))
         opcode, body = self._wait(world, INITIAL_UPDATE, REQUEST_FAILED)
         if opcode == REQUEST_FAILED:
@@ -327,6 +364,7 @@ class WildBattle:
             response.read_bit()
             raise ValueError("wild pet battle refused by server (code %d)" % response.read_u8())
         pets, self.fronts, self.round, self.wild_guid = decode_initial(reader(body))
+        self.result, self.error, self.winner, self.captured = None, None, None, 0
         self.pets = {pet["index"]: pet for pet in pets}
         if any(index not in self.pets for index in self.fronts):
             raise ValueError("initial battle data did not identify both front pets")
@@ -349,6 +387,8 @@ class WildBattle:
     def move(self, world, reader, writer, verb, args):
         if not self.active:
             raise ValueError("no active wild pet battle")
+        if self.error and verb != "pet-battle-forfeit":
+            raise ValueError(self.error)
         moves = {
             "pet-battle-cast": MOVE_CAST, "pet-battle-swap": MOVE_SWAP_OR_PASS,
             "pet-battle-pass": MOVE_SWAP_OR_PASS, "pet-battle-catch": MOVE_CATCH,
@@ -381,22 +421,11 @@ class WildBattle:
             world.send_packet(SET_FRONT_PET, struct.pack("<B", front))
         else:
             world.send_packet(BATTLE_INPUT, battle_input(writer(), moves[verb], self.round, ability, front))
-        opcode, body = self._wait(world, ROUND_RESULT, FINAL_ROUND)
-        if opcode == ROUND_RESULT:
-            last, self.trap, self.flags, health, swaps, cooldowns = decode_round(reader(body))
-            self.round = last + 1
-            for index, value in health.items():
-                self.pets[index]["health"] = value
-            for index in swaps:
-                self.fronts[self.pets[index]["team"]] = index
-            for index, ability, cooldown, lockdown in cooldowns:
-                if index in self.pets:
-                    for option in self.pets[index]["abilities"]:
-                        if option["id"] == ability:
-                            option.update(cooldown=cooldown, lockdown=lockdown)
-            self._emit_state(world)
-            body = self.packets.pop(FINAL_ROUND, None)
-        if body is not None:
-            self.winner, self.captured = decode_final(reader(body))
-            self.active = False
-            world.emit("pet_battle_finished", winner=self.winner, captured=self.captured)
+        previous_round, previous_error = self.round, self.error
+        for _ in range(15):
+            world.pump(0.35)
+            if self.error and self.error != previous_error:
+                raise ValueError(self.error)
+            if not self.active or self.round != previous_round:
+                return
+        raise ValueError("pet battle reply not received")

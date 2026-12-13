@@ -494,6 +494,7 @@ its last position, so a later verb for the same entry walks back there.
 | `pet-cages`, `pet-cage`, `pet-uncage`, `pet-release` | Manage cages and release eligible pets. |
 | `pet-training`, `pet-train NPC_ENTRY` | Check and unlock account-wide battle pet training. [Training and healing](docs/wild-pet-battle.md#training-and-healing) |
 | `pet-heal`, `pet-bandage [ITEM_GUID]`, `pet-stable-heal NPC_ENTRY` | Revive and heal the collection with the spell, a carried bandage, or a paid NPC service. |
+| `pet-battle-state` | Check the [current round or final result](docs/wild-pet-battle.md#check-a-round-or-result), including health, level and XP. |
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets, battle levels and world GUIDs. |
 | `pet-battle-start [ENTRY]` or `pet-battle-start guid=GUID` | Challenge the nearest match or a specific [wild pet](docs/wild-pet-battle.md#choose-a-wild-pet). |
 | `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
