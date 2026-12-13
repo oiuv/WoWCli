@@ -4,7 +4,7 @@ import struct
 
 from wowcli.gameplay.lfg_eligibility import LOCK_REASONS
 from wowcli.gameplay.party_packets import ROLE_BITS, role_names
-from wowcli.packet import PacketGuid
+from wowcli.packet import PacketGuid, packed_guid
 
 
 SET_VOTE, VOTE_UPDATE = 0x17BE, 0x183A
@@ -168,6 +168,12 @@ def decode_join_result(reader):
     return {"status": status, "code": code, "reason": reason, "queue_id": queue_id or None,
             "owner_guid": str(owner.value()), "role_check_code": role_state,
             "role_check": ROLE_STATES.get(role_state, "unknown"), "members": members}
+
+
+def encode_leave(player_guid, queue_id):
+    # HandleLfgLeaveOpcode skips the first three fields before the client queue ID.
+    player = packed_guid(player_guid, (1, 6, 0, 7, 2, 4, 3, 5), (4, 5, 2, 6, 1, 3, 7, 0))
+    return struct.pack("<4I", 8, 0, 3, queue_id) + player
 
 
 def decode_role_chosen(reader):

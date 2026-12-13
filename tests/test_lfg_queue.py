@@ -160,6 +160,51 @@ class LfgQueueTests(unittest.TestCase):
         self.assertEqual(member["guid"], str(0x1234))
         self.assertEqual(member["locks"], [{"dungeon_id": 1, "code": 2, "reason": "level_too_low"}])
 
+    def test_leave_packet_uses_client_queue_id_and_packed_player(self):
+        packet = packets.encode_leave(0x0807060504030201, 22)
+        self.assertEqual(packet, struct.pack("<4I", 8, 0, 3, 22) + bytes.fromhex("ff 04 07 02 06 03 05 09 00"))
+
+    def test_leave_matches_its_removal_even_with_other_updates_in_one_pump(self):
+        self._receive(packets.UPDATE, queue_update())
+        self._receive(packets.UPDATE, queue_update(queue_id=23))
+        self.world.lfg_leave = Mock()
+
+        def remove(condition, timeout):
+            self._receive(packets.UPDATE, queue_update(8, 23, queued=False))
+            self.assertFalse(condition())
+            self._receive(packets.UPDATE, queue_update(8, 22, queued=False))
+            self._receive(packets.UPDATE, queue_update(queue_id=24))
+            self.assertTrue(condition())
+
+        self.world.play = SimpleNamespace(_wait=remove)
+        row = self._command("lfg-leave 22", "lfg_leave_result")
+        self.world.lfg_leave.assert_called_once_with(22)
+        self.assertEqual((row["status"], row["removal"]["queue_id"]), ("removed", 22))
+        self.assertEqual(list(self.queue.queues), [24])
+
+    def test_leave_silence_or_old_removal_does_not_end_a_queue(self):
+        self._receive(packets.UPDATE, queue_update(8, queued=False))
+        self._receive(packets.UPDATE, queue_update())
+        self.world.lfg_leave = Mock()
+        self.world.play = SimpleNamespace(_wait=lambda condition, timeout: condition())
+        row = self._command("lfg-leave", "lfg_leave_result")
+        self.world.lfg_leave.assert_called_once_with(22)
+        self.assertEqual((row["status"], row["removal"]), ("unconfirmed", None))
+        self.assertIn(22, self.queue.queues)
+        self.assertIsNone(self.queue.pending_leave)
+
+    def test_leave_requires_a_known_queue_and_group_leader(self):
+        self.world.lfg_leave = Mock()
+        self.assertEqual(self._command("lfg-leave", "lfg_leave_result")["reason"], "queue_not_observed")
+        self._receive(packets.UPDATE, queue_update())
+        self.world.party.group["leader_guid"] = "50"
+        row = self._command("lfg-leave 22", "lfg_leave_result")
+        self.assertEqual((row["status"], row["reason"], row["request_sent"]), ("not_sent", "not_leader", False))
+        for bad in ("-1", "0", "1 2", "4294967296", "a"):
+            with self.assertRaises(ValueError):
+                self._command("lfg-leave " + bad, "lfg_leave_result")
+        self.world.lfg_leave.assert_not_called()
+
     def test_individual_selection_and_overall_check_are_distinct(self):
         self._receive(packets.ROLE_CHECK, role_check())
 

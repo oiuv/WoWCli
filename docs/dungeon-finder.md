@@ -83,8 +83,12 @@ completing an eligible first random heroic of the day.
   `received`, `partial` or `unconfirmed`. Check `unconfirmed_queue_ids`
   for missing replies. The realm sends no end marker and stays silent when
   idle, so a timeout alone cannot prove that a queue ended.
-- `lfg-leave [QUEUE_ID]` requests removal from the queue. The realm's
-  `lfg_queue_update` with status `removed` confirms that it left the queue.
+- `lfg-leave [QUEUE_ID]` defaults to the last active queue. With several
+  queues, use the ID from `lfg-status`. The `lfg_leave_result` event
+  reports `removed` only on a new removal for that queue. A timeout returns
+  `unconfirmed`. Without an observed queue, or as a non-leader in a party,
+  the result is `not_sent` with a reason. If the queue is missing after a
+  reconnect, run `lfg-status refresh=1` first.
 
 Keep the same session open while waiting for estimates. A newly joined queue
 may have no wait snapshot yet.
@@ -97,6 +101,11 @@ paladin's `none` returned `declined` and ended the check with `no_role`.
 Two tanks produced a confirmed choice but `wrong_roles` for the group.
 A tank and healer finished the check and entered the queue. The leader
 observed all three choices. Both characters saw the queue clear on leaving.
+
+In a second check, the non-leader received `not_leader` and the party
+remained queued. The leader left by ID. A solo run then used `lfg-leave`
+without an ID. Both removals matched the requested queue and update code 8.
+A repeat attempt sent no request.
 
 An ordinary character recruited a warrior through PlayerBots and tried to
 queue for Wailing Caverns. The realm reported the party member's level lock.

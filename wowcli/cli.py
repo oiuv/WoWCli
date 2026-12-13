@@ -62,7 +62,7 @@ from wowcli.gameplay import follow_member, group_combat, object_opening, reading
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
-from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
+from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_leave, encode_proposal_reply
 from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
@@ -3550,21 +3550,9 @@ class WorldClient:
     # --- #210/#215 S10 P6: LFG queue-state parsers/verbs, ready-check confirm parse, and
     # bg-leave/bg-queue-leave. Self-contained block; leave_bg()/accept_bg() above are untouched.
     def lfg_leave(self, queue_id=None):
-        """CMSG_LFG_LEAVE (LFGHandler.cpp:103-145): u32 8, u32 joinTime (unused, send 0), u32 3,
-        u32 clientQueueId, then 8 mask bits + up to 8 conditional byteseq bytes for a guid the
-        server only uses for a leader cheat-check (HandleLfgLeaveOpcode: "only leader can leave").
-        `queue_id` defaults to the last active ClientQueueId observed by the client."""
+        """Send one Dungeon Finder leave request for this player's client queue ID."""
         qid = queue_id if queue_id is not None else (self.lfg_queue.current_id or 0)
-        body = struct.pack("<III", 8, 0, 3) + struct.pack("<I", int(qid))
-        g = (self.char_guid or 0).to_bytes(8, "little")
-        bw = BitWriter()
-        for idx in (1, 6, 0, 7, 2, 4, 3, 5):
-            bw.bit(g[idx])
-        body += bw.flush()
-        for idx in (4, 5, 2, 6, 1, 3, 7, 0):
-            if g[idx]:
-                body += bytes([g[idx] ^ 1])
-        self.send_packet(CMSG_LFG_LEAVE, body)
+        self.send_packet(CMSG_LFG_LEAVE, encode_leave(self.char_guid, qid))
         log("sent CMSG_LFG_LEAVE queueId=%s" % qid)
         self.emit("lfg", action="leave", queue_id=qid)
 
@@ -4824,8 +4812,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             w.release_spirit()
     elif verb in loot_rolls.COMMANDS:
         w.loot_rolls.execute(w, BitWriter, verb, rest)
-    elif verb == "lfg-leave":
-        w.lfg_leave(int(rest[0]) if rest else None)
     elif verb == "bg-join":
         w.bg_queues.join(w, rest, SOTA_BG_TYPE)
     elif verb == "arena-join":

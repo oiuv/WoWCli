@@ -6,7 +6,7 @@ from wowcli.session import emit_data
 
 REPLIES = {packets.VOTE_UPDATE, packets.UPDATE, packets.WAIT, packets.JOIN_RESULT,
            packets.ROLE_CHOSEN, packets.ROLE_CHECK} | lfg_match.REPLIES
-COMMANDS = {"lfg-vote", "lfg-status", "lfg-join", "lfg-roles"} | lfg_match.COMMANDS
+COMMANDS = {"lfg-vote", "lfg-status", "lfg-join", "lfg-leave", "lfg-roles"} | lfg_match.COMMANDS
 UPDATE_STATES = {
     4: "role_check_aborted", 7: "role_check_failed", 8: "removed",
     9: "proposal_failed", 10: "proposal_declined", 11: "matched", 14: "matching",
@@ -36,6 +36,7 @@ class LfgQueue:
         self.last_update = None
         self.join_result = None
         self.refresh_replies = None
+        self.pending_leave = None
         self.role_check = None
         self.own_choice = None
         self.match = lfg_match.LfgMatch()
@@ -82,6 +83,8 @@ class LfgQueue:
         previous = self.queues.get(queue_id, {})
         status = "queued" if update["queued"] else UPDATE_STATES.get(code, "observed")
         self.last_update = dict(update, status=status)
+        if status == "removed" and self.pending_leave and self.pending_leave["queue_id"] == queue_id:
+            self.pending_leave["removal"] = self.last_update
         if code == packets.STATUS_UPDATE:
             if self.refresh_replies is not None:
                 self.refresh_replies[queue_id] = self.last_update
@@ -154,6 +157,25 @@ class LfgQueue:
         emit_data(world, "lfg_join", {"status": status, "dungeon_id": dungeon_id, "roles": packets.role_names(mask),
                                      "result": result, "role_check": check})
 
+    def _leave(self, world, args):
+        if len(args) > 1 or (args and (not args[0].isdecimal() or not 0 < int(args[0]) <= 0xffffffff)):
+            raise ValueError("usage: lfg-leave [QUEUE_ID]")
+        queue_id = int(args[0]) if args else self.current_id
+        result = {"queue_id": queue_id, "request_sent": False, "removal": None}
+        if queue_id not in self.queues:
+            return dict(result, status="not_sent", reason="queue_not_observed")
+        leader = (world.party.group or {}).get("leader_guid")
+        if leader and leader != str(world.char_guid):
+            return dict(result, status="not_sent", reason="not_leader", leader_guid=leader)
+        self.pending_leave = result
+        try:
+            world.lfg_leave(queue_id)
+            result["request_sent"] = True
+            world.play._wait(lambda: result["removal"] is not None, 4)
+        finally:
+            self.pending_leave = None
+        return dict(result, status="removed" if result["removal"] else "unconfirmed")
+
     def _choose_roles(self, world, args):
         if len(args) != 1:
             raise ValueError("usage: lfg-roles ROLE[,ROLE]|none")
@@ -182,6 +204,8 @@ class LfgQueue:
     def execute(self, world, verb, args):
         if verb == "lfg-join":
             self._join(world, args)
+        elif verb == "lfg-leave":
+            emit_data(world, "lfg_leave_result", self._leave(world, args))
         elif verb == "lfg-vote":
             emit_data(world, "lfg_vote", lfg_vote.execute(world, args))
         elif verb == "lfg-accept":
