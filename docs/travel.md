@@ -271,7 +271,7 @@ travel-route 571 5794,562,629.3
 travel-to 571 5794,562,629.3 timeout=30
 ```
 
-Look for trigger 5273 and `movement=jump`. The approach point is on
+Look for trigger `5273` and `movement=jump`. The approach point is on
 the rim. The client walks there using `mmaps/`, checks the opening and
 shaft floor using `vmaps/`, then jumps. If the trajectory or landing
 cannot be verified it returns `jump_clearance_unconfirmed`.

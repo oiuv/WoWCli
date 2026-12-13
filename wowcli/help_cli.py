@@ -7,6 +7,17 @@ from wowcli import command_help
 
 
 def _display(result):
+    if "sections" in result:
+        sections = result["sections"]
+        if not sections:
+            print("No matching guide section. Check the local docs folder or try a shorter phrase.")
+            return
+        print(f"Guide sections ({len(sections)} of {result['total_sections']})")
+        for row in sections:
+            print(f"\n  {row['title']}\n  {row['guide']}#{row['anchor']}  (line {row['line']})")
+            if "excerpt" in row:
+                print("  " + row["excerpt"])
+        return
     if "topics" in result:
         topics = result["topics"]
         width = max(map(len, topics))
@@ -14,6 +25,7 @@ def _display(result):
         for topic, count in topics.items():
             print(f"  {topic:<{width}}  {count:3d}")
         print("\nTry python -m wowcli help battle pets or python -m wowcli help jump")
+        print("Find a guide with python -m wowcli help docs Dalaran well")
     elif result["commands"]:
         for topic, rows in result["commands"].items():
             print(f"[{topic}]")
@@ -40,7 +52,7 @@ def run_help(argv):
         description="Browse built-in game commands offline. Run help in a session for enabled plugins.",
         allow_abbrev=False,
     )
-    parser.add_argument("query", nargs="*", metavar="WORD", help="topic, command, keyword or unit reference")
+    parser.add_argument("query", nargs="*", metavar="WORD", help="topic, command, unit reference or docs [WORDS]")
     parser.add_argument("--all", action="store_true", help="show the full catalog instead of the topic list")
     parser.add_argument("--json", action="store_true", help="emit one command_help object for scripts")
     args = parser.parse_args(argv)
@@ -54,4 +66,4 @@ def run_help(argv):
         print(json.dumps(result, ensure_ascii=True))
     else:
         _display(result)
-    return 0 if result.get("topics") or result["commands"] else 1
+    return 0 if result.get("topics") or result.get("sections") or result["commands"] else 1

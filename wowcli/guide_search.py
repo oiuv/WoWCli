@@ -1,0 +1,106 @@
+"""Find a command, name or ID in local Markdown guides without a search index."""
+
+from pathlib import Path
+import re
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LIMIT = 10
+HEADING = re.compile(r"^(#{1,6})\s+(.+)")
+LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
+def sections(lines):
+    """Yield each heading, GitHub fragment, source line and lines up to the next heading."""
+    seen = set()
+    start, fence = 0, None
+    for number, raw in enumerate(lines, 1):
+        if fence:
+            if raw.lstrip().startswith(fence):
+                fence = None
+            continue
+        if raw.lstrip().startswith(("```", "~~~")):
+            fence = raw.lstrip()[:3]
+            continue
+        match = HEADING.match(raw)
+        if not match:
+            continue
+        if start:
+            yield title, slug, start, lines[start:number - 1]
+        start = number
+        title = LINK.sub(r"\1", match[2]).strip()
+        base = re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-")
+        slug = base
+        suffix = 0
+        while slug in seen:
+            suffix += 1
+            slug = f"{base}-{suffix}"
+        seen.add(slug)
+    if start:
+        yield title, slug, start, lines[start:]
+
+
+def _match(pattern, title, body):
+    if pattern.fullmatch(title):
+        return 0, title
+    if pattern.search(title):
+        return 1, title
+    first = None
+    for line in body:
+        line = LINK.sub(r"\1", line).strip()
+        if match := pattern.search(line):
+            # Prefer a direct example over a passing reference in prose.
+            if not line[:match.start()].strip(" |-*`"):
+                return 2, line
+            rank = 3 if line[:match.start()].endswith("`") else 4
+            if first is None or rank < first[0]:
+                first = rank, line
+    return first or (None, None)
+
+
+def _excerpt(pattern, line):
+    if len(line) <= 180:
+        return line
+    start = max(0, min(len(line) - 180, pattern.search(line).start() - 55))
+    return ("..." if start else "") + line[start:start + 180] + ("..." if start + 180 < len(line) else "")
+
+
+def search(words):
+    """With no words, return the categories in docs/README.md."""
+    docs = ROOT / "docs"
+    index = docs / "README.md"
+    paths = [index]
+    pattern = None
+    if words:
+        phrase = r"[\s-]+".join(re.escape(part) for part in words.split())
+        pattern = re.compile(r"(?<!\w)" + phrase + r"(?!\w)", re.I)
+        paths = [p for p in sorted(docs.rglob("*.md")) if p != index]
+        paths.extend(ROOT / name for name in ("README.md", "navpath/README.md", "plugins_local/README.md"))
+
+    results = []
+    for path in paths:
+        if not path.resolve().is_relative_to(ROOT):
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            continue
+        guide = path.relative_to(ROOT).as_posix()
+        for title, anchor, number, body in sections(lines):
+            if pattern:
+                rank, match = _match(pattern, title, body)
+                if rank is None:
+                    continue
+            elif lines[number - 1].startswith("## "):
+                rank, match = 0, title
+            else:
+                continue
+            row = {"title": title, "guide": guide, "anchor": anchor, "line": number}
+            if rank >= 2:
+                row["excerpt"] = _excerpt(pattern, match)
+            results.append((rank, row))
+
+    results.sort(key=lambda pair: pair[0])
+    selected = [row for _, row in (results[:LIMIT] if pattern else results)]
+    return {"sections": selected, "total_sections": len(results),
+            "guides": list(dict.fromkeys(row["guide"] for row in selected))}

@@ -8,6 +8,10 @@ Start with the [quick start](../README.md#quick-start) and
 guides. The [feature list](../FEATURES.md) tracks verified behavior and
 known realm issues.
 
+Find a section by name, command or ID with `help docs Dalaran well`,
+`help docs jump forward` or `help docs 5273`. Add `python -m wowcli`
+before the command to [search offline](../README.md#find-a-guide-section).
+
 [Client and plugins](#client-and-plugins) · [Gameplay](#gameplay) · [Travel](#travel) · [Groups and PvP](#groups-instances-and-pvp) · [Items](#items-and-equipment) · [Economy](#economy) · [Social](#social-and-guilds) · [Playtests](#playtests)
 
 ## Client and plugins

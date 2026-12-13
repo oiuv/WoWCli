@@ -7,7 +7,7 @@ from wowcli.gameplay import unit_references
 
 
 COMMAND_HELP = {
-    "Session": ["help [topics|TOPIC|COMMAND]", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
+    "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS]", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
                 "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
@@ -336,6 +336,11 @@ def lookup(args, plugins=None):
     if not query:
         raise ValueError("usage: help [topics|TOPIC|COMMAND]")
     needle = query.casefold()
+    if needle == "docs" or needle.startswith("docs "):
+        from wowcli import guide_search
+
+        words = query[4:].strip().strip('"').strip()
+        return {"query": query, "commands": {}, **guide_search.search(words)}
     if needle == "topics":
         return {"commands": {}, "topics": {topic: len(rows) for topic, rows in catalog.items()},
                 "guides": ["docs/README.md"]}

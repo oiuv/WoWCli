@@ -225,6 +225,8 @@ catalog without opening a session, loading plugins or reading game data.
 ```powershell
 python -m wowcli help
 python -m wowcli help battle pets
+python -m wowcli help docs Dalaran well
+python -m wowcli help docs 5273 --json
 python -m wowcli help jump
 python -m wowcli help '@target'
 python -m wowcli help gear set --json
@@ -239,6 +241,19 @@ Use `--json` for the same object as the corresponding in-session
 and 2 for invalid arguments. For enabled plugin commands, use
 `help plugin` inside the game session.
 
+### Find a guide section
+
+Use `python -m wowcli help docs` for the local [guide index](docs/README.md)
+or add a name, command, or ID. During a session use `help docs` with
+the same words. For example, `help docs jump forward` finds the jump
+examples. `help docs Dalaran well` points to the well in the travel guide.
+
+The search uses the Markdown files in this checkout. It matches a phrase
+on a single line, ignoring case. Results give priority to titles and command
+examples. `sections` includes up to ten hits with a repository-relative
+`guide`, `anchor`, heading `line` and an `excerpt` for body matches.
+Use `total_sections` to decide when to narrow the query.
+
 ## Interactive gameplay
 
 Start `python -m wowcli --cmd play --interactive` using the normal account settings.
@@ -249,6 +264,7 @@ Start with `help topics` for a short list of categories or `help` for the full c
 | --- | --- |
 | `help battle pets` | List the commands in one category. |
 | `help gear-set` | Find related commands by keyword. |
+| `help docs jump` | Locate guide sections with examples and line numbers. |
 | `help repair-item` | Show both signatures for this exact command. |
 | `help plugin` | Find commands exposed by enabled plugins. |
 
