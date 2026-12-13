@@ -5,6 +5,8 @@ import struct
 from wowcli.session import emit_data
 
 
+LEARNED, REMOVED, REPLACED = 0x129A, 0x14C3, 0x1943
+CHANGES = {LEARNED: "SMSG_LEARNED_SPELL", REMOVED: "SMSG_REMOVED_SPELL", REPLACED: "SMSG_SUPERCEDED_SPELL"}
 ACTION_BUTTONS = 0x081A
 SET_ACTION_BUTTON = 0x1F8C
 SLOT_COUNT = 132
@@ -20,6 +22,45 @@ MASK_ORDER = (4, 5, 3, 1, 6, 7, 0, 2)
 VALUE_ORDER = (0, 1, 4, 6, 7, 2, 5, 3)
 SET_MASK_ORDER = (7, 0, 5, 2, 1, 6, 3, 4)
 SET_VALUE_ORDER = (6, 7, 3, 5, 2, 1, 4, 0)
+
+
+def _rank_change(reader, count, known):
+    if reader.read_bits(22) != count or reader.remaining() != count * 8:
+        raise ValueError("inconsistent spell replacement counts")
+    # Player::AddSpell writes the new high rank first. RemoveSpell writes
+    # the old high rank first when reactivating the lower rank.
+    learned, removed, pairs = set(), set(), []
+    for _ in range(count):
+        first, second = reader.read_u32(), reader.read_u32()
+        if not first or not second or first == second:
+            raise ValueError("invalid spell replacement pair")
+        pairs.append([first, second])
+        if (first in known) != (second in known):
+            old, new = (first, second) if first in known else (second, first)
+            removed.add(old)
+            learned.add(new)
+    return {"learned": sorted(learned), "removed": sorted(removed), "rank_pairs": pairs}
+
+
+def receive_change(world, opcode, reader):
+    count = reader.read_bits(22)
+    play = world.play
+    if opcode == REPLACED:
+        change = _rank_change(reader, count, play.known_spells if play.spellbook_seen else set())
+        if not count:  # The first rank can precede its learn notice with an empty batch.
+            return
+    else:
+        if opcode == LEARNED:
+            reader.read_bit()
+        if reader.remaining() != count * 4:
+            raise ValueError("inconsistent spell change count")
+        spells = [reader.read_u32() for _ in range(count)]
+        change = {"learned": spells if opcode == LEARNED else [], "removed": spells if opcode == REMOVED else []}
+    play.known_spells.difference_update(change["removed"])
+    play.known_spells.update(change["learned"])
+    world.spell_charges.set_spellbook(play.known_spells)
+    emit_data(world, "spellbook_changed", change)
+    return change
 
 
 def decode_buttons(reader):

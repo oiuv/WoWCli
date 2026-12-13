@@ -346,6 +346,7 @@ OPCODE_NAMES = {
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
     titles.EARNED: "SMSG_TITLE_EARNED", titles.LOST: "SMSG_TITLE_LOST",
     **pet_changes.MESSAGES,
+    **spellbook.CHANGES,
     pet_companion.RESPONSE: "SMSG_BATTLE_PET_QUERY_NAME_RESPONSE",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
@@ -6506,7 +6507,7 @@ def attach_movement_log(w, spec, out_path=""):
 # Everything below works only from what a real 5.4.8 client receives and sends: objects from
 # SMSG_UPDATE_OBJECT (Object::BuildCreateUpdateBlockForPlayer / BuildValuesUpdate, UpdateFields.h),
 # the quest log from PLAYER_FIELD_QUEST_LOG, inventory from PLAYER_FIELD_INV_SLOTS + container slots,
-# known spells from SMSG_INITIAL_SPELLS / SMSG_LEARNED_SPELL, and the quest/loot/cast replies. The
+# known spells from the initial spellbook and subsequent changes, and the quest/loot/cast replies. The
 # real-player verbs (goto-path, goto-npc, kill, accept, turnin, ...) never call a GM/SOAP verb.
 # Read-only lookups (spawn positions from the world DB, see db_spawns) are optional hints only.
 # ===========================================================================
@@ -6518,8 +6519,6 @@ SMSG_MONSTER_MOVE = 0x1A07
 SMSG_PLAYER_MOVE = 0x1A32
 SMSG_MOVE_UPDATE_TELEPORT = 0x15A9
 SMSG_INITIAL_SPELLS = 0x045A
-SMSG_LEARNED_SPELL = 0x129A
-SMSG_REMOVED_SPELL = 0x14C3
 SMSG_QUESTGIVER_QUEST_FAILED = 0x12DE
 SMSG_QUESTGIVER_QUEST_INVALID = 0x027D
 SMSG_QUESTGIVER_QUEST_LIST = 0x02D4
@@ -6644,7 +6643,7 @@ QUEST_STATE_FAIL = 0x2
 QUEST_TRACKING_UPDATES = {
     SMSG_UPDATE_OBJECT, SMSG_COMPRESSED_UPDATE_OBJECT, SMSG_QUEST_UPDATE_COMPLETE,
     SMSG_QUESTUPDATE_FAILED, SMSG_QUESTUPDATE_FAILEDTIMER, quest_rewards.RECEIPT,
-    SMSG_INITIAL_SPELLS, SMSG_LEARNED_SPELL, SMSG_REMOVED_SPELL, party.packets.ROSTER,
+    SMSG_INITIAL_SPELLS, *spellbook.CHANGES, party.packets.ROSTER,
 } | quest_progress.REPLIES | currencies.REPLIES | reputation.REPLIES
 ESCORT_TRACKING_UPDATES = QUEST_TRACKING_UPDATES | {
     SMSG_DESTROY_OBJECT, SMSG_MONSTER_MOVE, SMSG_PLAYER_MOVE, SMSG_NEW_WORLD,
@@ -7526,22 +7525,10 @@ class PlayState:
             self.spellbook_seen = True
             rot = [s for s, _k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if s in self.known_spells]
             log("[SPELLS] initial known=%d rotation=%s" % (len(self.known_spells), rot or "-"))
-        elif op == SMSG_LEARNED_SPELL:
-            r = ByteReader(body)
-            n = r.read_bits(22)
-            r.read_bit()
-            new = [r.read_u32() for _ in range(n)]
-            self.known_spells.update(new)
-            w.spell_charges.set_spellbook(self.known_spells)
-            log("[SPELLS] learned %s" % new)
-            session.emit_data(self.w, "spellbook_changed", {"learned": new, "removed": []})
-        elif op == SMSG_REMOVED_SPELL:
-            r = ByteReader(body)
-            n = r.read_bits(22)
-            gone = [r.read_u32() for _ in range(n)]
-            self.known_spells.difference_update(gone)
-            w.spell_charges.set_spellbook(self.known_spells)
-            session.emit_data(self.w, "spellbook_changed", {"learned": [], "removed": gone})
+        elif op in spellbook.CHANGES:
+            change = spellbook.receive_change(w, op, ByteReader(body))
+            if change and change["learned"]:
+                log("[SPELLS] learned %s" % change["learned"])
         elif op == SMSG_CAST_FAILED and len(body) >= 9:
             spell, res, sequence = struct.unpack_from("<IIB", body)
             self.combat.last_cast_failure = {"spell_id": spell, "result": res, "cast_sequence": sequence,

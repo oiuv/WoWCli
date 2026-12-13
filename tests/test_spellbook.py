@@ -34,6 +34,47 @@ def _world():
     )
 
 
+class RankChangeTests(unittest.TestCase):
+    def setUp(self):
+        self.world = _world()
+        self.world.spell_charges = Mock()
+
+    def change(self, op, data):
+        return spellbook.receive_change(self.world, op, ByteReader(data))
+
+    def test_promotion_demotion_and_unlearning_keep_active_spells_in_sync(self):
+        single = bytes.fromhex("00 00 04") + struct.pack("<I", 3273)
+        pair = bytes.fromhex("00 00 04 00 00 10") + struct.pack("<II", 3274, 3273)
+        self.change(spellbook.LEARNED, single)
+        self.assertEqual(self.change(spellbook.REPLACED, pair),
+                         {"learned": [3274], "removed": [3273], "rank_pairs": [[3274, 3273]]})
+        self.assertEqual(self.world.play.known_spells, {403, 33697, 3274})
+        self.assertEqual(self.change(spellbook.REPLACED, pair)["learned"], [3273])
+        self.assertEqual(self.world.play.known_spells, {403, 33697, 3273})
+        self.assertEqual(self.change(spellbook.REMOVED, single), {"learned": [], "removed": [3273]})
+        self.assertEqual(self.world.play.known_spells, {403, 33697})
+        self.assertEqual(self.world.spell_charges.set_spellbook.call_count, 4)
+
+    def test_unknown_ranks_and_empty_or_invalid_batches(self):
+        self.assertIsNone(self.change(spellbook.REPLACED, bytes(6)))
+        self.world.emit.assert_not_called()
+        pair = bytes.fromhex("00 00 04 00 00 10") + struct.pack("<II", 3274, 3273)
+        self.assertEqual(self.change(spellbook.REPLACED, pair),
+                         {"learned": [], "removed": [], "rank_pairs": [[3274, 3273]]})
+        for data in (pair[:-1], pair + bytes(1), bytes.fromhex("00 00 04 00 00 20") + pair[6:],
+                     pair[:6] + struct.pack("<II", 403, 0)):
+            with self.assertRaises(ValueError):
+                self.change(spellbook.REPLACED, data)
+        self.world.emit.assert_called_once()
+        self.assertEqual(self.world.play.known_spells, {403, 33697})
+
+    def test_multiple_replacements_use_the_previous_snapshot(self):
+        self.world.play.known_spells.update({3273, 3102})
+        data = bytes.fromhex("00 00 08 00 00 20") + struct.pack("<IIII", 3274, 3273, 3102, 2550)
+        self.assertEqual(self.change(spellbook.REPLACED, data)["learned"], [2550, 3274])
+        self.assertEqual(self.world.play.known_spells, {403, 33697, 3274, 2550})
+
+
 class SpellbookTests(unittest.TestCase):
     def test_action_button_packet_reads_type_and_last_slot_across_bit_planes(self):
         self.assertEqual(spellbook.decode_buttons(ByteReader(_buttons(0))),

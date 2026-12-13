@@ -505,6 +505,20 @@ Run `spellbook [NAME_OR_ID]` to list learned spells or search by name or ID.
 Names and passive flags come from the extracted `Spell.dbc` and
 `SpellMisc.dbc`. Each spell lists its slots in the latest observed action bar.
 
+When a trainer unlocks a higher rank, `spellbook_changed` reports the
+activated rank under `learned` and the previous one under `removed`.
+The spell ID offered by the trainer can differ from both. On a downgrade
+the lower rank becomes active again. The extra `rank_pairs` field keeps
+the IDs in wire order. If the current spellbook cannot distinguish the
+active side, the pair is reported without guessing a change. Use a new
+login to refresh that spellbook. A rank change does not by itself confirm
+a saved action button edit.
+
+On a local realm, two players bought First Aid offer 3280 from trainer
+2329. Both spellbooks immediately replaced 3273 with 3274 and still
+showed only 3274 after relogging. Removing the higher rank in the test
+fixture activated 3273 again.
+
 - `action-bar [SLOT]` shows the occupied player buttons, or one slot from 1
   through 132. It reports the action kind, ID, and local name when available.
 - `action-set SLOT SPELL_ID` assigns a learned spell. `action-clear SLOT`
