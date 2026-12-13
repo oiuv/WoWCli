@@ -78,7 +78,9 @@ item-info 19682
 
 Check `item_set` for the set ID and thresholds. Run `set-bonuses` to
 check the pieces you are wearing. See [Item set bonuses](gameplay/item-sets.md)
-for the skill checks, observed effects and offline lookup.
+for the skill checks, observed effects and offline lookup. Each slot's
+[`set_changes`](gameplay/item-sets.md#preview-a-single-replacement)
+predicts which bonuses you would gain or lose.
 
 ### Check an item's map, zone and holiday
 

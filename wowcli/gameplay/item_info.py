@@ -150,6 +150,8 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
     slots = SLOTS.get(template.inventory_type, ())
     worn = inventory.equipment_slots(play, inventory_field)
     comparison = _compare(world, writer, worn, slots, level, template.container_slots)
+    item_sets.compare_item(world, writer, inventory_field, skills_field, worn, comparison, entry,
+                           item.guid if item else None)
     instance = None
     if item:
         instance = {"guid": str(item.guid), "count": item.count, "bag": item.bag, "slot": item.slot,

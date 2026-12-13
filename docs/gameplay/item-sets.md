@@ -54,3 +54,24 @@ character wore all three Bloodvine pieces. That character had Tailoring
 rank 0, so the bonus requiring rank 300 remained ineligible.
 
 Use [gear sets](../equipment.md#gear-sets) to save and switch outfits.
+
+## Preview a single replacement
+
+Read each slot's `comparison[].set_changes` in [item-info](../equipment.md#inspect-an-item).
+Each affected set gives its piece count `before` and `after`. The
+`gained_spell_ids` and `lost_spell_ids` include only bonuses crossing
+a threshold with the current skill requirement met. A null spell list
+means the definition was unavailable. An empty list means no change.
+If another slot is still loading, the whole `set_changes` field can
+be null. Try again once `inventory-state` shows your items.
+
+This projection assumes a single-slot replacement. Moving an exact
+equipped GUID between slots preserves the counts. A template ID
+represents another copy. The realm still checks equip restrictions
+and may also move other gear, such as an off-hand item.
+
+With four Valor pieces equipped, `item-info 40` predicted the loss of
+30770. Equipping the ordinary boots removed the spell. Switching back
+to 16734 restored it. Switching a second character between 43 and 19684
+changed the Bloodvine count without gaining or losing a bonus, as the
+character lacked Tailoring.

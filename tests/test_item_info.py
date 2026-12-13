@@ -99,6 +99,46 @@ class ItemInfoTests(unittest.TestCase):
         self.assertEqual((a["level_delta"], a["equipped"]["guid"]), (5, str(GUID)))
         self.assertIsNone(b["equipped"])
 
+    def test_set_changes_compare_each_slot_separately_and_never_count_an_equipped_copy_twice(self):
+        self.records[100] = replace(self.records[100], item_set_id=32)
+        self.records[101] = replace(self.records[101], item_set_id=31)
+
+        def lookup(kind, key):
+            if kind == "item-set":
+                return {"id": key, "name": "Example", "required_skill_id": None, "required_skill_rank": 0,
+                        "bonuses": [{"spell_id": 3000 + key, "pieces": 1}]}
+
+        self.world.client_catalog.lookup = lookup
+        a, b = self.info("100")["comparison"]
+        loss, gain = a["set_changes"]
+        self.assertEqual((loss["id"], loss["before"], loss["after"], loss["lost_spell_ids"]), (31, 1, 0, [3031]))
+        self.assertEqual((gain["id"], gain["before"], gain["after"], gain["gained_spell_ids"]), (32, 0, 1, [3032]))
+        self.assertEqual(b["set_changes"], [gain])
+        self.world.item_templates.appearances[101] = self.world.item_templates.appearances[100]
+        obj = self.world.play.objs[GUID]
+        obj.u32 = lambda _: 0
+        self.assertTrue(all(not row["set_changes"] for row in self.info("finger1")["comparison"]))
+
+    def test_loading_an_unrelated_slot_does_not_hide_item_level_comparison(self):
+        self.records[100] = replace(self.records[100], item_set_id=189)
+        self.world.client_catalog.lookup = Mock(return_value=None)
+        self.world.play.me().u64 = lambda i: {100: GUID + 9, 120: GUID}.get(i, 0)
+        first, second = self.info("100")["comparison"]
+        self.assertEqual(first["level_delta"], 5)
+        self.assertIsNone(first["set_changes"])
+        self.assertIsNone(second["set_changes"])
+
+    def test_same_set_replacement_and_missing_definitions(self):
+        for entry in (100, 101):
+            self.records[entry] = replace(self.records[entry], item_set_id=189)
+        self.world.client_catalog.lookup = Mock(side_effect=FileNotFoundError())
+        same, extra = self.info("100")["comparison"]
+        self.assertEqual(same["set_changes"], [])
+        change, = extra["set_changes"]
+        self.assertEqual((change["before"], change["after"], change["status"]), (1, 2, "data_unavailable"))
+        self.assertIsNone(change["gained_spell_ids"])
+        self.assertIsNone(change["lost_spell_ids"])
+
     def test_instance_resolves_by_position_and_guid_and_includes_upgrade(self):
         info = self.info("255", "23")
         self.assertEqual(info, self.info(str(GUID + 1)))

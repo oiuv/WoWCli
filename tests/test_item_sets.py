@@ -83,6 +83,14 @@ class ItemSetTests(unittest.TestCase):
         row, = self.check_sets(world, "9")
         self.assertEqual((row["equipped_count"], row["bonuses"][0]["missing_pieces"]), (0, 2))
 
+    def test_unmet_skill_does_not_predict_a_lost_bonus(self):
+        world, _, values = self.worn_world()
+        values.clear()
+        change, = item_sets.changes(world, {0: 51, 3: 51}, {3: 51}, cli.UF_PLAYER_SKILLS)
+        self.assertFalse(change["skill_met"])
+        self.assertEqual(change["lost_spell_ids"], [])
+        self.assertEqual((change["before"], change["after"]), (2, 1))
+
     def test_refuses_incomplete_or_changed_equipment(self):
         world, slots, _ = self.worn_world()
         slots[1] = 888
