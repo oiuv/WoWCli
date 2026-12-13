@@ -53,7 +53,7 @@ class ItemInfoTests(unittest.TestCase):
         struct.pack_into("<14i", record, 44, -1, 3, 60, 50, 165, 55, 312, 0, 0, 72, 5, -1, 20, 6)
         struct.pack_into("<I", record, 396, 2)
         record += bytes(10 + 29 * 4)
-        struct.pack_into("<II", record, 410 + 10 * 4, 1584, 230)
+        struct.pack_into("<III", record, 410 + 9 * 4, 189, 1584, 230)
         struct.pack_into("<I", record, 410 + 25 * 4, 423)
         header = struct.pack("<4I", 100, 0, item_templates.ITEM_SPARSE_HASH, len(record))
         _, t = item_templates.decode_template(cli.ByteReader(header + record))
@@ -62,7 +62,13 @@ class ItemInfoTests(unittest.TestCase):
         self.assertEqual((t.required_faction, t.required_reputation), (72, 5))
         self.assertEqual((t.max_count, t.stack_size, t.container_slots, t.bonding), (-1, 20, 6, 2))
 
-        self.assertEqual((t.zone_id, t.map_id, t.holiday_id), (1584, 230, 423))
+        self.assertEqual((t.item_set_id, t.zone_id, t.map_id, t.holiday_id), (189, 1584, 230, 423))
+
+    def test_realm_set_id_survives_missing_local_data(self):
+        self.assertIsNone(self.info("100")["item_set"])
+        self.records[100] = replace(self.records[100], item_set_id=189)
+        self.world.client_catalog.lookup = Mock(side_effect=FileNotFoundError())
+        self.assertEqual(self.info("100")["item_set"], {"id": 189, "status": "data_unavailable"})
 
     @patch.object(item_info.location, "current")
     def test_item_location_and_holiday_conditions_preserve_unknown_values(self, current):

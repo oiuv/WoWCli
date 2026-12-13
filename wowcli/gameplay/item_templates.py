@@ -46,6 +46,7 @@ class ItemTemplate:
     zone_id: int = 0
     map_id: int = 0
     holiday_id: int = 0
+    item_set_id: int = 0
 
     @property
     def has_stats(self):
@@ -112,7 +113,7 @@ def decode_template(reader):
     start_quest = reader.read_u32()
     reader.skip(12)  # LockID, Material and Sheath.
     random_property, random_suffix = reader.read_i32(), reader.read_i32()
-    reader.skip(4)  # ItemSet.
+    item_set_id = reader.read_u32()
     zone_id, map_id = reader.read_u32(), reader.read_u32()
     reader.skip(8)  # BagFamily and TotemCategory.
     colors = tuple(reader.read_u32() for _ in range(3))
@@ -132,7 +133,7 @@ def decode_template(reader):
                                container_slots=container_slots, bonding=bonding,
                                description=strings[4].decode("utf-8", errors="replace"),
                                first_page=first_page, start_quest=start_quest,
-                               zone_id=zone_id, map_id=map_id, holiday_id=holiday_id)
+                               zone_id=zone_id, map_id=map_id, holiday_id=holiday_id, item_set_id=item_set_id)
 
 
 class ItemTemplates:

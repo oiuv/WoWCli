@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TABLES = {
     "spell": "Spell.dbc",
     "item": "Item-sparse.db2",
+    "item-set": "ItemSet.dbc",
     "pet": "BattlePetSpecies.db2",
     "taxi-node": "TaxiNodes.dbc",
     "skill": "SkillLine.dbc",
@@ -1782,6 +1783,18 @@ class ClientCatalog:
                           item_level=table.number(row, 13), required_level=table.number(row, 14),
                           opens_loot=bool(table.number(row, 2) & 0x04),
                           max_stack=table.signed_number(row, 23))
+            if table.fields == 134:
+                result["item_set_id"] = table.number(row, 114) or None
+        elif kind == "item-set":
+            if table.fields != 37:
+                raise ValueError("expected the 37-column ItemSet.dbc from build 18414")
+            items = [table.number(row, col) for col in range(2, 19)]
+            bonuses = [{"spell_id": spell, "pieces": table.number(row, col + 8)}
+                       for col in range(19, 27) if (spell := table.number(row, col))]
+            bonuses.sort(key=lambda bonus: bonus["pieces"])
+            result.update(name=table.text(row, 1), item_ids=[entry for entry in items if entry],
+                          bonuses=bonuses, required_skill_id=table.number(row, 35) or None,
+                          required_skill_rank=table.number(row, 36))
         elif kind == "battleground":
             if table.fields != 30:
                 raise ValueError("expected the 30-column BattlemasterList.dbc from build 18414")

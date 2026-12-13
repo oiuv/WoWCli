@@ -3,7 +3,7 @@
 import struct
 
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import equipment, inventory, item_upgrades, location, professions, reforging, reputation
+from wowcli.gameplay import equipment, inventory, item_sets, item_upgrades, location, professions, reforging, reputation
 from wowcli.session import emit_data
 
 
@@ -159,6 +159,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
     emit_data(world, "item_info", {
         "entry": entry, "name": template.name, "description": template.description,
         "realm_hotfixes": world.realm_hotfixes.for_item(entry),
+        "item_set": item_sets.definition(world.client_catalog, template.item_set_id),
         "instance": instance, "class_id": base.item_class, "subclass_id": base.subclass,
         "quality": template.quality, "quality_name": QUALITY[template.quality] if template.quality < len(QUALITY) else None,
         "inventory_type": template.inventory_type, "base_item_level": template.item_level, "item_level": level,
