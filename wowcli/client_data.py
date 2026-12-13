@@ -62,6 +62,9 @@ LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
+    "spell-range": "SpellRange.dbc",
+    "spell-cast-times": "SpellCastTimes.dbc",
+    "spell-duration": "SpellDuration.dbc",
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
     "spell-power": "SpellPower.dbc",
@@ -1080,6 +1083,45 @@ class ClientCatalog:
         # SPELL_EFFECT_INTERRUPT_CAST, base difficulty only.
         return frozenset(effects.number(row, 27) for row in effects.records.values()
                          if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
+
+    def spell_details(self, spell_id):
+        spell, source = self._table("spell")
+        if spell.fields != 25:
+            raise ValueError("expected build 18414 Spell.dbc")
+        row = spell.records.get(spell_id)
+        if row is None:
+            return None
+        misc, _ = self._table("spell-misc")
+        if misc.fields != 26:
+            raise ValueError("expected build 18414 SpellMisc.dbc")
+        entry = misc.records.get(spell.number(row, 24))
+        if entry is None:
+            raise ValueError("missing SpellMisc row")
+
+        def timing(kind, column):
+            key = misc.number(entry, column)
+            if not key:
+                return None
+            table, _ = self._table(kind)
+            if table.fields != 4:
+                raise ValueError(f"expected build 18414 {kind}")
+            offset = table.records.get(key)
+            return table.signed_number(offset, 1) if offset is not None else None
+
+        ranges, _ = self._table("spell-range")
+        if ranges.fields != 8:
+            raise ValueError("expected build 18414 SpellRange.dbc")
+        key = misc.number(entry, 19)
+        offset = ranges.records.get(key)
+        limits = None
+        if offset is not None:
+            limits = {"id": key, "type": ranges.number(offset, 5),
+                      "hostile": {"min": ranges.float(offset, 1), "max": ranges.float(offset, 3)},
+                      "friendly": {"min": ranges.float(offset, 2), "max": ranges.float(offset, 4)}}
+        return {"source": source, "name": spell.text(row, 1), "description": spell.text(row, 3),
+                "passive": bool(misc.number(entry, 3) & 0x40), "school_mask": misc.number(entry, 25),
+                "base_cast_ms": timing("spell-cast-times", 17), "base_duration_ms": timing("spell-duration", 18),
+                "range": limits}
 
     def spell_passive(self, spell_id):
         spell, _ = self._table("spell")

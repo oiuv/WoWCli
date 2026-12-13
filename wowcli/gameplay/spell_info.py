@@ -1,0 +1,73 @@
+"""Describe a spell and compare its nominal range to a visible unit."""
+
+import math
+import struct
+
+from wowcli.gameplay import targeting
+from wowcli.session import emit_data
+
+
+SCHOOLS = ("physical", "holy", "fire", "nature", "frost", "shadow", "arcane")
+
+
+def _bounds(distance, reach, kind, limits, entry):
+    # Spell::CheckRange uses 3D center distances and a strict upper bound.
+    melee = max(5.0, reach + 4 / 3)
+    maximum = melee if kind == 1 else limits["max"] + reach
+    minimum = limits["min"] + reach if limits["min"] else 0.
+    if kind == 2:
+        minimum = 0. if entry == 55294 else melee  # Ultraxion has no ranged dead zone.
+    if distance >= maximum:
+        status = "too_far"
+    elif distance < minimum:
+        status = "too_close"
+    else:
+        status = "in_range"
+    return {"status": status, "min_distance": round(minimum, 3), "max_distance_exclusive": round(maximum, 3)}
+
+
+def target_range(world, token, limits):
+    guid = targeting.resolve(world, token)
+    target = world.play.objs.get(guid)
+    if not target or target.kind not in ("unit", "player"):
+        raise ValueError("choose a visible player or unit")
+    result = {"guid": str(guid)}
+    if guid == world.char_guid or (limits and limits["id"] == 1):
+        return dict(result, status="not_checked")
+    me, pos = world.play.me(), target.position()
+    if not me or not pos or not world.pos or not limits:
+        return dict(result, status="unknown")
+    distance = math.dist(world.pos, pos)
+    reach = me.combat_reach + target.combat_reach
+    if not math.isfinite(distance) or not math.isfinite(reach) or reach < 0:
+        return dict(result, status="unknown")
+    result.update(distance=round(distance, 3), combined_reach=round(reach, 3))
+    for side in ("friendly", "hostile"):
+        result[side] = _bounds(distance, reach, limits["type"], limits[side], target.entry)
+    friendly, hostile = result["friendly"]["status"], result["hostile"]["status"]
+    result["status"] = friendly if friendly == hostile else "depends_on_reaction"
+    return result
+
+
+def execute(world, args, unit_start):
+    if not 1 <= len(args) <= 2 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
+        raise ValueError("usage: spell-info SPELL_ID [NAME_OR_GUID]")
+    spell = int(args[0])
+    play = world.play
+    result = {"spell_id": spell, "known": spell in play.known_spells if play.spellbook_seen else None}
+    try:
+        data = world.client_catalog.spell_details(spell)
+    except (OSError, ValueError, struct.error) as exc:
+        emit_data(world, "spell_info", dict(result, status="data_unavailable", reason=str(exc)))
+        return
+    if data is None:
+        emit_data(world, "spell_info", dict(result, status="not_found"))
+        return
+    result.update(data, status="found")
+    result["schools"] = [name for bit, name in enumerate(SCHOOLS) if data["school_mask"] & (1 << bit)]
+    if len(args) == 2:
+        result["target"] = target_range(world, args[1], data["range"])
+    if result["known"]:
+        result["cost"] = play.combat.spell_costs.estimate(world, spell, unit_start)
+        result["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=spell)
+    emit_data(world, "spell_info", result)

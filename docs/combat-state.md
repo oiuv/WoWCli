@@ -10,13 +10,44 @@ the player. GUIDs are decimal strings.
   from the latest packet.
 - `observed_cooldowns` shows timers explicitly supplied by the realm and reflects its
   clear messages.
-- `estimated_global_cooldowns` estimates the player`s remaining global cooldown in
+- `estimated_global_cooldowns` estimates the player's remaining global cooldown in
   each category. It starts with the local `SpellCooldowns.dbc` duration and
   `SpellCategories.dbc` category when the realm reports the start of a player
   cast. It does not account for haste, spell modifiers, cancellations, or packet
-  delay. Use the realm`s cast result to determine whether a spell is ready.
+  delay. Use the realm's cast result to determine whether a spell is ready.
 - `last_cast_failure` includes the last server reason and cast sequence for the player.
   An observed aura change can confirm a successful buff.
+
+## Inspect a spell and its range
+
+```text
+spell-info 19750
+spell-info 19750 @focus
+spell-info 35395 @target
+```
+
+Look up any spell ID in the local build 18414 tables. `spell_info`
+includes the raw description (which can contain tooltip placeholders),
+schools, passive flag, base cast time and base duration in milliseconds.
+A duration of -1 is indefinite. `known` is null until the spellbook
+arrives. Learned spells also include the [cost estimate](#check-a-spells-resource-cost)
+and [cooldown snapshot](#check-spell-and-item-cooldowns).
+
+Pass a teammate's name, visible unit GUID or [unit reference](#use-a-unit-reference)
+for a distance estimate in yards. `range` shows the base limits from
+`SpellRange.dbc`. The `target` section compares 3D distance with the
+stationary limits after combat reach. Check `target.status` for
+`too_close`, `in_range` or `too_far`. If the two estimates disagree,
+`depends_on_reaction` tells you to read the friendly and hostile
+results separately. A self check or range ID 1 yields `not_checked`.
+Missing position or range information yields `unknown`.
+
+Distance alone cannot establish target eligibility, line of sight,
+movement tolerance or talent adjustments. Use [cast-confirm](#confirm-a-cast)
+for the realm's decision. On an isolated 18414 realm, Crusader Strike
+failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
+base range and 3 yards of combined reach. It failed at 52 yards and
+43.5 yards, and succeeded at 42 yards.
 
 ## Check a spell's resource cost
 
