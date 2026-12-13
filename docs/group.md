@@ -15,6 +15,34 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Assist a teammate
+
+```text
+target-state Kargan
+assist Kargan
+target-state
+target clear
+```
+
+`target-state` reads your selection without changing it. Supply a
+group member's name or a visible unit's GUID to inspect its selection.
+The `target_state` event includes the target's GUID, visibility, distance,
+health and its own `target_guid` when observed. A hidden target can have
+a known GUID without a visible unit.
+
+`assist Kargan` selects Kargan's visible target once. Alternatively,
+run `target Kargan` followed by `assist`. Use `target self` to select
+your character. These commands leave attacks and spells to you.
+
+`target_result` reports `selected` or `cleared` after the realm updates
+your selection. Check `target-state` after `unconfirmed`. An unchanged
+selection, missing teammate or missing target sends no selection request.
+
+On an isolated build 18414 realm, two ordinary group members selected
+the same NPC using both forms of `assist`. After the first member cleared
+their target, the second kept the NPC selected and received `no_target`.
+Both stayed out of combat.
+
 ## Refresh the roster and mark targets
 
 ```text

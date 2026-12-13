@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import object_opening, pvp_sewers, reading, totems, vendor_refunds, vendor_sales
+from wowcli.gameplay import object_opening, pvp_sewers, reading, targeting, totems, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -4662,6 +4662,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in raid_roster.COMMANDS:
         raid_roster.execute(w, BitWriter, verb, rest)
         return
+    if verb in targeting.COMMANDS:
+        targeting.execute(w, UF_UNIT_TARGET, verb, rest)
+        return
     if verb in party.COMMANDS:
         party.execute(w, verb, rest)
         return
@@ -4762,17 +4765,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         run_soap(args_cli, " ".join(rest))
     elif verb == "select":
         pass  # character selection happens before the script runs
-    elif verb == "target":
-        # target <guid>: CMSG_SET_SELECTION (S9/#206 T8 tooling gap - set_selection()
-        # already existed below but no verb ever called it, so a real player could
-        # never target anything, which EnterVehicleAction::Execute requires via
-        # master->GetTarget()). <guid> is normally the raw guid text out of the
-        # `npcguid` harness verb's SOAP reply ("guid=<N>", BotScenario.cpp's
-        # non-bot npcguid case) - already a full HighGuid-typed value, so
-        # resolve_target() passes it through unchanged (it is > 0xFFFFFFFF).
-        g = w.obj_guid(rest[0]) if rest[0].lower() in ("npc", "go", "corpse") else resolve(rest[0])
-        if g:
-            w.set_selection(g)
     elif verb == "uninvite":
         if not rest:
             raise ValueError("usage: uninvite NAME_OR_GUID [REASON]")
