@@ -55,7 +55,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Groups and raids](group.md) · [Party and role targets](group.md#target-a-party-slot-or-role) · [Group health and damage](group.md#check-the-group-in-combat) · [Assist a teammate](group.md#assist-a-teammate) · [Keep a focus](group.md#keep-a-focus)
 - [Minimap pings](group.md#read-or-send-a-minimap-ping) · [Ground markers](group.md#place-a-ground-marker)
 - [Dungeon and raid guides by expansion](instances/README.md) · [Pandaria boss mechanics](instances/README.md#mists-of-pandaria)
-- [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Replacement offers](dungeon-finder.md#check-for-a-replacement-offer) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
+- [Instance exit warning](group.md#check-an-instance-exit-warning) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Replacement offers](dungeon-finder.md#check-for-a-replacement-offer) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
 - [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds)
 - [PvP](pvp.md) · [Player duels](gameplay/duels.md)
 - [Leave an outdoor battlefield](pvp.md#leave-an-outdoor-battlefield) · [Battleground and arena queues](instances/battlegrounds.md)

@@ -8,7 +8,7 @@
 | Help a teammate | [Roles and party slots](#target-a-party-slot-or-role) · [Follow](#follow-a-teammate) · [Assist](#assist-a-teammate) · [Focus](#keep-a-focus) |
 | Check the party | [Combat state](#check-the-group-in-combat) · [Harmful effects](#find-harmful-effects-on-teammates) · [Distant members](#check-a-distant-member) |
 | Organize a raid | [Convert](#convert-a-party-or-raid) · [Roles](#choose-your-group-role) · [Assistants](#assign-a-raid-assistant) · [Subgroups](#move-a-raid-member-between-subgroups) |
-| Manage an instance | [Dungeon difficulty](#dungeon-difficulty) · [Raid difficulty](#raid-difficulty) · [Lockouts](#instance-lockouts) · [Reset](#reset-instances) |
+| Manage an instance | [Dungeon difficulty](#dungeon-difficulty) · [Raid difficulty](#raid-difficulty) · [Exit warning](#check-an-instance-exit-warning) · [Lockouts](#instance-lockouts) · [Reset](#reset-instances) |
 
 ## Invite a player and read the roster
 
@@ -524,6 +524,26 @@ For example, after leaving an older raid the realm may display 10-normal
 can receive `difficulty_not_found` on entry. Outside the instance, have the
 leader run `raid-difficulty 10-normal` and check for `difficulty_id: 3`
 before retrying.
+
+## Check an instance exit warning
+
+If you leave the party inside a dungeon, check `instance-exit-warning`
+before deciding whether to rejoin. The `instance_exit_warning` event
+reports the map, the realm's `time_limit_ms` and a local
+`estimated_remaining_ms`. The command reads the current observation.
+
+- `active` means the realm started a countdown.
+- `cleared` means the realm withdrew the warning, for example after
+  rejoining the original group in the same instance.
+- `elapsed` means the estimate reached zero. Check `location` for a transfer.
+- `unobserved` means no warning has been seen on the current visit.
+
+Use `instance-lock-warning` separately for saved progress.
+
+Inside the Stockade (map 34), a member of a three-player party left
+and received a 60-second warning. Rejoining the same party cleared it
+without moving the character. On a second departure the member waited,
+arrived on map 0 near Stormwind's prison and received a clear on that map.
 
 ## Instance lockouts
 

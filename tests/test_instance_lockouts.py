@@ -2,7 +2,7 @@ import json
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import ByteReader, run_verb
 from wowcli.gameplay import instance_lockouts
@@ -19,6 +19,46 @@ LOCKOUT_REPLY = (
 
 
 class InstanceLockoutTests(unittest.TestCase):
+    @patch("wowcli.gameplay.instance_lockouts.time.monotonic", return_value=40.0)
+    def test_exit_warning_requires_a_realm_clear_or_a_new_map(self, clock):
+        tracker = instance_lockouts.InstanceLockouts()
+        world = SimpleNamespace(instance_lockouts=tracker, emit=Mock(), map_id=34)
+
+        def query():
+            run_verb(world, None, "instance-exit-warning", strict=True)
+            self.assertEqual(world.emit.call_args.args, ("instance_exit_warning",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        self.assertIn(0x0D82, instance_lockouts.REPLIES)
+        self.assertEqual(query()["status"], "unobserved")
+        tracker.handle_packet(world, 0x0D82, ByteReader(struct.pack("<II", 60000, 1)))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]),
+                         {"status": "active", "map_id": 34, "time_limit_ms": 60000, "estimated_remaining_ms": 60000})
+        clock.return_value = 51.5
+        self.assertEqual(query()["estimated_remaining_ms"], 48500)
+        clock.return_value = 101.0
+        self.assertEqual(query()["status"], "elapsed")
+        self.assertEqual(query()["estimated_remaining_ms"], 0)
+        tracker.handle_packet(world, 0x0D82, ByteReader(bytes(8)))
+        self.assertEqual(query()["status"], "cleared")
+        world.map_id = 0
+        self.assertEqual(query()["status"], "unobserved")
+        tracker.leave_map()
+        world.map_id = 34
+        self.assertEqual(query()["status"], "unobserved")
+        with self.assertRaises(ValueError):
+            run_verb(world, None, "instance-exit-warning accept", strict=True)
+
+    def test_bad_exit_warning_cannot_clear_an_active_countdown(self):
+        tracker = instance_lockouts.InstanceLockouts()
+        world = SimpleNamespace(emit=Mock(), map_id=33)
+        tracker.handle_packet(world, 0x0D82, ByteReader(struct.pack("<II", 60000, 1)))
+        for raw in (bytes(7), bytes(9), struct.pack("<II", 0, 1), struct.pack("<II", 42, 0)):
+            with self.assertRaises((ValueError, struct.error, IndexError)):
+                tracker.handle_packet(world, 0x0D82, ByteReader(raw))
+        self.assertEqual(tracker._exit_snapshot(world)["status"], "active")
+        world.emit.assert_called_once()
+
     def test_decode_packed_guid_and_flags(self):
         raid, dungeon = instance_lockouts.decode_reply(ByteReader(LOCKOUT_REPLY))
         self.assertEqual(raid, {"instance_guid": str(0x0807060504030201), "map_id": 1008, "difficulty_id": 5,

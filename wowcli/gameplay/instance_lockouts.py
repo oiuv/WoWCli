@@ -10,8 +10,10 @@ from wowcli.session import emit_data
 
 REQUEST, REPLY = 0x0A87, 0x16BF
 WARNING, RESPOND = 0x00A7, 0x12C0
+EXIT_WARNING = 0x0D82
 RESET, RESET_DONE, RESET_FAILED, RESET_OCCUPIED = 0x0C69, 0x160F, 0x0026, 0x10AE
 RESET_REPLIES = {RESET_DONE, RESET_FAILED, RESET_OCCUPIED}
+REPLIES = {REPLY, WARNING, EXIT_WARNING, *RESET_REPLIES}
 RESET_REASONS = {0: "players_inside", 1: "players_offline", 2: "players_entering"}
 
 
@@ -70,6 +72,34 @@ class InstanceLockouts:
     def leave_map(self):
         self.warning = None
         self.deadline = None
+        self.exit_warning = None
+
+    def handle_packet(self, world, opcode, reader):
+        if opcode == REPLY:
+            self.receive(reader)
+        elif opcode == WARNING:
+            self.receive_warning(world, reader)
+        elif opcode == EXIT_WARNING:
+            self._receive_exit(world, reader)
+        elif opcode in RESET_REPLIES:
+            self.receive_reset(world, opcode, reader)
+
+    def _receive_exit(self, world, reader):
+        # Player::UpdateHomebindTime sends a duration and a show/hide flag.
+        limit, show = reader.read_u32(), reader.read_u32()
+        if reader.remaining() or show != int(limit > 0):
+            raise ValueError("invalid instance exit warning")
+        self.exit_warning = (world.map_id, limit, time.monotonic() + limit / 1000)
+        emit_data(world, "instance_exit_warning", self._exit_snapshot(world))
+
+    def _exit_snapshot(self, world):
+        if self.exit_warning is None or self.exit_warning[0] != world.map_id:
+            return {"status": "unobserved", "map_id": world.map_id}
+        map_id, limit, deadline = self.exit_warning
+        remaining = max(0, int((deadline - time.monotonic()) * 1000))
+        status = "cleared" if not limit else "active" if remaining else "elapsed"
+        return {"status": status, "map_id": map_id, "time_limit_ms": limit,
+                "estimated_remaining_ms": remaining}
 
     def receive(self, reader):
         self.rows = decode_reply(reader)
@@ -208,10 +238,13 @@ class InstanceLockouts:
                                               "map_id": map_id, "lockouts": lockouts})
 
     def execute_warning(self, world, verb, args):
-        if verb == "instance-lock-warning":
+        if verb in {"instance-lock-warning", "instance-exit-warning"}:
             if args:
-                raise ValueError("usage: instance-lock-warning")
-            emit_data(world, "instance_lock_warning", self._warning_snapshot(world))
+                raise ValueError(f"usage: {verb}")
+            if verb == "instance-exit-warning":
+                emit_data(world, "instance_exit_warning", self._exit_snapshot(world))
+            else:
+                emit_data(world, "instance_lock_warning", self._warning_snapshot(world))
         else:
             if len(args) != 2 or args[0] not in {"accept", "decline"} or args[1] != "confirm=1":
                 raise ValueError("usage: instance-lock-response accept|decline confirm=1")
