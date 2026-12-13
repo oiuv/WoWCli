@@ -68,7 +68,7 @@ from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import pvp_record
+from wowcli.gameplay import pvp_record, raid_roster
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
@@ -4719,6 +4719,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
 
     if verb in PLAY_VERBS and run_play_verb(w, args_cli, verb, rest):
+        return
+    if verb in raid_roster.COMMANDS:
+        raid_roster.execute(w, BitWriter, verb, rest)
         return
     if verb in party.COMMANDS:
         party.execute(w, verb, rest)

@@ -130,6 +130,25 @@ change together. They then received credit for quest 30143 as a party.
 A member's conversion requests returned `not_leader`, a solo player's
 returned `not_grouped`, and repeat requests returned `unchanged`.
 
+## Assign a raid assistant
+
+```text
+raid-assistant Seryne on
+group-state refresh
+raid-assistant Seryne off
+```
+
+Only the leader of a player-organized raid can grant or revoke this
+permission. Use a member name or GUID. Each member's `assistant` field
+reflects the flag on the current roster. The `group_action` result is
+`changed` after a matching roster update or `unchanged` if the requested
+flag was already set. Check `group-state refresh` after an
+`unconfirmed` result.
+
+On an isolated raid, the assistant could set and clear a target icon.
+After the leader revoked the flag, the same character received
+`not_leader_or_assistant` without sending a marking request.
+
 ## Ready checks
 
 Run `ready-check` to start a check. The realm sends the initiator and time

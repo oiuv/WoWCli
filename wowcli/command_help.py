@@ -108,7 +108,7 @@ COMMAND_HELP = {
     "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
     "Group": ["group-state [refresh]", "group-member NAME_OR_GUID", "group-role tank|healer|dps|none", "invite NAME", "accept [INVITER]", "decline [INVITER]",
-              "leader NAME_OR_GUID", "raid [raid|group]", "role-poll", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
+              "leader NAME_OR_GUID", "raid [raid|group]", "raid-assistant NAME_OR_GUID on|off", "role-poll", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
               "raid-difficulty [10-normal|25-normal|10-heroic|25-heroic]",
               "instance-lock-warning", "instance-lock-response accept|decline confirm=1", "instance-reset confirm=1",
               "uninvite NAME_OR_GUID [REASON]", "disband", "icon list", "icon ICON NAME_OR_GUID", "icon clear ICON", "summon-accept [decline]",
