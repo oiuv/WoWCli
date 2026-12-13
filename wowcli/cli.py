@@ -4476,6 +4476,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         w.play.death.execute(w, verb, positional, options)
         return
+    if verb == "attack-confirm":
+        session.emit_data(w, "attack_result", w.play.melee.confirm(w, rest))
+        return
     if verb == "attack-state":
         w.play.melee.execute(w, rest)
         return

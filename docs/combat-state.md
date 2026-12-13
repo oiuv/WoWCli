@@ -1222,6 +1222,40 @@ Training Dummy 31144. Both saw the same two attackers. As they stopped,
 the list dropped to one and then zero. A teammate's map change ended the
 observer's wait with `left_view`. The traveler saw `unobserved` on arrival.
 
+## Confirm a melee swing
+
+Use `attack-confirm NAME_OR_GUID [timeout=SECONDS]` to start auto-attacking
+a visible unit and wait up to five seconds for a swing. If you are already
+attacking it, the client waits for another swing without resending the request.
+The command does not move or turn for you. **Auto-attacks can continue after
+a result or timeout.** Use `attack-stop` when finished.
+
+```text
+face-target @target
+attack-confirm @target
+attack-stop
+```
+
+The `attack_result` event identifies the requested target and whether a
+request was sent. Only a new melee record from your character to that
+target yields `hit` or `no_damage`. Read `swing` for the amount, critical
+flag and combat log sequence. A prior hit, a spell or a pet cannot confirm it.
+
+`swing_error` reports a new player error during the wait. The separate
+`attack_error` event carries the same code and reason. The realm supplies
+no target in this packet. For `NOT_IN_RANGE`, move closer. For `BAD_FACING`,
+turn toward the target. Recheck your target after `DEAD_TARGET` or
+`CANNOT_ATTACK`. The server can suppress repeated warnings.
+
+A visibly dead unit returns `dead_target` before sending. A stop or loss
+of visibility returns `stopped` or `left_view`. A timeout returns
+`unconfirmed`. Check `attack-state` before deciding how to proceed.
+
+An ordinary warrior on an isolated 18414 realm faced away from Training
+Dummy 31144 and received `BAD_FACING`. Turning around produced two
+distinct melee records without new attack requests. Starting from 13 yards
+away produced `NOT_IN_RANGE`.
+
 ## Select a unit and aim a spell
 
 - `select-nearest ENTRY` selects the nearest visible matching creature

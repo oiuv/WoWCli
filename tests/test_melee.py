@@ -74,6 +74,71 @@ class MeleeTests(unittest.TestCase):
         w.auto(melee.ATTACK_START, FIRST)
         self.assertEqual(self.read()["status"], "unobserved")
 
+    def confirm(self, args="@focus"):
+        cli.run_verb(self.world, None, "attack-confirm " + args, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("attack_result",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_confirm_matches_only_new_own_melee_against_requested_target(self):
+        w = self.world
+        w.play.objs[DUMMY].fields[cli.UF_UNIT_HEALTH] = 100
+
+        def record(actor=ONE, target=DUMMY, method="melee", amount=10):
+            return w.combat_log.record(w, actor, target, {"type": "damage", "method": method, "amount": amount})
+
+        record()
+
+        def wait(check, seconds, step):
+            self.assertEqual(seconds, 3.0)
+            w.auto(melee.ATTACK_START, FIRST)
+            record(TWO)
+            record(target=TWO)
+            record(method="spell")
+            self.assertFalse(check())
+            record(amount=12)
+            return check()
+
+        w.play._wait = wait
+        hit = self.confirm("@focus timeout=3")
+        self.assertTrue(hit["request_sent"])
+        self.assertEqual(hit["status"], "hit")
+        self.assertEqual(hit["swing"]["amount"], 12)
+        w.play._wait = lambda check, *a, **kw: bool(record(amount=0)) and check()
+        repeat = self.confirm()
+        self.assertFalse(repeat["request_sent"])
+        self.assertEqual(repeat["status"], "no_damage")
+        self.assertEqual(w.send_packet.call_count, 1)
+
+    def test_swing_errors_timeouts_and_stops(self):
+        w = self.world
+        w.play.objs[DUMMY].fields[cli.UF_UNIT_HEALTH] = 100
+        for code, reason in enumerate(("NOT_IN_RANGE", "BAD_FACING", "DEAD_TARGET", "CANNOT_ATTACK")):
+            def wait(check, seconds, step):
+                self.assertFalse(check())
+                w.auto(melee.SWING_ERROR, bytes([code << 6]))
+                self.assertEqual(w.emit.call_args.args, ("attack_error",))
+                return check()
+            w.play._wait = wait
+            result = self.confirm()
+            self.assertEqual(result["status"], "swing_error")
+            self.assertEqual(result["error"], {"code": code, "reason": reason})
+        w.play._wait = lambda check, *a, **kw: check()
+        self.assertEqual(self.confirm()["status"], "unconfirmed")
+        w.play._wait = lambda check, *a, **kw: (w.auto(combat_log.ATTACK_STOP, STOP_ONE), check())[1]
+        self.assertEqual(self.confirm()["status"], "stopped")
+        w.play._wait = lambda check, *a, **kw: (w.play._forget(DUMMY), check())[1]
+        self.assertEqual(self.confirm()["status"], "left_view")
+
+    def test_confirm_validates_before_sending(self):
+        w = self.world
+        for args in ("", "@self", "@focus timeout=nan", "@focus timeout=0", "@focus bad", "1 2 3", "1234"):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.confirm(args)
+        self.assertEqual(self.confirm()["status"], "dead_target")
+        w.send_packet.assert_not_called()
+        with self.assertRaises(ValueError):
+            w.play.melee.receive(w, melee.SWING_ERROR, cli.ByteReader(b"xx"))
+
     def test_invalid_inputs_and_worldport(self):
         w = self.world
         for wire in (FIRST[:-1], BACK + b"!", b"\x00\x00", b"\xff" * 18):

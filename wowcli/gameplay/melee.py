@@ -9,7 +9,9 @@ from wowcli.session import emit_data
 
 
 ATTACK_START = 0x1A9E
-OPCODES = {ATTACK_START, combat_log.ATTACK_STOP}
+SWING_ERROR = 0x11E1
+OPCODES = {ATTACK_START, combat_log.ATTACK_STOP, SWING_ERROR}
+ERRORS = ("NOT_IN_RANGE", "BAD_FACING", "DEAD_TARGET", "CANNOT_ATTACK")
 
 
 def decode_start(reader):
@@ -49,8 +51,17 @@ class Swing:
 class Melee:
     def __init__(self):
         self.latest = {}
+        self.last_error = None
 
     def receive(self, world, opcode, reader):
+        if opcode == SWING_ERROR:
+            # Player::SendAttackSwingResult sends only two bits, with no target.
+            if reader.remaining() != 1:
+                raise ValueError("invalid swing error")
+            code = reader.read_bits(2)
+            self.last_error = {"code": code, "reason": ERRORS[code]}
+            emit_data(world, "attack_error", self.last_error)
+            return
         visible = world.play.objs
         if opcode == ATTACK_START:
             actor, target = decode_start(reader)
@@ -106,6 +117,54 @@ class Melee:
                 "stopped_target_guid": str(swing.target) if swing and not swing.active and swing.target else None,
                 "target_dead": swing.target_dead if swing else None,
                 "attacker_guids": [str(actor) for actor in incoming]}
+
+    def confirm(self, world, args):
+        usage = "usage: attack-confirm NAME_OR_GUID [timeout=SECONDS]"
+        if not args or len(args) > 2 or (len(args) == 2 and not args[1].startswith("timeout=")):
+            raise ValueError(usage)
+        timeout = float(args[1].split("=", 1)[1]) if len(args) == 2 else 5.0
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be finite and positive")
+        unit = targeting.visible_unit(world, args[0])
+        actor, target = world.char_guid, unit.guid
+        if actor == target:
+            raise ValueError("choose another unit to attack")
+        result = {"target_guid": str(target), "request_sent": False}
+        if not unit.alive():
+            return dict(result, status="dead_target")
+        previous = self.latest.get(actor)
+        prior_error = self.last_error
+        log = world.combat_log
+        sequence = log.sequence
+
+        def observed():
+            nonlocal sequence
+            for row in reversed(log.events):
+                if row["sequence"] <= sequence:
+                    break
+                if (row.get("method") == "melee" and row["source_guid"] == str(actor)
+                        and row["target_guid"] == str(target)):
+                    result.update(status="hit" if row["amount"] > 0 else "no_damage", swing=row)
+                    return True
+            sequence = log.sequence
+            if self.last_error is not prior_error:
+                result.update(status="swing_error", error=self.last_error)
+                return True
+            if world.play.objs.get(target) is not unit:
+                result.update(status="left_view")
+                return True
+            current = self.latest.get(actor)
+            if current is not None and current is not previous and not current.active and current.target in (0, target):
+                result.update(status="stopped", target_dead=current.target_dead)
+                return True
+            return False
+
+        if not (previous and previous.active and previous.target == target):
+            world.attack(target)
+            result["request_sent"] = True
+        if not world.play._wait(observed, timeout, step=0.05):
+            result["status"] = "unconfirmed"
+        return result
 
     def execute(self, world, args):
         emit_data(world, "attack_state", self.snapshot(world, args))
