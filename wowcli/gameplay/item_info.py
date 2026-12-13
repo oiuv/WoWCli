@@ -132,6 +132,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
                     "upgrade_id": item.obj.item_modifier(item_upgrades.UPGRADE_MODIFIER)}
     emit_data(world, "item_info", {
         "entry": entry, "name": template.name, "description": template.description,
+        "realm_hotfixes": world.realm_hotfixes.for_item(entry),
         "instance": instance, "class_id": base.item_class, "subclass_id": base.subclass,
         "quality": template.quality, "quality_name": QUALITY[template.quality] if template.quality < len(QUALITY) else None,
         "inventory_type": template.inventory_type, "base_item_level": template.item_level, "item_level": level,

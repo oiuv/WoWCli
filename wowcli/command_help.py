@@ -27,7 +27,9 @@ COMMAND_HELP = {
                "collect ITEM_ENTRY count=N [from=ENTRY [rest=SECONDS]|go=ENTRY] [quest=ID] [timeout=SECONDS]", "quest-log",
                "wait-quest QUEST_ID complete|rewarded|accepted [timeout=SECONDS]",
                "wait-quest QUEST_ID objective=ID [count=N] [timeout=SECONDS]"],
-    "Character": ["character-stats", "played-time", "server-time", "experience [limit=N]", "inventory-state [expiring]", "talents", "talent-learn TALENT_ID",
+    "Character": ["character-stats", "played-time", "server-time",
+                  "realm-hotfixes [table=NAME_OR_HASH] [entry=ID] [offset=N] [limit=N]",
+                  "experience [limit=N]", "inventory-state [expiring]", "talents", "talent-learn TALENT_ID",
                   "talent-unlearn TALENT_ID [confirm=1]", "glyphs", "glyph-learn ITEM_ID",
                   "glyph-apply SPELL_ID [SLOT]", "glyph-clear SLOT [confirm=1]", "professions", "profession-unlearn SKILL_ID [confirm=1]",
                   "profession-specializations [SKILL_ID]", "profession-spec-unlearn SPELL_ID [confirm=1]",
@@ -295,6 +297,7 @@ _TOPIC_GUIDES = {
     "Social": "contacts", "Combat pets": "hunter-pets", "Battle pets": "battle-pet-journal",
 }
 _COMMAND_GUIDES = {
+    "client/realm-data": ("realm-hotfixes",),
     "client/characters": ("characters", "character-switch", "create", "character-options"),
     "session-recovery": ("server-notices", "resume", "relog", "exit"),
     "quest-discovery": ("creature-info", "object-info", "object-read"),

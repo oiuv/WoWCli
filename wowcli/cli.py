@@ -69,7 +69,7 @@ from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
-from wowcli.gameplay import rotation
+from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
@@ -1067,6 +1067,7 @@ class WorldClient:
         self.transport_local = None
         self.gossip = None                # Active native menu, shared with quest actions.
         self.conversation = gossip.Conversation()
+        self.realm_hotfixes = hotfixes.HotfixIndex()
         self.item_templates = item_templates.ItemTemplates()
         self.reading = reading.Reading()
         self.item_sockets = item_sockets.ItemSockets(self.item_templates)
@@ -2132,6 +2133,11 @@ class WorldClient:
                 self.conversation.receive_point(self, gossip.decode_point(ByteReader(body), self.map_id))
             except (IndexError, ValueError, struct.error) as exc:
                 log("SMSG_GOSSIP_POI parse failed: %s" % exc)
+        elif op == hotfixes.HOTFIX_INFO:
+            try:
+                self.realm_hotfixes.receive(ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("SMSG_HOTFIX_INFO parse failed: %s" % exc)
         elif op in (dialogue_text.NPC_TEXT_UPDATE, dialogue_text.DB_REPLY):
             try:
                 self.conversation.text.receive(op, ByteReader(body))
@@ -4030,6 +4036,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "server-notices":
         session.emit_data(w, "server_notices", w.notices.query(rest))
+        return
+    if verb == "realm-hotfixes":
+        session.emit_data(w, "realm_hotfixes", w.realm_hotfixes.query(rest))
         return
     if verb == "server-time":
         if rest:

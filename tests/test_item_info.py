@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli import cli
-from wowcli.gameplay import item_info, item_templates
+from wowcli.gameplay import hotfixes, item_info, item_templates
 
 
 GUID = 0x4000004500230001
@@ -31,12 +31,21 @@ class ItemInfoTests(unittest.TestCase):
         catalog = SimpleNamespace(item_upgrade_rules={27: SimpleNamespace(bonus=4)})
         self.world = SimpleNamespace(play=play, item_templates=templates, char_race=1, client_catalog=catalog,
                                      emit=Mock(), reputation=Mock())
+        self.world.realm_hotfixes = hotfixes.HotfixIndex()
         self.records = templates.records
 
     def info(self, *args):
         item_info.execute(self.world, cli.BitWriter, 100, 1, 2, args)
         self.assertEqual(self.world.emit.call_args.args, ("item_info",))
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_item_notices_are_limited_to_the_two_item_tables(self):
+        self.assertIsNone(self.info("100")["realm_hotfixes"])
+        self.world.realm_hotfixes.latest = {(hotfixes.ITEM_SPARSE_HASH, 100): 1234,
+                                           (hotfixes.ITEM_BASE_HASH, 42): 1212,
+                                           (hotfixes.BROADCAST_TEXT_HASH, 100): 5678}
+        notice, = self.info("100")["realm_hotfixes"]
+        self.assertEqual((notice["entry"], notice["table"], notice["timestamp"]), (100, "item-sparse", 1234))
 
     def test_sparse_layout_preserves_signed_masks_and_restrictions(self):
         record = bytearray(400)
