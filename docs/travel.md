@@ -93,6 +93,23 @@ messages seen before the attempt do not end the wait.
 | 460 | `raid_group_required` |
 | 462 | `access_requirements_unmet` |
 
+An `area_trigger_denied` event identifies the refused entrance by
+`trigger_id`. This build may omit the final `entered` bit, in which case
+the value is null. A fresh refusal for the exact trigger ends the wait
+with `area_trigger_denied`. If a more specific game error or transfer
+abort has also arrived, the leg keeps its specific status and includes
+`trigger_denial`. Check the event stream for notices arriving later.
+
+In this realm's `HandleAreaTriggerOpcode`, the explicit trigger refusal
+is sent when a Finder group tries to leave one dungeon for another map
+and entry fails. A level 58 character matched into Lower Blackrock Spire
+walked into Blackwing Lair's entrance. The same leg recorded a transfer
+abort (map 469, reason 20, argument 9) and a refusal for trigger 3726 with
+no trailing bit. The character stayed on map 229. The reason code alone
+cannot identify a missing level requirement. Ordinary attempts at the
+Siege of Orgrimmar gate produced error 460 without a trigger refusal,
+and converting to a raid allowed the next attempt to reach map 1136.
+
 For `raid_group_required`, form a group, have its leader run `raid`, then
 check `group-state` for `raid=true`. At the Siege of Orgrimmar entrance
 on the local realm, both solo and party attempts returned 460 within a

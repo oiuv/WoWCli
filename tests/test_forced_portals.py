@@ -163,7 +163,7 @@ class ForcedPortalTests(unittest.TestCase):
         gate, = load(objects(215457, 0, 130703, 130702, 870), 130703, 130702)
         arrival = {"kind": "cross_map", "map_id": 870, "position": (800, 40, 50)}
         world = SimpleNamespace(map_id=870, play=SimpleNamespace(cross_map_arrival=arrival, transfer_aborts={}))
-        previous = None, None, None
+        previous = None, None, None, None
         self.assertEqual(travel._wait_arrival(world, gate, previous, lambda: 1)["status"], "unexpected_arrival")
         arrival["position"] = gate.destination
         self.assertEqual(travel._wait_arrival(world, gate, previous, lambda: 1)["status"], "arrived")

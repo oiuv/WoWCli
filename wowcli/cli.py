@@ -60,6 +60,7 @@ from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs
 from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
+from wowcli.gameplay import area_triggers
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_leave, encode_proposal_reply
@@ -333,6 +334,7 @@ OPCODE_NAMES = {
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    area_triggers.DENIED: "SMSG_AREA_TRIGGER_DENIED",
     game_error.OPCODE: "SMSG_DISPLAY_GAME_ERROR",
     0x0433: "SMSG_BATTLEFIELD_STATUS", 0x122E: "SMSG_BATTLEFIELD_STATUS_QUEUED",
     0x1EAF: "SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION",
@@ -6849,6 +6851,7 @@ class PlayState:
         self.teleport_arrival = None
         self.cross_map_arrival = None
         self.transfer_aborts = {}
+        self.trigger_denials = {}
         self.entry_error = None
         self.own_spline = None          # (t_end, end_pos) of a server spline moving this character
         self.taxi_spline = None         # (t_end, map, spline_id, end_pos) awaiting client confirmation
@@ -7389,6 +7392,10 @@ class PlayState:
                 self.entry_error = record
             w.challenge_mode.observe_game_error(code)
             session.emit_data(w, "game_error", record)
+        elif op == area_triggers.DENIED:
+            record = area_triggers.decode_denial(ByteReader(body))
+            self.trigger_denials[record["trigger_id"]] = record
+            session.emit_data(w, "area_trigger_denied", record)
         elif op == transfer_abort.OPCODE:
             record = transfer_abort.decode(ByteReader(body))
             self.transfer_aborts[record["map_id"]] = record

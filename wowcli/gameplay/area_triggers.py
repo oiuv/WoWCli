@@ -7,6 +7,18 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 
+DENIED = 0x148F
+
+
+def decode_denial(reader):
+    trigger_id = reader.read_u32()
+    # SendAreaTriggerDenied can leave the trailing bit unflushed on this realm.
+    entered = bool(reader.read_bit()) if reader.remaining() else None
+    if not trigger_id or reader.remaining():
+        raise ValueError("invalid area trigger denial")
+    return {"trigger_id": trigger_id, "entered": entered}
+
+
 @dataclass(frozen=True)
 class AreaTrigger:
     id: int

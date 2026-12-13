@@ -446,7 +446,8 @@ def _portal_arrival(play, portal):
 
 def _portal_snapshot(play, portal):
     error = getattr(play, "entry_error", None) if portal.target_map != portal.source_map else None
-    return _portal_arrival(play, portal), play.transfer_aborts.get(portal.target_map), error
+    denial = getattr(play, "trigger_denials", {}).get(portal.trigger.id) if isinstance(portal, Portal) else None
+    return _portal_arrival(play, portal), play.transfer_aborts.get(portal.target_map), error, denial
 
 
 def _portal_response(play, portal, previous):
@@ -462,12 +463,15 @@ def _wait_arrival(world, portal, previous, remaining):
 
     if not resolved() and remaining() > 0:
         play._wait(resolved, min(12.0, remaining()))
-    arrival, abort, error = _portal_response(play, portal, previous)
+    arrival, abort, error, denial = _portal_response(play, portal, previous)
     if arrival is None:
+        extra = {"trigger_denial": denial} if denial else {}
         if abort is not None:
-            return {"status": "transfer_aborted", "transfer_abort": abort}
+            return {"status": "transfer_aborted", "transfer_abort": abort, **extra}
         if error is not None:
-            return {"status": game_error.ENTRY_ERRORS[error["error_code"]], "game_error": error}
+            return {"status": game_error.ENTRY_ERRORS[error["error_code"]], "game_error": error, **extra}
+        if denial:
+            return {"status": "area_trigger_denied", **extra}
         return {"status": "portal_unconfirmed" if remaining() else "timed_out"}
     expected = arrival["map_id"] == world.map_id == portal.target_map
     if portal.source_map == portal.target_map:

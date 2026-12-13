@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from wowcli.cli import ByteReader, PlayState, TrackedObject
 from wowcli.creature_portals import CreaturePortal, export_creature_portals, load_creature_portals
 from wowcli.gameplay import game_error, transfer_abort, transport_ride, travel
-from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
+from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker, decode_denial
 from wowcli.gameobject_portals import LOCAL_DEVICES, export_objects
 from wowcli.gossip_portals import GossipPortal, export_gossip_portals, load_gossip_portals
 from wowcli.portal_data import FILENAME, GameObjectPortal, Portal, _gameobject_portals, export_portals, load_portals, read_dump
@@ -221,6 +221,41 @@ INSERT INTO areatrigger_scripts VALUES (5061,'SmartTrigger'),(5080,'another_scri
                              {"error_code": 1007, "argument1": first, "argument2": second})
         with self.assertRaises(ValueError):
             game_error.decode(ByteReader(code + b"\x00\x01"))
+
+    def test_trigger_denials_are_scoped_and_keep_more_specific_entry_errors(self):
+        portal = edge(9245, 870, 0, 1136, 0)
+        world = SimpleNamespace(pos=(0, 0, 0), map_id=870, emit=Mock(), challenge_mode=Mock(),
+                                _observe_walk_area_triggers=Mock())
+        play = world.play = PlayState(world)
+        play.is_dead = Mock(return_value=False)
+        raw = (9245).to_bytes(4, "little")
+        play.on_packet(0x148F, raw)
+        self.assertEqual(world.emit.call_args.args, ("area_trigger_denied",))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {"trigger_id": 9245, "entered": None})
+
+        def denied(resolved, _timeout):
+            self.assertFalse(resolved())
+            play.on_packet(0x148F, (10).to_bytes(4, "little") + b"\x80")
+            self.assertFalse(resolved())
+            play.on_packet(0x148F, raw + b"\x00")
+            self.assertTrue(resolved())
+
+        play._wait = denied
+        refusal = {"trigger_id": 9245, "entered": False}
+        self.assertEqual(travel._cross(world, portal, lambda: 10),
+                         {"status": "area_trigger_denied", "trigger_denial": refusal})
+        self.assertTrue(play.trigger_denials[10]["entered"])
+        before = travel._portal_snapshot(play, portal)
+        play.on_packet(game_error.OPCODE, (460).to_bytes(4, "little"))
+        play.on_packet(0x148F, raw + b"\x00")
+        row = travel._wait_arrival(world, portal, before, lambda: 10)
+        self.assertEqual((row["status"], row["game_error"]["error_code"], row["trigger_denial"]),
+                         ("raid_group_required", 460, refusal))
+        with self.assertRaises(ValueError):
+            decode_denial(ByteReader(raw + b"\x00\x00"))
+        with patch("wowcli.cli.log"):
+            play.on_packet(0x148F, raw + b"\x00\x00")
+        self.assertEqual(play.trigger_denials[9245], refusal)
 
     def test_only_fresh_instance_errors_end_a_cross_map_wait(self):
         portal, local = edge(9245, 870, 0, 1136, 0), edge(3, 870, 0, 870, 0)
