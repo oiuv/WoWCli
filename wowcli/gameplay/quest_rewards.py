@@ -2,7 +2,7 @@
 
 import time
 
-from wowcli.gameplay import inventory
+from wowcli.gameplay import inventory, npc_approach
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -218,7 +218,8 @@ def claim(world, quest, item, money_field):
     error = rejected()
     receipt = player.quest_receipts.get(quest)
     fresh = receipt is not None and receipt is not previous
-    result = {"quest": quest, "reward_item": item or None, "receipt": receipt if fresh else None,
+    result = {"quest": quest, "giver_guid": offer["giver_guid"], "reward_item": item or None,
+              "receipt": receipt if fresh else None,
               "wallet_delta": me.u64(money_field) - balance,
               "item_deltas": [{"entry": entry, "count_delta": player.item_count(entry) - count}
                               for entry, count in sorted(counts.items())]}
@@ -236,22 +237,15 @@ def claim(world, quest, item, money_field):
     return result
 
 
-def execute(world, command, args, options, money_field):
+def execute(world, command, args, money_field):
     if command == "quest-claim":
-        if not 1 <= len(args) <= 2 or options:
+        if not 1 <= len(args) <= 2 or any("=" in arg for arg in args):
             raise ValueError("usage: quest-claim QUEST_ID [ITEM_ID]")
         quest, *items = (int(value) for value in args)
         claim(world, quest, items[0] if items else None, money_field)
         return
-    if len(args) != 2 or set(options) - {"go"}:
-        raise ValueError("usage: quest-offer GIVER_ENTRY QUEST_ID [go=1]")
-    entry, quest = (int(value) for value in args)
-    if any(not 0 < value <= 0xFFFFFFFF for value in (entry, quest)):
-        raise ValueError("quest and giver IDs must be positive")
-    player = world.play
-    if player.is_dead():
+    if world.play.is_dead():
         raise ValueError("the player must be alive")
-    is_go = options.get("go") == "1"
-    giver = player.goto_object(command, args, entry, ("go",) if is_go else ("unit",), 3.5, 90.0, 15.0, quest=quest)
-    result = open_offer(world, giver, quest, is_go)
-    emit_data(world, "quest_offer", result)
+    with npc_approach.dialogue_source(world, command, args, with_quest=True) as (giver, requested, is_go, quest):
+        result = open_offer(world, giver, quest, is_go)
+        emit_data(world, "quest_offer", dict(result, requested_guid=requested, giver_guid=str(giver.guid)))

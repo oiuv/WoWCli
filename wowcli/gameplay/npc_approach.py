@@ -22,13 +22,14 @@ def exact_guid(args, options):
 
 
 @contextmanager
-def interaction_budget(world, verb, args, positional, options):
+def interaction_budget(world, verb, args, positional, options, *, quest=None):
     """Include walk preparation, searches and interaction replies in one deadline."""
     if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
         raise ValueError(f"expected {verb} ENTRY [guid=GUID] [timeout=S]")
     entry = int(positional[0])
     guid = exact_guid(args, options)
-    quest = int(options["quest"]) if "quest" in options else None
+    if quest is None and "quest" in options:
+        quest = int(options["quest"])
     timeout = float(options.get("timeout", 300))
     try:
         with world.action_budget(timeout):
@@ -42,17 +43,37 @@ def interaction_budget(world, verb, args, positional, options):
         world.play.stuck(verb, args, f"timeout {target}", quest)
 
 
-def approach(world, verb, args, entry, kind, options, timeout, stuck, default_range=3.5):
+def approach(world, verb, args, entry, kind, options, timeout, stuck, default_range=3.5, *, quest=None):
     guid = exact_guid(args, options)
     radius = float(options.get("range", default_range))
     wait = float(options.get("wait", 8))
     if not math.isfinite(radius) or radius <= 0 or not math.isfinite(wait) or wait < 0:
         raise ValueError("range must be positive and wait non-negative")
     obj = world.play.goto_object(verb, args, entry, (kind,), radius, timeout, stuck, wait_s=wait,
-                                 target_guid=guid)
+                                 target_guid=guid, quest=quest)
     if obj is None or obj.position() is None:
-        world.play.stuck(verb, args, f"target-gone entry={entry}")
+        world.play.stuck(verb, args, f"target-gone entry={entry}", quest)
     return obj, guid, radius
+
+
+@contextmanager
+def dialogue_source(world, verb, args, *, with_quest=False):
+    """Keep the search and subsequent dialogue under one deadline."""
+    positional = [arg for arg in args if "=" not in arg]
+    opts = dict(arg.split("=", 1) for arg in args if "=" in arg)
+    if (len(positional) != 1 + int(with_quest) or len(args) != len(opts) + len(positional)
+            or opts.keys() - {"go", "guid", "wait", "timeout"} or opts.get("go", "1") != "1"):
+        suffix = " QUEST_ID" if with_quest else ""
+        raise ValueError(f"usage: {verb} ENTRY{suffix} [go=1] [guid=GUID] [wait=S] [timeout=S]")
+    quest = int(positional[1]) if with_quest else None
+    if quest is not None and not 0 < quest < 1 << 32:
+        raise ValueError("quest ID must be positive")
+    is_go = "go" in opts
+    opts.setdefault("timeout", "90")
+    with interaction_budget(world, verb, args, positional[:1], opts, quest=quest):
+        source, guid, _ = approach(world, verb, args, int(positional[0]), "go" if is_go else "unit",
+                                   opts, float(opts["timeout"]), 15.0, quest=quest)
+        yield source, str(guid) if guid is not None else None, is_go, quest
 
 
 def execute(world, verb, args, positional, options, timeout, stuck):

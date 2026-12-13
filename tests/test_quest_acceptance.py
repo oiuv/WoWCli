@@ -16,6 +16,7 @@ class QuestAcceptanceTests(unittest.TestCase):
                                     questgiver_hello=Mock(), questgiver_query=Mock(), quest_status=Mock(return_value="none"),
                                     quest_state_str=Mock(return_value="27003:incomplete"),
                                     ok=Mock(), stuck=Mock(side_effect=SystemExit(3)))
+        self.world.play = self.play
         self.replies = []
 
         def wait(condition, timeout):
@@ -40,6 +41,8 @@ class QuestAcceptanceTests(unittest.TestCase):
         self.assertEqual(self.world.emit.call_args.args, ("quest_accept_result",))
         result = json.loads(self.world.emit.call_args.kwargs["data"])
         self.assertEqual(result["quest"], 27003)
+        if result["status"] != "already_in_log":
+            self.assertEqual(result.pop("giver_guid"), "19")
         self.assertFalse(self.replies)
         return result
 

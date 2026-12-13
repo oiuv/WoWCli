@@ -1,8 +1,8 @@
 # Quest discovery and navigation
 
 Start `python -m wowcli --cmd play --interactive`. Use `quest-nearby [RADIUS]` to find NPCs
-and world objects offering quests or expecting a turn-in. `quest-list NPC_ENTRY` approaches
-the NPC and opens its quest dialog. Some scripted quests are accepted automatically when
+and world objects offering quests or expecting a turn-in. `quest-list GIVER_ENTRY` approaches
+an NPC and opens its quest dialog. Add `go=1` for a quest object such as a notice board. Some scripted quests are accepted automatically when
 this dialog opens.
 
 When a single quest opens a turn-in window, the entry in
@@ -33,6 +33,42 @@ The optional quest runner can plan and carry out active kill objectives. [Quest 
 When `data/dbc/AreaTrigger.dbc` is available, normal walking reports entering and leaving
 area triggers to the realm. A quest POI indicates the area to explore. Walk through the
 actual trigger and check the quest log for progress.
+
+## Choose a particular quest giver
+
+```text
+quest-nearby 80
+quest-list 206111 go=1 guid=BOARD_GUID wait=0
+accept-go 206111 27724 guid=BOARD_GUID wait=0
+quest-journal 27724
+```
+
+Substitute the GUID from the current view. `quest_list` gives the
+`kind`, `entry`, `giver_guid` and optional `requested_guid` along with
+the quests. For an NPC use `quest-list ENTRY guid=GUID` followed by
+`accept ENTRY QUEST_ID guid=GUID`. Look up the turn-in source separately.
+It can differ from the starting one.
+
+```text
+quest-turnins 28762
+quest-offer 197 28762 guid=TURNIN_GUID wait=0
+turnin 197 28762 guid=TURNIN_GUID wait=0
+```
+
+For a quest object add `go=1` to the offer and use `turnin-go` to
+hand it in. Each command accepts `wait=S` for the initial search
+and `timeout=S` for the entire operation. Use `wait=0` for a visible
+giver. A missing GUID never selects another giver. After a timeout,
+check the journal before trying again.
+
+When an interaction occurs, `quest_accept_result`, `quest_offer`
+and `quest_claim` include the giver GUID. A local `already_in_log`
+or `already_rewarded` result has no new interaction to report.
+
+On the isolated realm, a warrior accepted 27724 at board 206111 and
+332 from Renato Gallina. A paladin claimed 28762 at Marshal McBride
+for 300 copper and item 57255. Trying the wrong GUID first left the
+quests untouched. The next quest, 28770, was already in the log.
 
 ## Find quest turn-ins
 

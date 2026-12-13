@@ -4564,8 +4564,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.quest_sharing.execute(w, verb, rest)
         return
     if verb in quest_rewards.COMMANDS:
-        positional, options = _kv_split(rest)
-        quest_rewards.execute(w, verb, positional, options, UF_PLAYER_COINAGE)
+        quest_rewards.execute(w, verb, rest, UF_PLAYER_COINAGE)
         return
     if verb in quests.COMMANDS:
         try:
@@ -9197,11 +9196,10 @@ class PlayState:
             self.ok(verb, args, "already-in-log")
             return
         is_go = kv.get("go", "0") not in ("0", "")
-        stuck_s = float(kv.get("stuck", 30))
-        npc = self.goto_object(verb, args, entry, ("go",) if is_go else ("unit",), float(kv.get("range", 3.5)),
-                               float(kv.get("timeout", 300)), stuck_s, quest=qid)
+        npc, _, _ = npc_approach.approach(self.w, verb, args, entry, "go" if is_go else "unit", kv,
+                                           float(kv.get("timeout", 300)), float(kv.get("stuck", 30)), quest=qid)
         result = quest_acceptance.request(self, npc, qid, is_go)
-        session.emit_data(self.w, "quest_accept_result", result)
+        session.emit_data(self.w, "quest_accept_result", dict(result, giver_guid=str(npc.guid)))
         if result["status"] == "accepted":
             self.ok(verb, args, "state=%s" % self.quest_state_str(qid))
             return
@@ -9231,8 +9229,8 @@ class PlayState:
             self.stuck(verb, args, "quest-not-in-log", qid)
         is_go = kv.get("go", "0") not in ("0", "")
         idx = int(kv.get("reward", 0))
-        npc = self.goto_object(verb, args, entry, ("go",) if is_go else ("unit",), float(kv.get("range", 3.5)),
-                               float(kv.get("timeout", 300)), float(kv.get("stuck", 30)), quest=qid)
+        npc, _, _ = npc_approach.approach(self.w, verb, args, entry, "go" if is_go else "unit", kv,
+                                           float(kv.get("timeout", 300)), float(kv.get("stuck", 30)), quest=qid)
         for _ in range(3):
             offer = quest_rewards.open_offer(self.w, npc, qid, is_go)
             if offer["status"] == "offered":
@@ -9413,6 +9411,11 @@ def run_play_verb(w, args_cli, verb, rest):
     """The real-player verbs. Returns False when the line is an old-style verb of the same name (group `accept`,
     bag/slot `use-item`, guid `spellclick`, GM `kill` without an entry) so run_verb handles it as before."""
     pos, kv = _kv_split(rest)
+    if verb in ("accept", "accept-go", "turnin", "turnin-go") and (verb != "accept" or len(pos) >= 2):
+        if len(pos) != 2 or not 0 < int(pos[1]) < 1 << 32:
+            raise ValueError(f"usage: {verb} ENTRY QUEST_ID [guid=GUID] [wait=S] [timeout=S]")
+        with npc_approach.interaction_budget(w, verb, rest, pos[:1], kv, quest=int(pos[1])):
+            return _run_play_verb(w, args_cli, verb, rest, pos, kv)
     if verb in ("goto-npc", "goto-go", "use-go", "talk"):
         with npc_approach.interaction_budget(w, verb, rest, pos, kv):
             return _run_play_verb(w, args_cli, verb, rest, pos, kv)

@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay import quest_turnins
+from wowcli.gameplay import npc_approach, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.session import emit_data
 
@@ -352,9 +352,8 @@ class QuestDiscovery:
             for distance, obj, status in sorted(visible, key=lambda row: row[0])
         ]
 
-    def list_at(self, world, entry):
+    def list_at(self, world, npc, *, is_go=False):
         player = world.play
-        npc = player.goto_object("quest-list", [str(entry)], entry, ("unit",), 3.5, 90.0, 15.0)
         self.menu = None
         world.gossip = None
         player.quest_details = None
@@ -370,7 +369,10 @@ class QuestDiscovery:
                         row["can_complete"] = record["can_complete"]
                     return row
 
-        player.questgiver_hello(npc.guid)
+        if is_go:
+            world.gameobject_use(npc.guid)
+        else:
+            player.questgiver_hello(npc.guid)
         player._wait(lambda: (self.menu is not None and self.menu["guid"] == npc.guid)
                      or (world.gossip is not None and world.gossip["guid"] == npc.guid)
                      or player.quest_details is not None or turnin_window() is not None, 5.0)
@@ -383,7 +385,7 @@ class QuestDiscovery:
             return [{"quest": player.quest_details, "title": quest.get("title") if quest else None}]
         if window := turnin_window():
             return [window]
-        raise ValueError("no quest dialog received from this NPC")
+        raise ValueError("no quest dialog received from this giver")
 
     def lookup_markers(self, world, writer, quest):
         self.pois.pop(quest, None)
@@ -454,6 +456,10 @@ class QuestDiscovery:
             data = self.go(world, writer, navigation, quest_id, objective_index)
         elif command == "quest-turnins":
             data = quest_turnins.query(world, self, args)
+        elif command == "quest-list":
+            with npc_approach.dialogue_source(world, command, args) as (giver, requested, is_go, _):
+                data = {"entry": giver.entry, "giver_guid": str(giver.guid), "requested_guid": requested,
+                        "kind": "go" if is_go else "unit", "quests": self.list_at(world, giver, is_go=is_go)}
         elif command == "quest-nearby":
             if len(args) > 1:
                 raise ValueError("usage: quest-nearby [RADIUS]")
@@ -472,8 +478,6 @@ class QuestDiscovery:
                 data = query(world, entry)
                 if data is None:
                     raise ValueError(f"{command} query reply not received")
-            elif command == "quest-list":
-                data = {"entry": entry, "quests": self.list_at(world, entry)}
             elif command == "quest-info":
                 data = self.describe(world, entry)
             else:

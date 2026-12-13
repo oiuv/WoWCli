@@ -9,8 +9,8 @@ from wowcli.gameplay import quests
 
 class QuestObservationTests(unittest.TestCase):
     def quest_giver(self):
-        npc = SimpleNamespace(guid=12)
-        player = SimpleNamespace(goto_object=Mock(return_value=npc), questgiver_hello=Mock(),
+        self.npc = SimpleNamespace(guid=12)
+        player = SimpleNamespace(questgiver_hello=Mock(),
                                  offer=None, request_items=None)
         return quests.QuestDiscovery(Mock()), SimpleNamespace(play=player)
 
@@ -29,7 +29,7 @@ class QuestObservationTests(unittest.TestCase):
                     self.assertTrue(ready())
 
                 world.play._wait = receive
-                self.assertEqual(discovery.list_at(world, 197),
+                self.assertEqual(discovery.list_at(world, self.npc),
                                  [{"quest": 5, "title": "Sample", "window": window, **extra}])
                 self.assertIs(getattr(world.play, attr), record)
 
@@ -43,7 +43,7 @@ class QuestObservationTests(unittest.TestCase):
 
         world.play._wait = receive
         with self.assertRaisesRegex(ValueError, "no quest dialog"):
-            discovery.list_at(world, 197)
+            discovery.list_at(world, self.npc)
 
     def test_poi_keeps_signed_coordinates_and_turn_in_index(self):
         header = BitWriter()

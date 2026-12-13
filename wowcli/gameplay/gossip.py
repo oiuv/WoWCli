@@ -186,22 +186,12 @@ class Conversation:
             return
 
         if verb == "gossip-open":
-            opts = dict(arg.split("=", 1) for arg in args[1:] if "=" in arg)
-            if (len(args) != len(opts) + 1 or opts.keys() - {"go", "guid", "wait", "timeout"}
-                    or opts.get("go", "1") != "1"):
-                raise ValueError("usage: gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]")
-            entry = int(args[0])
-            is_go = "go" in opts
-            opts.setdefault("timeout", "90")
-            with npc_approach.interaction_budget(world, verb, args, [args[0]], opts):
-                source, guid, _ = npc_approach.approach(
-                    world, verb, args, entry, "go" if is_go else "unit", opts, float(opts["timeout"]), 15.0)
+            with npc_approach.dialogue_source(world, verb, args) as (source, requested, is_go, _):
                 world.play.face(source.position())
                 world.gossip = None
                 opener = world.gameobject_use if is_go else world.gossip_hello
                 result = self._request(world, writer, packed, source.guid, lambda: opener(source.guid))
-                requested = str(guid) if guid is not None else None
-                emit_data(world, "gossip_open", dict(result, entry=entry, requested_guid=requested))
+                emit_data(world, "gossip_open", dict(result, entry=source.entry, requested_guid=requested))
             return
 
         menu = world.gossip

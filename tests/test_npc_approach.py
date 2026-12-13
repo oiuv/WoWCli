@@ -68,6 +68,39 @@ class NpcApproachTests(unittest.TestCase):
                     row = json.loads(world.emit.call_args.kwargs["data"])
                     self.assertEqual((row["requested_guid"], row["guid"], row["menu"]["guid"]), ("9", "9", "9"))
 
+    def test_quest_list_at_a_board_requires_the_requested_guid(self):
+        world = self.world
+        world.quest_discovery = cli.quests.QuestDiscovery(Mock())
+        board = self.play.objs[21] = cli.TrackedObject(21, 5)
+        board.fields[cli.UF_ENTRY] = 206111
+        board.pos = (0., 1., 1.)
+        self.play.walk_to = Mock(return_value="ok")
+        self.play.questgiver_hello = Mock()
+
+        def use(guid):
+            world.gossip = {"guid": guid, "quests": [{"id": 27724}]}
+
+        world.gameobject_use = Mock(side_effect=use)
+        cli.run_verb(world, None, "quest-list 206111 go=1 guid=0x15 wait=0", strict=True)
+        world.gameobject_use.assert_called_once_with(21)
+        self.play.questgiver_hello.assert_not_called()
+        row = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((row["giver_guid"], row["requested_guid"], row["kind"]), ("21", "21", "go"))
+        self.assertEqual(row["quests"][0]["quest"], 27724)
+        self.assertIsNone(world._action_deadline)
+
+    def test_quest_commands_never_fall_back_to_a_different_quest_giver(self):
+        self.world.quest_discovery = cli.quests.QuestDiscovery(Mock())
+        self.play.walk_to = Mock()
+        self.play.quest_status = lambda q: "complete" if q == 12 else "none"
+        for line in ("quest-list 32972", "quest-offer 32972 12", "accept 32972 13",
+                     "turnin 32972 12", "turnin-go 32972 12", "accept-go 32972 13"):
+            with self.subTest(line=line), self.assertRaises(cli.session.GameplayStopped) as exc:
+                cli.run_verb(self.world, None, line + " guid=9 wait=0", strict=True)
+            self.assertIn("guid=9", exc.exception.details["reason"])
+            self.assertIsNone(self.world._action_deadline)
+        self.play.walk_to.assert_not_called()
+
     def test_gossip_rejects_malformed_options_before_approaching(self):
         self.play.goto_object = Mock()
         for args in ("", "-1", "33 go=0", "33 guid=0", "33 guid=1 guid=2", "33 wai=0", "33 wait=nan"):
