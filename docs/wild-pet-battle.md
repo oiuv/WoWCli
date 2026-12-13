@@ -10,6 +10,7 @@ the account's existing Pet Journal loadout.
 | --- | --- |
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
 | `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
+| `pet-battle-log [N]` | Read recent [round effects](#read-the-battle-log) in order. |
 | `pet-battle-state` | Review the current round or the latest settlement in this session. |
 | `pet-battle-cast ABILITY_ID_OR_NAME` | Use a skill by ID or its full name on your front pet. |
 | `pet-battle-pass` | Keep the active pet in front and skip its action. An opponent can still deal damage. |
@@ -97,6 +98,38 @@ Reading the snapshot consumes no turn and sends no battle request.
 The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
+
+## Read the battle log
+
+```text
+pet-battle-log
+pet-battle-log 1
+pet-battle-log 20
+```
+
+`pet_battle_log` returns the latest three resolved rounds by default,
+oldest first. It keeps up to 20 rounds of the current or last battle
+until the next battle opens or you disconnect. The first round of
+actions is round 1. A fresh battle has no resolved actions yet.
+
+Each `pet_battle_round` event lists effects in server order. Slot numbers
+match `pet-battle-state`. A negative `health_change` means health lost.
+Use `tags` to check for a miss, critical hit or type advantage. A single
+move can have multiple effects. Use the trap target's `caught` field for
+an individual throw and the final result for the capture count.
+
+The effect ID comes from the server. To identify the skill, WoWCli
+follows `BattlePetAbilityEffect.db2` through `BattlePetAbilityTurn.db2`
+to `BattlePetAbility.db2`. Missing data leaves unknown IDs or names null.
+The snapshot also reports current `speed` and `power` from the opening
+packet and subsequent stat updates.
+
+On an isolated build 18414 realm, Rake reduced a Small Frog's health
+from 199 to 160. Healing Wave restored it to 199 in the same round.
+The log showed both changes. The fourth round included a failed throw
+and the fifth a successful one. The final result and journal confirmed
+one new frog. A separate Rabbit fight showed strong hits and a critical
+hit. The next encounter began with an empty log.
 
 ## Choose a move
 

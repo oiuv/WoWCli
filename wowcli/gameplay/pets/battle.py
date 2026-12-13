@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay.pets import battle_moves, battle_view
+from wowcli.gameplay.pets import battle_moves, battle_view, round_log
 from wowcli.gameplay.pets.battle_moves import REPLACE_FRONT, TRAP_READY
 from wowcli.session import emit_data
 
@@ -207,10 +207,14 @@ def _round_target_header(reader):
     has_target = not reader.read_bit()
     if kind == 3:  # Health update
         fields.append(not reader.read_bit())
+    elif kind == 1:
+        fields.reverse()  # Masks are value, state ID. The payload sends ID first.
+    elif kind == 7:
+        fields[2], fields[3] = fields[3], fields[2]  # Current turn before ability ID.
     return kind, has_target, fields
 
 
-def decode_round(reader):
+def decode_round(reader, *, trace=None):
     trap, flags = reader.read_u8(), reader.read_u8()
     reader.read_u16()  # Player timer
     reader.read_u32()  # Opponent trap status, input flags, and timer
@@ -236,12 +240,11 @@ def decode_round(reader):
 
     health, swaps = {}, []
     for ability_effect, effect_type, auxiliary, targets, source, turn, depth, effect_flags in effects:
-        if effect_flags:
-            reader.read_u16()
+        tags = reader.read_u16() if effect_flags else 0
         if auxiliary:
             reader.read_u16()
-        if ability_effect:
-            reader.read_u32()
+        effect_id = reader.read_u32() if ability_effect else None
+        details = []
         for kind, has_target, fields in targets:
             index = reader.read_u8() if has_target else None
             # Ability-change, trigger, and emote updates write reserved values.
@@ -249,14 +252,17 @@ def decode_round(reader):
             values = [reader.read_u32() for _ in range(reserved)] if reserved else [
                 reader.read_u32() if present else 0 for present in fields
             ]
+            details.append((kind, index, values))
             if index is not None and kind == 3:
                 health[index] = values[0]
             if index is not None and kind == 1 and values == [1, 1]:
                 health[index] = 0
-        effect = reader.read_u8() if effect_type else None
+        effect = reader.read_u8() if effect_type else 0
         if turn:
             reader.read_u16()
         source_index = reader.read_u8() if source else None
+        if trace is not None:
+            trace.append((effect, source_index, effect_id, tags, details))
         if effect == 4 and source_index is not None:
             swaps.append(source_index)
         if depth:
@@ -276,6 +282,7 @@ def decode_final(reader):
 class WildBattle:
     def __init__(self):
         self.packets = {}
+        self.log = round_log.BattleLog()
         self.pets = {}
         self.fronts = []
         self.round = 0
@@ -305,9 +312,11 @@ class WildBattle:
 
     def _update(self, world, reader, op):
         if op == ROUND_RESULT:
-            last, self.trap, self.flags, health, swaps, cooldowns = decode_round(reader)
+            trace = []
+            last, self.trap, self.flags, health, swaps, cooldowns = decode_round(reader, trace=trace)
             if any(slot not in self.pets for slot in (*health, *swaps)):
                 raise ValueError("unknown pet in round result")
+            self.log.record(world, self, last, trace)
             self.round = last + 1
             for index, value in health.items():
                 self.pets[index]["health"] = value
@@ -363,6 +372,7 @@ class WildBattle:
             response.read_bit()
             raise ValueError("wild pet battle refused by server (code %d)" % response.read_u8())
         pets, self.fronts, self.round, self.wild_guid = decode_initial(reader(body))
+        self.log.rounds.clear()
         self.result, self.error, self.winner, self.captured = None, None, None, 0
         self.pets = {pet["index"]: pet for pet in pets}
         if any(index not in self.pets for index in self.fronts):

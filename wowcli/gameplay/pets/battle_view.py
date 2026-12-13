@@ -27,7 +27,8 @@ def snapshot(world):
                       "cooldown": skill["cooldown"], "lockdown": skill["lockdown"]}
                      for skill in pet["abilities"]]
         pets.append(dict(_identity(pet), front=index in game.fronts, level=pet["level"], xp=pet["xp"],
-                         health=pet["health"], max_health=pet["max_health"], abilities=abilities))
+                         health=pet["health"], max_health=pet["max_health"], power=pet.get("power"),
+                         speed=pet.get("speed"), abilities=abilities))
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
             "round": game.round, "input_flags": game.flags,
             "must_replace": bool(game.flags & battle_moves.REPLACE_FRONT),

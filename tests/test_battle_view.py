@@ -34,7 +34,8 @@ class PetBattleViewTests(unittest.TestCase):
     def setUp(self):
         self.game = game = battle.WildBattle()
         self.world = SimpleNamespace(wild_battle=game, emit=Mock(), send_packet=Mock(),
-                                     client_catalog=SimpleNamespace(battle_pet_ability_names={429: "Claw"}))
+                                     client_catalog=SimpleNamespace(battle_pet_ability_names={429: "Claw"},
+                                                                    battle_pet_effect_abilities={710: 429}))
         game.active = True
         game.round = 1
         game.wild_guid = 2**63 + 8

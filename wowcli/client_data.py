@@ -90,6 +90,8 @@ LINKED_TABLES = {
     "enchantment-scaling": "gtSpellScaling.dbc",
     "pet-species-ability": "BattlePetSpeciesXAbility.db2",
     "pet-ability": "BattlePetAbility.db2",
+    "pet-ability-turn": "BattlePetAbilityTurn.db2",
+    "pet-ability-effect": "BattlePetAbilityEffect.db2",
     "item-to-pet": "ItemToBattlePet.db2",
 }
 MOUNT_SKILL = 777
@@ -1294,6 +1296,19 @@ class ClientCatalog:
             options.append((ability, required))
             options.sort(key=lambda option: option[1])
         return species
+
+    @cached_property
+    def battle_pet_effect_abilities(self):
+        turns, _ = self._table("pet-ability-turn")
+        effects, _ = self._table("pet-ability-effect")
+        if turns.fields != 6 or effects.fields != 12:
+            raise ValueError("expected the 18414 pet ability turn and effect tables")
+        result = {}
+        for effect_id, row in effects.records.items():
+            turn = turns.records.get(effects.number(row, 1))
+            if turn is not None:
+                result[effect_id] = turns.number(turn, 1)
+        return result
 
     @cached_property
     def battle_pet_ability_names(self):

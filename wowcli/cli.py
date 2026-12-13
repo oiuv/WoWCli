@@ -4681,6 +4681,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         fields = (UF_PLAYER_BYTES_2, UF_PLAYER_INV_SLOTS, UF_CONTAINER_NUM_SLOTS)
         bank.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest, fields)
         return
+    if verb == "pet-battle-log":
+        session.emit_data(w, "pet_battle_log", w.wild_battle.log.recent(w.wild_battle, rest))
+        return
     if verb == "pet-battle-state":
         if rest:
             raise ValueError("usage: pet-battle-state")
