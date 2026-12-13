@@ -293,7 +293,7 @@ blocked the stale order. A regular purchase delivered five waters for
   requirements when `ItemExtendedCost.db2` is available. A stock value of
   `-1` means unlimited stock. Inspect a record offline with
   `python -m wowcli data lookup item-extended-cost 3934`.
-- `buy NPC_ENTRY ITEM_ID [slot=N] [count=N] [revision=N]` buys the number of individual
+- `buy NPC_ENTRY ITEM_ID [slot=N] [count=N] [revision=N] [preview=1]` buys the number of individual
   items specified by `count`, which defaults to one. The listed price is for
   the displayed bundle. Choose a whole number of bundles for extended prices.
   Use `slot=N` if the same item has multiple offers. The `vendor_buy` event
@@ -377,6 +377,34 @@ stacks (20 and 4) worth 144 copper. The player sold both, kept Linen Cloth
 and the claws, then bought the two stacks back for the same amount.
 Separate entry and exclusion checks sold and recovered three claws and four
 pieces of cloth. Final counts and the copper balance matched the initial state.
+
+## Preview a purchase
+
+```text
+vendor-list 295
+buy 295 159 count=5 preview=1
+```
+
+Open the shop first. A preview checks the current page, asks for item
+data if needed and keeps the character in place. It sends no purchase,
+attack or resurrection request. `vendor_buy` reports the requested number
+of items, displayed bundle price, estimated total in copper, stock,
+trade-ins, currency costs and [remaining bag capacity](bags.md).
+
+If the result is `blocked`, read `reason` and `problems` when supplied.
+Otherwise inspect the price and any eligibility requirements, then run
+the returned `buy_command` to order from that specific page. The realm
+checks eligibility, stock and funds again. The listed price rounds one
+bundle after discounts. Partial and multiple bundles can round differently
+at checkout. Use `spent_copper` on the actual transaction for the debit.
+
+On the isolated realm, a warrior with 30 copper previewed ten waters and
+saw insufficient funds. The suggested command for five charged the
+predicted 23 copper and added five waters. A second warrior with no free
+slots could add 19 items to a stack of one. The previews for 20 items
+and for a new stack both reported `inventory_full`, leaving 460 copper
+untouched. A Timeless Isle offer required 10,000 coins against a balance
+of 1,000 and returned `insufficient_payment`.
 
 ## Live check
 

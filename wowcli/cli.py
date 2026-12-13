@@ -9463,6 +9463,10 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
             session.emit_data(w, "goto_result", result)
             return True
     order = vendor_purchase.parse(args, pos, kv) if verb == "buy" else None
+    if order and order.preview:
+        result = vendor_purchase.preview(w, BitWriter, order, UF_UNIT_NPC_FLAGS, UF_PLAYER_INV_SLOTS)
+        session.emit_data(w, "vendor_buy", result)
+        return True
     sale = vendor_sales.parse(args, pos, kv) if verb == "sell" else None
     gear = gear_up.parse(args, kv) if verb == "gear-up" else None
     preview = bool((sale and sale.preview) or (gear and gear.preview))

@@ -163,6 +163,33 @@ def spending_result(world, snapshot, bundles):
     return {"spent_materials": materials, "spent_currencies": currencies, "cost_verified": verified}
 
 
+def currency_balance(wallet, cid):
+    # After a full login snapshot an absent currency has not been earned.
+    # A cap-only row, by contrast, does not give us a starting balance.
+    if cid not in wallet.currencies and wallet.received:
+        return 0
+    return wallet.observation(cid)[0]
+
+
+def payment_preview(world, price, bundles):
+    result = {}
+    items, currencies = spending_snapshot(world, price)
+    result["materials"] = [{"id": item, "name": name, "need": cost * bundles, "have": have}
+                           for item, (cost, have, name) in items.items()]
+    result["currencies"] = []
+    for key, (raw, _, _, scale, name) in currencies.items():
+        if not scale:
+            return dict(result, reason="missing_currency_data")
+        result["currencies"].append({"id": key, "name": name, "need": raw * bundles / scale,
+                                     "have": currency_balance(world.currency_wallet, key)})
+    for cost in result["materials"] + result["currencies"]:
+        if cost["have"] is None:
+            return dict(result, reason="balance_unknown")
+        if cost["have"] < cost["need"]:
+            return dict(result, reason="insufficient_payment")
+    return result
+
+
 def purchase_failure(world, vendor_guid, entry):
     return _matching_failure(world, BUY_FAILED, vendor_guid, entry) or _inventory_error(world)
 

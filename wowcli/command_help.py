@@ -109,7 +109,7 @@ COMMAND_HELP = {
                           'gossip-choose ID|text="TEXT" [revision=N] [code="TEXT"]',
                           "talk ENTRY [option=TEXT] [go=1] [guid=GUID] [wait=S] [timeout=S]",
                           "use-go ENTRY [guid=GUID] [loot=0|1] [quest=ID] [range=R] [wait=S] [timeout=S]"],
-    "Merchants": ["vendor-list [NPC_ENTRY]", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N] [revision=N]",
+    "Merchants": ["vendor-list [NPC_ENTRY]", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N] [revision=N] [preview=1]",
                   "vendor-exchange CURRENCY_ID [bundles=N] [slot=N] [revision=N confirm=1]",
                   "vendor-sell NPC_ENTRY BAG SLOT COUNT", "vendor-buyback-list NPC_ENTRY",
                   "vendor-buyback NPC_ENTRY SLOT", "vendor-refund ITEM_GUID [confirm=1]",

@@ -25,21 +25,13 @@ def _parse(args):
     return int(args[0]), options
 
 
-def _balance(wallet, cid):
-    # After a full login snapshot an absent currency has not been earned.
-    # A cap-only row, by contrast, does not give us a starting balance.
-    if cid not in wallet.currencies and wallet.received:
-        return 0
-    return wallet.observation(cid)[0]
-
-
 def _quote(world, offer, bundles):
     wallet = world.currency_wallet
     cid = offer["entry"]
     target = merchant.client_record(world, "currency", cid)
     price = merchant.extended_price(world, offer["extended_cost"])
     count = offer["bundle_count"] * bundles
-    before = _balance(wallet, cid)
+    before = merchant.currency_balance(wallet, cid)
     result = {"currency": cid, "name": target.get("name"), "slot": offer["slot"], "bundles": bundles,
               "balance_before": before, "raw_count": count, "extended_cost": offer["extended_cost"],
               "cost": price, "request_sent": False}
@@ -67,21 +59,7 @@ def _quote(world, offer, bundles):
     if not (price["items"] or price["currencies"]):
         return dict(result, reason="missing_cost")
 
-    items, currencies = merchant.spending_snapshot(world, price)
-    result["materials"] = [{"id": item, "name": name, "need": cost * bundles, "have": have}
-                           for item, (cost, have, name) in items.items()]
-    result["currencies"] = []
-    for key, (raw, _, _, scale, name) in currencies.items():
-        if not scale:
-            return dict(result, reason="missing_currency_data")
-        result["currencies"].append({"id": key, "name": name, "need": raw * bundles / scale,
-                                     "have": _balance(wallet, key)})
-    for cost in result["materials"] + result["currencies"]:
-        if cost["have"] is None:
-            return dict(result, reason="balance_unknown")
-        if cost["have"] < cost["need"]:
-            return dict(result, reason="insufficient_payment")
-    return result
+    return dict(result, **merchant.payment_preview(world, price, bundles))
 
 
 def _submit(world, npc, result):
@@ -110,7 +88,7 @@ def _submit(world, npc, result):
         return merchant.purchase_failure(world, npc.guid, cid)
 
     world.play._wait(lambda: failure() or (credited() and paid()["cost_verified"]), 5.0)
-    balance = _balance(wallet, cid)
+    balance = merchant.currency_balance(wallet, cid)
     error, payment = failure(), paid()
     status = "rejected" if error else "exchanged" if credited() and payment["cost_verified"] else "unconfirmed"
     return dict(result, request_sent=True, status=status, balance_after=balance,

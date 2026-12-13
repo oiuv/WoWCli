@@ -94,6 +94,10 @@ def execute(world, writer, first_slot, args):
     count = int(args[1][6:]) if len(args) == 2 else 1
     if not 0 < entry <= 0xFFFFFFFF or not 0 < count <= 0xFFFFFFFF:
         raise ValueError("bag-space requires a positive item ID and count")
+    emit_data(world, "bag_space", estimate(world, writer, first_slot, entry, count))
+
+
+def estimate(world, writer, first_slot, entry, count):
     player = world.play
     if player.me() is None:
         raise ValueError("wait for the character")
@@ -116,8 +120,8 @@ def execute(world, writer, first_slot, args):
         reason = None if fits else reason or "inventory_full"
     else:
         room, fits, reason = None, None, "limit_unknown" if unknown else "space_unknown"
-    emit_data(world, "bag_space", {
+    return {
         "entry": entry, "name": template.name, "requested_count": count, "bag_family": template.bag_family,
         "carried_count": sum(n for _, _, _, item, n in carried if item == entry),
         "additional_capacity": room, "fits": fits, "reason": reason, "limits": limits, **space,
-    })
+    }

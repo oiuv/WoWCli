@@ -589,7 +589,7 @@ its last position, so a later verb for the same entry walks back there.
 | `enchant-vellum SPELL_ID VELLUM_GUID` | Craft an enchantment scroll from a learned recipe. [Equipment enchantments](docs/enchantments.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
 | `vendor-list [VENDOR]` | Read the selected [shop page](docs/npc-services.md#merchants) or open a vendor’s default list. |
-| `buy VENDOR ITEM [slot=N] [count=N] [revision=N]` | Buy the specified number of items and read the observed cost and quantity from `vendor_buy`. |
+| `buy VENDOR ITEM [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/npc-services.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
 | `vendor-refund ITEM_GUID [confirm=1]` | Preview the refund window and original cost, then [return the purchase](docs/npc-services.md#return-an-extended-cost-purchase) and check the refund. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
 | `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/npc-services.md#merchants) |
