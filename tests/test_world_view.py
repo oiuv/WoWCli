@@ -8,7 +8,7 @@ from wowcli.cli import (BitWriter, MV_SEQ_PLAYER_MOVE, MvReader, PlayState, SMSG
                         build_movement_body, mv_read_create_movement)
 from wowcli.transport_data import Dock, PathNode, Route
 from wowcli.gameplay.social import Contacts
-from wowcli.gameplay.world_view import UnitFields, nearby
+from wowcli.gameplay.world_view import UnitFields, execute, nearby
 
 
 class WorldViewTests(unittest.TestCase):
@@ -29,6 +29,46 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(result["objects"][0]["name"], "Sample")
         self.assertEqual(result["objects"][0]["vehicle_id"], 509)
         creature.assert_called_once_with(world, 300)
+
+    def test_aura_filter_precedes_limit_and_distinguishes_missing_from_unknown(self):
+        def unit(guid, kind="unit"):
+            return SimpleNamespace(guid=guid, entry=300, kind=kind, position=lambda: (guid, 0, 0),
+                                   vehicle_id=None, fields={}, health=20, max_health=20, alive=lambda: True)
+
+        def snapshot(guid):
+            row = {"spell_id": 17743 if guid in (3, 4) else 55, "caster_guid": str(guid), "flags": 2}
+            return {"aura_baseline_received": guid in (2, 4), "auras": [row]}
+
+        fields = UnitFields(1, 2, 3)
+        combat = Mock()
+        combat.snapshot.side_effect = snapshot
+        catalog = Mock()
+        catalog.lookup.return_value = {"name": "Sleep"}
+        catalog.spell_dispel_type.return_value = 0
+        objects = {guid: unit(guid) for guid in (1, 2, 3, 4, 12)}
+        objects[5] = unit(5, "go")
+        world = SimpleNamespace(play=SimpleNamespace(objs=objects, combat=combat), client_catalog=catalog,
+                                char_guid=99, pos=(0, 0, 0), map_id=0, group_members={},
+                                quest_discovery=SimpleNamespace(creature=Mock(return_value={})))
+        result = nearby(world, fields, 10, aura=17743, limit=1)
+        self.assertEqual(result["matched"], 2)
+        self.assertEqual(result["aura_filter"], {"spell_id": 17743, "without": False, "unknown": 1})
+        self.assertEqual(result["objects"][0]["guid"], "3")
+        self.assertFalse(result["objects"][0]["aura_baseline_received"])
+        self.assertEqual(result["objects"][0]["matching_auras"][0]["name"], "Sleep")
+        self.assertEqual(combat.snapshot.call_count, 4)
+        catalog.lookup.assert_called_once_with("spell", 17743)
+        result = nearby(world, fields, 10, aura=17743, without=True)
+        self.assertEqual([obj["guid"] for obj in result["objects"]], ["2"])
+        self.assertEqual(result["aura_filter"], {"spell_id": 17743, "without": True, "unknown": 1})
+        self.assertEqual(result["objects"][0]["matching_auras"], [])
+
+    def test_reject_inapplicable_or_ambiguous_aura_filters(self):
+        for options in ({"aura": "0"}, {"without-aura": "-1"}, {"aura": "4294967296"},
+                        {"aura": "1", "without-aura": "2"}, {"kind": "go", "aura": "1"},
+                        {"kind": "area-trigger", "without-aura": "2"}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                execute(None, None, [], options)
 
     def test_player_names_are_resolved_only_for_visible_results_and_cached_across_scans(self):
         objects = {}

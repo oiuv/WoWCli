@@ -72,6 +72,32 @@ missing player names only for the selected rows. A later `nearby` scan
 reuses cached names. When a name is unavailable, `name` stays null.
 Use the character's `guid` for commands that accept it.
 
+## Find a unit by aura
+
+```text
+nearby 95 kind=unit entry=10556 aura=17743 limit=1
+nearby 40 kind=player without-aura=6673
+```
+
+The first command finds the nearest visible sleeping peon. Use its
+`position` to approach it and its `guid` to select the same individual.
+For [Lazy Peons](../quest-discovery.md#check-an-item-received-on-acceptance)
+use `quest-use 25134 @target` within range. The second command finds nearby
+players known to lack Battle Shout.
+
+Filtering runs before `limit`. The `matched` count covers all matching
+units in range. Each selected row includes `matching_auras` and
+`aura_baseline_received`. An observed spell is enough to match `aura`.
+For `without-aura`, WoWCli needs a full list followed by any updates.
+The realm sometimes omits an empty list. Units without a known answer
+are counted under `aura_filter.unknown` and excluded from both searches.
+
+On the local realm the first scan found one sleeper 86.4 yards away
+among three visible peons. The quest item hit that GUID, the objective
+advanced to 1/4 and the next scan found no sleepers. A separate scan
+found Battle Shout on one of two nearby players. The other matched
+`without-aura=6673`.
+
 ## Convert a guide's coordinates
 
 - `map-zones` lists charted zones on the current physical map.
