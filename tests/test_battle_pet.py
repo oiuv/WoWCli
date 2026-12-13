@@ -52,6 +52,7 @@ class BattlePetJournalTests(unittest.TestCase):
     def test_quality_labels_preserve_journal_values_in_both_formats(self):
         for command in ("pet-lineup", "pet-journal"):
             world = Mock(battle_pet_journal_lock="acquired")
+            world.client_catalog.battle_pet_species_families = {}
             records = decode_journal(ByteReader(POPULATED_JOURNAL))
             with patch.object(journal, "read", return_value=records):
                 journal.execute(world, ByteReader, None, command, [])
@@ -60,6 +61,42 @@ class BattlePetJournalTests(unittest.TestCase):
             else:
                 pets = [call.kwargs for call in world.emit.call_args_list if call.args == ("battle_pet",)]
             self.assertEqual([(row["quality"], row["quality_name"]) for row in pets], [(3, "rare"), (0, "poor")])
+
+    def test_lineup_uses_named_or_numeric_filters_and_keeps_all_slots(self):
+        world = Mock(battle_pet_journal_lock="acquired")
+        world.client_catalog.battle_pet_species_families = {328: 4, 456: 2}
+        world.quest_discovery.creature.return_value = {"name": "Rabbit"}
+        pets, slots = decode_journal(ByteReader(POPULATED_JOURNAL))
+        pets[0]["flags"] |= 1
+        pets.append(dict(pets[0], pet_id=45, flags=0))
+
+        def lineup(*args):
+            with patch.object(journal, "read", return_value=(pets, slots)):
+                journal.execute(world, ByteReader, None, "pet-lineup", args)
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        row = lineup("quality=Rare", "family=critter", "species=328", "favorite=1", "equipped=1")
+        self.assertEqual((row["total"], row["matched"], len(row["slots"])), (3, 1, 3))
+        self.assertEqual(row["pets"][0]["slot"], 1)
+        self.assertTrue(row["pets"][0]["favorite"])
+        self.assertEqual(row["pets"][0]["family_name"], "critter")
+        self.assertFalse(lineup("family=2", "equipped=1")["pets"])
+        self.assertEqual(lineup("quality=3", "equipped=0")["pets"][0]["pet_id"], "45")
+        world.quest_discovery.creature.assert_not_called()
+        limited = lineup("species=328", "limit=1")
+        self.assertEqual((limited["matched"], limited["pets"][0]["pet_id"]), (2, "45"))
+        named = lineup("species=328", "names=1")
+        self.assertEqual([pet["name"] for pet in named["pets"]], ["Rabbit", "Rabbit"])
+        self.assertEqual(named["pets"][0]["nickname"], "\u84dd")
+        world.quest_discovery.creature.assert_called_once_with(world, 54320)
+
+    def test_reject_bad_lineup_options_before_query(self):
+        world = Mock()
+        for args in (["family=10"], ["quality=purple"], ["favorite=2"], ["equipped="],
+                     ["names=yes"], ["limit=0"], ["species=-2"], ["quality=2", "quality=3"]):
+            with self.assertRaises(ValueError):
+                journal.execute(world, ByteReader, None, "pet-lineup", args)
+        world.send_packet.assert_not_called()
 
     def test_lock_notices_are_scoped_to_the_character(self):
         with patch("wowcli.cli.socket.create_connection"):

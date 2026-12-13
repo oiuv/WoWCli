@@ -4,7 +4,7 @@ import shlex
 import struct
 
 from wowcli.gameplay import item_use
-from wowcli.gameplay.pets import families, journal
+from wowcli.gameplay.pets import families, journal, lineup
 from wowcli.session import emit_data
 
 
@@ -23,7 +23,6 @@ USAGE = {
 }
 COMMANDS = USAGE.keys()
 RENAME, SET_FLAGS, SUMMON, CAGE, RELEASE = 0x1887, 0x17AC, 0x1896, 0x1561, 0x18B6
-FAVORITE = 0x01
 RELEASABLE, NOT_CAGEABLE = 0x08, 0x10
 CAGE_ITEM = 82800
 
@@ -219,7 +218,7 @@ def _edit(world, reader, pack, writer, pet, verb, value):
         if verb == "pet-favorite":
             if value not in {"on", "off"}:
                 raise ValueError("usage: pet-favorite PET_ID on|off")
-            flag, enabled = FAVORITE, value == "on"
+            flag, enabled = lineup.FAVORITE, value == "on"
             result = {"favorite": enabled}
         else:
             ability = int(value)

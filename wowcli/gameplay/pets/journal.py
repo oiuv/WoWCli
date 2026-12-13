@@ -3,6 +3,7 @@
 import json
 import struct
 
+from wowcli.gameplay.pets import lineup
 from wowcli.gameplay.pets.capture import quality_name
 from wowcli.session import emit_data
 
@@ -181,16 +182,12 @@ def execute(w, reader, pack, verb, rest):
         if len(rest) != 2:
             raise ValueError("usage: pet-equip SLOT PET_ID")
         emit_data(w, "pet_equipped", _equip(w, reader, pack, int(rest[0]), int(rest[1], 0)))
+    elif verb == "pet-lineup":
+        selection = lineup.options(rest)
+        pets, slots = read(w, reader)
+        emit_data(w, "pet_lineup", lineup.snapshot(w, pets, slots, selection))
     elif rest:
         raise ValueError(f"{verb} does not take arguments")
-    elif verb == "pet-lineup":
-        pets, slots = read(w, reader)
-        emit_data(w, "pet_lineup", {
-            "journal_lock": w.battle_pet_journal_lock,
-            "pets": [dict(pet, pet_id=str(pet["pet_id"]), quality_name=quality_name(pet["quality"]))
-                     for pet in pets],
-            "slots": [dict(slot, pet_id=str(slot["pet_id"])) for slot in slots],
-        })
     else:
         pets, slots = read(w, reader)
         w.emit("battle_pet_journal", status="ok", pets=len(pets), slots=len(slots),

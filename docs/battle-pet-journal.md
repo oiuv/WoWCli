@@ -10,6 +10,32 @@ python -m wowcli --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --st
 
 Set `MOP_PASSWORD` in the current process as described in the [connection settings](../README.md#pointing-it-at-a-server).
 
+## Find a pet in your journal
+
+```text
+pet-lineup equipped=1 names=1
+pet-lineup family=flying quality=rare
+pet-lineup species=379 favorite=1
+pet-lineup family=critter equipped=0 limit=5
+```
+
+Filters combine. Use `species` for a species ID, `equipped` and `favorite`
+with 1 or 0, and `family` and `quality` with a name or number. For example,
+`quality=3` selects rare pets. Family data comes from `BattlePetSpecies.db2`.
+Use `names=1` to request creature names for the returned rows. Each pet's
+own `nickname` stays separate.
+
+`total` counts all journal entries and `matched` counts matches before
+`limit`. A limit takes the lowest matching journal IDs first. The three
+loadout slots stay visible even if the filter excludes their occupants.
+
+In a ten-pet test journal, `equipped=1` returned the Bombay Cat and
+Cornish Rex Cat. Five unequipped critters matched, including three Rabbits
+and two Squirrels. Two rare Chickens matched both the named flying-family
+filter and `species=646 quality=3`. Marking one Squirrel as a favorite
+and removing that mark changed its filtered count from zero to one and
+back to zero.
+
 ## Change the battle lineup
 
 `pet-lineup` and `pet-journal` report the latest `journal_lock` notice for
