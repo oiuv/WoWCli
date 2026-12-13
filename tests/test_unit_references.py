@@ -56,6 +56,27 @@ class ReferenceTests(unittest.TestCase):
         self.world.cast.assert_not_called()
         self.world.casts.execute.assert_not_called()
 
+    def test_focus_does_not_follow_a_change_of_selection(self):
+        w = self.world
+        w.pos, w.social = None, Mock()
+        w.social.names = {w.leader_guid: "Seryne"}
+        self.run_command("focus @target")
+        self.select(w.char_guid, self.pet)
+        self.run_command("cast 111 @focus")
+        w.cast.assert_called_once_with(111, w.leader_guid)
+        self.run_command("cast 112 @focustarget")
+        w.cast.assert_called_with(112, self.npc)
+        self.select(w.leader_guid, self.pet)
+        self.run_command("cast 113 @focustarget")
+        w.cast.assert_called_with(113, self.pet)
+        w.play.objs.pop(w.leader_guid)
+        with self.assertRaisesRegex(ValueError, "@focus"):
+            self.run_command("cast 114 @focus")
+        self.run_command("focus clear")
+        with self.assertRaisesRegex(ValueError, "@focustarget"):
+            self.run_command("cast 115 @focustarget")
+        self.assertEqual(w.cast.call_count, 3)
+
     def test_lookup_lists_only_commands_accepting_unit_references(self):
         reply = command_help.lookup(["@target"])
         verbs = {row.split()[0] for rows in reply["commands"].values() for row in rows}

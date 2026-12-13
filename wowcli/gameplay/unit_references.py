@@ -4,11 +4,13 @@ REFERENCES = {
     "@self": "your character",
     "@target": "your current target",
     "@targettarget": "the unit selected by your target",
+    "@focus": "your saved focus",
+    "@focustarget": "the unit selected by your focus",
     "@leader": "the active group leader",
     "@pet": "your summoned pet",
 }
 # The value identifies the positional argument that accepts a unit GUID.
-COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "face-target": 0, "combat-state": 0,
+COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "face-target": 0, "combat-state": 0,
             "attack": 0, "cast": 1, "cast-confirm": 1, "action-cast": 1}
 
 
@@ -21,6 +23,9 @@ def _resolve(world, target_field, summon_field, key):
 
     if key == "@leader":
         return visible(world.leader_guid).guid
+    if key in ("@focus", "@focustarget"):
+        focus = visible(world.unit_focus_guid)
+        return visible(focus.u64(target_field)).guid if key == "@focustarget" else focus.guid
     me = visible(world.char_guid)
     if key == "@self":
         return me.guid

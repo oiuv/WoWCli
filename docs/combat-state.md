@@ -294,6 +294,8 @@ cast-confirm 19750 @target
 | `@self` | Your character |
 | `@target` | Your selected unit |
 | `@targettarget` | The unit your target has selected |
+| `@focus` | Your [saved unit](group.md#keep-a-focus) |
+| `@focustarget` | The unit your focus has selected |
 | `@leader` | Your active group leader |
 | `@pet` | Your summoned pet |
 
@@ -301,7 +303,7 @@ Run `help @target` to list the commands that accept these references.
 Each command resolves its unit from current observations. If the unit
 is outside your view or missing, the command stops before sending a
 request. If you need to keep acting on one particular unit even after
-a target change, use its GUID.
+a target change, use `focus @target` or its GUID.
 
 ## Confirm a cast
 

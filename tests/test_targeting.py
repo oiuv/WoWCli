@@ -1,7 +1,8 @@
 import json
+import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.gameplay import targeting
@@ -58,6 +59,47 @@ class TargetingTests(unittest.TestCase):
         self.assertEqual(self.run_command("target-state 5")["target"], {"guid": "123", "visible": False})
         self.assertEqual(self.run_command("target-state")["target"]["guid"], str(ALLY))
         self.world.set_selection.assert_not_called()
+
+    def test_focus_tracks_one_unit_without_changing_selection(self):
+        w = self.world
+        w.unit_focus_guid = None
+        w.party = SimpleNamespace(group={"members": [{"guid": str(ALLY), "name": "Gorvash"}]})
+        w.social.names.clear()
+        self.select(ME, ALLY)
+        self.select(ALLY, NPC)
+        self.assertEqual(self.run_command("focus"), {"status": "empty", "focus": None})
+        self.assertEqual(self.run_command("focus Gorvash")["status"], "set")
+        self.select(ME, NPC)
+        view = self.run_command("focus")
+        self.assertEqual(view["status"], "observed")
+        self.assertEqual(view["focus"]["guid"], str(ALLY))
+        self.assertEqual(view["focus"]["target_guid"], str(NPC))
+        self.assertEqual(view["focus"]["name"], "Gorvash")
+        self.assertEqual(self.run_command("target-state")["target"]["guid"], str(NPC))
+        w.play.objs[12345] = cli.TrackedObject(12345, 5)
+        w.harness_guid = {"go": 12345}
+        for arg, reason in (("Missing", "unknown_target"), ("7", "not_visible"), ("go", "not_a_unit")):
+            view = self.run_command("focus " + arg)
+            self.assertEqual(view["status"], reason)
+            self.assertEqual(view["focus"]["guid"], str(ALLY))
+        w.play.objs.pop(ALLY)
+        self.assertEqual(self.run_command("focus"), {"status": "not_visible",
+                                                    "focus": {"guid": str(ALLY), "visible": False}})
+        self.assertEqual(self.run_command("focus clear"), {"status": "cleared", "focus": None})
+        with self.assertRaisesRegex(ValueError, "focus"):
+            self.run_command("focus 3 5")
+        w.set_selection.assert_not_called()
+
+    def test_focus_does_not_cross_maps_or_characters(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        world.send_packet, world.emit = Mock(), Mock()
+        world.unit_focus_guid = NPC
+        world.auto(cli.SMSG_NEW_WORLD, struct.pack("<fIfff", 4, 1, 0, 0, 0))
+        self.assertIsNone(world.unit_focus_guid)
+        world.unit_focus_guid = ALLY
+        world.reset_character_state()
+        self.assertIsNone(world.unit_focus_guid)
 
     def test_confirmation_uses_the_local_selection_field(self):
         self.select(ALLY, NPC)

@@ -67,6 +67,37 @@ the same NPC using both forms of `assist`. After the first member cleared
 their target, the second kept the NPC selected and received `no_target`.
 Both stayed out of combat.
 
+## Keep a focus
+
+Save a teammate while you select someone else. For example, a paladin
+who knows Flash of Light can keep healing the same warrior while
+watching the warrior's selection.
+
+```text
+target Neryth
+focus @target
+target self
+focus
+target-state @focus
+cast-confirm 19750 @focus
+focus clear
+```
+
+Use `focus NAME_OR_GUID` to set a visible unit directly. `focus` reads it
+without changing your selection. `@focustarget` follows that unit's
+current target. Check `help @focus` for compatible commands.
+
+The client stores one GUID locally. If a new choice fails, `focus_state`
+keeps the previous focus. Check for `status=set` before acting on a new
+choice. When the unit leaves view, `focus` reports `not_visible` and
+references cannot be used until it returns. A world transfer or a new
+login clears the focus. The spell camera used by
+[`nearby ... from=focus`](travel/locations.md#scout-with-a-spell) is independent.
+
+On a build 18414 test realm, a paladin kept herself selected and healed
+the warrior with `@focus`. Healing `@focustarget` first hit the paladin,
+then the warrior after he changed his selection.
+
 ## Refresh the roster and mark targets
 
 ```text

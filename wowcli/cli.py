@@ -1160,6 +1160,7 @@ class WorldClient:
         self.orientation = 0.0
         self.in_bg_map = False
         self.char_guid = None
+        self.unit_focus_guid = None
         self.char_name = None
         self.char_race = None
         self.language = LANG_COMMON
@@ -2000,6 +2001,7 @@ class WorldClient:
             log("transfer pending (teleport), map=%s" %
                 (struct.unpack("<I", body[1:5])[0] if len(body) >= 5 else "?"))
         elif op == SMSG_NEW_WORLD:
+            self.unit_focus_guid = None
             self.play.reset_area_triggers()
             self.instance_encounters.reset()
             self.instance_progress.flush_history(self)

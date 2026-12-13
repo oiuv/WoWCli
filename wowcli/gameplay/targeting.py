@@ -5,7 +5,7 @@ import math
 from wowcli.session import emit_data
 
 
-COMMANDS = {"target", "target-state", "assist"}
+COMMANDS = {"target", "target-state", "assist", "focus"}
 
 
 def _resolve(world, token):
@@ -50,6 +50,9 @@ def _describe(world, field, guid):
                     target_guid=str(selected) if selected else None)
     if obj.kind == "player":
         info["name"] = world.char_name if guid == world.char_guid else world.social.names.get(guid)
+        if not info["name"] and world.party.group:
+            info["name"] = next((row["name"] for row in world.party.group["members"]
+                                 if row["guid"] == str(guid)), None)
     return info
 
 
@@ -83,7 +86,35 @@ def _select(world, field, guid):
     return dict(result, request_sent=True, status=status if confirmed else "unconfirmed")
 
 
+def _focus(world, field, args):
+    if not args:
+        guid = world.unit_focus_guid
+        status = "observed" if guid in world.play.objs else "not_visible"
+        if guid is None:
+            status = "empty"
+    elif args[0].casefold() in ("clear", "0"):
+        world.unit_focus_guid = None
+        status = "cleared"
+    else:
+        guid = _resolve(world, args[0])
+        if guid is None:
+            status = "unknown_target"
+        elif guid not in world.play.objs:
+            status = "not_visible"
+        elif _selection(world, field, guid) is None:
+            status = "not_a_unit"
+        else:
+            world.unit_focus_guid = guid
+            status = "set"
+    return {"status": status, "focus": _describe(world, field, world.unit_focus_guid)}
+
+
 def execute(world, field, command, args):
+    if command == "focus":
+        if len(args) > 1:
+            raise ValueError("usage: focus [NAME_OR_GUID|@target|clear]")
+        emit_data(world, "focus_state", _focus(world, field, args))
+        return
     if len(args) > 1 or (command == "target" and not args):
         raise ValueError("usage: target NAME_OR_GUID|self|clear | target-state [NAME_OR_GUID] | assist [NAME_OR_GUID]")
     if command == "target-state":
