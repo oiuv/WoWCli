@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from wowcli import cli
 from wowcli.client_data import ClientCatalog, ClientTable
-from wowcli.gameplay import spell_costs as costs
+from wowcli.gameplay import runes, spell_costs as costs
 
 
 def modifier(opcode, operation, *pairs):
@@ -106,6 +106,55 @@ class SpellCostTests(unittest.TestCase):
         self.assertEqual(self.query()["cost"], 2)
         self.update(costs.FLAT, (-2, 47))
         self.assertEqual(self.query()["status"], "ambiguous_modifiers")
+
+    def rune_spell(self, counts, gain=100):
+        self.play.char_class = 6
+        self.row[3], self.row[9] = 5, 0
+        self.put("spell-power", self.row)
+        self.put("spell", [35395, 0, 0, 0, 0, 241] + [0] * 8 + [42])
+        self.put("spell-rune-cost", [241, *counts, gain])
+
+    def test_rune_spell_uses_recharge_and_live_modifiers(self):
+        self.rune_spell([0, 0, 1, 0])
+        view = self.query()
+        self.assertEqual((view["resource"], view["cost"], view["base_runic_power_gain"]), ("runes", 1, 100))
+        self.assertEqual(view["rune_cost"]["frost"], 1)
+        self.assertIsNone(view["sufficient"])
+        self.update(costs.PERCENT, (0., 47))
+        free = self.query()
+        self.assertEqual((free["cost"], free["estimated_slots"], free["sufficient"]), (0, [], True))
+        self.update(costs.PERCENT, (1., 47))
+        self.play.on_packet(runes.CONVERT, bytes((3, 0)))
+        self.play.runes.observe_cast(self.world, {
+            "caster_guid": "1", "spell_id": 35395, "cast_sequence": 3,
+            "runes": {"before_mask": 47, "after_mask": 15, "readiness": [255, 255, 255, 255, 44, 0]},
+        })
+        self.play.runes.delays[4:] = [8000, 18000]
+        self.assertEqual(self.query()["estimated_slots"], [1])
+        self.play.runes.delays[0] = 2000
+        self.assertFalse(self.query()["sufficient"])
+        self.play.runes.delays[4] = 0
+        self.assertEqual(self.query()["estimated_slots"], [5])
+
+    def test_rune_cost_with_no_family_and_with_a_broken_reference(self):
+        self.rune_spell([0, 0, 1, 0], gain=0)
+        self.put("spell", [35395, 0, 0, 0, 0, 241] + [0] * 9)
+        self.assertEqual(self.query()["rune_cost"]["frost"], 1)
+        self.put("spell", [35395, 0, 0, 0, 0, 241] + [0] * 8 + [777])
+        self.assertIsNone(self.catalog.spell_power(35395, 6))
+
+    def test_death_rune_cannot_cover_two_costs(self):
+        self.rune_spell([0, 1, 1, 0], 200)
+        slots = [{"slot": 2, "type": "death", "estimated_remaining_ms": 0},
+                 {"slot": 3, "type": "unholy", "estimated_remaining_ms": None}]
+        required = (0, 1, 1, 0)
+        self.assertEqual(runes.allocation(slots, required), (None, None))
+        slots[1]["estimated_remaining_ms"] = 200
+        self.assertEqual(runes.allocation(slots, required), (False, None))
+        slots[1]["estimated_remaining_ms"] = 0
+        self.assertEqual(runes.allocation(slots, required), (True, [3, 2]))
+        self.assertEqual(runes.allocation(slots, (0, 0, 0, 1)), (True, [2]))
+        self.assertEqual(self.query()["base_runes"], dict(zip(runes.NAMES, required)))
 
     def test_invalid_packet_leaves_previous_modifiers_intact(self):
         self.update(costs.FLAT, (-10, 47))

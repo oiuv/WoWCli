@@ -3,6 +3,8 @@
 import math
 import struct
 
+from wowcli.client_data import RuneCost
+from wowcli.gameplay import runes
 from wowcli.session import emit_data
 
 
@@ -57,6 +59,29 @@ class SpellCosts:
                 self._data[key] = ("unsupported_cost" if row is None else None, row)
         return self._data[key]
 
+    def _modifiers(self, bits):
+        # A modifier may cover multiple bits. Never apply it twice or guess
+        # how different non-neutral totals overlap.
+        flat = {self.flat[i] for i in bits if self.flat.get(i, 0.) != 0.}
+        factors = {self.multipliers[i] for i in bits if self.multipliers.get(i, 1.) != 1.}
+        if len(flat) > 1 or len(factors) > 1:
+            return None
+        return next(iter(flat), 0.), next(iter(factors), 1.)
+
+    def _rune_estimate(self, world, result, row):
+        result.update(resource="runes", power_type=5, base_cost=sum(row.counts),
+                      base_runes=dict(zip(runes.NAMES, row.counts)), base_runic_power_gain=row.runic_power_gain)
+        modifiers = self._modifiers(row.flags)
+        if modifiers is None:
+            return dict(result, status="ambiguous_modifiers")
+        flat, factor = modifiers
+        counts = [max(0, int(_f32((value + int(flat)) * factor))) if value else 0 for value in row.counts]
+        view = world.play.runes.snapshot(world)
+        enough, chosen = runes.allocation(view["slots"], counts)
+        return dict(result, status="estimated", cost=sum(counts), rune_cost=dict(zip(runes.NAMES, counts)),
+                    flat=flat, multiplier=factor, sufficient=enough, estimated_slots=chosen,
+                    report_age_ms=view["age_ms"])
+
     def estimate(self, world, spell, unit_start):
         result = {"spell_id": spell}
         play = world.play
@@ -68,6 +93,8 @@ class SpellCosts:
         error, row = self._lookup(world, spell)
         if error:
             return dict(result, status=error)
+        if isinstance(row, RuneCost):
+            return self._rune_estimate(world, result, row)
         slot, power, fixed, percent, bits = row
         if power not in POWER_NAMES:
             return dict(result, status="unsupported_cost")
@@ -79,13 +106,10 @@ class SpellCosts:
             return dict(result, status="power_unavailable")
         base_cost = fixed + int(_f32(_f32(base * percent) / 100.))
         result["base_cost"] = base_cost
-        # A modifier may cover multiple bits. Never apply it twice or guess
-        # how different non-neutral totals overlap.
-        flat = {self.flat[i] for i in bits if self.flat.get(i, 0.) != 0.}
-        factors = {self.multipliers[i] for i in bits if self.multipliers.get(i, 1.) != 1.}
-        if len(flat) > 1 or len(factors) > 1:
+        modifiers = self._modifiers(bits)
+        if modifiers is None:
             return dict(result, status="ambiguous_modifiers")
-        delta, factor = next(iter(flat), 0.), next(iter(factors), 1.)
+        delta, factor = modifiers
         adjusted = base_cost + int(delta)
         cost = max(0, int(_f32(adjusted * factor)) if base_cost else adjusted)
         return dict(result, status="estimated", flat=delta, multiplier=factor, cost=cost,

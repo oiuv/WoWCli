@@ -132,6 +132,20 @@ Run `spell-cost 3044` for a known spell. This read-only command returns
 means 30 displayed rage). If the slot has not been observed, `current`
 and `sufficient` are null. Resource sufficiency alone cannot confirm a cast.
 
+For a death knight, `spell-cost 45477` checks Icy Touch. Rune spells use
+`SpellRuneCost.dbc` with `resource=runes`, a total `cost`, and a
+`rune_cost` breakdown by type. `estimated_slots` uses the one-based
+[slot numbers](#death-knight-runes) and the paired recharge estimates.
+It prefers the requested type and fills shortages with death runes.
+`sufficient` is null when availability is unknown. A free cast needs
+no slots. `base_runic_power_gain` is the unmodified table value in
+tenths of a point. Spenders such as Frost Strike use the separate
+`runic_power` resource. `spell-info` includes the same cost report.
+
+On an isolated realm, Path of Frost (3714) used one frost rune even
+though it has no spell family. After recovery, three Icy Touch hits used
+slots 5, 6 and 1 in the predicted order. Slot 1 was a death rune.
+
 The client uses build 18414 SpellPower, Spell, SpellClassOptions and
 ChrClassesXPowerTypes tables, base mana for percentage mana costs and
 the latest flat and percentage spell cost modifiers sent by the realm.

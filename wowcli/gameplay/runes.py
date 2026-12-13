@@ -51,6 +51,33 @@ def _delays(report, types, rates):
     return delays
 
 
+def _choose(slots, counts):
+    # Take matching base types in slot order, then use death runes for any shortage.
+    remaining = dict(zip(NAMES, counts))
+    chosen = []
+    wild = []
+    for row in slots:
+        kind = row["type"]
+        if kind == "death":
+            wild.append(row["slot"])
+        elif remaining[kind]:
+            chosen.append(row["slot"])
+            remaining[kind] -= 1
+    needed = sum(remaining.values())
+    return chosen + wild[:needed] if needed <= len(wild) else None
+
+
+def allocation(slots, counts):
+    """Return sufficiency and one-based slots, leaving uncertain availability unknown."""
+    ready = [row for row in slots if row["estimated_remaining_ms"] == 0]
+    possible = [row for row in slots if row["estimated_remaining_ms"] in (0, None)]
+    chosen = _choose(ready, counts)
+    best = _choose(possible, counts)
+    if chosen is not None:
+        return True, chosen if chosen == best else None
+    return (False if best is None else None), None
+
+
 class Runes:
     def __init__(self, regen_field):
         self.regen_field = regen_field

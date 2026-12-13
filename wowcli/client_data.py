@@ -73,6 +73,7 @@ LINKED_TABLES = {
     "spell-cooldowns": "SpellCooldowns.dbc",
     "skill-abilities": "SkillLineAbility.dbc",
     "spell-power": "SpellPower.dbc",
+    "spell-rune-cost": "SpellRuneCost.dbc",
     "spell-class-options": "SpellClassOptions.dbc",
     "class-powers": "ChrClassesXPowerTypes.dbc",
     "spell-effects": "SpellEffect.dbc",
@@ -161,6 +162,12 @@ class ClientTable:
             raise ValueError("string offset is outside the client table")
         end = self.data.index(b"\x00", start, self.strings_end)
         return self.data[start:end].decode("utf-8", errors="replace")
+
+
+class RuneCost(NamedTuple):
+    counts: tuple[int, int, int, int]
+    runic_power_gain: int
+    flags: tuple[int, ...]
 
 
 class ItemUpgradeRule(NamedTuple):
@@ -875,7 +882,7 @@ class ClientCatalog:
         return slots
 
     def spell_power(self, spell_id, class_id):
-        """One direct cost and its spell family bits, in server power units."""
+        """A direct power slot cost or a RuneCost, with spell family bits."""
         row = self._spell_power_rows.get(spell_id)
         if row is None:
             return None
@@ -883,11 +890,15 @@ class ClientCatalog:
         if any(powers.number(row, i) for i in (5, 6, 10, 11)):
             return None
         power = powers.number(row, 3)
-        slot = self._power_slots.get(class_id, {}).get(power)
         fixed, percent = powers.signed_number(row, 4), powers.float(row, 9)
-        if (slot is None or slot >= 5 or fixed < 0 or not 0. <= percent <= 100.
-                or (percent and power not in (0, 1, 2, 3, 15))):
-            return None
+        if power == 5:
+            if class_id != 6 or fixed or percent:
+                return None
+        else:
+            slot = self._power_slots.get(class_id, {}).get(power)
+            if (slot is None or slot >= 5 or fixed < 0 or not 0. <= percent <= 100.
+                    or (percent and power not in (0, 1, 2, 3, 15))):
+                return None
         spells, _ = self._table("spell")
         options, _ = self._table("spell-class-options")
         if spells.fields < 15 or options.fields < 7:
@@ -895,11 +906,22 @@ class ClientCatalog:
         spell = spells.records.get(spell_id)
         if spell is None:
             return None
-        family = options.records.get(spells.number(spell, 14))
-        if family is None:
+        family_id = spells.number(spell, 14)
+        family = options.records.get(family_id)
+        if family is None and (family_id or power != 5):
             return None
-        mask = sum(options.number(family, i + 2) << (32 * i) for i in range(4))
+        # Path of Frost has an explicit rune cost but no spell family.
+        mask = 0 if family is None else sum(options.number(family, i + 2) << (32 * i) for i in range(4))
         flags = tuple(bit for bit in range(128) if mask & (1 << bit))
+        if power == 5:
+            costs, _ = self._table("spell-rune-cost")
+            if costs.fields != 6:
+                raise ValueError("expected build 18414 SpellRuneCost.dbc")
+            cost = costs.records.get(spells.number(spell, 5))
+            if cost is None:
+                return None
+            counts = tuple(costs.number(cost, index) for index in range(1, 5))
+            return RuneCost(counts, costs.number(cost, 5), flags)
         return slot, power, fixed, percent, flags
 
     def spell_global_recovery(self, spell_id):
