@@ -35,6 +35,33 @@ def emit_data(world, event, data, **fields):
     world.emit(event, **fields, data=json.dumps(data, ensure_ascii=True, separators=(",", ":")))
 
 
+def logout_result(world):
+    """A request can be refused even when transport and command dispatch succeeded."""
+    try:
+        confirmed = world.logout()
+    except OSError:
+        return {"confirmed": False, "status": "unconfirmed"}
+    if confirmed:
+        return {"confirmed": True, "status": "complete"}
+    reason = getattr(world, "logout_refusal", None)
+    if reason:
+        names = {1: "combat", 2: "duel_or_freeze", 3: "falling"}
+        return {"confirmed": False, "status": "refused", "reason_code": reason,
+                "reason": names.get(reason, "unknown")}
+    return {"confirmed": False, "status": "unconfirmed"}
+
+
+def finish_interactive(world):
+    if world is None or world.s.fileno() == -1:
+        return False
+    try:
+        result = logout_result(world)
+        emit_data(world, "session_logout", result)
+        return result["confirmed"]
+    finally:
+        world.s.close()
+
+
 def _command(line, number):
     if not line.startswith("{"):
         return number, line

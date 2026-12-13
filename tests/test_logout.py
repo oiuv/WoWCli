@@ -1,0 +1,70 @@
+import io
+import json
+import struct
+import unittest
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from wowcli import cli, session
+
+
+class LogoutTests(unittest.TestCase):
+    def test_logout_refusal_reports_the_realm_reason_and_resets_on_success(self):
+        world = cli.WorldClient.__new__(cli.WorldClient)
+        world.s, world.char_guid = Mock(), 3
+        world.send_packet, world.read_packet, world.auto = Mock(), Mock(), Mock()
+        with patch.object(cli.select, "select", return_value=([world.s], [], [])), patch.object(cli, "log"):
+            for code, label in [(1, "combat"), (2, "duel_or_freeze"), (3, "falling"), (14, "unknown")]:
+                world.read_packet.return_value = (cli.SMSG_LOGOUT_RESPONSE, struct.pack("<IB", code, 0))
+                self.assertEqual(session.logout_result(world),
+                                 {"confirmed": False, "status": "refused", "reason_code": code, "reason": label})
+            world.read_packet.side_effect = [(cli.SMSG_LOGOUT_RESPONSE, bytes(5)), (cli.SMSG_LOGOUT_COMPLETE, b"")]
+            self.assertEqual(session.logout_result(world), {"confirmed": True, "status": "complete"})
+            self.assertIsNone(world.logout_refusal)
+            world.send_packet.assert_called_with(cli.CMSG_LOGOUT_REQUEST)
+
+    def _exit(self, confirmed, code=0):
+        args = SimpleNamespace(cmd="play", interactive=True, trace=False, host="realm", auth_port=3724,
+                               account="sample", password="", char="Aster", invite=None, step=[], script=None,
+                               reconnect=0)
+        world = Mock(map_id=0, pos=(1, 2, 3), logout_refusal=None)
+        world.s.fileno.return_value = 5
+        world.char_enum.return_value = [{"name": "Aster", "guid": 7, "level": 20}]
+        world.player_login.return_value = True
+        if isinstance(confirmed, Exception):
+            world.logout.side_effect = confirmed
+        else:
+            world.logout.return_value = confirmed
+        with patch.object(cli, "auth_login"), patch.object(cli, "_open_world", return_value=world), \
+                patch.object(session, "run_interactive", return_value=code), redirect_stdout(io.StringIO()):
+            result = cli._run_client(args)
+        self.assertIsNone(cli._PUMP_CLIENT)
+        world.s.close.assert_called_once()
+        world.logout.assert_called_once()
+        event = world.emit.call_args
+        self.assertEqual(event.args[0], "session_logout")
+        return result, json.loads(event.kwargs["data"])
+
+    def test_exit_code_requires_both_clean_session_and_confirmed_logout(self):
+        self.assertEqual(self._exit(True), (0, {"confirmed": True, "status": "complete"}))
+        self.assertEqual(self._exit(True, code=1)[0], 1)
+        for failure in (False, ConnectionError("lost")):
+            self.assertEqual(self._exit(failure), (1, {"confirmed": False, "status": "unconfirmed"}))
+
+    def test_relog_stops_before_closing_or_authenticating_again(self):
+        world = Mock(char_guid=7, char_name="Aster", logout_refusal=2)
+        world.logout.return_value = False
+        with patch.object(cli, "auth_login") as login, patch.object(cli, "log"):
+            with self.assertRaisesRegex(ValueError, "duel_or_freeze"):
+                cli.relog_client(world, SimpleNamespace(interactive=True))
+            with self.assertRaises(SystemExit) as exc:
+                cli.relog_client(world, SimpleNamespace(interactive=False))
+            self.assertEqual(exc.exception.code, 3)
+            login.assert_not_called()
+        world.s.close.assert_not_called()
+        event = world.emit.call_args
+        self.assertEqual(event.args[0], "relog_result")
+        data = json.loads(event.kwargs["data"])
+        self.assertEqual(data["status"], "logout_refused")
+        self.assertEqual(data["logout"]["reason_code"], 2)

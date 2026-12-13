@@ -27,7 +27,35 @@ request IDs unique to distinguish a deliberate retry from the interrupted
 command. Send `exit` to end the session instead of resuming. If recovery runs
 out of attempts, the client reports `session_end` and exits with code 1.
 
+## Exit and relog
+
+Send `exit` or close stdin to end the process. Read the final
+`session_logout` event after the command result.
+
+| Status | Confirmed | Interactive exit |
+| --- | --- | --- |
+| `complete` | true | 0 if the session itself succeeded |
+| `refused` | false | 1 with `reason_code` and `reason` in the event |
+| `unconfirmed` | false | 1 after a timeout or a lost connection |
+
+The realm can keep the character online after an unconfirmed exit.
+Reason 1 means combat, 2 means a duel or freeze, and 3 means falling.
+
+Use `relog` to return to the same character with a fresh connection.
+`relog_result` reports `logged_in` with the character GUID and map ID on
+success. If the realm declines logout, the interactive command reports
+`logout_refused` and leaves the connection open. Read the nested `logout`
+reason, resolve it and retry. For `logout_unconfirmed`, check the connection
+and character state first. A scripted relog stops with code 3 on either
+logout failure.
+
 ## Live check
+
+On an isolated build 18414 realm, a duel request in Durotar prevented
+logout with reason 2. The challenger could still inspect character state
+and relog after the opponent declined. Exiting during a second invitation
+returned 1 for the challenger. The opponent then declined and exited
+with a confirmed logout and code 0.
 
 An ordinary character on an isolated build 18414 realm split two items from
 a stack of six. A local TCP relay forwarded the split and dropped the

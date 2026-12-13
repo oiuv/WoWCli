@@ -262,7 +262,7 @@ _TOPIC_GUIDES = {
     "Social": "contacts", "Combat pets": "hunter-pets", "Battle pets": "battle-pet-journal",
 }
 _COMMAND_GUIDES = {
-    "session-recovery": ("resume", "relog"),
+    "session-recovery": ("resume", "relog", "exit"),
     "quest-discovery": ("creature-info", "object-info", "object-read"),
     "plugins": ("plugin", "plugins"),
     "talents": ("talent", "glyph", "spec", "respec-", "loot-spec"),

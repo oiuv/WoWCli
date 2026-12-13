@@ -2291,6 +2291,7 @@ class WorldClient:
         CMSG_TIME_SYNC_RESP ... possible cheater' on the 4th, 5th and 6th = 3 lines per client exit. A GM
         account logs out instantly (MiscHandler.cpp:551 HandleLogoutRequestOpcode -> SMSG_LOGOUT_COMPLETE at
         once); others sit for the 20 s timer, pumped."""
+        self.logout_refusal = None
         if self.char_guid is None:
             return True
         try:
@@ -2302,10 +2303,12 @@ class WorldClient:
                     continue
                 op, body = self.read_packet()
                 self.auto(op, body)
-                if op == SMSG_LOGOUT_RESPONSE and len(body) >= 4 and struct.unpack("<I", body[:4])[0] != 0:
-                    log("logout refused (result %d: combat/falling/duel)"
-                        % struct.unpack("<I", body[:4])[0])
-                    return False
+                if op == SMSG_LOGOUT_RESPONSE and len(body) >= 4:
+                    reason = struct.unpack_from("<I", body)[0]
+                    if reason:
+                        self.logout_refusal = reason
+                        log("logout refused (result %d)" % reason)
+                        return False
                 if op == SMSG_LOGOUT_COMPLETE:
                     log("logout complete")
                     return True
@@ -10439,7 +10442,13 @@ def relog_client(w, args_cli, wait=2.0):
     guid = int(w.char_guid or 0) & 0xFFFFFFFFFFFF
     keep = {k: getattr(w, k) for k in ("char_name", "char_race", "char_class", "language", "bf_accept")}
     log("relog: logging out %s" % keep["char_name"])
-    w.logout()
+    result = session.logout_result(w)
+    if not result["confirmed"]:
+        session.emit_data(w, "relog_result", {"status": "logout_" + result["status"], "logout": result})
+        reason = result.get("reason", result["status"])
+        if getattr(args_cli, "interactive", False):
+            raise ValueError(f"relog stopped because logout was not confirmed ({reason})")
+        raise SystemExit(3)
     try:
         w.s.close()
     except OSError:
@@ -10467,6 +10476,8 @@ def relog_client(w, args_cli, wait=2.0):
     w.play.char_class = w.char_class
     log("relog: back in world map=%s pos=(%.1f, %.1f, %.1f)" % (w.map_id, w.pos[0], w.pos[1], w.pos[2]))
     w.pump(3)
+    session.emit_data(w, "relog_result", {"status": "logged_in", "character_guid": str(w.char_guid),
+                                           "map_id": w.map_id})
 
 
 def expand_inline_blocks(steps):
@@ -10870,20 +10881,14 @@ def _run_client(args, event_log=None):
 
     if args.interactive:
         try:
-            return session.run_interactive(
+            exit_code = session.run_interactive(
                 w, lambda world, command: run_verb(world, args, command, strict=True), sys.stdin,
                 reconnect=lambda previous, guid: _reconnect_character(args, previous, guid), attempts=args.reconnect,
             )
         finally:
             w, _PUMP_CLIENT = _PUMP_CLIENT, None
-            if w is not None and w.s.fileno() != -1:
-                try:
-                    confirmed = w.logout()
-                except OSError:
-                    confirmed = False
-                finally:
-                    w.s.close()
-                session.emit_data(w, "session_logout", {"confirmed": confirmed})
+            confirmed = session.finish_interactive(w)
+        return exit_code or int(not confirmed)
 
     if args.cmd == "botchecks":
         # Bot-checks mode: run whatever was requested, then ALWAYS write a JSON

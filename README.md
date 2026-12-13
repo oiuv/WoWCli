@@ -257,6 +257,8 @@ in targeted commands. Use `face-target GUID` before a cast that requires facing.
 by default. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
 to scout around the spell. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
+Check [`session_logout`](docs/session-recovery.md#exit-and-relog) for confirmation.
+An interactive exit returns code 1 if the realm refuses logout or confirmation never arrives.
 
 Run `python -m wowcli --cmd characters` to list the account's characters
 without entering the world. Inside the interactive client, run
