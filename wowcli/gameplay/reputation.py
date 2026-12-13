@@ -8,7 +8,8 @@ from wowcli.session import emit_data
 
 
 INITIALIZE, STANDING, VISIBLE = 0x0AAA, 0x10AA, 0x1E8E
-REPLIES = {INITIALIZE, STANDING, VISIBLE}
+REQUEST_REACTIONS, REACTIONS = 0x06F5, 0x068F
+REPLIES = {INITIALIZE, STANDING, VISIBLE, REACTIONS}
 SET_WATCHED = 0x06C9
 SET_LFG_BONUS = 0x0247
 SET_AT_WAR, SET_AT_PEACE, SET_INACTIVE = 0x027B, 0x064B, 0x0778
@@ -54,6 +55,19 @@ def decode_standing(reader):
     return show_increase, rows
 
 
+def decode_reactions(reader):
+    count = reader.read_bits(6)
+    if reader.remaining() != count * 8:
+        raise ValueError("unexpected forced reactions packet length")
+    changes = {}
+    for _ in range(count):
+        faction, rank = reader.read_u32(), reader.read_u32()
+        if not faction or faction in changes or rank >= len(RANK_NAMES):
+            raise ValueError("invalid forced faction reaction")
+        changes[faction] = rank
+    return changes
+
+
 def rank_progress(standing):
     index = min(len(RANK_NAMES) - 1, max(0, bisect_right(RANK_BOUNDS, standing) - 1))
     lower, upper = RANK_BOUNDS[index:index + 2]
@@ -70,6 +84,7 @@ class Reputation:
         self.received = False
         self.standings = {}
         self.pending_flags = {}
+        self.reactions = {}
 
     @staticmethod
     def _catalog(world):
@@ -89,6 +104,8 @@ class Reputation:
                "inactive": bool(state.flags & 0x20) if state.flags is not None else None,
                "bonus_reputation": state.bonus, "base_standing": base,
                "standing_offset": state.offset, "standing": standing}
+        if row["faction_id"] in self.reactions:
+            row["forced_rank"] = RANK_NAMES[self.reactions[row["faction_id"]]]
         if index in self.pending_flags:
             row["pending_flags"] = dict(self.pending_flags[index])
         row.update(rank_progress(standing) if standing is not None else {"rank": None, "rank_progress": None})
@@ -99,6 +116,11 @@ class Reputation:
             self.standings = decode_initial(reader)
             self.pending_flags.clear()
             self.received = True
+        elif opcode == REACTIONS:
+            previous = self.reactions
+            self.reactions = decode_reactions(reader)
+            if self.reactions != previous:
+                emit_data(world, "reputation_reactions_changed", {"factions": self._reaction_rows(world)})
         elif opcode == VISIBLE:
             if reader.remaining() != 4:
                 raise ValueError("unexpected faction visibility packet length")
@@ -119,6 +141,28 @@ class Reputation:
                                      change=offset - before.offset if before.offset is not None else None))
             if observed:
                 emit_data(world, "reputation_changed", {"show_increase": show_increase, "factions": observed})
+
+    def _reaction_rows(self, world):
+        # Forced reactions also target factions without reputation slots.
+        rows = []
+        for faction, rank in sorted(self.reactions.items()):
+            try:
+                info = world.client_catalog.lookup("faction", faction)
+            except (OSError, ValueError, struct.error):
+                info = None
+            rows.append({"faction_id": faction, "name": (info or {}).get("name"),
+                         "rank_id": rank, "forced_rank": RANK_NAMES[rank]})
+        return rows
+
+    def query_reactions(self, world, args):
+        if args:
+            raise ValueError("usage: reputation-reactions")
+        previous = self.reactions
+        world.send_packet(REQUEST_REACTIONS, b"")
+        # The realm replaces the entire list, even for another empty reply.
+        if not world.play._wait(lambda: self.reactions is not previous, 4.0):
+            return {"status": "unconfirmed", "factions": None}
+        return {"status": "received", "factions": self._reaction_rows(world)}
 
     def for_faction(self, world, faction_id):
         catalog = self._catalog(world)

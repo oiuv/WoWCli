@@ -137,6 +137,7 @@ python -m wowcli data lookup item 6948
 python -m wowcli data lookup pet 378
 python -m wowcli data lookup taxi-node 582
 python -m wowcli data lookup currency 81
+python -m wowcli data lookup faction 942
 python -m wowcli data lookup item-extended-cost 3934
 ```
 
@@ -320,7 +321,7 @@ verb in `wowcli/cli.py`.
 | Quests and NPCs | `quest-journal [QUEST_ID]`, [`quest-turnins [QUEST_ID ...]`](docs/quest-discovery.md#find-quest-turn-ins), [`scene status`, `scene complete [INSTANCE_ID]`, `scene skip [INSTANCE_ID]`](docs/quest-discovery.md#scripted-quest-scenes), `quest-track [QUEST_ID\|off]`, `quest-item QUEST_ID`, `quest-use QUEST_ID [GUID\|self\|at=X,Y,Z]`, `quest-offer GIVER_ENTRY QUEST_ID [go=1]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, [`quest-choice`](docs/quest-discovery.md#choose-an-isle-of-thunder-assignment), `quest-share QUEST_ID`, [`quest-share-state`](docs/quest-discovery.md#share-quests-with-the-group), `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `faction-select horde\|alliance` ([Wandering Isle](docs/travel.md#leaving-the-wandering-isle)), `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
 | NPC conversations | `gossip-open ENTRY [go=1]`, `gossip-menu`, `gossip-choose ID\|text="TEXT" [revision=N]`. [NPC conversations](docs/gossip.md) |
 | Loot | `open-item BAG SLOT [timeout=SECONDS]`, `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `loot-rolls`, `loot-auto-pass [on\|off]`, `loot-roll`, `bonus-rolls`, `bonus-roll OFFER_ID confirm=1`, `loot-master-list [LOOT_GUID]`, `master-give LOOT_GUID SLOT NAME_OR_GUID`. [Loot guide](docs/loot.md) |
-| Reputation | `reputation [NAME_OR_ID\|index=N\|all=1]`, [`reputation-watch`](docs/reputation.md#watch-a-faction), [`reputation-flag`](docs/reputation.md#change-faction-flags). |
+| Reputation | `reputation [NAME_OR_ID\|index=N\|all=1]`, [`reputation-watch`](docs/reputation.md#watch-a-faction), [`reputation-flag`](docs/reputation.md#change-faction-flags), [`reputation-reactions`](docs/reputation.md#check-temporary-reactions). |
 | Mail | `mail-unread`, `mail-list MAILBOX_ENTRY`, `mail-mark-read MAILBOX_ENTRY MAIL_ID`, [`mail-copy`](docs/mail.md#save-a-letter), `mail-take`, `mail-money`, `mail-send`. [Personal mail](docs/mail.md) |
 | Currencies | `currencies [NAME_OR_ID]`, `currency-flag NAME_OR_ID backpack\|inactive on\|off`. [Balances and tracking](docs/currencies.md) |
 | Death recovery | `death-state`, [`self-res [SPELL_ID]`](docs/death-recovery.md#resurrect-in-place), `release-spirit`, [`graveyard-return`](docs/death-recovery.md#return-to-a-graveyard), `corpse-location`, `corpse-return [via=water] [timeout=SECONDS]`, `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |

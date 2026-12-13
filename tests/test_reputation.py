@@ -49,6 +49,44 @@ class ReputationTests(unittest.TestCase):
         self.assertEqual(states[23], reputation.Standing(6, -250, False))
         self.assertEqual(states[255], reputation.Standing(0, 0, False))
 
+    def test_forced_reactions_include_hidden_factions_and_preserve_standing(self):
+        tracker = reputation.Reputation()
+        world = SimpleNamespace(client_catalog=_catalog_with_factions(), char_race=1, char_class=1,
+                                emit=Mock(), send_packet=Mock(), play=SimpleNamespace(_wait=lambda cond, _: cond()))
+        tracker.receive(world, reputation.INITIALIZE, _initial())
+        reply = ByteReader(b"\x08" + struct.pack("<IIII", 102, 0, 72, 1))
+        world.send_packet.side_effect = lambda *_: tracker.receive(world, 0x068F, reply)
+        result = tracker.query_reactions(world, [])
+        world.send_packet.assert_called_once_with(0x06F5, b"")
+        self.assertEqual(result["status"], "received")
+        self.assertEqual([r["name"] for r in result["factions"]], ["Stormwind", "Other"])
+        self.assertEqual(result["factions"][1]["forced_rank"], "Hated")
+        faction = tracker.for_faction(world, 72)
+        self.assertEqual((faction["standing"], faction["rank"], faction["forced_rank"]), (4100, "Friendly", "Hostile"))
+        world.send_packet.side_effect = None
+        self.assertEqual(tracker.query_reactions(world, []), {"status": "unconfirmed", "factions": None})
+        tracker.receive(world, 0x068F, ByteReader(b"\0"))
+        self.assertNotIn("forced_rank", tracker.for_faction(world, 72))
+        self.assertEqual(world.emit.call_args.args[0], "reputation_reactions_changed")
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {"factions": []})
+        world.send_packet.side_effect = lambda *_: tracker.receive(world, 0x068F, ByteReader(b"\0"))
+        self.assertEqual(tracker.query_reactions(world, []), {"status": "received", "factions": []})
+        self.assertEqual(world.emit.call_count, 2)
+        with self.assertRaises(ValueError):
+            tracker.query_reactions(world, ["72"])
+
+    def test_unknown_reaction_faction_and_invalid_reply(self):
+        tracker = reputation.Reputation()
+        world = SimpleNamespace(emit=Mock(), client_catalog=SimpleNamespace(lookup=Mock(side_effect=FileNotFoundError)))
+        pair = struct.pack("<II", 99999, 7)
+        tracker.receive(world, 0x068F, ByteReader(b"\x04" + pair))
+        row, = json.loads(world.emit.call_args.kwargs["data"])["factions"]
+        self.assertEqual(row, {"faction_id": 99999, "rank_id": 7, "forced_rank": "Exalted", "name": None})
+        for raw in (b"\x04", b"\x00X", b"\x08" + pair * 2, b"\x04" + struct.pack("<II", 72, 8)):
+            with self.assertRaises(ValueError):
+                tracker.receive(world, 0x068F, ByteReader(raw))
+        self.assertEqual(tracker.reactions, {99999: 7})
+
     def test_class_race_base_is_matched_in_order_and_signed(self):
         catalog = _catalog_with_factions()
         self.assertEqual(catalog.reputation_factions(1, 1)[19]["base_standing"], 4000)
@@ -57,6 +95,7 @@ class ReputationTests(unittest.TestCase):
         self.assertEqual(by_index[23]["base_standing"], -3000)
         self.assertEqual(by_index[24]["base_standing"], 0)
         self.assertNotIn(-1, by_index)
+        self.assertEqual(catalog.lookup("faction", 102)["reputation_index"], -1)
 
     def test_standing_update_replaces_offset_and_reports_only_actual_change(self):
         tracker = reputation.Reputation()

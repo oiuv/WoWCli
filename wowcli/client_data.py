@@ -26,6 +26,7 @@ TABLES = {
     "lfg-dungeon": "LfgDungeons.dbc",
     "achievement": "Achievement.dbc",
     "currency": "CurrencyTypes.dbc",
+    "faction": "Faction.dbc",
     "item-extended-cost": "ItemExtendedCost.db2",
 }
 LINKED_TABLES = {
@@ -53,7 +54,6 @@ LINKED_TABLES = {
     "broadcast-text": "BroadcastText.db2",
     "lock": "Lock.dbc",
     "quest-v2": "QuestV2.dbc",
-    "faction": "Faction.dbc",
     "talent": "Talent.dbc",
     "glyph": "GlyphProperties.dbc",
     "glyph-slot": "GlyphSlot.dbc",
@@ -1184,6 +1184,10 @@ class ClientCatalog:
                           item_level=table.number(row, 13), required_level=table.number(row, 14),
                           opens_loot=bool(table.number(row, 2) & 0x04),
                           max_stack=table.signed_number(row, 23))
+        elif kind == "faction":
+            if table.fields != 28:
+                raise ValueError("expected the 28-column Faction.dbc from build 18414")
+            result.update(name=table.text(row, 23), reputation_index=table.signed_number(row, 1))
         elif kind == "skill":
             result.update(category=table.number(row, 1), name=table.text(row, 2))
         elif kind == "area":

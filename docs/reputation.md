@@ -28,6 +28,26 @@ standings require the client data.
 `change`, the difference from the last observed offset for that faction.
 A visibility update is reported separately as `reputation_visibility`.
 
+## Check temporary reactions
+
+Run `reputation-reactions` to request the realm's current list of
+temporary rank overrides. Use it after a disguise or another aura changes
+how a faction treats you. The `reputation_reactions` result distinguishes a
+confirmed empty list (`received`, `factions: []`) from a missing reply
+(`unconfirmed`, `factions: null`). The `reputation_reactions_changed` event
+supplies a complete replacement list when the realm reports a change.
+
+```text
+reputation-reactions
+reputation 942
+```
+
+`reputation` keeps the earned `rank` and `standing`. A known override
+adds `forced_rank` until the realm clears it. Some factions only appear
+in the reactions list. For example, `python -m wowcli data lookup faction 829`
+shows `reputation_index: -1` for Captain Kromcrush's ogres. Without local
+faction data, reaction rows still include the faction ID and forced rank.
+
 ## Watch a faction
 
 ```text
@@ -81,6 +101,13 @@ To choose a faction for the first eligible random heroic reward, use
 selection is independent of the faction tracked by `reputation-watch`.
 
 ## Live check
+
+On an isolated 18414 realm, a Gordok Ogre Suit made faction 829 Friendly.
+Cancelling aura 22736 cleared the override. With the character's starting
+Cenarion Expedition standing set to 4,500 for this test, defeating a Sand
+Turtle in Borean Tundra applied Animal Blood. Faction 942 then showed
+`rank: Friendly` and `forced_rank: Neutral`. Swimming cleared the override
+and the character kept all 4,500 points.
 
 A human character on the 5.4.8 test realm started with 6,475 Stormwind
 reputation. After turning in *Harlan Needs a Resupply* (333),
