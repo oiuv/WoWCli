@@ -5,7 +5,7 @@
 | Goal | Start here |
 | --- | --- |
 | Inspect a character | [Character sheet](#character-sheet) · [Experience](#experience-and-level-gains) · [Spellbook](#spellbook-and-action-bar) · [Auras](gameplay/auras.md) |
-| Plan a spell | [Range](#inspect-a-spell-and-its-range) · [Resource cost](#check-a-spells-resource-cost) · [Cooldowns](#check-spell-and-item-cooldowns) · [Charges](#check-skill-charges) |
+| Plan a spell | [Range](#inspect-a-spell-and-its-range) · [Resource cost](#check-a-spells-resource-cost) · [Combo points](#check-combo-points) · [Cooldowns](#check-spell-and-item-cooldowns) · [Charges](#check-skill-charges) |
 | Cast or interrupt | [Targets](#use-a-unit-reference) · [Aim](#select-a-unit-and-aim-a-spell) · [Cast result](#confirm-a-cast) · [Interrupt](#confirm-an-interrupt) · [Stop casting](#stop-a-cast-or-channel) |
 | Fight a creature | [One target](#fight-one-specific-creature) · [Melee swings](#confirm-a-melee-swing) · [Ranged attacks](#stop-ranged-auto-attacks) · [Threat](#read-creature-threat) · [Combat log](#combat-log) |
 | Fight with a group | [Teammates](group.md#check-the-group-in-combat) · [Dispels](gameplay/auras.md#confirm-a-dispel-or-spell-steal) · [Footwork](travel/movement-forces.md#step-without-turning) |
@@ -62,6 +62,32 @@ base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
 For a focused view of buffs and debuffs, see [aura filters and waits](gameplay/auras.md).
+
+## Check combo points
+
+```text
+combo-points
+combo-points limit=0
+combat-state
+```
+
+Check `combo_points` before using a finisher. The current observation
+belongs to the character or the controlled mover. Match `target_guid`
+against the intended target. Changing selection alone does not transfer
+points to that unit. `combat-state` includes the same current observation.
+
+`observed` means the realm reported a positive count. `cleared` means a
+zero update arrived. `not_observed` has a null count, including after the
+target leaves view. `recent` contains up to ten `combo_point_update` events
+by default, including the original target on a zero update. Choose
+`limit=0` through `limit=50`. A map transfer clears the history.
+
+In a test duel, two Sinister Strikes raised the counter to two. Selecting
+the rogue left both points on the opponent. Eviscerate on that opponent
+cleared them. On a separately summoned Wyrmrest Skytalon (30161),
+`vehicle-cast 1 target=32534` earned one point for the drake and
+`vehicle-cast 2 target=32534` spent it. The quest 13413 drake (32535)
+had zero maximum energy on the test realm and could not repeat the cast.
 
 ## Check a spell's resource cost
 
