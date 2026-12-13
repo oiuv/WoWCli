@@ -23,7 +23,27 @@ def interaction_blocks(flags):
     return [name for mask, name in INTERACTION_BLOCKS if flags & mask]
 
 
-def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=False, aura=None, without=False):
+def _resolve_names(world, kind, rows):
+    # Capture the objects before waiting. A name response can arrive after
+    # a death, despawn or movement update in the same network pump.
+    party = {guid: name for name, guid in world.group_members.items()}
+    if kind == "player":
+        # General scans reuse known player names without sending queries.
+        missing = [int(row["guid"]) for row in rows if int(row["guid"]) not in party]
+        if missing:
+            world.social.resolve_names(world, missing)
+    keys = [(row["kind"], row["entry"]) for row in rows if row["kind"] in ("unit", "go")]
+    names = world.quest_discovery.template_names(world, keys) if keys else {}
+    for row in rows:
+        if row["kind"] == "player":
+            guid = int(row["guid"])
+            row["name"] = world.social.names.get(guid) or party.get(guid)
+        elif row["kind"] in ("unit", "go"):
+            row["name"] = names.get((row["kind"], row["entry"]))
+
+
+def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=False, aura=None,
+           without=False, alive=None):
     view = far_sight.observe(world) if focus else None
     if view and view["status"] != "observed":
         return {"map": world.map_id, **view, "matched": None, "objects": []}
@@ -39,6 +59,8 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
         if obj.kind not in kinds or obj.guid == world.char_guid:
             continue
         if entry is not None and obj.entry != entry:
+            continue
+        if alive is not None and (obj.kind not in ("unit", "player") or obj.alive() != alive):
             continue
         projected = frame.project(obj) if frame else {}
         position = projected["position"] if projected else obj.position()
@@ -60,12 +82,6 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
 
     matches.sort(key=lambda match: (match[0], match[1].guid))
     selected = matches[:limit]
-    names = {guid: name for name, guid in world.group_members.items()}
-    if kind == "player":
-        # Only the explicit player view requests names. Keep repeated general scans cheap.
-        missing = [obj.guid for _, obj, _, _ in selected if obj.guid not in names]
-        if missing:
-            world.social.resolve_names(world, missing)
     rows = []
     for distance, obj, position, projected in selected:
         row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
@@ -77,11 +93,7 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
         if obj.kind == AREA_KIND:
             row.update(spell_areas.describe(obj))
         elif obj.kind == "player":
-            row["name"] = world.social.names.get(obj.guid) or names.get(obj.guid)
             row["ghost"] = obj.is_ghost()
-        else:
-            query = world.quest_discovery.creature if obj.kind == "unit" else world.quest_discovery.game_object
-            row["name"] = (query(world, obj.entry) or {}).get("name")
         if obj.kind in ("unit", "player"):
             row.update(level=obj.fields.get(fields.level), faction=obj.fields.get(fields.faction),
                        npc_flags=obj.fields.get(fields.npc_flags), health=obj.health,
@@ -93,15 +105,16 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
     result = {"map": world.map_id, **observer, "matched": len(matches), "objects": rows}
     if aura is not None:
         result["aura_filter"] = {"spell_id": aura, "without": without, "unknown": unknown}
+    _resolve_names(world, kind, rows)
     return result
 
 
 def execute(world, fields, positional, options):
-    if (len(positional) > 1 or set(options) - {"kind", "entry", "limit", "from", "aura", "without-aura"}
+    if (len(positional) > 1 or set(options) - {"kind", "entry", "limit", "from", "alive", "aura", "without-aura"}
             or ("aura" in options and "without-aura" in options)
             or options.get("from", "player") not in ("player", "focus")):
         raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] "
-                         "[aura=ID|without-aura=ID] [limit=N] [from=player|focus]")
+                         "[alive=0|1] [aura=ID|without-aura=ID] [limit=N] [from=player|focus]")
     radius = float(positional[0]) if positional else 60.0
     kind = options.get("kind")
     entry = int(options["entry"]) if "entry" in options else None
@@ -112,11 +125,14 @@ def execute(world, fields, positional, options):
         raise ValueError("kind must be unit, player, go, or area-trigger")
     if entry is not None and not 0 < entry <= 0xFFFFFFFF:
         raise ValueError("entry must be a positive template ID")
+    if "alive" in options and (options["alive"] not in ("0", "1") or kind in ("go", AREA_KIND)):
+        raise ValueError("alive needs 0 or 1 and a unit or player")
+    alive = options["alive"] == "1" if "alive" in options else None
     without = "without-aura" in options
     value = options.get("without-aura" if without else "aura")
     aura = int(value) if value is not None else None
     if aura is not None and (not 0 < aura <= 0xFFFFFFFF or kind in ("go", AREA_KIND)):
         raise ValueError("aura filters need a positive spell ID and a unit or player")
     result = nearby(world, fields, radius, kind, entry, limit,
-                    focus=options.get("from") == "focus", aura=aura, without=without)
+                    focus=options.get("from") == "focus", aura=aura, without=without, alive=alive)
     emit_data(world, "nearby", result)

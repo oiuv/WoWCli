@@ -72,6 +72,29 @@ missing player names only for the selected rows. A later `nearby` scan
 reuses cached names. When a name is unavailable, `name` stays null.
 Use the character's `guid` for commands that accept it.
 
+## Find living targets or corpses
+
+```text
+nearby 100 kind=unit entry=3098 alive=1 limit=1
+nearby 30 kind=unit entry=3098 alive=0
+nearby 40 kind=player alive=0
+```
+
+Use `alive=1` for living units or players and `alive=0` for dead ones,
+including released players with the ghost flag. With no `kind`, either
+filter searches both units and players. A corpse can be visible after
+someone else claimed its loot. Check `loot-nearby` for loot sources.
+
+The client applies the filter before counting matches and limiting
+results. NPC and game object names are requested together for the selected
+rows. A missing name remains null. Positions, health and flags describe
+the same observation made before waiting for names.
+
+On the isolated realm, a warrior found 33 living Mottled Boars, killed
+the nearest one, then found its GUID in the dead results with zero
+health. The living count fell to 32. A separate Stormwind scan returned
+all 40 requested names from 32 distinct templates.
+
 ## Find a unit by aura
 
 ```text

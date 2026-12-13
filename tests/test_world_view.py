@@ -1,3 +1,4 @@
+import json
 import struct
 import unittest
 from types import SimpleNamespace
@@ -7,6 +8,7 @@ from wowcli.cli import (BitWriter, MV_SEQ_PLAYER_MOVE, MvReader, PlayState, SMSG
                         PLAYER_FLAGS_GHOST, UF_ENTRY, UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_FLAGS, UF_UNIT_HEALTH,
                         build_movement_body, mv_read_create_movement)
 from wowcli.transport_data import Dock, PathNode, Route
+from wowcli.gameplay import quests
 from wowcli.gameplay.social import Contacts
 from wowcli.gameplay.world_view import UnitFields, execute, nearby
 
@@ -18,17 +20,64 @@ class WorldViewTests(unittest.TestCase):
                                    vehicle_id=509 if guid == 12 else None,
                                    fields={1: 5}, health=20, max_health=20, alive=lambda: True)
 
-        creature = Mock(return_value={"name": "Sample"})
+        names = Mock(return_value={("unit", 300): "Sample"})
         world = SimpleNamespace(play=SimpleNamespace(objs={i: unit(i, x)
             for i, x in ((10, 30), (12, 4), (13, 8), (99, 0))}),
             char_guid=99, pos=(0, 0, 0), map_id=0, group_members={},
-            quest_discovery=SimpleNamespace(creature=creature))
+            quest_discovery=SimpleNamespace(template_names=names))
         result = nearby(world, UnitFields(1, 2, 3), radius=10, kind="unit", entry=300, limit=1)
         self.assertEqual(result["matched"], 2)
         self.assertEqual(result["objects"][0]["guid"], "12")
         self.assertEqual(result["objects"][0]["name"], "Sample")
         self.assertEqual(result["objects"][0]["vehicle_id"], 509)
-        creature.assert_called_once_with(world, 300)
+        names.assert_called_once_with(world, [("unit", 300)])
+
+    def test_alive_filter_skips_objects_and_corpses_before_the_limit(self):
+        objects = {}
+        for guid, kind, hp in [(1, 5, 0), (2, 3, 0), (3, 3, 34), (4, 3, 35), (5, 4, 1)]:
+            obj = objects[guid] = TrackedObject(guid, kind)
+            obj.pos = (guid, 0., 0.)
+            obj.fields.update({UF_ENTRY: 300, UF_UNIT_HEALTH: hp})
+        objects[5].fields[UF_PLAYER_FLAGS] = PLAYER_FLAGS_GHOST
+        world = SimpleNamespace(play=SimpleNamespace(objs=objects), map_id=1, pos=(0, 0, 0),
+                                char_guid=99, group_members={}, social=Contacts(), emit=Mock(),
+                                quest_discovery=SimpleNamespace(template_names=Mock(return_value={})))
+        fields = UnitFields(1, 2, 3)
+        execute(world, fields, [], {"alive": "1", "limit": "1"})
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(result["matched"], 2)
+        self.assertEqual([row["guid"] for row in result["objects"]], ["3"])
+        rows = nearby(world, fields, 10, alive=False)["objects"]
+        self.assertEqual([row["guid"] for row in rows], ["2", "5"])
+        self.assertTrue(rows[-1]["ghost"])
+        for options in [{"alive": "2"}, {"kind": "go", "alive": "1"}, {"kind": "area-trigger", "alive": "0"}]:
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                execute(world, fields, [], options)
+
+    def test_batch_lookups_keep_one_snapshot_and_do_not_retry_a_missing_name(self):
+        play = SimpleNamespace(objs={}, _wait=Mock())
+        cache = quests.QuestDiscovery(None)
+        world = SimpleNamespace(play=play, map_id=1, pos=(0, 0, 0), char_guid=99, group_members={},
+                                quest_discovery=cache, send_packet=Mock())
+        for guid, kind, entry in [(1, 3, 90), (2, 3, 90), (3, 5, 90), (4, 5, 91)]:
+            obj = play.objs[guid] = TrackedObject(guid, kind)
+            obj.pos = (guid, 0., 0.)
+            obj.fields.update({UF_ENTRY: entry, UF_UNIT_HEALTH: 35})
+
+        def update(ready, timeout):
+            play.objs[1].fields[UF_UNIT_HEALTH] = 0
+            play.objs.clear()
+            cache.creatures[90] = {"name": "Vendor"}
+            return False
+
+        play._wait.side_effect = update
+        rows = nearby(world, UnitFields(1, 2, 3), 20, limit=3)["objects"]
+        self.assertEqual([row["name"] for row in rows], ["Vendor", "Vendor", None])
+        self.assertTrue(rows[0]["alive"])
+        self.assertEqual(rows[0]["health"], 35)
+        self.assertEqual([c.args[0] for c in world.send_packet.call_args_list],
+                         [quests.CREATURE_QUERY, quests.GAME_OBJECT_QUERY])
+        play._wait.assert_called_once()
 
     def test_aura_filter_precedes_limit_and_distinguishes_missing_from_unknown(self):
         def unit(guid, kind="unit"):
@@ -49,7 +98,7 @@ class WorldViewTests(unittest.TestCase):
         objects[5] = unit(5, "go")
         world = SimpleNamespace(play=SimpleNamespace(objs=objects, combat=combat), client_catalog=catalog,
                                 char_guid=99, pos=(0, 0, 0), map_id=0, group_members={},
-                                quest_discovery=SimpleNamespace(creature=Mock(return_value={})))
+                                quest_discovery=SimpleNamespace(template_names=Mock(return_value={})))
         result = nearby(world, fields, 10, aura=17743, limit=1)
         self.assertEqual(result["matched"], 2)
         self.assertEqual(result["aura_filter"], {"spell_id": 17743, "without": False, "unknown": 1})
@@ -122,7 +171,8 @@ class WorldViewTests(unittest.TestCase):
         gate.pos = (4, 0, 0)
         gate.fields.update({UF_ENTRY: 181575, UF_GO_BYTES_1: 0x64FF0A01, UF_GO_FLAGS: 0x640014})
         world = SimpleNamespace(play=SimpleNamespace(objs={12: gate}), char_guid=99, pos=(0, 0, 0),
-                                map_id=533, group_members={}, quest_discovery=SimpleNamespace(game_object=Mock(return_value=None)))
+                                map_id=533, group_members={},
+                                quest_discovery=SimpleNamespace(template_names=Mock(return_value={})))
 
         def read():
             return nearby(world, UnitFields(1, 2, 3), radius=10, kind="go", entry=181575)["objects"][0]
@@ -186,7 +236,7 @@ class WorldViewTests(unittest.TestCase):
                                 pos=(0., 0., 0.), char_guid=99, map_id=646, group_members={},
                                 client_catalog=SimpleNamespace(transport_routes=(route,)), quest_discovery=Mock(),
                                 play=SimpleNamespace(vehicle=False, objs={ship.guid: ship, rope.guid: rope}))
-        world.quest_discovery.game_object.return_value = None
+        world.quest_discovery.template_names.return_value = {}
         rows = [nearby(world, UnitFields(1, 2, 3), 5.1, "go", 204279)["objects"][0] for _ in range(2)]
         self.assertNotEqual(rows[0]["position"], rows[1]["position"])
         self.assertEqual([row["distance"] for row in rows], [5., 5.])
@@ -215,8 +265,7 @@ class WorldViewTests(unittest.TestCase):
                                 social=SimpleNamespace(names={2: "Passenger"}),
                                 client_catalog=SimpleNamespace(transport_routes=(route,)), quest_discovery=Mock(),
                                 play=SimpleNamespace(vehicle=False, objs={o.guid: o for o in (ship, passenger, ground, pier)}))
-        world.quest_discovery.game_object.return_value = None
-        world.quest_discovery.creature.return_value = None
+        world.quest_discovery.template_names.return_value = {}
         result = nearby(world, UnitFields(1, 2, 3), radius=100)
         track.pose.assert_called_once()
         self.assertEqual((result["position"], result["position_source"]), ((601., 0., 80.), "transport_estimate"))
