@@ -65,8 +65,14 @@ completing an eligible first random heroic of the day.
   `unconfirmed`. The realm's result code and any member-specific lock reasons
   appear in the `lfg_join_result` event and in the command result.
 - `lfg-roles tank,healer` selects roles during a party role check.
-  Use `lfg-roles none` to decline role selection. The `lfg_role_check` event
-  includes each party member's selected roles and whether they have responded.
+  Use `lfg-roles none` to decline. Each `lfg_role_chosen` event includes the
+  member's GUID, name when available, selected roles and a `mine` flag.
+  `lfg_roles_result` reports `confirmed` or `declined` after the realm echoes
+  your selection. A missing or different reply is `unconfirmed`. Without a
+  party or an active check the command returns `not_sent`.
+  Read `role_check_status` separately. The group can still be choosing or
+  have incompatible roles even when the realm confirms your choice.
+  `lfg_role_check` includes each member's roles and response state.
 - `lfg-status [QUEUE_ID]` shows the active queues observed for this character
   during this session, plus the latest queue update, join result, and role check.
   The realm periodically reports elapsed seconds, estimated waits, and needed
@@ -84,6 +90,13 @@ Keep the same session open while waiting for estimates. A newly joined queue
 may have no wait snapshot yet.
 
 ## Live check
+
+On an isolated build 18414 realm, a level 90 warrior and paladin tried
+Random Mists of Pandaria Heroic (462). The leader selected tank. The
+paladin's `none` returned `declined` and ended the check with `no_role`.
+Two tanks produced a confirmed choice but `wrong_roles` for the group.
+A tank and healer finished the check and entered the queue. The leader
+observed all three choices. Both characters saw the queue clear on leaving.
 
 An ordinary character recruited a warrior through PlayerBots and tried to
 queue for Wailing Caverns. The realm reported the party member's level lock.

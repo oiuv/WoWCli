@@ -10,6 +10,7 @@ from wowcli.packet import PacketGuid
 SET_VOTE, VOTE_UPDATE = 0x17BE, 0x183A
 GET_STATUS, STATUS_UPDATE = 0x032D, 15
 UPDATE, WAIT, JOIN_RESULT, ROLE_CHECK = 0x0C2E, 0x1006, 0x18E3, 0x12BB
+ROLE_CHOSEN = 0x1A1F
 ROLE_STATES = {0: "none", 1: "finished", 2: "choosing", 3: "missing_role",
                4: "wrong_roles", 5: "aborted", 6: "no_role"}
 JOIN_REASONS = {
@@ -167,6 +168,20 @@ def decode_join_result(reader):
     return {"status": status, "code": code, "reason": reason, "queue_id": queue_id or None,
             "owner_guid": str(owner.value()), "role_check_code": role_state,
             "role_check": ROLE_STATES.get(role_state, "unknown"), "members": members}
+
+
+def decode_role_chosen(reader):
+    player = PacketGuid()
+    player.masks(reader, (6, 2, 1, 7, 0))
+    ready = bool(reader.read_bit())
+    player.masks(reader, (3, 5, 4))
+    player.seqs(reader, (0, 3, 6))
+    mask = reader.read_u32()
+    player.seqs(reader, (5, 1, 4, 2, 7))
+    _finish(reader)
+    if not player.value() or ready != bool(mask):
+        raise ValueError("invalid LFG role choice")
+    return {"guid": str(player.value()), "ready": ready, "role_mask": mask, "roles": role_names(mask)}
 
 
 def decode_role_check(reader):

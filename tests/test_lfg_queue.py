@@ -42,6 +42,11 @@ def denied_join():
             + b"\x13\x35\x00" + struct.pack("<3I", 123, 0, 3) + b"\x13\x35")
 
 
+def role_chosen(guid=67, roles=4):
+    # Only byte zero is present. Bit 5 indicates whether roles were selected.
+    return bytes((0x0c if roles else 0x08, 0, guid ^ 1)) + struct.pack("<I", roles)
+
+
 def role_check(state=2, member_roles=0):
     bits = BitWriter()
     bits.bits(2, 21)
@@ -60,7 +65,7 @@ class LfgQueueTests(unittest.TestCase):
     def setUp(self):
         self.queue = lfg_queue.LfgQueue()
         self.world = SimpleNamespace(
-            lfg_queue=self.queue, emit=Mock(), events=[], lfg_join=Mock(),
+            lfg_queue=self.queue, emit=Mock(), events=[], lfg_join=Mock(), lfg_set_roles=Mock(), char_guid=67,
             party=SimpleNamespace(group={"members": [{"guid": "50", "name": "Starwillow"},
                                                      {"guid": "67", "name": "Moonbranch"}]}),
         )
@@ -154,6 +159,65 @@ class LfgQueueTests(unittest.TestCase):
         member, = request["result"]["members"]
         self.assertEqual(member["guid"], str(0x1234))
         self.assertEqual(member["locks"], [{"dungeon_id": 1, "code": 2, "reason": "level_too_low"}])
+
+    def test_individual_selection_and_overall_check_are_distinct(self):
+        self._receive(packets.ROLE_CHECK, role_check())
+
+        def confirm(condition, timeout):
+            self._receive(0x1A1F, role_chosen())
+            self.assertFalse(condition())
+            self._receive(packets.ROLE_CHECK, role_check(4, 4))
+            self.assertTrue(condition())
+
+        self.world.play = SimpleNamespace(_wait=confirm)
+        result = self._command("lfg-roles heal", "lfg_roles_result")
+        self.world.lfg_set_roles.assert_called_once_with(4)
+        self.assertEqual((result["status"], result["role_check_status"]), ("confirmed", "wrong_roles"))
+        self.assertEqual(result["choice"], {"guid": "67", "name": "Moonbranch", "mine": True,
+                                           "roles": ["healer"], "role_mask": 4, "ready": True})
+
+    def test_declining_and_skip_without_active_check(self):
+        result = self._command("lfg-roles none", "lfg_roles_result")
+        self.assertEqual((result["status"], result["reason"]), ("not_sent", "no_role_check"))
+        self.world.lfg_set_roles.assert_not_called()
+        self._receive(packets.ROLE_CHECK, role_check())
+
+        def decline(condition, timeout):
+            self._receive(packets.ROLE_CHOSEN, role_chosen(67, 0))
+            self._receive(packets.ROLE_CHECK, role_check(6))
+            self.assertTrue(condition())
+
+        self.world.play = SimpleNamespace(_wait=decline)
+        result = self._command("lfg-roles none", "lfg_roles_result")
+        self.world.lfg_set_roles.assert_called_once_with(0)
+        self.assertEqual((result["status"], result["role_check_status"]), ("declined", "no_role"))
+        self.assertFalse(result["choice"]["ready"])
+
+    def test_old_choices_and_other_members_cannot_confirm_our_request(self):
+        self._receive(packets.ROLE_CHOSEN, role_chosen())
+        self._receive(packets.ROLE_CHECK, role_check())
+
+        def other_member(condition, timeout):
+            self._receive(packets.ROLE_CHOSEN, role_chosen(50, 4))
+            choice = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual((choice["mine"], choice["name"]), (False, "Starwillow"))
+            self._receive(packets.ROLE_CHECK, role_check())
+            self.assertFalse(condition())
+
+        self.world.play = SimpleNamespace(_wait=other_member)
+        result = self._command("lfg-roles healer", "lfg_roles_result")
+        self.assertEqual(result["status"], "unconfirmed")
+        self.assertIsNone(result["choice"])
+
+    def test_role_choice_masks_and_invalid_payloads(self):
+        packet = bytes.fromhex("ff 80 00 05 06") + struct.pack("<I", 10) + bytes.fromhex("07 03 04 02 09")
+        self._receive(packets.ROLE_CHOSEN, packet)
+        self.assertEqual(self.world.emit.call_args.args, ("lfg_role_chosen",))
+        notice = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((notice["guid"], notice["roles"]), (str(0x0807060504030201), ["tank", "dps"]))
+        for bad in (packet[:-1], packet + b"x", role_chosen()[:3] + bytes(4)):
+            with self.assertRaises((ValueError, IndexError, struct.error)):
+                self._receive(packets.ROLE_CHOSEN, bad)
 
     def test_roles_and_finished_join_result(self):
         self._receive(packets.ROLE_CHECK, role_check())

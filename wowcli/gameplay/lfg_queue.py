@@ -4,7 +4,8 @@ from wowcli.gameplay import lfg_match, lfg_queue_packets as packets, lfg_vote
 from wowcli.session import emit_data
 
 
-REPLIES = {packets.VOTE_UPDATE, packets.UPDATE, packets.WAIT, packets.JOIN_RESULT, packets.ROLE_CHECK} | lfg_match.REPLIES
+REPLIES = {packets.VOTE_UPDATE, packets.UPDATE, packets.WAIT, packets.JOIN_RESULT,
+           packets.ROLE_CHOSEN, packets.ROLE_CHECK} | lfg_match.REPLIES
 COMMANDS = {"lfg-vote", "lfg-status", "lfg-join", "lfg-roles"} | lfg_match.COMMANDS
 UPDATE_STATES = {
     4: "role_check_aborted", 7: "role_check_failed", 8: "removed",
@@ -36,6 +37,7 @@ class LfgQueue:
         self.join_result = None
         self.refresh_replies = None
         self.role_check = None
+        self.own_choice = None
         self.match = lfg_match.LfgMatch()
 
     @property
@@ -58,6 +60,14 @@ class LfgQueue:
         elif opcode == packets.JOIN_RESULT:
             self.join_result = packets.decode_join_result(reader)
             emit_data(world, "lfg_join_result", self.join_result)
+        elif opcode == packets.ROLE_CHOSEN:
+            choice = packets.decode_role_chosen(reader)
+            members = (world.party.group or {}).get("members", ())
+            choice["name"] = next((m["name"] for m in members if m["guid"] == choice["guid"]), None)
+            choice["mine"] = choice["guid"] == str(world.char_guid)
+            if choice["mine"]:
+                self.own_choice = choice
+            emit_data(world, "lfg_role_chosen", choice)
         elif opcode == packets.ROLE_CHECK:
             role_check = packets.decode_role_check(reader)
             group = world.party.group or {}
@@ -144,6 +154,31 @@ class LfgQueue:
         emit_data(world, "lfg_join", {"status": status, "dungeon_id": dungeon_id, "roles": packets.role_names(mask),
                                      "result": result, "role_check": check})
 
+    def _choose_roles(self, world, args):
+        if len(args) != 1:
+            raise ValueError("usage: lfg-roles ROLE[,ROLE]|none")
+        mask = 0 if args[0].casefold() == "none" else _roles(args[0])
+        check = self.role_check
+        result = {"requested_roles": packets.role_names(mask), "requested_mask": mask,
+                  "choice": None, "role_check_status": None}
+        if not world.party.group:
+            return dict(result, status="not_sent", reason="not_in_group")
+        if not check or check["status"] != "choosing":
+            return dict(result, status="not_sent", reason="no_role_check")
+
+        previous = self.own_choice
+        world.lfg_set_roles(mask)
+        # Each member gets the individual selection followed by the group snapshot.
+        world.play._wait(lambda: self.own_choice is not previous and self.role_check is not check, 3)
+        if self.role_check is not check:
+            result["role_check_status"] = self.role_check["status"]
+        if self.own_choice is previous:
+            return dict(result, status="unconfirmed")
+        result["choice"] = self.own_choice
+        if self.own_choice["role_mask"] != mask:
+            return dict(result, status="unconfirmed", reason="different_roles")
+        return dict(result, status="confirmed" if mask else "declined")
+
     def execute(self, world, verb, args):
         if verb == "lfg-join":
             self._join(world, args)
@@ -154,9 +189,7 @@ class LfgQueue:
         elif verb == "lfg-teleport":
             self.match.teleport(world, args)
         elif verb == "lfg-roles":
-            if len(args) != 1:
-                raise ValueError("usage: lfg-roles ROLE[,ROLE]|none")
-            world.lfg_set_roles(0 if args[0].casefold() == "none" else _roles(args[0]))
+            emit_data(world, "lfg_roles_result", self._choose_roles(world, args))
         else:
             refresh = args[-1:] == ["refresh=1"]
             ids = args[:-1] if refresh else args
