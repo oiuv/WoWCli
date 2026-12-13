@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from wowcli import cli
-from wowcli.client_data import ClientCatalog
+from wowcli.client_data import ClientCatalog, SpellControlLimits
+from wowcli.gameplay import rotation
 
 
 class RotationPreviewTests(unittest.TestCase):
@@ -66,6 +67,59 @@ class RotationPreviewTests(unittest.TestCase):
         self.play.spell_equipment = lambda spell: {"status": "mismatch"}
         self.assertEqual(self.preview()["actions"][-1]["reason"], "equipment")
         self.assertIsNone(self.play.rotation_step(self.target, 3.))
+
+    def test_partial_control_uses_the_effective_spell_and_keeps_allowed_actions(self):
+        self.play.char_class, self.play.known_spells = 2, {35395, 879}
+        player = self.play.me()
+        player.fields[cli.UF_UNIT_FLAGS] = rotation.UNIT_FLAG_SILENCED
+        # Without the tables the realm can still decide.
+        self.assertEqual(self.preview()["selected_spell_id"], 35395)
+
+        def limits(spell):
+            return SpellControlLimits(1 if spell == 879 else 2, False, False, False, False, False)
+
+        self.world.client_catalog.spell_control_limits = limits
+        self.assertEqual([x["reason"] for x in self.preview()["actions"]], [None, "silenced"])
+        player.fields[cli.UF_UNIT_FLAGS] = rotation.UNIT_FLAG_PACIFIED
+        r = self.preview()
+        self.assertEqual([x["reason"] for x in r["actions"]], ["pacified", None])
+        self.assertEqual(r["selected_spell_id"], 879)
+        with patch.object(rotation, "spell_override", return_value={"spell_id": 35395}):
+            self.play.known_spells = {879}
+            self.assertEqual(self.preview()["actions"][0]["reason"], "pacified")
+        self.play.known_spells = {35395, 879}
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 879))
+        self.world.cast.assert_called_once_with(879, self.target.guid)
+
+    def test_pacified_warrior_defers_charge_and_starts_auto_attack_on_recovery(self):
+        w, play = self.world, self.play
+        play.char_class, play.known_spells = 1, {100, 6673}
+        player = play.me()
+        player.fields[cli.UF_UNIT_FLAGS] = rotation.UNIT_FLAG_PACIFIED
+        w.client_catalog.spell_control_limits = lambda spell: SpellControlLimits(
+            2 if spell == 100 else 1, False, False, False, False, False)
+        play.face, play.pet_attack, w.attack = Mock(), Mock(), Mock()
+        self.target.pos = (13., 0., 0.)
+
+        def walk(*args, **kwargs):
+            self.target.pos = (3., 0., 0.)
+
+        play.walk_to = Mock(side_effect=walk)
+        observed = []
+
+        def tick(seconds):
+            if seconds == .25:
+                observed.append(w.attack.call_count)
+                if len(observed) == 2:
+                    player.fields[cli.UF_UNIT_FLAGS] = 0
+
+        w.pump = tick
+        self.assertEqual(play.fight("kill", [], self.target.guid, 10, abort_fn=lambda: len(observed) >= 4), "abort")
+        self.assertEqual(observed, [0, 0, 1, 1])
+        play.walk_to.assert_called_once()
+        w.cast.assert_called_once_with(6673)
+        play.pet_attack.assert_called_once_with(self.target.guid)
+        w.attack.assert_called_once_with(self.target.guid)
 
     def test_warrior_area_priority_and_fallback(self):
         self.play.char_class, self.play.known_spells = 1, {6343, 78}

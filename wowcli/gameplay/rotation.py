@@ -5,9 +5,11 @@ import struct
 import time
 
 from wowcli.gameplay import targeting
-from wowcli.gameplay.control import UNIT_FLAG_CONFUSED, UNIT_FLAG_FLEEING, UNIT_FLAG_STUNNED
+from wowcli.gameplay.control import (
+    UNIT_FLAG_CONFUSED, UNIT_FLAG_FLEEING, UNIT_FLAG_PACIFIED, UNIT_FLAG_SILENCED, UNIT_FLAG_STUNNED,
+)
 from wowcli.gameplay.spell_overrides import spell_override
-from wowcli.gameplay.spell_requirements import state_override
+from wowcli.gameplay.spell_requirements import control_requirements, state_override
 
 
 MELEE_RANGE = 4.5
@@ -167,6 +169,22 @@ def control_pause(play):
     return None
 
 
+def pacified(play):
+    actor = play.me()
+    return actor is not None and bool(actor.unit_flags & UNIT_FLAG_PACIFIED)
+
+
+def prevention(play, spell):
+    """Only suppress actions that the current flags and spell data both rule out."""
+    actor = play.me()
+    if actor is None or not actor.unit_flags & (UNIT_FLAG_SILENCED | UNIT_FLAG_PACIFIED):
+        return None
+    check = control_requirements(play.w, spell)
+    if check["status"] == "unmet" and check["reason"] in ("SILENCED", "PACIFIED"):
+        return check["reason"].lower()
+    return None
+
+
 def _pause(play, now):
     if reason := control_pause(play):
         return reason, None
@@ -184,6 +202,8 @@ def _check(play, target, distance, unit_start, now, action):
     requested, spell, kind, _, _ = action
     actor = play.w.char_guid
     player = play.me()
+    if reason := prevention(play, spell):
+        return reason, None
     if spell in (2098, 32645) and not play.combo_points.points_for(actor, target.guid):
         return "combo_points", None
     until = play.spell_cd.get(spell, 0)

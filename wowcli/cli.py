@@ -8493,7 +8493,8 @@ class PlayState:
             self._war_known_logged = True
             log("[WARRIOR] known: %s" % ", ".join("%d=%d" % (sp, int(sp in self.known_spells))
                                                  for sp in (100, 6673, 6343, 78, 34428, 5308, 1464, 12294)))
-        if 6673 in self.known_spells and now - getattr(self, "_bshout_t", 0) > 110:
+        if (6673 in self.known_spells and now - getattr(self, "_bshout_t", 0) > 110
+                and not rotation.prevention(self, 6673)):
             t0 = time.time()
             self.w.cast(6673)
             if self._cast_result(6673, t0, 0.6) is None:
@@ -8502,7 +8503,8 @@ class PlayState:
                 log("%s: Battle Shout" % verb)
         if rotation.control_pause(self):
             return
-        if 100 in self.known_spells and 8.0 <= d <= 25.0 and self.spell_cd.get(100, 0) <= now:
+        if (100 in self.known_spells and 8.0 <= d <= 25.0 and self.spell_cd.get(100, 0) <= now
+                and not rotation.prevention(self, 100)):
             self.face(tgt.position())
             self.w.set_selection(tgt.guid)
             t0 = time.time()
@@ -8538,7 +8540,7 @@ class PlayState:
         ranged = self.char_class in RANGED_CLASSES and any(
             s in self.known_spells for s, k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if k not in ("m", "heal"))
         engage = 24.0 if ranged else 2.5
-        swing_sent = False
+        engaged = swing_deferred = False
         swing_t = time.time()
         last_hp, last_dmg = None, time.time()
         fails = 0
@@ -8619,7 +8621,8 @@ class PlayState:
             thr = engage + 1.5 if engage > 5 else MELEE_RANGE
             # warrior opener: Charge (100, 8-25 yd) closes in, stuns and gives the rage a low-level warrior lacks
             if (d > thr and self.char_class == 1 and 100 in self.known_spells and 8.5 <= d <= 24.0
-                    and self.spell_cd.get(100, 0) <= time.time() and time.time() >= self.gcd_until):
+                    and self.spell_cd.get(100, 0) <= time.time() and time.time() >= self.gcd_until
+                    and not rotation.prevention(self, 100)):
                 self.face(p)
                 t_c = time.time()
                 w.cast(100, guid)
@@ -8628,9 +8631,9 @@ class PlayState:
                 if res_c is None:
                     log("%s: charge -> guid=%d (%.1f yd)" % (verb, guid, d))
                     w.pump(1.0)
-                    swing_sent = False
+                    engaged = False
                     continue
-            if self.char_class == 1 and not swing_sent:
+            if self.char_class == 1 and not engaged:
                 self._warrior_openers(verb, tgt, d)
                 if rotation.control_pause(self):
                     continue
@@ -8645,29 +8648,32 @@ class PlayState:
                                    fail="return")
                 if res == "stuck":
                     return "evade"
-                swing_sent = False
+                engaged = False
                 last_dmg = time.time()
                 w.pump(0.1)                      # never spin: a walk that ends at once still yields to the socket
                 continue
             self.face(p)
             # re-swing after the server stopped the auto-attack (stun, fear, knock-down: SMSG_ATTACKSTOP)
-            if swing_sent and getattr(w, "attackstop_t", 0) > swing_t and time.time() - w.attackstop_t > 0.3:
+            if (engaged and not swing_deferred and getattr(w, "attackstop_t", 0) > swing_t
+                    and time.time() - w.attackstop_t > 0.3):
                 log("%s: auto-attack was stopped by the server - swinging again" % verb)
-                swing_sent = False
-            if not swing_sent:
+                engaged = False
+            if not engaged:
                 w.set_selection(guid)
+            pacified = rotation.pacified(self)
+            if not pacified and (not engaged or swing_deferred):
                 w.attack(guid)
-                if not getattr(self, "no_pet_attack", False):
-                    self.pet_attack(guid)
-                swing_sent = True
                 swing_t = time.time()
+            if not engaged and not getattr(self, "no_pet_attack", False):
+                self.pet_attack(guid)
+            engaged, swing_deferred = True, pacified
             code = self.melee.take_recent_error()
             if code is not None:
                 if code == 0 and engage > 2.0:
                     engage = max(2.0, engage - 2.0)
                 elif code == 1:
                     w.orientation = (w.orientation + 1.0) % (2 * math.pi)   # force a re-face next tick
-                swing_sent = False
+                engaged = False
             if os.environ.get("HEADLESS_FIGHT_TRACE") == "1" and now - getattr(self, "_ftrace_t", 0) >= 1.0:
                 # diagnostics: target and own health, the server's own power slots (UF_UNIT_POWER x5), the attackers on us
                 self._ftrace_t = now

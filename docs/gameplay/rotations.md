@@ -32,6 +32,13 @@ once the unit recovers. Automatic combat keeps the target under observation
 and waits before approaching, attacking or starting a rotation spell.
 The usual combat timeout and stop conditions still apply.
 
+Silence and pacification can leave other actions available. Look for
+`silenced` or `pacified` on each skipped action. With the extracted
+tables, the same [control checks](spell-info.md#check-control-effects-before-casting)
+apply to the effective spell, Battle Shout and Charge. Automatic combat
+defers normal attacks while pacified and starts them when the flag
+clears. Without spell data, the realm decides whether a spell can run.
+
 A skipped spell shows the first reason it failed the rotation's checks.
 For example, use `combo-points` for `combo_points`, `spell-cost` for
 `resource` and [spell-info](spell-info.md) for `equipment`. The `caster_state` and
@@ -45,6 +52,13 @@ a resource can change the choice. Check hostility and line of sight
 separately. Use [combat events](../combat-state.md) for actual outcomes.
 
 ## Local checks
+
+With Hand of Protection active, a paladin skipped Crusader Strike
+(35395) and Judgment (20271). The preview selected Exorcism (879),
+which killed the target. A warrior under the same effect used Battle
+Shout, skipped Charge, walked 10.5 yards and started attacking when
+the effect expired. Heroic Strike and Execute followed. During Silence
+the warrior skipped Thunder Clap but still checked rage for Heroic Strike.
 
 On an isolated realm, Polymorph (118) produced `waiting` with
 `confused` and an empty action list. When it expired, the preview
