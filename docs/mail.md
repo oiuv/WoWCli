@@ -79,6 +79,30 @@ The recipient paid nothing. The sender logged back in and saw both new
 message IDs, all 23 copper, all three waters and zero COD. Attempts to
 return either letter again sent no request.
 
+## Delete an empty message
+
+```text
+mail-list 197134
+mail-delete 197134 MAIL_ID
+mail-delete 197134 MAIL_ID confirm=1
+```
+
+Review the subject, read status, `has_text` and `copied` before deleting.
+To keep the text, [save a letter](#save-a-letter) first. The preview
+includes a confirmation command only when the message is empty. Even
+with `confirm=1`, WoWCli checks the current inbox and stops at
+`has_contents` for attachments, copper or COD. An ID outside the
+returned list produces `not_listed`. Neither status sends a delete request.
+
+`mail_delete` reports `deleted` after a matching acknowledgement and a
+complete inbox refresh without the ID. For `unconfirmed`, inspect the
+inbox again before retrying.
+
+On an isolated 18414 realm, both returned messages above were protected
+until the character claimed the copper and the water. After deletion and
+relogin, all 23 copper and three waters remained with the character.
+The unrelated system message and its attachment stayed in the inbox.
+
 ## Save a letter
 
 ```text

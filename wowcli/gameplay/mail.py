@@ -11,6 +11,7 @@ MAILBOX_TYPE = 19
 PLAYER_MAIL, BLACK_MARKET_MAIL = 0, 6
 GM_STATIONERY = 61
 RETURN_MAIL, RETURNED = 0x1FA8, 3
+DELETE_MAIL, DELETED = 0x14E2, 4
 RETURNED_FLAGS, COD_PAYMENT_FLAG = 0x02 | 0x200, 0x08
 UNREAD_REQUEST, UNREAD_RESULT, ARRIVAL, MARK_READ = 0x077B, 0x089B, 0x182B, 0x0241
 COPY, MADE_PERMANENT = 0x1270, 5
@@ -19,7 +20,8 @@ LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
 TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
 MONEY_TAKEN, ITEM_TAKEN = 1, 2
 MAX_COD_COPPER = 2_147_483_647
-COMMANDS = {"mail-return", "mail-copy", "mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
+CONFIRM_COMMANDS = {"mail-return", "mail-copy", "mail-delete"}
+COMMANDS = CONFIRM_COMMANDS | {"mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
 
 
 def _decode_attachment(reader, unlocked):
@@ -257,6 +259,22 @@ def _confirm_removal(world, encode_guid, box, result, opcode, payload, action, s
     return result
 
 
+def _delete_mail(world, encode_guid, box, message, confirm):
+    mail_id = message["mail_id"]
+    result = {"mail_id": mail_id, "subject": message["subject"], "read": message["read"],
+              "has_text": bool(message["body"] or message["template_id"]), "copied": message["copied"],
+              "money_copper": message["money_copper"], "cod_copper": message["cod_copper"],
+              "attachments": message["attachments"], "request_sent": False}
+    # The realm only guards COD, so check the current contents even on confirm.
+    if message["money_copper"] or message["cod_copper"] or message["attachments"]:
+        return dict(result, status="has_contents")
+    if not confirm:
+        return dict(result, status="preview", command=f"mail-delete {box.entry} {mail_id} confirm=1")
+
+    payload = struct.pack("<II", mail_id, message["template_id"])
+    return _confirm_removal(world, encode_guid, box, result, DELETE_MAIL, payload, DELETED, "deleted")
+
+
 def _return_mail(world, encode_guid, box, message, confirm):
     mail_id = message["mail_id"]
     sender = int(message["sender_guid"] or 0)
@@ -357,10 +375,11 @@ def execute(world, encode_guid, command, pos, options, money_field):
     taking_item = command == "mail-take"
     suffix = "" if listing else " MAIL_ID ATTACHMENT_ID [cod=N]" if taking_item else " MAIL_ID"
     count = 1 if listing else 3 if taking_item else 2
-    needs_confirmation = command in {"mail-copy", "mail-return"}
-    if needs_confirmation:
+    if command in CONFIRM_COMMANDS:
         suffix += " [confirm=1]"
-    invalid = options not in ({}, {"confirm": "1"}) if needs_confirmation else set(options) - ({"cod"} if taking_item else set())
+        invalid = options not in ({}, {"confirm": "1"})
+    else:
+        invalid = set(options) - ({"cod"} if taking_item else set())
     if len(pos) != count or invalid:
         raise ValueError(f"usage: {command} MAILBOX_ENTRY{suffix}")
     identifiers = [int(value) for value in pos]
@@ -372,9 +391,13 @@ def execute(world, encode_guid, command, pos, options, money_field):
     if not listing:
         mail_id = identifiers[1]
         message = next((row for row in result["messages"] if row["mail_id"] == mail_id), None)
-        if message is None:
+        if message is None and command == "mail-delete":
+            result = {"mail_id": mail_id, "status": "not_listed", "request_sent": False}
+        elif message is None:
             raise ValueError("the message is not present in the mailbox")
-        if command == "mail-return":
+        elif command == "mail-delete":
+            result = _delete_mail(world, encode_guid, box, message, bool(options))
+        elif command == "mail-return":
             result = _return_mail(world, encode_guid, box, message, bool(options))
         elif command == "mail-copy":
             result = _copy_letter(world, encode_guid, box, message, bool(options))

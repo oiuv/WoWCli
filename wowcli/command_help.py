@@ -197,7 +197,7 @@ COMMAND_HELP = {
     "Mail": ["mail-unread", "mail-list MAILBOX_ENTRY", "mail-mark-read MAILBOX_ENTRY MAIL_ID",
              "mail-take MAILBOX_ENTRY MAIL_ID ATTACHMENT_ID [cod=N]",
              "mail-money MAILBOX_ENTRY MAIL_ID", "mail-copy MAILBOX_ENTRY MAIL_ID [confirm=1]",
-             "mail-return MAILBOX_ENTRY MAIL_ID [confirm=1]",
+             "mail-return MAILBOX_ENTRY MAIL_ID [confirm=1]", "mail-delete MAILBOX_ENTRY MAIL_ID [confirm=1]",
              'mail-send MAILBOX_ENTRY RECIPIENT "SUBJECT" [body="TEXT"] [money=N] [items=BAG:SLOT,...] [cod=N]'],
     "Bags": ["use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]", "item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT",
