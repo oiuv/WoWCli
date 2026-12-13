@@ -296,6 +296,36 @@ class QuestFlowTests(unittest.TestCase):
         progress.observe_tracking(world)
         world.emit.assert_not_called()
 
+    def test_player_kill_counts_arrive_before_the_slot_and_do_not_count_creature_kills(self):
+        quest = 13233
+        objectives = [{"type": 0, "object": 329, "amount": 2},
+                      {"type": 9, "object": 329, "amount": 15}]
+        world = SimpleNamespace(emit=Mock(), quest_discovery=SimpleNamespace(quests={quest: {"objectives": objectives}}))
+        player = PlayState(world)
+        player.quest_credit[(quest, 329)] = (1, 2)
+        for count in (5, 6):
+            player.on_packet(0x0256, struct.pack("<II", quest, count))
+            self.assertEqual(world.emit.call_args.args, ("quest_credit",))
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]),
+                             {"quest": quest, "type": 9, "object": 329, "count": count, "required": 15})
+        self.assertEqual(player.quest_credit, {(quest, 329): (1, 2)})
+        self.assertEqual(world.emit.call_count, 2)
+
+    def test_player_kill_credit_without_cached_quest_keeps_unknown_fields_null(self):
+        world = SimpleNamespace(emit=Mock(), quest_discovery=SimpleNamespace(quests={}))
+        quest_progress.player_kill_credit(world, struct.pack("<II", 13234, 3))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]),
+                         {"quest": 13234, "type": 9, "object": None, "count": 3, "required": None})
+
+    def test_malformed_player_kill_credit_never_updates_the_session(self):
+        world = SimpleNamespace(emit=Mock(), quest_discovery=SimpleNamespace(quests={}))
+        player = PlayState(world)
+        valid = struct.pack("<II", 13233, 1)
+        with patch("wowcli.cli.log"):
+            for body in (valid[:-1], valid + b"x", bytes(8), struct.pack("<II", 13233, 0)):
+                player.on_packet(quest_progress.PLAYER_KILL_CREDIT, body)
+        world.emit.assert_not_called()
+
     def test_quest_log_can_revoke_completion_after_progress_is_lost(self):
         quest = 27152
         player = PlayState(SimpleNamespace())

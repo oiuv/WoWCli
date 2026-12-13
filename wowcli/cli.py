@@ -7510,6 +7510,8 @@ class PlayState:
             log("[QUEST] id=%d event=failed%s" % (qid, "" if reason is None else " reward-error=%d" % reason))
             if reason is not None:
                 self.quest_reward_error = (time.time(), qid, reason)
+        elif op == quest_progress.PLAYER_KILL_CREDIT:
+            quest_progress.player_kill_credit(w, body)
         elif op == SMSG_QUESTUPDATE_ADD_CREDIT and len(body) >= 15:
             cnt, otype, qid, req, obj = struct.unpack_from("<HBIHI", body, 0)
             self.quest_credit[(qid, obj)] = (cnt, req)

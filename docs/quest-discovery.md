@@ -313,6 +313,19 @@ objectives with unavailable counts in `unobserved_objectives`. Check the
 quest's `status` before turning it in. A finished objective can leave other
 objectives open.
 
+For player-kill objectives, `quest_credit` with `type=9` announces the new
+cumulative count. Run `quest-track QUEST_ID` or `quest-journal QUEST_ID`
+before combat to load the objective's `object` and `required` fields.
+Without the template these two fields are `null`. The realm sends only the
+quest ID and count. Wait for the quest log update to verify the objective and
+the quest status. A [PvP honor award](pvp.md#honor-and-honorable-kills) is
+independent of quest progress.
+
+On an isolated 18414 realm, the fixture gave a level 90 character quest
+13233, *No Mercy!*. With `quest-track 13233` active, an outdoor PvP kill
+produced one credit for object 329. Objective 252787 advanced from 0 to
+1 of 15 in both the tracker and the journal. The quest remained incomplete.
+
 Use `quest-track` to print the current selection, or `quest-track off` to clear
 it. The tracker can be selected before acceptance. It includes the realm's
 next quest ID when the quest template provides one. Use the quest giver to

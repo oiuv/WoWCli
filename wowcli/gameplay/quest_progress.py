@@ -10,11 +10,27 @@ from wowcli.session import emit_data
 INITIAL_SETUP = 0x0A8B
 SET_BIT, CLEAR_BIT, CLEAR_BITS = 0x0354, 0x03EC, 0x0364
 REPLIES = {INITIAL_SETUP, SET_BIT, CLEAR_BIT, CLEAR_BITS}
+PLAYER_KILL_CREDIT = 0x0256
 REMOVE_QUEST = 0x0779
-CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, AREA_TRIGGER = 4, 5, 6, 7, 8, 10
+CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, PLAYER_KILLS, AREA_TRIGGER = 4, 5, 6, 7, 8, 9, 10
 LIVE_REQUIREMENTS = {CURRENCY, MIN_REPUTATION, MAX_REPUTATION, MONEY}
 META_CONQUEST_CATEGORY = 89  # This realm omits these currencies from the wallet packets.
 OPTIONAL_OBJECTIVE = 0x04
+
+
+def player_kill_credit(world, body):
+    """The realm sends a cumulative count before updating the quest log slot."""
+    quest, count = struct.unpack("<II", body)
+    if not quest or not count:
+        raise ValueError("invalid player kill quest credit")
+    definition = world.quest_discovery.quests.get(quest, {})
+    # Player::KilledPlayerCredit stops at the first matching objective.
+    objective = next((row for row in definition.get("objectives", ())
+                      if row["type"] == PLAYER_KILLS), {})
+    emit_data(world, "quest_credit", {
+        "quest": quest, "type": PLAYER_KILLS, "count": count,
+        "object": objective.get("object"), "required": objective.get("amount"),
+    })
 
 
 def currency_requirement(world, currency_id, amount):
@@ -111,7 +127,7 @@ def quest_objectives(world, definition, log_entry, status):
     rows = []
     for objective in definition.get("objectives", ()):
         row = dict(objective, **objective_progress(world, objective, log_entry))
-        if warn and row["type"] in (0, 9) and row["complete"] is False:
+        if warn and row["type"] in (0, PLAYER_KILLS) and row["complete"] is False:
             row["credit_warning"] = "raid_group"
         rows.append(row)
     return rows
