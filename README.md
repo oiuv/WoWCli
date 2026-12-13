@@ -209,7 +209,8 @@ python -m wowcli --cmd play --script steps.txt
 
 `--cmd` is one of `test` (auth only), `login` (auth + world handshake), `play` (log a character
 in), [`characters`, `character-name` or `create`](docs/client/characters.md) (list the roster,
-preview a name or create a character), or `botchecks` (record bot interactions with
+preview a name or create a character), [`rename`](docs/client/characters.md#complete-a-required-rename)
+(complete a rename required by the realm), or `botchecks` (record bot interactions with
 `--duel-guid` and `--events-out`). `--trace` logs every packet,
 `--invite NAME` invites a character before anything else, `--bf-accept` accepts Wintergrasp and
 Tol Barad battlefield invites, `--max-session N` caps a scripted session at N seconds, and

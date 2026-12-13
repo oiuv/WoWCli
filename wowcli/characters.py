@@ -39,11 +39,15 @@ CHAR_CREATE_CODES = {
 }
 
 
-def validate_creation(name, race, klass, gender):
+def validate_name(name):
     if not name or not name.isprintable() or any(ch.isspace() for ch in name):
         raise ValueError("supply a character name without spaces or control characters")
     if len(name.encode("utf-8")) > 63:
         raise ValueError("character names cannot exceed 63 UTF-8 bytes on the wire")
+
+
+def validate_creation(name, race, klass, gender):
+    validate_name(name)
     if race not in CREATION_RACES:
         raise ValueError("creation race must be 1-11, 22 or 24 (neutral Pandaren)")
     if not 1 <= klass <= 11:

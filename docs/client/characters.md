@@ -39,6 +39,29 @@ or `session_ready` before treating entry as confirmed. Check the
 `entry_restrictions` array on each roster row for pending renames,
 customization, faction or race changes, transfers and locks.
 
+## Complete a required rename
+
+Use this when `--cmd characters` shows `rename_required` as the character's
+only entry restriction. Exit the play session first. Choose the new name
+carefully. This command changes the character on the realm.
+
+```powershell
+python -m wowcli --cmd rename --char Oldname --new-name Newname
+```
+
+Pass the current name, GUID or counter explicitly. Automatic selectors and
+the default character from the environment cannot choose a rename target.
+
+Read `character_rename_result`. A `renamed` result (exit 0) contains the
+realm's spelling in `name`. A `confirmed` roster means the same GUID
+now has the new name and the rename requirement has cleared. If the roster
+is unconfirmed, run `--cmd characters` before logging in.
+
+For `not_sent` or `rejected` (exit 1), check `reason` and the realm's
+`code` when present. The realm can reject a taken name with the generic
+`CHAR_CREATE_ERROR` code, which does not identify a unique cause.
+For `unconfirmed` (exit 2), check the roster before trying again.
+
 ## Preview a name
 
 ```powershell

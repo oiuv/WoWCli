@@ -51,7 +51,7 @@ import zlib
 import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
-from wowcli import characters, command_help, session
+from wowcli import character_rename, characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
@@ -10467,14 +10467,14 @@ def main():
     ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
                                  epilog="Browse game commands with python -m wowcli help. "
                                         "Explore client data with python -m wowcli data --help.")
-    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name"])
+    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "rename"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
     ap.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)))
     # No built-in account or password: pass them, set MOP_ACCOUNT / MOP_PASSWORD, or use a local defaults file.
     ap.add_argument("--account", default=_default("MOP_ACCOUNT", "account", None, local))
     ap.add_argument("--password", default=_default("MOP_PASSWORD", "password", None, local))
-    ap.add_argument("--char", default=os.environ.get("MOP_CHAR_GUID", "auto"),
+    ap.add_argument("--char",
                     help="name, GUID or counter. auto/0 picks the first listed character, first-ready skips locked entries")
     ap.add_argument("--realm", type=int, default=1)
     ap.add_argument("--queue", type=int, default=0, help="battleground type id to queue")
@@ -10493,6 +10493,7 @@ def main():
                     help="botchecks: send a duel request to this character guid (raw counter)")
     ap.add_argument("--events-out", default="",
                     help="botchecks: write a JSON summary of observed events to this path")
+    ap.add_argument("--new-name", help="--cmd rename: new name for a character marked for rename (requires --char)")
     ap.add_argument("--create-name", default="", help="--cmd create: new character name")
     ap.add_argument("--create-race", type=int, default=0, help="create or character-name: race ID (2=Orc, 24=Pandaren)")
     ap.add_argument("--create-class", type=int, default=0, help="--cmd create: class id (1=Warrior)")
@@ -10534,6 +10535,13 @@ def main():
     ap.add_argument("--server-log", default=_default("MOP_SERVER_LOG", "server_log", "Server.log", local),
                     help="Server.log path to read [PROBE] lines from for wait-for-server-pos")
     args = ap.parse_args()
+    if args.cmd == "rename":
+        try:
+            character_rename.validate(args.char, args.new_name)
+        except ValueError as exc:
+            ap.error(str(exc))
+    elif args.char is None:
+        args.char = os.environ.get("MOP_CHAR_GUID", "auto")
     if args.cmd == "create":
         try:
             characters.validate_creation(args.create_name, args.create_race, args.create_class, args.create_gender)
@@ -10634,8 +10642,10 @@ def _run_client(args, event_log=None):
     if args.cmd == "login":
         w.pump(10)   # auth response burst; time syncs answered
         return 0
-    if args.cmd in ("characters", "character-name"):
+    if args.cmd in ("characters", "character-name", "rename"):
         try:
+            if args.cmd == "rename":
+                return character_rename.run(w, args.char, args.new_name)
             if args.cmd == "character-name":
                 return characters.suggest_name(w, args.create_race, args.create_gender)
             w.char_enum()
