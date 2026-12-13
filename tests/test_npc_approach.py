@@ -13,6 +13,7 @@ class NpcApproachTests(unittest.TestCase):
         vars(self.world).update(char_guid=1, pos=(0., 0., 1.), map_id=1, on_transport=False,
                                 emit=Mock(), move_stop=Mock(), _action_deadline=None)
         self.play = self.world.play = cli.PlayState(self.world)
+        self.world.conversation = cli.gossip.Conversation()
         self.npc = self.create(7, 32972, (83., 0., 1.))
 
     def create(self, guid, entry, point):
@@ -41,10 +42,44 @@ class NpcApproachTests(unittest.TestCase):
         self.assertEqual((row["distance"], row["range"], row["within_range"]), (2., 3., True))
         self.assertEqual(row["target_position"], [92., 0., 1.])
 
+    def test_conversations_open_only_the_requested_source(self):
+        world = self.world
+        far = self.create(9, 32972, (92., 0., 1.))
+        self.play.face = Mock()
+        self.play.walk_to = Mock(return_value="ok")
+        world.pump = Mock()
+        world.conversation.text.resolve = Mock(return_value=None)
+
+        def hello(guid):
+            world.conversation.receive_menu(world, {"guid": guid, "menu": 1, "text": 0, "options": [], "quests": []})
+
+        world.gossip_hello = Mock(side_effect=hello)
+        world.gameobject_use = Mock(side_effect=hello)
+        for verb in ("talk", "gossip-open"):
+            for kind in (3, 5):
+                far.typeid = kind
+                opener = world.gameobject_use if kind == 5 else world.gossip_hello
+                opener.reset_mock()
+                line = f"{verb} 32972 guid=0x9 wait=0" + (" go=1" if kind == 5 else "")
+                cli.run_verb(world, None, line, strict=True)
+                opener.assert_called_once_with(9)
+                self.assertEqual(world.gossip["guid"], 9)
+                if verb == "gossip-open":
+                    row = json.loads(world.emit.call_args.kwargs["data"])
+                    self.assertEqual((row["requested_guid"], row["guid"], row["menu"]["guid"]), ("9", "9", "9"))
+
+    def test_gossip_rejects_malformed_options_before_approaching(self):
+        self.play.goto_object = Mock()
+        for args in ("", "-1", "33 go=0", "33 guid=0", "33 guid=1 guid=2", "33 wai=0", "33 wait=nan"):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                cli.run_verb(self.world, None, "gossip-open " + args, strict=True)
+        self.play.goto_object.assert_not_called()
+
     def test_exact_goto_does_not_walk_to_a_different_spawn_or_a_hint(self):
         self.play.walk_to = Mock()
         self.play.stuck = Mock(side_effect=ValueError("missing"))
-        for line in ("goto-npc 32972 guid=9 near=1,2,3 wait=0", "goto-go 32972 guid=7 wait=0"):
+        for line in ("goto-npc 32972 guid=9 near=1,2,3 wait=0", "goto-go 32972 guid=7 wait=0",
+                     "gossip-open 32972 guid=8 wait=0", "talk 32972 guid=8 wait=0"):
             with self.subTest(line=line), self.assertRaisesRegex(ValueError, "missing"):
                 cli.run_verb(self.world, None, line, strict=True)
         self.play.walk_to.assert_not_called()
@@ -78,7 +113,7 @@ class NpcApproachTests(unittest.TestCase):
         world.pump = advance
         self.play.walk_to = Mock()
         self.play.use_gameobject = Mock()
-        for verb in ("goto-npc", "goto-go", "use-go"):
+        for verb in ("goto-npc", "goto-go", "use-go", "gossip-open", "talk"):
             clock[0] = 10.
             with self.subTest(command=verb), patch.object(cli.time, "monotonic", side_effect=lambda: clock[0]):
                 with self.assertRaises(cli.session.GameplayStopped) as caught:

@@ -25,9 +25,9 @@ orb showed `0x24` with a wing unfinished and `0x20` with all four complete.
 
 | Command | Effect |
 | --- | --- |
-| `talk ENTRY [option=TEXT] [go=1]` | Approach and open the conversation. With an option, select by text substring. Use `go=1` for a game object. |
+| `talk ENTRY [option=TEXT] [go=1] [guid=GUID] [wait=S] [timeout=S]` | Approach and open the conversation. With an option, select by text substring. Use `go=1` for a game object. |
 | `use-go ENTRY [guid=GUID] [loot=0] [quest=ID]` | Approach a specific or nearby game object. Use `loot=0` to leave a matching loot window open. |
-| `gossip-open ENTRY [go=1]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
+| `gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
 | `gossip-menu` | Read the current conversation, including the greeting, options, and any listed quests. |
 | `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |
 
@@ -49,6 +49,33 @@ arrived during the wait.
 The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
+
+## Talk to a specific NPC or game object
+
+```text
+nearby 80 kind=unit entry=1423
+gossip-open 1423 guid=GUID wait=0 timeout=45
+gossip-menu
+gossip-choose 3 revision=N
+```
+
+Replace `GUID` with the decimal or hexadecimal value from `nearby`.
+Check the menu, then use its option ID and revision in the last step.
+For game objects add `go=1`, as in `talk 206111 go=1 guid=GUID`.
+Omit the GUID to use the nearest match.
+
+The entry, kind and GUID must match the same object. An absent GUID
+never falls back to another spawn. Use `wait=0` to search the current
+view once. The default search lasts up to 8 seconds. `timeout` covers
+the search, approach and conversation together. Check `requested_guid`,
+`guid` and the returned menu's `guid` in `gossip_open`. If a timeout
+occurs after interaction, inspect `gossip-menu` before retrying.
+
+On the isolated realm, two guards shared entry 1423. A warrior walked
+past the nearer option to speak to the guard 27 yards away. The
+warrior then spoke to the original guard and received directions to
+Lion's Pride Inn. Both commands also opened Stormwind's Hero's Call
+Board by GUID. A missing GUID left the character in place.
 
 ## Use one object and check the result
 

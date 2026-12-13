@@ -42,20 +42,25 @@ def interaction_budget(world, verb, args, positional, options):
         world.play.stuck(verb, args, f"timeout {target}", quest)
 
 
-def execute(world, verb, args, positional, options, timeout, stuck):
-    if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
-        raise ValueError(f"usage: {verb} ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S] [timeout=S]")
+def approach(world, verb, args, entry, kind, options, timeout, stuck, default_range=3.5):
     guid = exact_guid(args, options)
-    entry = int(positional[0])
-    radius = float(options.get("range", 3))
+    radius = float(options.get("range", default_range))
     wait = float(options.get("wait", 8))
     if not math.isfinite(radius) or radius <= 0 or not math.isfinite(wait) or wait < 0:
         raise ValueError("range must be positive and wait non-negative")
-    kind = "unit" if verb == "goto-npc" else "go"
     obj = world.play.goto_object(verb, args, entry, (kind,), radius, timeout, stuck, wait_s=wait,
                                  target_guid=guid)
     if obj is None or obj.position() is None:
         world.play.stuck(verb, args, f"target-gone entry={entry}")
+    return obj, guid, radius
+
+
+def execute(world, verb, args, positional, options, timeout, stuck):
+    if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
+        raise ValueError(f"usage: {verb} ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S] [timeout=S]")
+    entry = int(positional[0])
+    kind = "unit" if verb == "goto-npc" else "go"
+    obj, guid, radius = approach(world, verb, args, entry, kind, options, timeout, stuck, default_range=3)
     distance = interaction_distance(world, obj)
     frame = transports.passenger_frame(world)
     projected = frame.project(obj) if frame else {}

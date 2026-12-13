@@ -2,7 +2,7 @@
 
 import shlex
 
-from wowcli.gameplay import respec
+from wowcli.gameplay import npc_approach, respec
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -186,16 +186,22 @@ class Conversation:
             return
 
         if verb == "gossip-open":
-            if not 1 <= len(args) <= 2 or (len(args) == 2 and args[1] != "go=1"):
-                raise ValueError("usage: gossip-open ENTRY [go=1]")
+            opts = dict(arg.split("=", 1) for arg in args[1:] if "=" in arg)
+            if (len(args) != len(opts) + 1 or opts.keys() - {"go", "guid", "wait", "timeout"}
+                    or opts.get("go", "1") != "1"):
+                raise ValueError("usage: gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]")
             entry = int(args[0])
-            is_go = len(args) == 2
-            source = world.play.goto_object(verb, args, entry, ("go",) if is_go else ("unit",), 3.5, 90.0, 15.0)
-            world.play.face(source.position())
-            world.gossip = None
-            opener = world.gameobject_use if is_go else world.gossip_hello
-            result = self._request(world, writer, packed, source.guid, lambda: opener(source.guid))
-            emit_data(world, "gossip_open", dict(result, entry=entry))
+            is_go = "go" in opts
+            opts.setdefault("timeout", "90")
+            with npc_approach.interaction_budget(world, verb, args, [args[0]], opts):
+                source, guid, _ = npc_approach.approach(
+                    world, verb, args, entry, "go" if is_go else "unit", opts, float(opts["timeout"]), 15.0)
+                world.play.face(source.position())
+                world.gossip = None
+                opener = world.gameobject_use if is_go else world.gossip_hello
+                result = self._request(world, writer, packed, source.guid, lambda: opener(source.guid))
+                requested = str(guid) if guid is not None else None
+                emit_data(world, "gossip_open", dict(result, entry=entry, requested_guid=requested))
             return
 
         menu = world.gossip

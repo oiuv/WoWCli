@@ -9413,7 +9413,7 @@ def run_play_verb(w, args_cli, verb, rest):
     """The real-player verbs. Returns False when the line is an old-style verb of the same name (group `accept`,
     bag/slot `use-item`, guid `spellclick`, GM `kill` without an entry) so run_verb handles it as before."""
     pos, kv = _kv_split(rest)
-    if verb in ("goto-npc", "goto-go", "use-go"):
+    if verb in ("goto-npc", "goto-go", "use-go", "talk"):
         with npc_approach.interaction_budget(w, verb, rest, pos, kv):
             return _run_play_verb(w, args_cli, verb, rest, pos, kv)
     return _run_play_verb(w, args_cli, verb, rest, pos, kv)
@@ -9820,10 +9820,8 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
                                 off["quest"], int(pos[0]) if pos else 0):
             ps.stuck(verb, args, "reward-not-confirmed", off["quest"])
     elif verb == "talk":
-        # talk ENTRY [option=text-substring] [range=R] [go=1]  (go=1: a gameobject with a gossip menu, opened by using it)
         is_go = kv.get("go", "0") not in ("0", "")
-        npc = ps.goto_object(verb, args, int(pos[0]), ("go",) if is_go else ("unit",), float(kv.get("range", 3.5)),
-                             timeout, stuck_s)
+        npc, _, _ = npc_approach.approach(w, verb, args, int(pos[0]), "go" if is_go else "unit", kv, timeout, stuck_s)
         ps.face(npc.position())
         w.gossip = None
         t_hello = time.time()
@@ -9831,12 +9829,13 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
             w.gameobject_use(npc.guid)
         else:
             w.gossip_hello(npc.guid)
-        if not ps._wait(lambda: w.gossip is not None or getattr(ps, "quest_window_t", 0) >= t_hello, 8.0):
+        if not ps._wait(lambda: (w.gossip is not None and w.gossip["guid"] == npc.guid)
+                        or getattr(ps, "quest_window_t", 0) >= t_hello, 8.0):
             if kv.get("optional", "0") == "1":      # e.g. an event NPC that is busy (no gossip) on a resumed run
                 ps.ok(verb, args, "no-gossip-menu (optional)")
                 return True
             ps.stuck(verb, args, "no-gossip-menu")
-        if w.gossip is None:
+        if w.gossip is None or w.gossip["guid"] != npc.guid:
             # the NPC answered with a quest window only (quest list / details / request items / reward), no gossip menu
             if "option" in kv and kv.get("optional", "0") != "1":
                 ps.stuck(verb, args, "quest-window-only no-option=%s" % kv["option"])
