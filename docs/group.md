@@ -15,6 +15,42 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Refresh the roster and mark targets
+
+```text
+group-state refresh
+icon list
+icon skull Seryne
+icon moon Seryne
+icon clear moon
+```
+
+`group-state` reads the current observations. Add `refresh` to request
+the roster and target icons together. Check `refresh` for `refreshed`,
+`partial`, `unconfirmed`, `group_changed` or `not_grouped`. The
+`target_icons.complete` flag indicates whether the client has ever
+received a full list for this group. It can remain true on a timed-out
+refresh. `icon list` asks for the current marks.
+
+Use a party member's name or a visible target's full GUID. The leader
+or a raid assistant can set or clear one mark. Numeric icons use the
+protocol's zero-based order.
+
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| star | circle | diamond | triangle | moon | square | cross | skull |
+
+Watch `group_icon_changed` for updates from any group member, including
+the automatic removal of an old mark when assigning another to the same
+target. A successful `group_icon_result` reports `marked` or `cleared`
+after a matching change from your character. If the result is
+`unconfirmed`, query the list before retrying.
+
+On an isolated realm, a raid leader changed a member's skull to a
+moon, marked a second character and cleared each mark independently.
+A member on another map also read a marked Wooly Mammoth's full GUID
+and confirmed its removal.
+
 ## Check a distant member
 
 Run `group-state` to find a name or GUID, then `group-member NAME_OR_GUID`.

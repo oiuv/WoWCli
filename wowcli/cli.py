@@ -3097,12 +3097,12 @@ class WorldClient:
         self.send_packet(CMSG_GROUP_RAID_CONVERT, bw.flush())
         log("sent CMSG_GROUP_RAID_CONVERT to_raid=%s" % to_raid)
 
-    def group_raid_icon(self, symbol, target_guid=None):
+    def group_raid_icon(self, symbol, target_guid=0, slot=0):
         """MSG_RAID_TARGET_UPDATE (GroupHandler.cpp:775-819): u8 partyIndex, u8
         symbol (0xFF requests the current icon list; otherwise a guid follows),
         bits [3,2,1,5,0,6,7,4], ByteSeq 2,3,0,7,5,1,6,4."""
-        body = struct.pack("<BB", 0, symbol)
-        if symbol != 0xFF and target_guid:
+        body = struct.pack("<BB", slot, symbol)
+        if symbol != 0xFF:
             body += guid_mask_bits(target_guid, (3, 2, 1, 5, 0, 6, 7, 4))
             body += guid_byte_seq(target_guid, (2, 3, 0, 7, 5, 1, 6, 4))
         self.send_packet(CMSG_RAID_TARGET_UPDATE, body)
@@ -4854,10 +4854,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             if tok.startswith("timeout="):
                 tmo = float(tok.split("=", 1)[1])
         w.set_dungeon_difficulty(mode, tmo)
-    elif verb == "icon":
-        symbol = 0xFF if rest[0] in ("clear", "list") else int(rest[0])
-        target = resolve(rest[1]) if len(rest) > 1 else None
-        w.group_raid_icon(symbol, target)
     elif verb in ("say", "party", "raid-chat"):
         chat_type = "raid" if verb == "raid-chat" else verb
         w.send_chat(chat_type, " ".join(rest))

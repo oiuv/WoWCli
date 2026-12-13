@@ -1,15 +1,16 @@
 """Structured group state and ordinary party commands."""
 
-from wowcli.gameplay import party_packets as packets, party_stats
+from wowcli.gameplay import party_packets as packets, party_stats, raid_icons
 from wowcli.session import emit_data
 
 
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
-COMMANDS = {"group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
+COMMANDS = {"icon", "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "leave", "disband", "raid", "ready-check", "ready"}
-REPLIES = {party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
+REPLIES = {packets.ICON_LIST, packets.ICON_CHANGE,
+           party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
 RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
@@ -26,6 +27,15 @@ class Party:
         self.results = {}
         self.checks = {}
         self.polls = {}
+        self.icons = {}
+
+    def icons_for(self, group):
+        if group["guid"] not in self.icons:
+            self.icons[group["guid"]] = raid_icons.Icons()
+        return self.icons[group["guid"]]
+
+    def target_icons(self):
+        return self.icons_for(self.group).snapshot(self.group) if self.group else None
 
     @property
     def group(self):
@@ -69,7 +79,8 @@ class Party:
                     guid, "pending" if check["status"] == "active" else "no_response")}
                 for guid, name in check["names"].items()
             ]
-        return {"group": self.group, "invitation": self.invitation, "ready_check": ready,
+        return {"group": self.group, "target_icons": self.target_icons(),
+                "invitation": self.invitation, "ready_check": ready,
                 "last_decline": self.last_decline, "role_poll": self.role_poll}
 
     def _set_roster(self, world, slot, roster):
@@ -83,6 +94,7 @@ class Party:
         if previous and (roster is None or previous["guid"] != roster["guid"]):
             self.checks.pop(previous["guid"], None)
             self.polls.pop(previous["guid"], None)
+            self.icons.pop(previous["guid"], None)
 
         group = self.group
         members = group["members"] if group else []
@@ -121,6 +133,14 @@ class Party:
     def receive(self, world, opcode, reader):
         if opcode == packets.ROSTER:
             self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode == packets.ICON_LIST:
+            slot, targets = packets.decode_icons(reader)
+            if group := self.rosters.get(slot):
+                self.icons_for(group).replace(targets)
+        elif opcode == packets.ICON_CHANGE:
+            slot, symbol, target, who = packets.decode_icon_change(reader)
+            if group := self.rosters.get(slot):
+                self.icons_for(group).update(world, group, symbol, target, who)
         elif opcode == party_stats.UPDATE:
             self.stats.receive(world, reader)
         elif opcode == packets.INVITE:
@@ -329,7 +349,13 @@ def _answer_check(world, state, args):
 
 def execute(world, command, args):
     state = world.party
-    if command in {"invite", "leader", "group-member"}:
+    if command == "icon":
+        result = raid_icons.execute(world, args)
+        emit_data(world, "group_icon_result", dict(result, target_icons=state.target_icons()))
+        return
+    if command == "group-state":
+        valid = not args or args == ["refresh"]
+    elif command in {"invite", "leader", "group-member"}:
         valid = len(args) == 1
     elif command == "group-role":
         valid = len(args) == 1 and args[0].casefold() in DUTIES
@@ -346,7 +372,8 @@ def execute(world, command, args):
         emit_data(world, "group_member", state.stats.query(world, state, args[0]))
         return
     if command == "group-state":
-        emit_data(world, "group_state", state.snapshot())
+        status = raid_icons.refresh(world) if args else "observed"
+        emit_data(world, "group_state", dict(state.snapshot(), refresh=status))
         return
     if command == "invite":
         result = _invite(world, state, args[0])

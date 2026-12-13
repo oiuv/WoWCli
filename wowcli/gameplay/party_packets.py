@@ -3,6 +3,7 @@
 from wowcli.packet import PacketGuid
 
 
+ICON_LIST, ICON_CHANGE = 0x0283, 0x160B
 ROLE_CHANGE = 0x1E1F
 POLL_BEGIN, POLL_INFORM = 0x1882, 0x1007
 ROLE_BITS = {"leader": 1, "tank": 2, "healer": 4, "dps": 8}
@@ -161,6 +162,42 @@ def _read_pair(reader, first, player, order, *, bits=False):
             guid.masks(reader, (index,))
         else:
             guid.seqs(reader, (index,))
+
+
+def decode_icons(reader):
+    count = reader.read_bits(23)
+    if count > 8:
+        raise ValueError("too many target icons")
+    targets = [PacketGuid() for _ in range(count)]
+    for target in targets:
+        target.masks(reader, (2, 1, 3, 7, 6, 4, 0, 5))
+    icons = {}
+    for target in targets:
+        target.seqs(reader, (4, 7, 1, 0, 6, 5, 3))
+        symbol = reader.read_u8()
+        target.seqs(reader, (2,))
+        if not target.value() or symbol >= 8 or symbol in icons:
+            raise ValueError("invalid target icon list")
+        icons[symbol] = str(target.value())
+    slot = reader.read_u8()
+    _finished(reader)
+    if slot not in (0, 1):
+        raise ValueError("invalid target icon party")
+    return slot, icons
+
+
+def decode_icon_change(reader):
+    who, target = PacketGuid(), PacketGuid()
+    _read_pair(reader, who, target, "g6 p4 g0 g7 p6 g5 g3 g4 p7 p2 p5 p1 g2 g1 p0 p3", bits=True)
+    target.seqs(reader, (1,))
+    slot = reader.read_u8()
+    _read_pair(reader, who, target, "g0 g5 g3 p7 p6 g1 p2 p4 p0 p3 p5 g6")
+    symbol = reader.read_u8()
+    who.seqs(reader, (4, 2, 7))
+    _finished(reader)
+    if slot not in (0, 1) or symbol >= 8:
+        raise ValueError("invalid target icon change")
+    return slot, symbol, str(target.value()) if target.value() else None, str(who.value()) if who.value() else None
 
 
 def decode_role_poll(reader):
