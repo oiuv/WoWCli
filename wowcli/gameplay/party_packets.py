@@ -3,6 +3,7 @@
 from wowcli.packet import PacketGuid
 
 
+ROLL_REQUEST, RANDOM_ROLL = 0x08A3, 0x141A
 ICON_LIST, ICON_CHANGE = 0x0283, 0x160B
 ROLE_CHANGE = 0x1E1F
 POLL_BEGIN, POLL_INFORM = 0x1882, 0x1007
@@ -163,6 +164,17 @@ def _read_pair(reader, first, player, order, *, bits=False):
             guid.masks(reader, (index,))
         else:
             guid.seqs(reader, (index,))
+
+
+def decode_random_roll(reader):
+    value, minimum, maximum = reader.read_u32(), reader.read_u32(), reader.read_u32()
+    player = PacketGuid()
+    player.masks(reader, (0, 6, 7, 1, 4, 5, 2, 3))
+    player.seqs(reader, (5, 4, 2, 0, 3, 1, 6, 7))
+    _finished(reader)
+    if not player.value() or not minimum <= value <= maximum <= 10000:
+        raise ValueError("invalid random roll")
+    return {"guid": str(player.value()), "roll": value, "minimum": minimum, "maximum": maximum}
 
 
 def decode_icons(reader):

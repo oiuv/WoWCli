@@ -193,6 +193,28 @@ make room before moving anyone into that subgroup.
 A `changed` result requires a roster update for the same raid and member.
 Moving a member to their current subgroup returns `unchanged`.
 
+## Roll a die
+
+```text
+random-roll
+random-roll 6
+random-roll 10 20
+```
+
+The realm rolls from 1 to 100 by default. One argument sets the upper
+bound. Two specify both bounds, inclusive, from 0 to 10,000. You can
+roll while solo. In a group every member receives a `random_roll`
+event with the player's name, GUID, range and result.
+
+Use `random_roll_result` to check your own request. `received` requires
+your GUID and the requested bounds. Another player's roll in the same
+range cannot confirm yours. Use [loot-roll](loot.md) to vote on a
+dropped item.
+
+In a live test, two party members each rolled 17 in the same 10 to 20
+range. Both clients reported the two distinct players and identified
+their own result.
+
 ## Ready checks
 
 Run `ready-check` to start a check. The realm sends the initiator and time

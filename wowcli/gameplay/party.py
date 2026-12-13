@@ -1,5 +1,7 @@
 """Structured group state and ordinary party commands."""
 
+import struct
+
 from wowcli.gameplay import party_packets as packets, party_stats, raid_icons, raid_markers
 from wowcli.session import emit_data
 
@@ -7,9 +9,10 @@ from wowcli.session import emit_data
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
-COMMANDS = {"raid-marker", "icon", "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
+COMMANDS = {"raid-marker", "icon", "random-roll",
+            "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "leave", "disband", "raid", "ready-check", "ready"}
-REPLIES = {raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
+REPLIES = {packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
            party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
@@ -29,6 +32,7 @@ class Party:
         self.polls = {}
         self.icons = {}
         self.markers = {}
+        self.own_roll = None
 
     def icons_for(self, group):
         if group["guid"] not in self.icons:
@@ -132,9 +136,39 @@ class Party:
         world.events.append(("readycheck_done", None))
         world.emit("readycheck", event="done", group=group_guid)
 
+    def _rolled(self, world, roll):
+        own = roll["guid"] == str(world.char_guid)
+        members = self.group["members"] if self.group else []
+        name = world.char_name if own else next((m["name"] for m in members if m["guid"] == roll["guid"]), None)
+        event = dict(roll, name=name, own=own)
+        if own:
+            self.own_roll = event
+        emit_data(world, "random_roll", event)
+
+    def random_roll(self, world, args):
+        if len(args) > 2 or any(not arg.isdecimal() for arg in args):
+            raise ValueError("usage: random-roll [MAX | MIN MAX]")
+        low = int(args[0]) if len(args) == 2 else 1
+        high = int(args[-1]) if args else 100
+        if not 0 <= low <= high <= 10000:
+            raise ValueError("expected 0 <= MIN <= MAX <= 10000")
+        slot = self.group["slot"] if self.group else 0
+        self.own_roll = None
+        world.send_packet(packets.ROLL_REQUEST, struct.pack("<IIB", high, low, slot))
+
+        def matched():
+            row = self.own_roll
+            return row is not None and row["minimum"] == low and row["maximum"] == high
+
+        if world.play._wait(matched, 4.0):
+            return dict(self.own_roll, status="received")
+        return {"status": "unconfirmed", "minimum": low, "maximum": high}
+
     def receive(self, world, opcode, reader):
         if opcode == packets.ROSTER:
             self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode == packets.RANDOM_ROLL:
+            self._rolled(world, packets.decode_random_roll(reader))
         elif opcode == raid_markers.UPDATE:
             raid_markers.receive(world, reader)
         elif opcode == packets.ICON_LIST:
@@ -353,6 +387,9 @@ def _answer_check(world, state, args):
 
 def execute(world, command, args):
     state = world.party
+    if command == "random-roll":
+        emit_data(world, "random_roll_result", state.random_roll(world, args))
+        return
     if command == "raid-marker":
         raid_markers.execute(world, args)
         return
