@@ -62,7 +62,7 @@ def execute(world, args, unit_start):
     if data is None:
         emit_data(world, "spell_info", dict(result, status="not_found"))
         return
-    result.update(data, status="found")
+    result.update(data, status="found", equipment=play.spell_equipment(spell))
     result["schools"] = [name for bit, name in enumerate(SCHOOLS) if data["school_mask"] & (1 << bit)]
     if len(args) == 2:
         result["target"] = target_range(world, args[1], data["range"])
@@ -77,6 +77,7 @@ def execute(world, args, unit_start):
             except (OSError, ValueError, struct.error):
                 description = None
             override["name"] = description["name"] if description else None
+            override["equipment"] = play.spell_equipment(replacement)
             if description:
                 for key in ("passive", "base_cast_ms", "base_duration_ms", "range"):
                     override[key] = description[key]

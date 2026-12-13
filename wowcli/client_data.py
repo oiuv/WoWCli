@@ -69,6 +69,8 @@ LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
+    "spell-equipped-items": "SpellEquippedItems.dbc",
+    "spell-targets": "SpellTargetRestrictions.dbc",
     "spell-range": "SpellRange.dbc",
     "spell-cast-times": "SpellCastTimes.dbc",
     "spell-duration": "SpellDuration.dbc",
@@ -164,6 +166,15 @@ class ClientTable:
             raise ValueError("string offset is outside the client table")
         end = self.data.index(b"\x00", start, self.strings_end)
         return self.data[start:end].decode("utf-8", errors="replace")
+
+
+class SpellEquipment(NamedTuple):
+    item_class: int
+    subclass_mask: int
+    inventory_mask: int
+    main_hand: bool
+    off_hand: bool
+    target_item: bool
 
 
 class RuneCost(NamedTuple):
@@ -1247,6 +1258,43 @@ class ClientCatalog:
         # SPELL_EFFECT_INTERRUPT_CAST, base difficulty only.
         return frozenset(effects.number(row, 27) for row in effects.records.values()
                          if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
+
+    def spell_equipment(self, spell_id):
+        spells, _ = self._table("spell")
+        row = spells.records.get(spell_id)
+        if spells.fields != 25 or row is None:
+            raise ValueError("missing build 18414 Spell.dbc row")
+        key = spells.number(row, 16)
+        if not key:
+            return None
+        items, _ = self._table("spell-equipped-items")
+        misc, _ = self._table("spell-misc")
+        entry = items.records.get(key)
+        flags = misc.records.get(spells.number(row, 24))
+        if items.fields != 6 or misc.fields != 26 or entry is None or flags is None:
+            raise ValueError("missing build 18414 spell equipment data")
+        item_class = items.signed_number(entry, 3)
+        if item_class < 0:
+            return None
+        # Enchantments, for example, apply these masks to the item target.
+        target = spells.number(row, 21)
+        if target:
+            targets, _ = self._table("spell-targets")
+            if targets.fields != 9 or target not in targets.records:
+                raise ValueError("missing build 18414 SpellTargetRestrictions.dbc row")
+            target = targets.number(targets.records[target], 8)
+        attr3 = misc.number(flags, 6)
+        return SpellEquipment(item_class, items.number(entry, 5), items.number(entry, 4),
+                              bool(attr3 & 0x400), bool(attr3 & 0x01000000), bool(target & 0x1010))
+
+    def equipment_type(self, entry):
+        items, _ = self._table("item-base")
+        if items.fields != 8:
+            raise ValueError("expected build 18414 Item.db2")
+        row = items.records.get(entry)
+        if row is not None:
+            return tuple(items.number(row, i) for i in (1, 2, 6))
+        return None
 
     def spell_details(self, spell_id):
         spell, source = self._table("spell")

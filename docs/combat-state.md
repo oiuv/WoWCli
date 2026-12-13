@@ -130,6 +130,35 @@ cleared them. On a separately summoned Wyrmrest Skytalon (30161),
 `vehicle-cast 2 target=32534` spent it. The quest 13413 drake (32535)
 had zero maximum energy on the test realm and could not repeat the cast.
 
+## Check spell equipment
+
+Use `spell-info 1329` to check Mutilate. Read `equipment.required_hands`
+and `allowed_types` together. Each entry in `items` identifies an
+equipped slot and reports a match, an empty slot, a type mismatch,
+a broken required weapon or missing data. With a replacement spell,
+check `override.equipment` for the action the realm will use.
+
+| Example | What to look for |
+| --- | --- |
+| `spell-info 1329` | Both hands need a dagger |
+| `spell-info 1752` as an Assassination rogue | The replacement Dispatch (111240) needs a main-hand dagger |
+| `spell-info 3044` | A bow, gun or crossbow in a usable weapon slot |
+| `spell-info 23922` | A shield in the off hand |
+
+The client reads `SpellEquippedItems.dbc`, `SpellMisc.dbc`,
+`SpellTargetRestrictions.dbc` and `Item.db2` alongside the observed
+equipment. The starter rotation skips only an explicit `mismatch`.
+Missing data returns `unknown`. Spells that affect a selected item
+report `item_target`. Other equipment classes outside the weapon and
+shield checks report `not_checked`. A match describes the gear alone.
+Temporary disarms and other live restrictions can still block the cast.
+
+On the local realm, a rogue with a sword and an off-hand dagger
+received `EQUIPPED_ITEM_CLASS` (31) for a manual Mutilate. The automated
+fight skipped the cast and completed with normal attacks. Equipping
+a second dagger restored Mutilate. Removing and re-equipping a hunter's
+bow and a warrior's shield changed each corresponding check immediately.
+
 ## Check a spell's resource cost
 
 Run `spell-cost 3044` for a known spell. This read-only command returns

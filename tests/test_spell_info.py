@@ -74,6 +74,78 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
 
+    def hands(self, flags=0x01000400, subclass=1 << 15, item_class=2, inventory_mask=0, target=0):
+        self.data["spell"] = table(25, {0: 1329, 16: 62, 21: target, 24: 101}), "Spell.dbc"
+        self.data["spell-misc"] = table(26, {0: 101, 6: flags, 19: 5}), "SpellMisc.dbc"
+        self.data["spell-equipped-items"] = table(
+            6, {0: 62, 1: 1329, 3: item_class, 4: inventory_mask, 5: subclass}), "SpellEquippedItems.dbc"
+        self.data["item-base"] = table(8, {0: 2092, 1: 2, 2: 15, 6: 13}), "Item.db2"
+        self.world.play.known_spells = {1329}
+        self.world.play.char_class = 4
+
+    def wear(self, slot, entry=2092):
+        guid = 100 + slot
+        item = cli.TrackedObject(guid, 1)
+        item.fields[cli.UF_ENTRY] = entry
+        self.world.play.me().fields[cli.UF_PLAYER_INV_SLOTS + 2 * slot] = guid
+        self.world.play.objs[guid] = item
+        return item
+
+    def test_both_hands_and_broken_or_unseen_items(self):
+        self.hands()
+        self.wear(15)
+        req = self.read("1329")["equipment"]
+        self.assertEqual(req["required_hands"], ["main-hand", "off-hand"])
+        self.assertEqual(req["allowed_types"], ["dagger"])
+        self.assertEqual(req["status"], "mismatch")
+        self.assertEqual([i["status"] for i in req["items"]], ["matched", "empty"])
+        item = self.wear(16)
+        self.assertEqual(self.read("1329")["equipment"]["status"], "matched")
+        item.fields[cli.UF_ITEM_MAX_DURABILITY] = 45
+        self.assertEqual(self.read("1329")["equipment"]["items"][1]["status"], "broken")
+        item.fields[cli.UF_ITEM_DURABILITY] = 1
+        self.assertEqual(self.read("1329")["equipment"]["status"], "matched")
+        self.world.play.objs.pop(item.guid)
+        self.assertEqual(self.read("1329")["equipment"]["status"], "unknown")
+        self.hands(flags=0x400)
+        self.assertEqual(self.read("1329")["equipment"]["status"], "matched")
+        self.world.send_packet.assert_not_called()
+
+    def test_subclasses_shields_and_flexible_weapon_inventory_type(self):
+        self.wear(15)
+        self.hands(flags=0, subclass=0x4000c)
+        req = self.read("1329")["equipment"]
+        self.assertEqual(req["allowed_types"], ["bow", "gun", "crossbow"])
+        self.assertEqual(req["items"][0]["status"], "wrong_subclass")
+        self.assertEqual(req["status"], "mismatch")
+        self.wear(16, 2362)
+        self.assertEqual(self.read("1329")["equipment"]["status"], "unknown")
+        self.hands(flags=0, item_class=4, subclass=64)
+        self.data["item-base"] = table(8, {0: 2362, 1: 4, 2: 6, 6: 14}), "Item.db2"
+        req = self.read("1329")["equipment"]
+        self.assertEqual((req["status"], req["allowed_types"]), ("matched", ["shield"]))
+        self.hands(flags=0x400, subclass=173555)
+        self.assertIn("spear", self.read("1329")["equipment"]["allowed_types"])
+        self.hands(flags=0x400, inventory_mask=1 << 21)
+        self.assertEqual(self.read("1329")["equipment"]["status"], "matched")
+        self.hands(flags=0x400, inventory_mask=1 << 17)
+        self.assertEqual(self.read("1329")["equipment"]["items"][0]["status"], "wrong_inventory_type")
+
+    def test_only_checked_equipment_blocks_rotation_and_never_an_enchant_target(self):
+        self.assertEqual(self.read()["equipment"]["status"], "not_required")
+        self.hands(target=48)
+        self.data["spell-targets"] = table(9, {0: 48, 8: 0x10}), "SpellTargetRestrictions.dbc"
+        self.assertEqual(self.read("1329")["equipment"]["status"], "item_target")
+        self.hands()
+        play = self.world.play
+        self.assertIsNone(play.rotation_step(self.other, 2.))
+        self.world.send_packet.assert_not_called()
+        self.data.pop("spell-equipped-items")
+        self.assertEqual(self.read("1329")["equipment"]["status"], "unknown")
+        with patch.object(self.world, "cast") as cast, patch.object(play, "_cast_result", return_value=None):
+            self.assertEqual(play.rotation_step(self.other, 2.), ("cast", 1329))
+            cast.assert_called_once_with(1329, self.other.guid)
+
     def test_melee_minimum_and_ranged_reach(self):
         self.data["spell-range"] = table(8, {0: 5, 3: 5., 4: 5., 5: 1}), "SpellRange.dbc"
         self.other.pos = (0, 3, 4)

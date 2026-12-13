@@ -34,7 +34,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Combat](combat-state.md) · [Misses and immunity](combat-state.md#check-for-a-miss-after-launch) · [Aim a spell](combat-state.md#select-a-unit-and-aim-a-spell) · [Auras](gameplay/auras.md) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal)
 - [Melee auto-attacks](combat-state.md#check-melee-auto-attacks) · [Ranged auto-attacks](combat-state.md#stop-ranged-auto-attacks)
 - [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt)
-- [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)
+- [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spell equipment](combat-state.md#check-spell-equipment) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)
 - [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md) · [Durability after death](death-recovery.md#check-durability-after-death)
 - [Battle Pet Journal](battle-pet-journal.md) · [Find a wild pet](wild-pet-battle.md#choose-a-wild-pet) · [Wild pet battles](wild-pet-battle.md) · [Resolve a refused start](wild-pet-battle.md#resolve-a-refused-start) · [Catch a rare pet](gameplay/pet-capture.md)
 - [Rounds and results](wild-pet-battle.md#check-a-round-or-result) · [Choose a move](wild-pet-battle.md#choose-a-move) · [Round log](wild-pet-battle.md#read-the-battle-log) · [Damage types](wild-pet-battle.md#check-damage-types) · [Active effects](wild-pet-battle.md#check-active-effects)

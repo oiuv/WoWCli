@@ -58,7 +58,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import auction_notices, loot_method, vignettes
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
-from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_info, threat, threat_packets, titles
+from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -8481,6 +8481,9 @@ class PlayState:
             if res is None:
                 self.w.pump(0.8)
 
+    def spell_equipment(self, spell):
+        return spell_equipment.report(self.w, spell, UF_PLAYER_INV_SLOTS, (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY))
+
     def rotation_step(self, tgt, dist):
         now = time.time()
         active = self.cast_control.active
@@ -8518,6 +8521,8 @@ class PlayState:
             if kind == "dot" and self.dot_until.get((spell, tgt.guid), 0) > now:
                 continue
             if kind != "auto" and not power_ready(self.w, requested, UF_OBJECT_END):
+                continue
+            if self.spell_equipment(spell)["status"] == "mismatch":
                 continue
             t0 = time.time()
             self.w.cast(requested, self.w.char_guid if kind == "heal" else tgt.guid)
