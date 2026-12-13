@@ -81,6 +81,7 @@ class SpellActivity:
     duration_ms: int
     ends_at: float
     outcome: Optional[str] = None
+    target_guid: Optional[str] = None
 
     def remaining_ms(self):
         return max(0, round((self.ends_at - time.monotonic()) * 1000))
@@ -98,6 +99,7 @@ class CastControl:
     def __init__(self):
         self.active = None
         self.stopping = None
+        self.units = {}
 
     def is_casting(self):
         return self.active is not None and self.active.kind == "cast"
@@ -109,17 +111,28 @@ class CastControl:
 
     def reset(self):
         self._finish("context_changed")
+        self.units.clear()
 
-    def _start(self, kind, spell_id, sequence, duration):
-        self._finish("superseded")
-        self.active = SpellActivity(kind, spell_id, sequence, duration,
-                                    time.monotonic() + duration / 1000)
+    def _start(self, kind, spell_id, sequence, duration, other=None, target=None):
+        activity = SpellActivity(kind, spell_id, sequence, duration,
+                                 time.monotonic() + duration / 1000, target_guid=target)
+        if other is None:
+            self._finish("superseded")
+            self.active = activity
+        else:
+            self.units[other] = activity
 
-    def observe_start(self, cast):
+    def observe_start(self, cast, other=None):
         if cast["cast_time_ms"] > 0 and not cast["flags"] & 1:  # CAST_FLAG_PENDING
-            self._start("cast", cast["spell_id"], cast["cast_sequence"], cast["cast_time_ms"])
+            self._start("cast", cast["spell_id"], cast["cast_sequence"], cast["cast_time_ms"],
+                        other, cast.get("target_guid"))
 
     def observe_success(self, player_guid, cast):
+        if self.units:
+            guid = int(cast["caster_guid"])
+            unit = self.units.get(guid)
+            if unit and unit.kind == "cast" and unit.matches(cast["spell_id"], cast["cast_sequence"]):
+                del self.units[guid]
         if (self.is_casting() and cast["caster_guid"] == str(player_guid)
                 and self.active.matches(cast["spell_id"], cast["cast_sequence"])):
             self._finish("completed")
@@ -133,22 +146,30 @@ class CastControl:
             if guid == own and duration:
                 self._start("channel", spell_id, None, duration)
                 emit_data(world, "channel_start", self.active.fields())
+            elif duration and guid in world.play.objs:
+                self._start("channel", spell_id, None, duration, guid)
         elif opcode == CHANNEL_UPDATE:
             guid, remaining = decode_channel_update(reader)
-            active = self.active
-            if guid == own and active is not None and active.kind == "channel":
+            active = self.active if guid == own else self.units.get(guid)
+            if active is not None and active.kind == "channel":
                 if remaining:
                     active.ends_at = time.monotonic() + remaining / 1000
-                else:
+                elif guid == own:
                     self._finish("ended")
                     emit_data(world, "channel_end", {"spell_id": active.spell_id})
-        elif opcode == SPELL_DELAYED and self.is_casting():
+                else:
+                    del self.units[guid]
+        elif opcode == SPELL_DELAYED and (self.is_casting() or self.units):
             guid, delay = decode_delay(reader)
-            if guid == own:
-                self.active.ends_at += delay / 1000
-        elif opcode == SPELL_FAILURE and (self.is_casting() or self.stopping is not None):
+            active = self.active if guid == own else self.units.get(guid)
+            if active and active.kind == "cast":
+                active.ends_at += delay / 1000
+        elif opcode == SPELL_FAILURE and (self.is_casting() or self.stopping is not None or self.units):
             guid, spell_id, sequence = decode_failure(reader)
             if guid != own:
+                other = self.units.get(guid)
+                if other and other.matches(spell_id, sequence):
+                    del self.units[guid]
                 return
             if self.is_casting() and self.active.matches(spell_id, sequence):
                 self._finish("interrupted")

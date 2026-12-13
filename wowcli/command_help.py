@@ -32,7 +32,8 @@ COMMAND_HELP = {
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]",
                   "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",
                   "cast SPELL_ID [GUID]",
-                  "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state", "cast-stop [SPELL_ID]",
+                  "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state [NAME_OR_GUID] [wait=SECONDS]",
+                  "nearby-casts [range=YARDS]", "cast-stop [SPELL_ID]",
                   "aura-cancel SPELL_ID_OR_NAME", "totems", "totem-dismiss SLOT [guid=GUID]", "face-target GUID",
                   "reputation [NAME_OR_ID|index=N|all=1]", "reputation-watch [NAME_OR_ID|index=N|off]",
                   "reputation-flag NAME_OR_ID|index=N war|inactive on|off", "reputation-reactions",
@@ -293,12 +294,12 @@ _COMMAND_GUIDES = {
     "instances/battlegrounds": ("pvp-record", "bg-list", "bg-info", "bg-join", "bg-queues", "bg-queue-leave", "bg-accept", "bg-leave", "arena-join"),
     "gameplay/duels": ("duel",),
     "gameplay/totems": ("totems", "totem-dismiss"),
-    "travel/locations": ("location", "map-zones", "map-point", "exploration", "area-info", "nearby"),
     "travel": ("gate-signal", "raigonn", "jikun-wings", "culling-crates", "violet-hold"),
     "group": ("target", "assist", "focus"),
-    "combat-state": ("halion", "kalecgos", "tortos", "pavalak", "baine", "murozond", "immerseus", "feng",
+    "combat-state": ("nearby-casts", "halion", "kalecgos", "tortos", "pavalak", "baine", "murozond", "immerseus", "feng",
                      "garajal", "spirit-kings", "elegon", "emperor", "garalon", "meljarak", "unsok",
                      "tayak", "shekzeer", "vojak"),
+    "travel/locations": ("location", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }
 
 

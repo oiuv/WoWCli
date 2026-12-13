@@ -57,7 +57,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
 from wowcli.gameplay import profession_inspection
-from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_references, vendor_refunds, vendor_sales
+from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
@@ -1936,10 +1936,10 @@ class WorldClient:
                 if self.casts.pending is not None:
                     log("spell result decode failed: %s" % exc)
             else:
+                if self.play.cast_control.observe_success(self.char_guid, reply):
+                    finish_cast(self.play, reply["spell_id"], time.time())
                 if watches_cast:
                     self.casts.match_success(self.char_guid, reply)
-                    if self.play.cast_control.observe_success(self.char_guid, reply):
-                        finish_cast(self.play, reply["spell_id"], time.time())
                     category = self.spell_charges.observe_cast(self.char_guid, reply)
                     if category is not None:
                         session.emit_data(self, "spell_charges_changed", self.spell_charges.snapshot(category))
@@ -4434,6 +4434,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         equipment.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, verb, positional, options)
         return
+    if verb == "nearby-casts" or (verb == "cast-state" and rest):
+        unit_casts.execute(w, verb, rest, UF_UNIT_CHANNEL_OBJECT, UF_UNIT_CHANNEL_SPELL)
+        return
     if verb in ("cast-state", "cast-stop"):
         w.play.cast_control.execute(w, verb, rest)
         return
@@ -6671,6 +6674,8 @@ UF_UNIT_CHARMED_BY = UF_OBJECT_END + 0x006
 UF_UNIT_CREATED_BY = UF_OBJECT_END + 0x00A
 UF_UNIT_TARGET = UF_OBJECT_END + 0x00E
 UF_UNIT_BATTLE_PET_COMPANION_GUID = UF_OBJECT_END + 0x010
+UF_UNIT_CHANNEL_OBJECT = UF_OBJECT_END + 0x012
+UF_UNIT_CHANNEL_SPELL = UF_OBJECT_END + 0x014
 UF_UNIT_BYTES_0 = UF_OBJECT_END + 0x016
 UF_UNIT_HEALTH = UF_OBJECT_END + 0x019
 UF_UNIT_POWER = UF_OBJECT_END + 0x01A               # 5 power slots, slot 0 = the class's primary power
@@ -7111,6 +7116,7 @@ class PlayState:
     def _forget(self, guid, *, out_of_range=False):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
         self.combat.forget(guid)
+        self.cast_control.units.pop(guid, None)
         self.totems.forget(guid)
         o = self.objs.pop(guid, None)
         if o is not None and o.kind in ("unit", "go") and o.position():
@@ -7687,6 +7693,10 @@ class PlayState:
                 self.cast_control.observe_start(cast)
                 self.combat.observe_cast_start(w.char_guid, cast, w.client_catalog)
                 session.emit_data(w, "spell_start", cast)
+            else:
+                caster = int(cast["caster_guid"])
+                if caster in self.objs:
+                    self.cast_control.observe_start(cast, caster)
         elif op == SMSG_SPELL_GO:
             self.spell_seen_t = time.time()
         elif op == SMSG_SPIRIT_HEALER_CONFIRM:

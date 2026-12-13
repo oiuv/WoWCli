@@ -338,6 +338,36 @@ range at 52 yards, and after the paladin exhausted her mana. In a duel,
 Heroic Throw executed against Divine Shield with no hits and one
 `IMMUNE` miss (7).
 
+## Watch another unit cast
+
+```text
+cast-state @target
+cast-state @focus wait=5
+nearby-casts range=30
+```
+
+Use `cast-state` alone for your own spell. Supply a visible unit's GUID,
+a teammate's name or a [unit reference](#use-a-unit-reference) to watch
+another unit. With `wait=5` the command returns the current activity or
+waits up to five seconds for one to begin. It follows the original unit
+through changes of selection. It reports `left_view` if the unit vanishes
+and `timed_out` if no activity appears. Without a wait, a snapshot can
+report `no_cast_observed`.
+
+`nearby-casts` lists other visible casters, ordered by estimated time
+remaining. The optional range is measured in yards. Each row gives the
+caster GUID, spell, explicit target when known, and the time estimate.
+The client applies reported delays and channel updates. A channel that
+started before you came into view can have `source=channel_field` and
+unknown duration. These observations do not establish whether you can
+interrupt a spell. Check `spell_interrupt` for a confirmed interruption.
+
+On an isolated 18414 realm, one player saw another's 1,500 ms Flash
+of Light and 6,000 ms First Aid channel. The watch cleared on completion
+or cancellation and returned `left_view` during a transfer. In a duel,
+the warrior waited for Flash of Light, used Pummel, and received the
+matching interrupt log for spells 6552 and 19750.
+
 ## Stop a cast or channel
 
 Run `cast-state` to see the spell ID and estimated time remaining for the
