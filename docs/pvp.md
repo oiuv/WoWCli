@@ -1,5 +1,18 @@
 # PvP match status
 
+[All guides](README.md#groups-instances-and-pvp) · [Player duels](gameplay/duels.md) · [Live checks](#live-checks)
+
+| Goal | Start here |
+| --- | --- |
+| Enter a match | [Queues](instances/battlegrounds.md) · [Rated battlegrounds](instances/battlegrounds.md#queue-for-a-rated-battleground) · [Rejoin](instances/battlegrounds.md#return-to-a-match) |
+| Play in the open world | [PvP flag](#character-pvp-flag) · [Tol Barad](#tol-barad) · [Wintergrasp](#wintergrasp) · [Leave the battlefield](#leave-an-outdoor-battlefield) |
+| Control a zone | [Hellfire](#hellfire-peninsula) · [Halaa](#halaa) · [Zangarmarsh](#zangarmarsh) · [Terokkar](#terokkar-forest) · [Silithus](#silithus) |
+| Take objectives | [Capture points](#capture-point-battlegrounds) · [Eye of the Storm](#eye-of-the-storm) · [Kotmogu](#temple-of-kotmogu) · [Silvershard](#silvershard-mines) · [Deepwind](#deepwind-gorge) |
+| Fight a siege | [Isle of Conquest](#isle-of-conquest) · [Strand of the Ancients](#strand-of-the-ancients) · [Alterac Valley](#alterac-valley) |
+| Use arena terrain | [Shadow Sight](#arena-shadow-sight) · [Dalaran Sewers](#dalaran-sewers) |
+
+## Read scores and objectives
+
 See [battleground and arena queues](instances/battlegrounds.md) to check
 invitations, select a queue slot or find out why a join failed.
 

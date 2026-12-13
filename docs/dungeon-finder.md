@@ -1,5 +1,7 @@
 # Dungeon Finder
 
+See [dungeon and raid guides](instances/README.md) for checkpoints and boss mechanics.
+
 | Command | Result |
 | --- | --- |
 | `lfg-bonus [NAME_OR_ID\|index=N\|off]` | Inspect, select or clear the bonus reputation faction for random heroics. |

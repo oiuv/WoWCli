@@ -1,5 +1,17 @@
 # Combat observations
 
+[All guides](README.md#gameplay) · [Boss mechanics by instance](instances/README.md) · [Live checks](#live-check)
+
+| Goal | Start here |
+| --- | --- |
+| Inspect a character | [Character sheet](#character-sheet) · [Experience](#experience-and-level-gains) · [Spellbook](#spellbook-and-action-bar) · [Auras](gameplay/auras.md) |
+| Plan a spell | [Range](#inspect-a-spell-and-its-range) · [Resource cost](#check-a-spells-resource-cost) · [Cooldowns](#check-spell-and-item-cooldowns) · [Charges](#check-skill-charges) |
+| Cast or interrupt | [Targets](#use-a-unit-reference) · [Aim](#select-a-unit-and-aim-a-spell) · [Cast result](#confirm-a-cast) · [Interrupt](#confirm-an-interrupt) · [Stop casting](#stop-a-cast-or-channel) |
+| Fight a creature | [One target](#fight-one-specific-creature) · [Melee swings](#confirm-a-melee-swing) · [Ranged attacks](#stop-ranged-auto-attacks) · [Threat](#read-creature-threat) · [Combat log](#combat-log) |
+| Fight with a group | [Teammates](group.md#check-the-group-in-combat) · [Dispels](gameplay/auras.md#confirm-a-dispel-or-spell-steal) · [Footwork](travel/movement-forces.md#step-without-turning) |
+
+## Read the current combat state
+
 Use `state` for health, current and maximum power slots, and known spells. Run
 `combat-state [GUID]` for a player or currently visible unit. Omitting the GUID selects
 the player. GUIDs are decimal strings.

@@ -1,5 +1,17 @@
 # Groups and ready checks
 
+[All guides](README.md#groups-instances-and-pvp) · [Dungeon and raid guides](instances/README.md) · [Live checks](#live-check)
+
+| Goal | Start here |
+| --- | --- |
+| Coordinate | [Minimap ping](#read-or-send-a-minimap-ping) · [Target icons](#refresh-the-roster-and-mark-targets) · [Ground markers](#place-a-ground-marker) · [Ready check](#ready-checks) |
+| Help a teammate | [Roles and party slots](#target-a-party-slot-or-role) · [Follow](#follow-a-teammate) · [Assist](#assist-a-teammate) · [Focus](#keep-a-focus) |
+| Check the party | [Combat state](#check-the-group-in-combat) · [Harmful effects](#find-harmful-effects-on-teammates) · [Distant members](#check-a-distant-member) |
+| Organize a raid | [Convert](#convert-a-party-or-raid) · [Roles](#choose-your-group-role) · [Assistants](#assign-a-raid-assistant) · [Subgroups](#move-a-raid-member-between-subgroups) |
+| Manage an instance | [Dungeon difficulty](#dungeon-difficulty) · [Raid difficulty](#raid-difficulty) · [Lockouts](#instance-lockouts) · [Reset](#reset-instances) |
+
+## Invite a player and read the roster
+
 Use `invite NAME` to invite a character. The `group_action` event reports the
 realm's invitation result. A successful invitation becomes a group when the
 other character accepts and the realm sends a roster.

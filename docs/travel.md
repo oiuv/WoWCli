@@ -1,5 +1,17 @@
 # Cross-map travel
 
+[All guides](README.md#travel) · [Plan a route](#plan-a-route) · [Dungeon and raid routes](instances/README.md) · [Live checks](#live-check)
+
+| Goal | Start here |
+| --- | --- |
+| Get your bearings | [Location](travel/locations.md) · [Facing](#face-a-direction-or-wait-for-travel) · [Coordinate conversion](travel/locations.md#convert-a-guides-coordinates) |
+| Move on foot | [Walk](#walk-to-coordinates) · [Strafe or back up](travel/movement-forces.md#step-without-turning) · [Jump](travel/movement-forces.md#jump-on-foot) · [Swim](#open-water-movement) |
+| Change zones | [Local portal](#walk-through-a-local-portal) · [NPC dialogue](#dialogue-teleports) · [Capital cities](#capitals-and-pandaria) · [Return home](npc-services.md#hearthstone) |
+| Fly or board | [Flying mount](npc-services.md#flying-mounts) · [Flight master](npc-services.md#flight-masters) · [Ships and zeppelins](#taking-a-scheduled-transport) · [Tram](#deeprun-tram) |
+| Reach a quest area | [Acherus](#acherus-floor-transfers) · [Wandering Isle](#leaving-the-wandering-isle) · [Gilneas](#gilneas-gunship) · [Deepholm](#the-maelstrom-to-deepholm) · [Isle of Thunder](#the-isle-of-thunder) |
+
+## Prepare portal data
+
 Export area triggers, fixed clickable portals, and supported dialogue routes from an offline 18414
 `world.sql` or a ZIP containing it. Use world data that matches your realm.
 
@@ -13,6 +25,8 @@ objects. `AreaTrigger.dbc` provides trigger geometry and `SpellEffect.dbc`
 identifies teleport effects with a database destination. Ground movement uses
 the extracted `mmaps/`. Re-export an existing bundle to add the latest portal
 objects and dialogue routes.
+
+## Plan a route
 
 `travel-route MAP_ID [X,Y,Z|checkpoint|window|throne]` returns a route without moving. It prefers fewer
 map crossings, then a shorter estimated trip. The estimate includes ground
