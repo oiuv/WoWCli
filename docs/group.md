@@ -51,6 +51,33 @@ moon, marked a second character and cleared each mark independently.
 A member on another map also read a marked Wooly Mammoth's full GUID
 and confirmed its removal.
 
+## Place a ground marker
+
+```text
+raid-marker
+raid-marker blue
+raid-marker green at=3345.33,5479.99,61.38
+raid-marker clear green
+raid-marker clear all
+```
+
+Choose `blue`, `green`, `purple`, `red` or `yellow`. By default the
+marker goes at your feet. For a nearby point use world coordinates on
+your current map. Placing the same color again moves that marker. In a
+raid the leader and assistants can change markers. In an ordinary party
+any member can do so.
+
+`raid-marker` reads the last broadcast for your group. Before the first
+broadcast it reports `unobserved`. An `observed` result with an empty
+`markers` list confirms that the last broadcast contained no markers.
+Check `age_ms` and each marker's map ID. Distance is in yards on your map
+and `null` across maps. Watch `raid_markers_changed` for updates and
+`raid_marker_result` for confirmation of a placement or removal.
+
+On an isolated realm a raid leader placed all five colors, moved blue
+three yards and removed purple. An assistant on another continent moved
+green and cleared the remaining markers. Both clients saw the empty list.
+
 ## Check a distant member
 
 Run `group-state` to find a name or GUID, then `group-member NAME_OR_GUID`.

@@ -1,15 +1,15 @@
 """Structured group state and ordinary party commands."""
 
-from wowcli.gameplay import party_packets as packets, party_stats, raid_icons
+from wowcli.gameplay import party_packets as packets, party_stats, raid_icons, raid_markers
 from wowcli.session import emit_data
 
 
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
-COMMANDS = {"icon", "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
+COMMANDS = {"raid-marker", "icon", "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "leave", "disband", "raid", "ready-check", "ready"}
-REPLIES = {packets.ICON_LIST, packets.ICON_CHANGE,
+REPLIES = {raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
            party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, LEAVE_OPERATION = 0, 2
@@ -28,6 +28,7 @@ class Party:
         self.checks = {}
         self.polls = {}
         self.icons = {}
+        self.markers = {}
 
     def icons_for(self, group):
         if group["guid"] not in self.icons:
@@ -95,6 +96,7 @@ class Party:
             self.checks.pop(previous["guid"], None)
             self.polls.pop(previous["guid"], None)
             self.icons.pop(previous["guid"], None)
+            self.markers.pop(previous["guid"], None)
 
         group = self.group
         members = group["members"] if group else []
@@ -133,6 +135,8 @@ class Party:
     def receive(self, world, opcode, reader):
         if opcode == packets.ROSTER:
             self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode == raid_markers.UPDATE:
+            raid_markers.receive(world, reader)
         elif opcode == packets.ICON_LIST:
             slot, targets = packets.decode_icons(reader)
             if group := self.rosters.get(slot):
@@ -349,6 +353,9 @@ def _answer_check(world, state, args):
 
 def execute(world, command, args):
     state = world.party
+    if command == "raid-marker":
+        raid_markers.execute(world, args)
+        return
     if command == "icon":
         result = raid_icons.execute(world, args)
         emit_data(world, "group_icon_result", dict(result, target_icons=state.target_icons()))
