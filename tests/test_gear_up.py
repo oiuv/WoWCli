@@ -97,6 +97,27 @@ class GearUpTests(unittest.TestCase):
         self.assertEqual(result["status"], "inventory_changed")
         equip.assert_not_called()
 
+    def test_limit_category_replaces_the_matching_trinket_instead_of_filling_an_empty_slot(self):
+        self.world.client_catalog = Mock()
+        self.world.client_catalog.lookup.return_value = {"id": 44, "mode": "equip", "maximum": 1}
+        self.add(50359, 12, 264, 12, limit_category_id=44)
+        self.add(50366, 12, 277, limit_category_id=44)
+        moves, _ = self.plan()
+        self.assertEqual([(r["slot"], r["entry"]) for r in moves], [(12, 50366)])
+
+    def test_limit_category_counts_earlier_moves_and_keeps_unrelated_candidates(self):
+        self.world.client_catalog = Mock()
+        self.world.client_catalog.lookup.return_value = {"id": 44, "mode": "equip", "maximum": 1}
+        self.add(50359, 12, 264, limit_category_id=44)
+        self.add(50366, 12, 277, limit_category_id=44)
+        self.add(50000, 12, 240)
+        moves, skipped = self.plan()
+        self.assertEqual([(r["slot"], r["entry"]) for r in moves], [(12, 50366), (13, 50000)])
+        self.assertEqual(skipped[0]["reason"], "item_limit_category")
+        self.assertEqual(skipped[0]["conflicting_slots"], ["trinket1"])
+        self.world.client_catalog.lookup.return_value = None
+        self.assertEqual(self.plan()[1][0]["reason"], "limit_data_unavailable")
+
     def test_largest_general_purpose_bag_fills_last_free_slot(self):
         for slot in (19, 20, 21):
             self.add(slot, 18, 1, slot, kind=1, container_slots=6)

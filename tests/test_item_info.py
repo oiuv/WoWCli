@@ -54,7 +54,7 @@ class ItemInfoTests(unittest.TestCase):
         struct.pack_into("<I", record, 396, 2)
         record += bytes(10 + 29 * 4)
         struct.pack_into("<III", record, 410 + 9 * 4, 189, 1584, 230)
-        struct.pack_into("<I", record, 410 + 25 * 4, 423)
+        struct.pack_into("<II", record, 410 + 24 * 4, 44, 423)
         header = struct.pack("<4I", 100, 0, item_templates.ITEM_SPARSE_HASH, len(record))
         _, t = item_templates.decode_template(cli.ByteReader(header + record))
         self.assertEqual((t.class_mask, t.race_mask, t.item_level, t.required_level), (-1, 3, 60, 50))
@@ -63,6 +63,7 @@ class ItemInfoTests(unittest.TestCase):
         self.assertEqual((t.max_count, t.stack_size, t.container_slots, t.bonding), (-1, 20, 6, 2))
 
         self.assertEqual((t.item_set_id, t.zone_id, t.map_id, t.holiday_id), (189, 1584, 230, 423))
+        self.assertEqual(t.limit_category_id, 44)
 
     def test_realm_set_id_survives_missing_local_data(self):
         self.assertIsNone(self.info("100")["item_set"])

@@ -119,6 +119,32 @@ the exact item GUID, current occupant and target slot. Check `skipped` for
 reasons such as `class`, `proficiency`, `no_upgrade` or `bind_on_equip`.
 Run `gear-up` to recompute and apply the changes.
 
+### Check shared item limits
+
+```text
+item-info 50359
+item-info 50366
+gear-up preview=1
+```
+
+`unique_equipped` applies to a single entry. `limit_category` can cap
+several different entries together. Check `id`, `maximum` and `mode`.
+`have` restricts possession, while `equip` restricts equipment. The realm
+checks both on equip. For offline details use
+`python -m wowcli data lookup item-limit 44`.
+
+`gear-up` checks other equipped items and earlier planned moves, excluding
+the slot being replaced. It tries an alternative before skipping a
+conflict. See `item_limit_category`, `conflicting_slots` or
+`limit_data_unavailable` in `skipped`. The realm also checks socketed gems.
+
+On the test realm both versions of Althor's Abacus (50359 and 50366)
+belonged to category 44, maximum one. Equipping the second alongside
+the first returned 75 (`equipped_category_limit`). Automatic selection
+replaced the first in its own slot. With two empty slots, it selected
+only 50366. Healthstone 5509 reported a possession limit of one, and
+gem 36766 shared an equip limit of three.
+
 ### Preserve eligible set bonuses
 
 ```text

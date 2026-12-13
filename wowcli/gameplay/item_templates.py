@@ -47,6 +47,7 @@ class ItemTemplate:
     map_id: int = 0
     holiday_id: int = 0
     item_set_id: int = 0
+    limit_category_id: int = 0
 
     @property
     def has_stats(self):
@@ -121,7 +122,8 @@ def decode_template(reader):
     bonus, gem_properties = reader.read_u32(), reader.read_u32()
     if reader.remaining() != 7 * 4:
         raise ValueError("unexpected Item-sparse hotfix layout")
-    reader.skip(12)  # ArmorDamageModifier, Duration and ItemLimitCategory.
+    reader.skip(8)  # ArmorDamageModifier and Duration.
+    limit_category_id = reader.read_u32()
     holiday_id = reader.read_u32()
     reader.skip(12)  # StatScalingFactor and currency substitution ID and count.
     return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats,
@@ -133,7 +135,8 @@ def decode_template(reader):
                                container_slots=container_slots, bonding=bonding,
                                description=strings[4].decode("utf-8", errors="replace"),
                                first_page=first_page, start_quest=start_quest,
-                               zone_id=zone_id, map_id=map_id, holiday_id=holiday_id, item_set_id=item_set_id)
+                               zone_id=zone_id, map_id=map_id, holiday_id=holiday_id, item_set_id=item_set_id,
+                               limit_category_id=limit_category_id)
 
 
 class ItemTemplates:

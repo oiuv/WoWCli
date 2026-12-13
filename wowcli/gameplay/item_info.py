@@ -3,7 +3,7 @@
 import struct
 
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import equipment, inventory, item_sets, item_upgrades, location, professions, reforging, reputation
+from wowcli.gameplay import equipment, inventory, item_limits, item_sets, item_upgrades, location, professions, reforging, reputation
 from wowcli.session import emit_data
 
 
@@ -169,6 +169,8 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
         "restrictions": restrictions(world, template),
         "binding": BINDINGS.get(template.bonding), "stack_size": template.stack_size,
         "max_count": template.max_count, "container_slots": template.container_slots,
+        "unique_equipped": bool(template.flags & item_limits.UNIQUE_EQUIPPED),
+        "limit_category": item_limits.definition(world.client_catalog, template.limit_category_id),
         "sell_price_copper": template.sell_price, "use_spell_ids": template.use_spells,
         "base_stats": [{"id": kind, "name": STATS.get(kind), "value": value} for kind, value in template.stats],
         "first_page": template.first_page or None, "starts_quest": template.start_quest or None,

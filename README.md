@@ -137,6 +137,7 @@ subdirectory when present.
 python -m wowcli data lookup spell 6603
 python -m wowcli data lookup item 6948
 python -m wowcli data lookup item-set 189
+python -m wowcli data lookup item-limit 44
 python -m wowcli data lookup pet 378
 python -m wowcli data lookup taxi-node 582
 python -m wowcli data lookup currency 81

@@ -19,6 +19,7 @@ TABLES = {
     "spell": "Spell.dbc",
     "item": "Item-sparse.db2",
     "item-set": "ItemSet.dbc",
+    "item-limit": "ItemLimitCategory.dbc",
     "pet": "BattlePetSpecies.db2",
     "taxi-node": "TaxiNodes.dbc",
     "skill": "SkillLine.dbc",
@@ -1785,6 +1786,15 @@ class ClientCatalog:
                           max_stack=table.signed_number(row, 23))
             if table.fields == 134:
                 result["item_set_id"] = table.number(row, 114) or None
+                result["limit_category_id"] = table.number(row, 129) or None
+        elif kind == "item-limit":
+            if table.fields != 4:
+                raise ValueError("expected the four-column ItemLimitCategory.dbc from build 18414")
+            mode = table.number(row, 3)
+            if mode not in (0, 1) or not table.number(row, 2):
+                raise ValueError("invalid item limit category")
+            result.update(name=table.text(row, 1), maximum=table.number(row, 2),
+                          mode="equip" if mode else "have")
         elif kind == "item-set":
             if table.fields != 37:
                 raise ValueError("expected the 37-column ItemSet.dbc from build 18414")

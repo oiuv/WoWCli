@@ -3,14 +3,14 @@
 from dataclasses import dataclass
 import math
 
-from wowcli.gameplay import equipment, inventory, item_info, item_sets, merchant, professions, vendor_sales
+from wowcli.gameplay import equipment, inventory, item_info, item_limits, item_sets, merchant, professions, vendor_sales
 from wowcli.session import emit_data
 
 
 # Item::GetSkill in the 18414 realm. Zero means no proficiency check.
 WEAPON_SKILLS = (44, 172, 45, 46, 54, 160, 229, 43, 55, 0, 136, 0, 0, 473, 0, 173, 176, 253, 226, 228, 356)
 ARMOR_SKILLS = (0, 415, 414, 413, 293, 0, 433)
-UNIQUE_EQUIPPED = 0x00080000
+UNIQUE_EQUIPPED = item_limits.UNIQUE_EQUIPPED
 MAIN_HAND, OFF_HAND = 15, 16
 USAGE = "usage: gear-up [preview=1] [keep-sets=1] [bind=1] [junk-below=N]"
 
@@ -147,7 +147,12 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
             continue
         # Plan in execution order. A different ring or trinket slot may keep the bonus.
         blocked = []
+        limit = item_limits.definition(world.client_catalog, t.limit_category_id) if t.limit_category_id else None
         for old, slot in sorted(choices):
+            conflict = item_limits.conflict(limit, records, current, slot)
+            if conflict:
+                blocked.append(dict(row, slot=slot, slot_name=inventory.SLOT_NAMES[slot], **conflict))
+                continue
             changes = item_sets.changes(world, current, {**current, slot: entry}, skills_field)
             if options.keep_sets:
                 reason = _bonus_loss(changes)
