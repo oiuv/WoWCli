@@ -9730,12 +9730,12 @@ def run_play_verb(w, args_cli, verb, rest):
         w.pump(float(kv.get("wait", 1.0)))
         ps.ok(verb, args, "spell=%d pet=%d" % (spell, pet))
     elif verb == "vehicle-cast":
-        # vehicle-cast SLOT|SPELL [target=ENTRY|at=x,y,z] [aim=PITCH] [speed=S]
+        # vehicle-cast SLOT|SPELL [target=ENTRY|vehicle|at=x,y,z] [aim=PITCH] [speed=S]
         # CMSG_CAST_SPELL: the server casts it from the vehicle when the vehicle has the spell. `at=` adds the
         # ground target; `aim=` (radians, default 0.785 with at=) and the missile speed derived from the distance
         # fill the 5.4.8 elevation / missile-speed fields used by trajectory spells (catapults, throwers, bombs).
         if len(pos) != 1:
-            raise ValueError("usage: vehicle-cast SLOT|SPELL [target=ENTRY] [at=X,Y,Z] [wait=SECONDS]")
+            raise ValueError("usage: vehicle-cast SLOT|SPELL [target=ENTRY|vehicle] [at=X,Y,Z] [wait=SECONDS]")
         spell, slot = vehicles.resolve_spell(ps, pos[0])
         vehicle_guid = ps.vehicle_guid
         wait = float(kv.get("wait", 3))
@@ -9744,7 +9744,9 @@ def run_play_verb(w, args_cli, verb, rest):
         tgt, dest, elev, spd = None, None, None, None
         destination_only = ("aim" not in kv and "speed" not in kv and ("at" in kv or "target" in kv)
                             and w.client_catalog.destination_only_spell(spell))
-        if "target" in kv:
+        if kv.get("target") == "vehicle":
+            tgt = vehicles.current_cast_target(ps, kv, destination_only)
+        elif "target" in kv:
             o = ps.nearest(int(kv["target"]), ("unit", "go"), lambda x: x.kind == "go" or x.alive(),
                            exclude=ps.used_targets.get((verb, int(kv["target"])), set()) if kv.get("fresh") == "1" else ())
             if o is not None and "cluster" in kv:
@@ -9803,7 +9805,7 @@ def run_play_verb(w, args_cli, verb, rest):
             aim_p = dest if destination_only else None
             if "at" in kv:
                 aim_p = _xyz(kv["at"])
-            elif tgt and ps.objs.get(tgt) is not None:
+            elif tgt and tgt != vehicle_guid and ps.objs.get(tgt) is not None:
                 aim_p = ps.objs[tgt].position()
             if aim_p is not None:
                 ps.face(aim_p)

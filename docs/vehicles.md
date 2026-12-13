@@ -111,6 +111,18 @@ Use `vehicle-cast SLOT` to activate a listed action. You can also supply its
 spell ID. For targeted actions, add `target=ENTRY` or `at=X,Y,Z`. Aimed vehicle
 spells can also use `aim=PITCH` and `speed=YARDS_PER_SECOND`.
 
+Use `target=vehicle` for a unit spell on the vehicle you are riding.
+This keeps your selected target and facing. A numeric `target=ENTRY`
+searches for another matching unit. Ground and trajectory options, area
+targeting and search filters cannot be combined with `target=vehicle`.
+
+On a Wyrmrest Skytalon (30161), keep the enemy selected and use
+`vehicle-cast 3 target=vehicle` to cast Revivify on your drake.
+Check [combo points](combat-state.md#check-combo-points) before
+`vehicle-cast 4 target=vehicle` for Life Burst. In an isolated test,
+two Revivify casts earned two points on the drake. Life Burst spent
+both, and the enemy stayed selected.
+
 With build 18414 `SpellEffect.dbc`, a spell whose base effects only
 require a ground destination sends just the selected point. Specify
 `at=X,Y,Z` or use `target=ENTRY` to take the position of a visible unit.

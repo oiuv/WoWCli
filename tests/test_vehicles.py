@@ -110,6 +110,19 @@ class VehicleTests(unittest.TestCase):
                 self.assertIsNone(call.kwargs["elevation"])
                 self.assertIsNone(call.kwargs["speed"])
 
+    def test_vehicle_self_cast_keeps_heading_and_does_not_search_for_another_unit(self):
+        call = self.dispatch("target=vehicle", destination_only=False)
+        self.play.nearest.assert_not_called()
+        self.assertEqual((call.args[3], call.args[4]), (GUID, GUID))
+        self.assertIsNone(call.kwargs["destination"])
+
+    def test_vehicle_self_cast_rejects_ground_spells_and_search_options(self):
+        with self.assertRaisesRegex(ValueError, "unit spell"):
+            self.dispatch("target=vehicle")
+        for option in ("at=1,2,3", "cluster=2", "fresh=1", "ground=1", "aim=0.2"):
+            with self.subTest(option=option), self.assertRaisesRegex(ValueError, "target=vehicle"):
+                self.dispatch("target=vehicle", option, destination_only=False)
+
     def test_other_vehicle_casts_keep_explicit_options_and_unit_targets(self):
         call = self.dispatch("at=12,8,2", "aim=0.4", "speed=16", "face=0")
         self.assertEqual((call.kwargs["elevation"], call.kwargs["speed"]), (.4, 16.))

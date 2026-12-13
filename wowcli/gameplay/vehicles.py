@@ -317,6 +317,18 @@ def switch_seat(world, pack_guid, args):
     emit_data(world, "vehicle_seat_result", result)
 
 
+def current_cast_target(play, options, destination_only):
+    """Explicitly aim a unit spell at this vehicle, independent of selection."""
+    if destination_only:
+        raise ValueError("target=vehicle requires a unit spell, use at=X,Y,Z for a ground spell")
+    conflicts = {"aim", "speed", "at", "ground", "cluster", "beyond", "fresh", "optional"} & options.keys()
+    if conflicts:
+        raise ValueError("target=vehicle cannot be combined with " + ", ".join(sorted(conflicts)))
+    if not play.vehicle or not play.vehicle_guid:
+        raise ValueError("no active vehicle or controlled unit")
+    return play.vehicle_guid
+
+
 def resolve_spell(play, token):
     if not play.vehicle or not play.vehicle_guid:
         raise ValueError("no active vehicle or controlled unit")
