@@ -4418,7 +4418,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in equipment.COMMANDS:
         positional, options = _kv_split(rest)
-        equipment.execute(w, UF_PLAYER_INV_SLOTS, verb, positional, options)
+        equipment.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, verb, positional, options)
         return
     if verb in ("cast-state", "cast-stop"):
         w.play.cast_control.execute(w, verb, rest)

@@ -7,6 +7,7 @@ from wowcli.session import emit_data
 
 
 AUTO_EQUIP_ITEM = 0x025F
+AUTO_EQUIP_ITEM_SLOT = 0x036F
 AUTO_STORE_BAG_ITEM = 0x067C
 COMMANDS = {"equip-from", "unequip"}
 
@@ -68,13 +69,18 @@ def report(world, slot, guid, entry, count=1):
 
 
 def equip_carried(world, inventory_field, item, target=None, timeout=5.0):
-    bag, slot, guid, entry, count = item
+    bag, slot = item[:2]
     if target is None:
         opcode, body = AUTO_EQUIP_ITEM, bytes((slot, bag))
     else:
         opcode = inventory.SWAP_ITEM
         body = inventory.swap_packet((bag, slot), (inventory.BACKPACK, target))
 
+    return _equip(world, inventory_field, item, target, opcode, body, timeout)
+
+
+def _equip(world, inventory_field, item, target, opcode, body, timeout):
+    bag, slot, guid, entry, count = item
     actual = None
 
     def confirmed():
@@ -86,6 +92,30 @@ def equip_carried(world, inventory_field, item, target=None, timeout=5.0):
     outcome = inventory.send_move(world, opcode, body, guid, confirmed, timeout, "equipped")
     return dict(report(world, actual, guid, entry, count), direction="equip", source_bag=bag,
                 source_slot=slot, requested_slot=target, **outcome)
+
+
+def equip_instance(world, writer, inventory_field, source, target):
+    item = owned_item(world.play, inventory_field, source)
+    if target in inventory.CARRIED_BAG_SLOTS or (
+            item.bag == inventory.BACKPACK and item.slot in inventory.CARRIED_BAG_SLOTS):
+        raise ValueError("choose a gear slot, use equip-from BAG SLOT to install bags")
+    if item.bag == inventory.BACKPACK and item.slot == target:
+        return dict(report(world, target, item.guid, item.obj.entry), direction="equip", status="already_equipped",
+                    source_bag=item.bag, source_slot=item.slot, requested_slot=target, request_sent=False)
+
+    # CMSG_AUTOEQUIP_ITEM_SLOT addresses the exact copy even if its bag position changes.
+    raw = item.guid.to_bytes(8, "little")
+    bits = writer()
+    for index in (6, 3, 0):
+        bits.bit(bool(raw[index]))
+    bits.bits(0, 2)  # no optional inventory positions
+    for index in (7, 5, 2, 1, 4):
+        bits.bit(bool(raw[index]))
+    body = bytes([target]) + bits.flush()
+    body += bytes(raw[i] ^ 1 for i in (6, 3, 1, 7, 2, 0, 4, 5) if raw[i])
+    row = (item.bag, item.slot, item.guid, item.obj.entry, item.count)
+    result = _equip(world, inventory_field, row, target, AUTO_EQUIP_ITEM_SLOT, body, 5.0)
+    return dict(result, request_sent=True)
 
 
 def unequip(world, inventory_field, slot, bag):
@@ -111,12 +141,14 @@ def unequip(world, inventory_field, slot, bag):
                 destination_slot=destination[1] if destination else None, **outcome)
 
 
-def execute(world, inventory_field, command, pos, options):
+def execute(world, writer, inventory_field, command, pos, options):
     if world.play.me() is None or world.play.is_dead():
         raise ValueError("the player must be alive and in the world")
-    if command == "equip-from":
+    if command == "equip-from" and len(pos) == 1 and set(options) == {"to"}:
+        result = equip_instance(world, writer, inventory_field, pos[0], slot_number(options["to"]))
+    elif command == "equip-from":
         if len(pos) != 2 or set(options) - {"to"}:
-            raise ValueError("usage: equip-from BAG SLOT [to=EQUIPMENT_SLOT]")
+            raise ValueError("usage: equip-from BAG SLOT [to=SLOT] | equip-from ITEM_GUID_OR_SLOT_NAME to=SLOT")
         coordinates = tuple(int(value) for value in pos)
         item = next((row for row in world.play.inventory() if row[:2] == coordinates), None)
         if item is None:

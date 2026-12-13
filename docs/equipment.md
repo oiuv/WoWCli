@@ -16,6 +16,19 @@ For an unequip, it includes the item's destination bag and slot. If the realm
 explicitly refuses the move, the result includes `rejected` and its `reason_code`.
 A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 
+## Equip a specific copy
+
+Use `equip-from ITEM_GUID to=SLOT` when two items share the same name or
+entry. Copy the item's `guid` from `inventory-state` as a decimal or
+hexadecimal string. The character can still equip that exact item if
+it has moved to another bag. If it's already in the requested slot,
+`equipment_move` reports `already_equipped` and sends no request.
+
+Use `equip-from finger1 to=finger2` to swap the two rings using the
+first ring's GUID. A named source always means the item in that slot
+right now. Retrying the slot swap can reverse it. Use a GUID to repeat
+a request for the same copy. For bags, keep using the bag and slot form.
+
 ## Slot names
 
 | Slots | Names in order |
@@ -174,6 +187,12 @@ standalone acknowledgment for repairs. WoWCli verifies them using the
 item and wallet updates after `CMSG_REPAIR_ITEM`.
 
 ## Live check
+
+On an isolated realm a character equipped two Blood Rings in different
+slots and swapped them by name. The realm rejected a ring in the head
+slot with code 20 and kept the equipped ring in place. Replacing a ring
+by bag position, then restoring it by GUID, preserved the expected
+copies in both slots after a fresh login.
 
 An ordinary level 5 paladin equipped a belt in the specified waist slot and
 auto-equipped gloves. The original `equip` command also put the character's vest

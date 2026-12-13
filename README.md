@@ -350,6 +350,7 @@ verb in `wowcli/cli.py`.
 | Books and signs in the world | `object-info ENTRY`, `object-read ENTRY\|OBJECT_GUID`. [Approach a readable object](docs/quest-discovery.md#read-a-book-or-sign-in-the-world) |
 | Read a carried book | `item-read 889`, `item-read ITEM_GUID`, `item-read 255 23`. [Read quest letters and journals](docs/bags.md#read-a-book-or-letter) |
 | Item details | `item-info 10045`, `item-info chest`, `item-info ITEM_GUID`, `item-info 255 23`. [Compare with equipped items](docs/equipment.md#inspect-an-item) |
+| Equip an item | `equip-from BAG SLOT [to=SLOT]`, `equip-from ITEM_GUID_OR_SLOT_NAME to=SLOT`, `unequip SLOT [bag=BAG]`. [Choose a specific item](docs/equipment.md#equip-a-specific-copy) |
 | Gear upgrades | `gear-up preview=1`, `gear-up [bind=1] [junk-below=N]`. [Choose gear and fill bag slots](docs/equipment.md#choose-gear-from-the-bags) |
 | Gear sets | `gear-sets [NAME_OR_INDEX]`, `gear-set-save NAME [ignore=SLOTS] [replace=1]`, `gear-set-use NAME_OR_INDEX [preview=1]`, `gear-set-delete NAME_OR_INDEX [confirm=1]`. [Equipment manager](docs/equipment.md#gear-sets) |
 | Repairs | `repair-list`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Repairs](docs/equipment.md#repairs) |

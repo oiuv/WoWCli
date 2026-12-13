@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from wowcli.cli import ByteReader, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY, UF_PLAYER_INV_SLOTS
+from wowcli.cli import BitWriter, ByteReader, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY, UF_PLAYER_INV_SLOTS
 from wowcli.gameplay import equipment, inventory
 
 
@@ -15,6 +15,46 @@ def _world_with_equipment(slots, carried):
 
 
 class EquipmentTests(unittest.TestCase):
+    def test_instance_equip_confirms_the_exact_copy_even_if_it_moved(self):
+        guid = 0x0807060504030201
+        slots, carried = {}, [(255, 25, guid, 4998, 1), (255, 26, 111, 4998, 1)]
+        world = _world_with_equipment(slots, carried)
+        world.play.objs[guid] = SimpleNamespace(entry=4998)
+
+        def wait(predicate, timeout):
+            carried.reverse()
+            slots[10] = 111
+            self.assertFalse(predicate())
+            slots[10] = guid
+            self.assertTrue(predicate())
+
+        world.play._wait = wait
+        result = equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, hex(guid), 10)
+        world.send_packet.assert_called_once_with(0x036F, bytes.fromhex("0a e7 c0 06 05 03 09 02 00 04 07"))
+        self.assertEqual(result["status"], "equipped")
+        self.assertEqual(result["item"]["guid"], str(guid))
+        self.assertEqual(result["slot_name"], "finger1")
+
+    def test_worn_slots_can_be_swapped_by_name_and_repeating_the_guid_is_a_noop(self):
+        slots = {10: 23, 11: 45, 19: 65}
+        world = _world_with_equipment(slots, [])
+        world.play.objs = {guid: SimpleNamespace(entry=4998) for guid in slots.values()}
+
+        def wait(predicate, timeout):
+            slots[10], slots[11] = slots[11], slots[10]
+            self.assertTrue(predicate())
+
+        world.play._wait = wait
+        result = equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, "finger1", 11)
+        self.assertEqual((result["status"], result["slot_name"]), ("equipped", "finger2"))
+        again = equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, "23", 11)
+        self.assertEqual(again["status"], "already_equipped")
+        self.assertFalse(again["request_sent"])
+        for item, target in (("65", 11), ("23", 19), ("8888", 11)):
+            with self.assertRaises(ValueError):
+                equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, item, target)
+        world.send_packet.assert_called_once_with(0x036F, bytes.fromhex("0b 20 00 16"))
+
     def test_server_rejection_is_matched_to_the_item(self):
         raw = bytes.fromhex("421a00d7410306180d")
         guid = 4611686018462582742
