@@ -87,6 +87,32 @@ An off request can be confirmed with both `active` and `disable_pending`
 still true. The flag is off once `active` becomes false. A realm's zone
 rules can also keep a character flagged.
 
+## Leave an outdoor battlefield
+
+```text
+pvp-status
+battlefield-leave
+battlefield-leave confirm=1
+location
+```
+
+Use this command in Wintergrasp or Tol Barad. Preview the battlefield
+and confirm when ready to travel. The realm selects the destination.
+For an instanced battleground or a queue, see
+[`bg-leave` and `bg-queue-leave`](instances/battlegrounds.md#accept-or-leave).
+
+The `battlefield_leave` event reports `left` only after a new player
+teleport on the same map and an updated zone outside the original
+battlefield. If either is missing, check `pvp-status` and `location`
+before retrying. No request is sent from another zone, while on a
+transport or when the realm has yet to send battlefield world states.
+
+On an isolated 18414 realm, two ordinary characters left Wintergrasp
+for Icecrown (4197 to 210) and Tol Barad for Tol Barad Peninsula (5095
+to 5389). Both destinations persisted after relogging. With Tol Barad
+disabled, the island still had a zone ID but the client reported
+`awaiting_world_states` and sent no exit request.
+
 ## Tol Barad
 
 On a realm with the Tol Barad battlefield enabled, enter the battlefield on

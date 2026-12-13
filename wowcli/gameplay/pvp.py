@@ -15,6 +15,7 @@ from wowcli.session import emit_data
 
 INIT_STATES, UPDATE_STATE = 0x1560, 0x121B
 PLAY_SOUND = 0x102A
+BATTLEFIELD_EXIT = 0x0343
 CARRIER_POSITIONS = pvp_markers.CARRIER_POSITIONS
 ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
 BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
@@ -480,6 +481,36 @@ class PvpMatch:
         previous = self.scoreboard
         world.send_packet(pvp_scoreboard.REQUEST, b"")
         return world.play._wait(lambda: self.scoreboard is not previous, timeout)
+
+    def leave_battlefield(self, world, args):
+        if args not in ([], ["confirm=1"]):
+            raise ValueError("usage: battlefield-leave [confirm=1]")
+        play = world.play
+        origin, zone = world.map_id, self.outdoor_zone
+        field = OUTDOOR_BATTLEFIELDS.get((origin, zone))
+        result = {"map_id": origin, "zone_id": zone, "request_sent": False}
+        if field not in (pvp_wintergrasp, pvp_tol_barad):
+            result.update(status="outside")
+        elif field.INITIAL_FIELD not in self.world_states:
+            result.update(status="awaiting_world_states", battlefield=field.SLUG)
+        elif play.pending_worldport is not None or play.vehicle or world.on_transport or play.on_taxi():
+            result.update(status="in_transit", battlefield=field.SLUG)
+        elif not args:
+            result.update(status="preview", battlefield=field.SLUG, command="battlefield-leave confirm=1")
+        else:
+            before = play.teleport_arrival
+
+            def arrived():
+                move = play.teleport_arrival
+                return (move is not None and move is not before and move["kind"] == "same_map"
+                        and world.map_id == origin == move["map_id"] and play.pending_worldport is None
+                        and self.outdoor_zone not in (None, 0, zone))
+
+            world.send_packet(BATTLEFIELD_EXIT, b"")
+            confirmed = play._wait(arrived, 8.0)
+            result.update(status="left" if confirmed else "unconfirmed", battlefield=field.SLUG,
+                          request_sent=True, current_zone_id=self.outdoor_zone, position=world.pos)
+        emit_data(world, "battlefield_leave", result)
 
     def execute(self, world, args):
         if args not in ([], ["refresh"]):

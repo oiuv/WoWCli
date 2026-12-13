@@ -1261,6 +1261,69 @@ class OutdoorBattlefieldTests(unittest.TestCase):
                 + b"".join(struct.pack("<iI", value, field) for field, value in states.items()))
         self.match.receive_initial(self.world, ByteReader(body))
 
+    def _prepare_exit(self):
+        self.world.send_packet = Mock()
+        self.world.pos = (-1100, 1150, 120)
+        self.world.on_transport = False
+        self.world.play = SimpleNamespace(teleport_arrival=None, vehicle=False, pending_worldport=None,
+                                          on_taxi=lambda: False, _wait=lambda done, seconds: done())
+
+    def test_leaving_a_battlefield_needs_a_fresh_teleport_and_zone_change(self):
+        self._prepare_exit()
+        self.snapshot(5095, {5344: 0, 5332: 1200})
+        self.match.leave_battlefield(self.world, [])
+        self.assertEqual(self.events[-1][1]["command"], "battlefield-leave confirm=1")
+        self.world.send_packet.assert_not_called()
+
+        def updates(done, timeout):
+            self.assertFalse(done())
+            self.world.play.teleport_arrival = {"map_id": 732, "kind": "same_map"}
+            self.assertFalse(done())
+            self.world.pos = (-605.5, 1181.31, 95.96)
+            self.snapshot(5389, {})
+            return done()
+
+        self.world.play._wait = updates
+        self.match.leave_battlefield(self.world, ["confirm=1"])
+        self.world.send_packet.assert_called_once_with(0x0343, b"")
+        event, data = self.events[-1]
+        self.assertEqual((event, data["status"], data["battlefield"]), ("battlefield_leave", "left", "tol_barad"))
+        self.assertEqual((data["zone_id"], data["current_zone_id"]), (5095, 5389))
+        self.match.leave_battlefield(self.world, ["confirm=1"])
+        self.assertEqual(self.events[-1][1]["status"], "outside")
+        self.world.send_packet.assert_called_once()
+
+    def test_leaving_without_a_teleport_is_unconfirmed(self):
+        self._prepare_exit()
+        self.world.map_id = 571
+        self.snapshot(4197, {3710: 1})
+        self.world.play.teleport_arrival = {"map_id": 571, "kind": "same_map"}
+
+        def walk_out(done, timeout):
+            self.snapshot(210, {})
+            return done()
+
+        self.world.play._wait = walk_out
+        self.match.leave_battlefield(self.world, ["confirm=1"])
+        self.assertEqual(self.events[-1][1]["status"], "unconfirmed")
+        self.assertEqual(self.events[-1][1]["battlefield"], "wintergrasp")
+
+    def test_exit_is_local_outside_managed_zones_and_while_in_transit(self):
+        self._prepare_exit()
+        with self.assertRaises(ValueError):
+            self.match.leave_battlefield(self.world, ["confirm=0"])
+        self.snapshot(5095, {0x914: 0})
+        self.match.leave_battlefield(self.world, ["confirm=1"])
+        self.assertEqual(self.events[-1][1]["status"], "awaiting_world_states")
+        self.snapshot(5095, {5344: 1})
+        self.world.play.vehicle = True
+        self.match.leave_battlefield(self.world, ["confirm=1"])
+        self.assertEqual(self.events[-1][1]["status"], "in_transit")
+        self.world.map_id = 529
+        self.match.leave_battlefield(self.world, ["confirm=1"])
+        self.assertEqual(self.events[-1][1]["status"], "outside")
+        self.world.send_packet.assert_not_called()
+
     def test_outdoor_scope_survives_main_zone_generic_packet_and_clears_in_peninsula(self):
         self.snapshot(5095, {5344: 0, 5332: 1200, 5469: 1, 5422: 1})
         self.snapshot(5095, {0x914: 0})  # Generic initialization follows the native battlefield packet.

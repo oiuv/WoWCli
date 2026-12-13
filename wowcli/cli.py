@@ -4215,6 +4215,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-record":
         w.pvp_record.execute(w, rest)
         return
+    if verb == "battlefield-leave":
+        w.pvp_match.leave_battlefield(w, rest)
+        return
     if verb == "pvp-status":
         w.pvp_match.execute(w, rest)
         return
