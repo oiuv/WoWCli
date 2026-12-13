@@ -10,13 +10,21 @@ def _display(result):
     if "sections" in result:
         sections = result["sections"]
         if not sections:
-            print("No matching guide section. Check the local docs folder or try a shorter phrase.")
+            if result["total_sections"]:
+                print(f"No page {result['page']}. Choose a page from 1 to {result['total_pages']}.")
+            else:
+                print("No matching guide section. Check the local docs folder or try a shorter phrase.")
             return
-        print(f"Guide sections ({len(sections)} of {result['total_sections']})")
+        title = f"Guide sections ({len(sections)} of {result['total_sections']})"
+        if result.get("total_pages", 0) > 1:
+            title += f"  Page {result['page']} of {result['total_pages']}"
+        print(title)
         for row in sections:
             print(f"\n  {row['title']}\n  {row['guide']}#{row['anchor']}  (line {row['line']})")
             if "excerpt" in row:
                 print("  " + row["excerpt"])
+        if result.get("next_page"):
+            print(f"\nUse page={result['next_page']} with the same search for more results.")
         return
     if "topics" in result:
         topics = result["topics"]
@@ -52,7 +60,7 @@ def run_help(argv):
         description="Browse built-in game commands offline. Run help in a session for enabled plugins.",
         allow_abbrev=False,
     )
-    parser.add_argument("query", nargs="*", metavar="WORD", help="topic, command, unit reference or docs [WORDS]")
+    parser.add_argument("query", nargs="*", metavar="WORD", help="topic, command, unit reference or docs [WORDS [page=N]]")
     parser.add_argument("--all", action="store_true", help="show the full catalog instead of the topic list")
     parser.add_argument("--json", action="store_true", help="emit one command_help object for scripts")
     args = parser.parse_args(argv)

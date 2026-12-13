@@ -31,6 +31,42 @@ class GuideSearchTests(unittest.TestCase):
         self.assertEqual(len(broad["sections"]), guide_search.LIMIT)
         self.assertEqual(self.ask(".*")["sections"], [])
 
+    def test_every_page_is_reachable_in_order_without_repeats(self):
+        first = self.ask("cast")
+        self.assertEqual(first["page"], 1)
+        self.assertEqual(first["next_page"], 2)
+        seen = []
+        for number in range(1, first["total_pages"] + 1):
+            row = self.ask("cast", f"page={number}")
+            self.assertEqual(row["page"], number)
+            self.assertEqual(row["page_size"], guide_search.LIMIT)
+            self.assertEqual(row["total_sections"], first["total_sections"])
+            self.assertEqual(row["guides"], list(dict.fromkeys(s["guide"] for s in row["sections"])))
+            seen.extend((s["guide"], s["anchor"]) for s in row["sections"])
+        self.assertIsNone(row["next_page"])
+        self.assertEqual(len(seen), first["total_sections"])
+        self.assertEqual(len(set(seen)), len(seen))
+        self.assertNotIn("page", self.ask())
+
+    def test_quoted_search_and_page_validation(self):
+        row = self.ask('"Dalaran', 'well"', 'page=1')
+        self.assertEqual(row["sections"], self.ask("Dalaran", "well")["sections"])
+        for args in (("page=1",), ("cast", "page=0"), ("cast", "page=-1"),
+                     ("cast", "page=1.5"), ("cast", "page=1", "page=1"), ("page=2", "cast")):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "page"):
+                self.ask(*args)
+
+    def test_offline_pagination_hint_and_past_last_page(self):
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(help_cli.run_help(["docs", "cast"]), 0)
+        self.assertIn("page=2", output.getvalue())
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(help_cli.run_help(["docs", "cast", "page=2", "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), self.ask("cast", "page=2"))
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(help_cli.run_help(["docs", "cast", "page=9999"]), 1)
+        self.assertIn("No page 9999", output.getvalue())
+
     def test_fences_duplicate_headings_and_links(self):
         lines = ["# Test", "~~~", "## comment", "~~~", "## [Go](a.md) `here`", "text",
                  "```text", "# example", "```", "## Go here"]

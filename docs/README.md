@@ -11,6 +11,7 @@ known realm issues.
 Find a section by name, command or ID with `help docs Dalaran well`,
 `help docs jump forward` or `help docs 5273`. Add `python -m wowcli`
 before the command to [search offline](../README.md#find-a-guide-section).
+For more than ten results, add a page number as in `help docs cast page=2`.
 
 [Client and plugins](#client-and-plugins) · [Gameplay](#gameplay) · [Travel](#travel) · [Groups and PvP](#groups-instances-and-pvp) · [Items](#items-and-equipment) · [Economy](#economy) · [Social](#social-and-guilds) · [Playtests](#playtests)
 

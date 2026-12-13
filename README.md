@@ -227,6 +227,7 @@ python -m wowcli help
 python -m wowcli help battle pets
 python -m wowcli help docs Dalaran well
 python -m wowcli help docs 5273 --json
+python -m wowcli help docs cast page=2
 python -m wowcli help jump
 python -m wowcli help '@target'
 python -m wowcli help gear set --json
@@ -252,7 +253,12 @@ The search uses the Markdown files in this checkout. It matches a phrase
 on a single line, ignoring case. Results give priority to titles and command
 examples. `sections` includes up to ten hits with a repository-relative
 `guide`, `anchor`, heading `line` and an `excerpt` for body matches.
-Use `total_sections` to decide when to narrow the query.
+Use `help docs cast page=2` for the second page of a broad search.
+The default is page 1. For scripts, read `page`, `page_size`,
+`total_pages` and `total_sections`. Repeat the same search with
+`page=N` using the number in `next_page` until it is null. A page
+past the end has no sections and keeps the totals. The category list
+from `help docs` is always shown in full.
 
 ## Interactive gameplay
 

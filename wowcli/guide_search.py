@@ -65,8 +65,24 @@ def _excerpt(pattern, line):
     return ("..." if start else "") + line[start:start + 180] + ("..." if start + 180 < len(line) else "")
 
 
+def _query(words):
+    parts = words.split()
+    page = 1
+    for index, part in enumerate(parts):
+        if part.casefold().startswith("page="):
+            number = part[5:]
+            if index != len(parts) - 1 or not number.isdecimal() or int(number) < 1:
+                raise ValueError("use help docs WORDS page=N with a positive page number at the end")
+            page = int(number)
+            words = " ".join(parts[:-1]).strip('"').strip()
+            if not words:
+                raise ValueError("page=N requires a guide search, for example help docs cast page=2")
+    return words, page
+
+
 def search(words):
     """With no words, return the categories in docs/README.md."""
+    words, page = _query(words)
     docs = ROOT / "docs"
     index = docs / "README.md"
     paths = [index]
@@ -101,6 +117,13 @@ def search(words):
             results.append((rank, row))
 
     results.sort(key=lambda pair: pair[0])
-    selected = [row for _, row in (results[:LIMIT] if pattern else results)]
-    return {"sections": selected, "total_sections": len(results),
+    count = len(results)
+    pagination = {}
+    if pattern:
+        pages = (count + LIMIT - 1) // LIMIT
+        pagination = {"page": page, "page_size": LIMIT, "total_pages": pages,
+                      "next_page": page + 1 if page < pages else None}
+        results = results[(page - 1) * LIMIT:page * LIMIT]
+    selected = [row for _, row in results]
+    return {"sections": selected, "total_sections": count, **pagination,
             "guides": list(dict.fromkeys(row["guide"] for row in selected))}
