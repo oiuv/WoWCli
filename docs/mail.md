@@ -47,6 +47,38 @@ After cancelling a test auction, the character opened the Stormwind mailbox
 The receipt's attachment list was empty and the original carried stack was
 restored. Both observations persisted after login.
 
+## Return a message
+
+At the mailbox, find the message ID and preview the original sender,
+subject, copper and remaining attachments. The preview includes a
+confirmation command for an eligible message.
+
+```text
+mail-list 197134
+mail-return 197134 MAIL_ID
+mail-return 197134 MAIL_ID confirm=1
+```
+
+The client checks the sender's character name with the realm on each
+request. A missing name yields `sender_unconfirmed`. Only regular
+player mail is eligible. System messages, COD payments and previously
+returned letters cannot be returned. `returned_to_sender` in the inbox
+marks a returned message. Returning an unopened COD attachment does
+not pay the sender.
+
+`mail_return` reports `returned` after a matching server receipt and
+a complete inbox refresh without the original ID. A partial inbox
+or missing confirmation yields `unconfirmed`. Check the mailbox before
+retrying. Delivery back to the original sender is a separate event and
+cross-account items can take time to arrive.
+
+On an isolated 18414 realm, an ordinary character returned 23 copper
+to a player on another account. A second character on the sender's account
+returned three Refreshing Spring Waters with a five-copper COD charge.
+The recipient paid nothing. The sender logged back in and saw both new
+message IDs, all 23 copper, all three waters and zero COD. Attempts to
+return either letter again sent no request.
+
 ## Save a letter
 
 ```text

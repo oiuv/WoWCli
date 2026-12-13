@@ -8,7 +8,10 @@ from wowcli.session import emit_data
 
 
 MAILBOX_TYPE = 19
-BLACK_MARKET_MAIL = 6
+PLAYER_MAIL, BLACK_MARKET_MAIL = 0, 6
+GM_STATIONERY = 61
+RETURN_MAIL, RETURNED = 0x1FA8, 3
+RETURNED_FLAGS, COD_PAYMENT_FLAG = 0x02 | 0x200, 0x08
 UNREAD_REQUEST, UNREAD_RESULT, ARRIVAL, MARK_READ = 0x077B, 0x089B, 0x182B, 0x0241
 COPY, MADE_PERMANENT = 0x1270, 5
 READ_FLAG, COPIED_FLAG = 0x01, 0x04
@@ -16,7 +19,7 @@ LIST_REQUEST, LIST_RESULT = 0x077A, 0x1C0B
 TAKE_ITEM, TAKE_MONEY, RESULT = 0x1371, 0x06FA, 0x1A9B
 MONEY_TAKEN, ITEM_TAKEN = 1, 2
 MAX_COD_COPPER = 2_147_483_647
-COMMANDS = {"mail-copy", "mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
+COMMANDS = {"mail-return", "mail-copy", "mail-unread", "mail-mark-read", "mail-list", "mail-take", "mail-money"}
 
 
 def _decode_attachment(reader, unlocked):
@@ -134,7 +137,7 @@ def decode_list(reader):
             "mail_id": mail_id, "type": message_type, "subject": subject, "body": body,
             "sender_guid": str(guid.value()) if guid.value() else None, "sender_id": sender_id,
             "template_id": template, "stationery": stationery, "flags": flags, "read": bool(flags & READ_FLAG),
-            "copied": bool(flags & COPIED_FLAG),
+            "copied": bool(flags & COPIED_FLAG), "returned_to_sender": bool(flags & RETURNED_FLAGS),
             "cod_copper": cod, "money_copper": money, "days_left": days_left, "attachments": attachments,
         })
         if message_type == BLACK_MARKET_MAIL:
@@ -235,6 +238,52 @@ def _take_money(world, encode_guid, box, message, money_field):
     return {"mail_id": mail_id, "money_copper": amount, **status}
 
 
+def _confirm_removal(world, encode_guid, box, result, opcode, payload, action, success):
+    mail_id = result["mail_id"]
+    reply = request_result(world, opcode, payload, mail_id, action)
+    result = dict(result, request_sent=True, status="unconfirmed")
+    if reply is None:
+        return result
+    if reply["error_code"]:
+        return dict(result, status="rejected", error_code=reply["error_code"], inventory_error=reply["inventory_error"])
+    try:
+        inbox = _read(world, encode_guid, box)
+    except ValueError:
+        return result
+    # Only the first 50 messages fit in one response. A missing ID in a
+    # truncated list is not proof that the message left the inbox.
+    if inbox["total"] == inbox["returned"] and all(row["mail_id"] != mail_id for row in inbox["messages"]):
+        return dict(result, status=success)
+    return result
+
+
+def _return_mail(world, encode_guid, box, message, confirm):
+    mail_id = message["mail_id"]
+    sender = int(message["sender_guid"] or 0)
+    result = {"mail_id": mail_id, "subject": message["subject"], "sender_guid": message["sender_guid"],
+              "money_copper": message["money_copper"], "cod_copper": message["cod_copper"],
+              "attachments": message["attachments"], "request_sent": False}
+    if message["type"] != PLAYER_MAIL or not (sender & 0xFFFFFFFF) or message["stationery"] == GM_STATIONERY:
+        return dict(result, status="not_player_mail")
+    if message["flags"] & RETURNED_FLAGS:
+        return dict(result, status="already_returned")
+    if message["flags"] & COD_PAYMENT_FLAG:
+        return dict(result, status="cod_payment")
+
+    # Verify the original sender again before parting with items or money.
+    world.social.names.pop(sender, None)
+    world.social.resolve_names(world, [sender])
+    result["sender"] = world.social.names.get(sender)
+    if not result["sender"]:
+        return dict(result, status="sender_unconfirmed")
+    if not confirm:
+        return dict(result, status="preview", command=f"mail-return {box.entry} {mail_id} confirm=1")
+
+    guid = encode_guid(sender, (2, 0, 4, 6, 3, 1, 7, 5), (5, 6, 2, 0, 3, 1, 4, 7))
+    payload = struct.pack("<I", mail_id) + guid
+    return _confirm_removal(world, encode_guid, box, result, RETURN_MAIL, payload, RETURNED, "returned")
+
+
 def _copy_letter(world, encode_guid, box, message, confirm):
     mail_id = message["mail_id"]
     result = {"mail_id": mail_id, "subject": message["subject"], "request_sent": False}
@@ -308,10 +357,10 @@ def execute(world, encode_guid, command, pos, options, money_field):
     taking_item = command == "mail-take"
     suffix = "" if listing else " MAIL_ID ATTACHMENT_ID [cod=N]" if taking_item else " MAIL_ID"
     count = 1 if listing else 3 if taking_item else 2
-    copying = command == "mail-copy"
-    if copying:
+    needs_confirmation = command in {"mail-copy", "mail-return"}
+    if needs_confirmation:
         suffix += " [confirm=1]"
-    invalid = options not in ({}, {"confirm": "1"}) if copying else set(options) - ({"cod"} if taking_item else set())
+    invalid = options not in ({}, {"confirm": "1"}) if needs_confirmation else set(options) - ({"cod"} if taking_item else set())
     if len(pos) != count or invalid:
         raise ValueError(f"usage: {command} MAILBOX_ENTRY{suffix}")
     identifiers = [int(value) for value in pos]
@@ -325,7 +374,9 @@ def execute(world, encode_guid, command, pos, options, money_field):
         message = next((row for row in result["messages"] if row["mail_id"] == mail_id), None)
         if message is None:
             raise ValueError("the message is not present in the mailbox")
-        if copying:
+        if command == "mail-return":
+            result = _return_mail(world, encode_guid, box, message, bool(options))
+        elif command == "mail-copy":
             result = _copy_letter(world, encode_guid, box, message, bool(options))
         elif command == "mail-mark-read":
             result = _mark_read(world, encode_guid, box, message)
