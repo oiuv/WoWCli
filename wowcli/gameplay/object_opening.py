@@ -42,22 +42,7 @@ def execute(world, args, positional, options, timeout, stuck, quest):
     before = inventory.carried_counts(play)
     previous = progress()
     play.use_gameobject(obj, wait)
-    state = world.loot_state
-    if state.pending_windows:
-        play._wait(lambda: not state.pending_windows, 1.0)
-    sources = {window["source_guid"] for window in state.windows.values()}
-    count = 0
-    if state.pending_windows:
-        status = "loot_pending"
-    elif sources and sources != {obj.guid}:
-        status = "other_source"
-    elif sources and auto_loot:
-        count = world.loot_all(0.0)
-        status = "looted" if count else "loot_checked"
-    elif sources:
-        status = "loot_open"
-    else:
-        status = "unconfirmed"
+    status, count, sources = collect_loot(world, obj, auto_loot=auto_loot)
     after = inventory.carried_counts(play)
     deltas = [{"entry": key, "count_delta": after[key] - before[key]}
               for key in sorted(before.keys() | after.keys()) if key and before[key] != after[key]]
@@ -73,6 +58,27 @@ def execute(world, args, positional, options, timeout, stuck, quest):
     })
     play.ok("use-go", args, f"guid={obj.guid} looted={count} quest={play.quest_state_str(quest)} "
                             f"changed={int(bool(deltas or changed))} status={status}")
+
+
+def collect_loot(world, obj, *, auto_loot):
+    """Only auto-loot a complete set of windows from this object."""
+    state = world.loot_state
+    if state.pending_windows:
+        world.play._wait(lambda: not state.pending_windows, 1.0)
+    sources = {window["source_guid"] for window in state.windows.values()}
+    count = 0
+    if state.pending_windows:
+        status = "loot_pending"
+    elif sources and sources != {obj.guid}:
+        status = "other_source"
+    elif sources and auto_loot:
+        count = world.loot_all(0.0)
+        status = "looted" if count else "loot_checked"
+    elif sources:
+        status = "loot_open"
+    else:
+        status = "unconfirmed"
+    return status, count, sources
 
 
 def candidates(world, entry):

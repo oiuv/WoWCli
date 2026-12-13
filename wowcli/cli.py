@@ -52,6 +52,8 @@ import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
 from wowcli import character_options, character_rename, characters, command_help, realm_notices, session
+from wowcli.gameplay import item_collection
+from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
@@ -985,10 +987,6 @@ def decode_attackerstateupdate(body):
         entry = (attacker >> 32) & 0xFFFFF
     return dict(hit=hit, attacker=attacker, victim=victim, entry=entry, dmg=dmg, over=over,
                 subs=subs, absorb=absorb, resist=resist, blocked=blocked, state=state)
-
-
-class _ActionDeadlineExceeded(Exception):
-    """The active gameplay action has exhausted its budget."""
 
 
 class WorldClient:
@@ -8837,6 +8835,15 @@ class PlayState:
         except OSError:
             pass
 
+    def stop_automatic_combat(self):
+        try:
+            self.w.attack_stop()
+            if self.auto_shot:
+                self.w.cancel_auto_repeat()
+        except OSError:
+            pass
+        self.auto_shot.clear()
+
     def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None,
                   *, leave_vehicle=False, target_guid=None, rest_limit=None):
         """Kill units of `entry` until done_fn(). Fights back when attacked; runs back to the corpse after a death."""
@@ -9002,13 +9009,7 @@ class PlayState:
                     elif res == "died":
                         continue
         except _ActionDeadlineExceeded:
-            try:
-                w.attack_stop()
-                if self.auto_shot:
-                    w.cancel_auto_repeat()
-            except OSError:
-                pass
-            self.auto_shot.clear()
+            self.stop_automatic_combat()
             detail = {"verb": verb, "entry": entry, "kills": kills, "timeout": timeout}
             if resting:
                 detail.update(phase="resting", **combat_rest.health(self.me()))
@@ -9459,8 +9460,8 @@ def run_play_verb(w, args_cli, verb, rest):
         except ValueError:
             pass
     # Automatic combat handles initial death recovery inside its own deadline.
-    automatic_combat = verb == "kill" or (verb == "collect" and "from" in kv)
-    if verb in ("kill", "collect"):
+    automatic_combat = verb in ("kill", "collect")
+    if automatic_combat:
         rest_limit = combat_rest.parse_limit(verb, args, kv, ps.careful)
     if not preview and ps.is_dead() and not automatic_combat and verb not in (
             "spirit-healer", "quest-log", "inventory", "destroy", "objects", "relog", "wait-quest",
@@ -9478,7 +9479,7 @@ def run_play_verb(w, args_cli, verb, rest):
             a0 = ps.pick_attacker(att)
             log("%s: autofight - %s attacks first" % (verb, a0.short()))
             ps.fight(verb, list(rest), a0.guid, 30.0, None)
-    if not automatic_combat and verb in ("goto-path", "goto-npc", "goto-go", "collect", "follow", "hold",
+    if not automatic_combat and verb in ("goto-path", "goto-npc", "goto-go", "follow", "hold",
                                           "accept", "turnin", "talk"):
         ps._ensure_hunter_pet(verb)
     if (ps.char_class == 3 and not ps.is_dead() and verb in ("use-item", "use-go", "talk", "accept", "accept-go", "turnin",
@@ -9864,53 +9865,7 @@ def run_play_verb(w, args_cli, verb, rest):
             w.pump(1.5)
         ps.ok(verb, args, "guid=%d vehicle=%d" % (npc.guid, int(ps.vehicle)))
     elif verb == "collect":
-        # collect ITEM_ENTRY count=N [from=ENTRY|go=ENTRY] [quest=Q] [timeout=S] [stuck=S]
-        item = int(pos[0])
-        need = int(kv.get("count", 1))
-        tmo = float(kv.get("timeout", 1200))
-        t0 = time.time()
-        last_cnt, last_prog = ps.item_count(item), time.time()
-        if "from" in kv:
-            ps.kill_loop(verb, args, int(kv["from"]), lambda k: ps.item_count(item) >= need, True, tmo, stuck_s, quest,
-                         progress_fn=lambda: ps.item_count(item), rest_limit=rest_limit)
-        elif "go" in kv:
-            ge = int(kv["go"])
-            while ps.item_count(item) < need:
-                if time.time() - t0 > tmo:
-                    ps.stuck(verb, args, "timeout have=%d" % ps.item_count(item), quest)
-                if ps.is_dead():
-                    ps.corpse_run(verb, args, quest)
-                c = ps.item_count(item)
-                if c != last_cnt:
-                    last_cnt, last_prog = c, time.time()
-                elif time.time() - last_prog > stuck_s * 6:
-                    ps.stuck(verb, args, "no-item-progress have=%d" % c, quest)
-                # fight off what attacks first (a chest guarded by mobs: opening it under attack got the character killed,
-                # and a dead character cannot see the chest, which then looked like a missing gameobject)
-                for _n in range(10):
-                    att = ps.attackers()
-                    if not att or ps.is_dead():
-                        break
-                    a0 = ps.pick_attacker(att)
-                    log("%s: fighting attacker %s before using the object" % (verb, a0.short()))
-                    ps.fight(verb, args, a0.guid, stuck_s, quest)
-                if ps.is_dead():
-                    continue                      # the loop top does the corpse run
-                go = ps.goto_object(verb, args, ge, ("go",), float(kv.get("range", 3.0)), tmo, stuck_s, quest=quest,
-                                    wait_s=float(kv.get("wait", 15)),
-                                    pred=lambda o: ("not_selectable" not in world_view.interaction_blocks(o.go_flags)
-                                                    and (o.guid not in ps.used_go or time.time() - ps.used_go[o.guid] > 90)))
-                ps.use_gameobject(go, float(kv.get("usewait", 2.5)))
-                if w.loot_state.windows:
-                    w.loot_all(1.0)
-                else:
-                    ps.used_go.pop(go.guid, None)  # the use failed (e.g. the Opening cast was interrupted): try it again
-                w.pump(0.5)
-        else:
-            ps.stuck(verb, args, "collect-needs-from-or-go")
-        if ps.item_count(item) < need:
-            ps.stuck(verb, args, "have=%d need=%d" % (ps.item_count(item), need), quest)
-        ps.ok(verb, args, "have=%d quest=%s" % (ps.item_count(item), ps.quest_state_str(quest)))
+        item_collection.execute(w, args, pos, kv, stuck_s, quest, rest_limit)
     elif verb == "wait-quest" and ("objective" in kv or "count" in kv):
         if len(args) != len(pos) + len(kv):
             raise ValueError("duplicate wait-quest option")

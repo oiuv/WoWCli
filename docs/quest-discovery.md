@@ -278,6 +278,20 @@ collect 44864 count=16 go=194107 quest=13520
 quest-journal 13520
 ```
 
+The `count` is the desired total in your bags. If you already carry that
+many, no interaction is needed. `collect_result` reports `source_kind`
+(`go` or `unit`), `initial_count`, `requested_count`, `count`, `count_delta`
+and `remaining` with status `reached`, `stopped` or `timed_out`. For objects,
+`timeout=S` covers the search, movement, defense, opening and looting.
+`wait=S` limits each search within that budget. If a timeout interrupts
+looting, check `loot-state` and your bags before retrying.
+
+On the isolated realm, a search for an absent object with `wait=4` and
+`timeout=0.4` stopped in about 0.51 seconds with four items and one still
+needed. `collect 11583 count=6 go=171938 quest=25136` then took the carried
+count from four to six. Another character used `collect 7098 count=1 from=3098`
+and received one item from a boar.
+
 If the initial interaction needs an opening spell, WoWCli matches the
 template's `lock_id` against `Lock.dbc` and `SpellEffect.dbc`. Each
 `object_open_cast` event reports the target GUID, entry, spell ID and

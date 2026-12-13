@@ -8,6 +8,10 @@ import time
 from wowcli.command_help import COMMAND_HELP as COMMAND_HELP
 
 
+class ActionDeadlineExceeded(Exception):
+    """The active gameplay action has exhausted its budget."""
+
+
 class GameplayStopped(SystemExit):
     """Keep step exit code 3 while carrying the reason through interactive dispatch."""
 
