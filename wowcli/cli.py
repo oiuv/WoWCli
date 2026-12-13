@@ -68,7 +68,7 @@ from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
+from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -155,11 +155,11 @@ SMSG_LOGOUT_COMPLETE = 0x142F    # Opcodes.h:842
 SMSG_PONG = 0x1969
 SMSG_TRANSFER_PENDING = 0x061B
 SMSG_NEW_WORLD = 0x1C3B
-SMSG_BATTLEFIELD_STATUS = 0x0433
-SMSG_BATTLEFIELD_STATUS_QUEUED = 0x122E
-SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION = 0x1EAF
-SMSG_BATTLEFIELD_STATUS_ACTIVE = 0x1AAF
-SMSG_BATTLEFIELD_STATUS_FAILED = 0x1140
+SMSG_BATTLEFIELD_STATUS = battleground_packets.CLEARED
+SMSG_BATTLEFIELD_STATUS_QUEUED = battleground_packets.QUEUED
+SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION = battleground_packets.INVITED
+SMSG_BATTLEFIELD_STATUS_ACTIVE = battleground_packets.ACTIVE
+SMSG_BATTLEFIELD_STATUS_FAILED = battleground_packets.FAILED
 SMSG_COMPRESSED_PACKET = 0x1568
 SMSG_DUEL_REQUESTED = 0x0022
 SMSG_DUEL_COMPLETE = 0x1C0A
@@ -1168,6 +1168,7 @@ class WorldClient:
         self.char_race = None
         self.language = LANG_COMMON
         self.bg_slot = None
+        self.bg_queues = battleground_queue.Queues()
         self.duel_request = None
         self.events = []          # notable observation events for the runner
         self.world_states = {}    # field id -> latest value (battleground objectives)
@@ -1589,62 +1590,6 @@ class WorldClient:
         return False
 
     # --- observation helpers ---------------------------------------------
-    def _parse_bg_status(self, op, body):
-        """Decode the queue slot from a bit-packed SMSG_BATTLEFIELD_STATUS_*.
-
-        Replays the exact write order of
-        BattlegroundMgr::BuildBattlegroundStatusPacket: guid mask bits first,
-        then the interleaved fields and conditional byte-seq bytes. WriteByteSeq
-        only emits a byte when the guid byte is non-zero, so offsets are
-        data-dependent and cannot be hardcoded.
-        """
-        try:
-            r = ByteReader(body)
-            if op == SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION:
-                # Bits in exact write order (BattlegroundMgr.cpp:265-282).
-                # Names: p=playerGuid, b=bgGuid; - = literal (MissingRole/IsRated).
-                bits = ['p7', 'p5', 'p4', 'p1', 'b3', 'b2', '-', 'b0',
-                        'p0', 'p6', 'b7', 'b4', 'b1', '-', 'p2', 'b6', 'p3', 'b5']
-                m = {}
-                for name in bits:
-                    v = r.read_bit()
-                    if name != '-':
-                        m[name] = v
-                r.read_byte_seq(m['p1'])
-                r.read_byte_seq(m['b1'])
-                r.read_byte_seq(m['p2'])
-                r.read_u8()          # player count
-                self.bg_slot = r.read_u32() & 0xFF
-            elif op == SMSG_BATTLEFIELD_STATUS_QUEUED:
-                # Bits in exact write order (BattlegroundMgr.cpp:211-230).
-                bits = ['b1', 'b5', 'p0', 'b7', '-', '-', '-', 'p6',
-                        'p4', 'p1', 'p3', 'p7', 'p5', '-', 'b3', 'b0',
-                        'b2', 'p2', 'b6', 'b4']
-                m = {}
-                for name in bits:
-                    v = r.read_bit()
-                    if name != '-':
-                        m[name] = v
-                r.read_byte_seq(m['b4'])
-                r.read_byte_seq(m['p6'])
-                r.read_u32()      # Id
-                r.read_byte_seq(m['b5'])
-                r.read_u32()      # Time1
-                r.read_byte_seq(m['b3'])
-                r.read_byte_seq(m['p3'])
-                r.read_byte_seq(m['p4'])
-                r.read_byte_seq(m['p0'])
-                r.read_u8()       # MinLevel
-                r.read_byte_seq(m['b0'])
-                r.read_u32()      # Time2
-                r.read_u8()       # premade
-                r.read_byte_seq(m['b1'])
-                r.read_u32()      # sinceJoined
-                r.read_byte_seq(m['b7'])
-                self.bg_slot = r.read_u32() & 0xFF
-        except (IndexError, struct.error):
-            self.bg_slot = None
-
     def _parse_duel_requested(self, body):
         """Decode the caster (initiator) guid of SMSG_DUEL_REQUESTED.
 
@@ -1905,21 +1850,11 @@ class WorldClient:
             # session (t6xx-ssb-w32-1818). The client's tick counter is a wrapping uint32, so mask it.
             ticks = int((time.time() - (self.login_time or time.time())) * 1000) & 0xFFFFFFFF
             self.send_packet(CMSG_TIME_SYNC_RESPONSE, struct.pack("<II", counter, ticks))
-        elif op == SMSG_BATTLEFIELD_STATUS_QUEUED:
-            self._parse_bg_status(op, body)
-            log("BF status: QUEUED")
-            self.events.append(("bg_queued", self.bg_slot))
-            self.emit("bg", status="queued", slot=self.bg_slot, map=self.map_id)
-        elif op == SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION:
-            self._parse_bg_status(op, body)
-            log("BF status: NEED CONFIRMATION (popup, slot %s)" % self.bg_slot)
-            self.events.append(("bg_need_confirmation", self.bg_slot))
-            self.emit("bg", status="confirm", slot=self.bg_slot, map=self.map_id)
-        elif op == SMSG_BATTLEFIELD_STATUS_ACTIVE:
-            self._parse_bg_status(op, body)
-            log("BF status: ACTIVE (in battleground)")
-            self.events.append(("bg_active", self.bg_slot))
-            self.emit("bg", status="active", slot=self.bg_slot, map=self.map_id)
+        elif op in battleground_packets.DECODERS:
+            try:
+                self.bg_queues.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("battleground status decode failed for 0x%04X: %s" % (op, exc))
         elif op in (SMSG_BATTLEFIELD_MGR_ENTRY_INVITE, SMSG_BATTLEFIELD_MGR_QUEUE_INVITE):
             self._on_bf_invite(op, body)
         elif op in (SMSG_BATTLEFIELD_MGR_ENTERED, SMSG_BATTLEFIELD_MGR_EJECTED, SMSG_BATTLEFIELD_MGR_QUEUE_REQUEST_RESPONSE):
@@ -1984,15 +1919,6 @@ class WorldClient:
                         self.world_states[field] = value
                         self.ws_log.append((round(time.time() - self.login_time, 1), name, value))
                         log("worldstate %s = %d" % (name, value))
-        elif op == SMSG_BATTLEFIELD_STATUS_FAILED:
-            # BuildStatusFailedPacket (BattlegroundMgr.cpp) body: uint32 joinTime, uint32 id,
-            # uint32 queueSlot, uint32 result. The result is the GroupJoinBattlegroundResult code and
-            # was previously thrown away, which made every refused BG join indistinguishable - the
-            # same diagnosability gap as the silent `return;` sites in HandleBattlemasterJoinOpcode.
-            reason = struct.unpack("<I", body[12:16])[0] if len(body) >= 16 else -1
-            log("BF status: FAILED reason=%d (body=%s)" % (reason, body[:24].hex()))
-            self.events.append(("bg_failed", reason))
-            self.emit("bg", status="none", slot=self.bg_slot, map=self.map_id)
         elif op in lfg_queue.REPLIES:
             try:
                 self.lfg_queue.receive(self, op, ByteReader(body))
@@ -5039,12 +4965,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         # arena-join <slot 0|1|2> [rated] [bmguid]: #570. MoP takes the slot only (every 5.4.8 arena queue is
         # rated, no battlemaster); the extra args are accepted and ignored so one driver line runs on both cores.
         w.queue_arena(int(rest[0]) if rest else 1)
-    elif verb == "bg-accept":
-        w.accept_bg()
+    elif verb in battleground_queue.COMMANDS:
+        w.bg_queues.execute(w, verb, rest)
     elif verb == "bg-leave":
         w.bg_leave()
-    elif verb == "bg-queue-leave":
-        w.bg_queue_leave(int(rest[0]) if rest else None)
     elif verb == "die":
         run_soap(args_cli, ".botscenario %s kill" % (w.char_name or ""))
     elif verb == "reclaim":

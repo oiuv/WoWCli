@@ -1,5 +1,8 @@
 # PvP match status
 
+See [battleground and arena queues](instances/battlegrounds.md) to check
+invitations, select a queue slot or find out why a join failed.
+
 Run `pvp-status` inside a battleground or arena to see the current map, objectives,
 and latest scoreboard. With `refresh`, the client requests a current
 battleground scoreboard and reports whether the realm answered. Arenas send
@@ -7,6 +10,7 @@ their scoreboard at settlement.
 
 ```text
 bg-join 2
+bg-queues refresh
 bg-accept
 pvp-status
 pvp-status refresh
