@@ -11,7 +11,9 @@ from wowcli.session import emit_data
 COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose", "respec-confirm"}
 RESPEC_QUOTE = 0x02AB
 MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
+SHOW_MAILBOX = 0x1F13
 WINDOWS = {
+    SHOW_MAILBOX: "mailbox",
     0x02D4: "quest_list", 0x134C: "quest_details", 0x0277: "quest_request_items", 0x074F: "quest_reward",
     0x1AAE: "vendor", 0x189F: "trainer", 0x1E1A: "flight_map", 0x0007: "bank",
     0x1287: "bind_confirmation", 0x1613: "pet_stable",
@@ -125,7 +127,9 @@ class Conversation:
         self.response.update(window="respec", quote=self.reset_quote.describe())
         emit_data(world, "respec_quote", self.response["quote"])
 
-    def receive_window(self, opcode):
+    def receive_window(self, opcode, body):
+        if opcode == SHOW_MAILBOX and (len(body) != 8 or int.from_bytes(body, "little") != self.source_guid):
+            return
         if self.response is not None:
             self.response["window"] = WINDOWS[opcode]
 

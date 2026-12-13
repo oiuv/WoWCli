@@ -12,6 +12,16 @@ GUID = 0xF130000044002202
 
 
 class GossipTests(unittest.TestCase):
+    def test_mailbox_window_requires_the_current_speaker(self):
+        conversation = gossip.Conversation()
+        conversation.source_guid = GUID
+        conversation.response = {}
+        conversation.receive_window(gossip.SHOW_MAILBOX, bytes(7))
+        conversation.receive_window(gossip.SHOW_MAILBOX, (GUID + 1).to_bytes(8, "little"))
+        self.assertFalse(conversation.response)
+        conversation.receive_window(gossip.SHOW_MAILBOX, GUID.to_bytes(8, "little"))
+        self.assertEqual(conversation.response, {"window": "mailbox"})
+
     def test_menu_contains_quest_and_priced_coded_option(self):
         title = "\u4efb\u52a1".encode()
         prompt = b"Pay?"

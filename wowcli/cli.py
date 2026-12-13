@@ -1496,7 +1496,7 @@ class WorldClient:
         if op == pandaren.PROMPT:
             self.pandaren_faction.receive(self, body)
         if op in gossip.WINDOWS:
-            self.conversation.receive_window(op)
+            self.conversation.receive_window(op, body)
         elif op == gossip.COMPLETE:
             self.conversation.receive_close(self)
         elif op == gossip.RESPEC_QUOTE:

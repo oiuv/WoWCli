@@ -16,6 +16,30 @@ error code and any inventory error. Use `mail-list` to refresh the inbox.
 The attachment's `unlocked` field describes its item lock flag. The realm
 confirms collection in a separate result.
 
+## Use a mailbox NPC
+
+A numeric mailbox entry selects a game object. Use `npc:ENTRY` instead
+when a living NPC offers mail service. For example, approach Hopswift
+on the Timeless Isle and run the following commands.
+
+```text
+gossip-open 73629
+gossip-choose 0
+mail-list npc:73629
+```
+
+Confirm that option 0 offers mail service in the current menu.
+`gossip_choose` reports `window=mailbox` when the realm opens the window
+for the same NPC. You can also address the NPC directly with `mail-list`.
+The same address format works in any command that takes a mailbox entry.
+Results identify `mailbox_kind` as `npc` or `go`. Copy, return and delete
+previews keep the prefix in their confirmation commands.
+
+In an isolated session, Hopswift and the Goldshire mailbox (142075)
+returned the same four unread IDs and attachment counts. An attachment
+blocked deletion. The preview for an empty message retained the NPC
+address. The check left the inbox unchanged.
+
 ## Check unread mail
 
 Run `mail-unread` anywhere. The realm returns up to three delivered,

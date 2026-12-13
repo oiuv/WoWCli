@@ -8,6 +8,7 @@ from wowcli.session import emit_data
 
 
 MAILBOX_TYPE = 19
+NPC_MAILBOX = 0x04000000
 PLAYER_MAIL, BLACK_MARKET_MAIL = 0, 6
 GM_STATIONERY = 61
 RETURN_MAIL, RETURNED = 0x1FA8, 3
@@ -259,6 +260,11 @@ def _confirm_removal(world, encode_guid, box, result, opcode, payload, action, s
     return result
 
 
+def _preview(result, action, box):
+    prefix = "npc:" if getattr(box, "kind", None) == "unit" else ""
+    return dict(result, status="preview", command=f"{action} {prefix}{box.entry} {result['mail_id']} confirm=1")
+
+
 def _delete_mail(world, encode_guid, box, message, confirm):
     mail_id = message["mail_id"]
     result = {"mail_id": mail_id, "subject": message["subject"], "read": message["read"],
@@ -269,7 +275,7 @@ def _delete_mail(world, encode_guid, box, message, confirm):
     if message["money_copper"] or message["cod_copper"] or message["attachments"]:
         return dict(result, status="has_contents")
     if not confirm:
-        return dict(result, status="preview", command=f"mail-delete {box.entry} {mail_id} confirm=1")
+        return _preview(result, "mail-delete", box)
 
     payload = struct.pack("<II", mail_id, message["template_id"])
     return _confirm_removal(world, encode_guid, box, result, DELETE_MAIL, payload, DELETED, "deleted")
@@ -295,7 +301,7 @@ def _return_mail(world, encode_guid, box, message, confirm):
     if not result["sender"]:
         return dict(result, status="sender_unconfirmed")
     if not confirm:
-        return dict(result, status="preview", command=f"mail-return {box.entry} {mail_id} confirm=1")
+        return _preview(result, "mail-return", box)
 
     guid = encode_guid(sender, (2, 0, 4, 6, 3, 1, 7, 5), (5, 6, 2, 0, 3, 1, 4, 7))
     payload = struct.pack("<I", mail_id) + guid
@@ -310,7 +316,7 @@ def _copy_letter(world, encode_guid, box, message, confirm):
     if not message["body"] and not message["template_id"]:
         return dict(result, status="no_text")
     if not confirm:
-        return dict(result, status="preview", command=f"mail-copy {box.entry} {mail_id} confirm=1")
+        return _preview(result, "mail-copy", box)
 
     def letters():
         return {guid for _, _, guid, entry, _ in world.play.inventory() if entry == LETTER_ENTRY}
@@ -353,15 +359,27 @@ def _mark_read(world, encode_guid, box, message):
     return {"mail_id": mail_id, "status": "read" if read else "unconfirmed", "request_sent": True}
 
 
-def open_box(world, command, args, entry):
+def address(value):
+    npc = value.startswith("npc:")
+    entry = int(value[4:] if npc else value)
+    if not 0 < entry <= 0xFFFFFFFF:
+        raise ValueError("mailbox entry must be positive")
+    return entry, npc
+
+
+def open_box(world, command, args, entry, *, npc=False):
     if world.play.is_dead():
         raise ValueError("the player must be alive")
-    template = world.quest_discovery.game_object(world, entry)
-    if not template or template.get("type") != MAILBOX_TYPE:
-        raise ValueError("the realm has not identified that entry as a mailbox")
-    box = world.play.goto_object(command, args, entry, ("go",), 4.0, 90.0, 15.0)
+    if not npc:
+        template = world.quest_discovery.game_object(world, entry)
+        if not template or template.get("type") != MAILBOX_TYPE:
+            raise ValueError("the realm has not identified that entry as a mailbox")
+    kinds = ("unit",) if npc else ("go",)
+    box = world.play.goto_object(command, args, entry, kinds, 4.0, 90.0, 15.0)
     if box is None:
         raise ValueError("mailbox is no longer visible")
+    if npc and (not box.alive() or not box.npc_flags & NPC_MAILBOX):
+        raise ValueError("choose a living NPC with the mailbox service")
     return box
 
 
@@ -381,15 +399,15 @@ def execute(world, encode_guid, command, pos, options, money_field):
     else:
         invalid = set(options) - ({"cod"} if taking_item else set())
     if len(pos) != count or invalid:
-        raise ValueError(f"usage: {command} MAILBOX_ENTRY{suffix}")
-    identifiers = [int(value) for value in pos]
+        raise ValueError(f"usage: {command} MAILBOX_ENTRY|npc:ENTRY{suffix}")
+    entry, npc = address(pos[0])
+    identifiers = [int(value) for value in pos[1:]]
     if any(not 0 < value <= 0xFFFFFFFF for value in identifiers):
-        raise ValueError("mailbox, mail and attachment IDs must be positive")
-    entry = identifiers[0]
-    box = open_box(world, command, pos, entry)
+        raise ValueError("mail and attachment IDs must be positive")
+    box = open_box(world, command, pos, entry, npc=npc)
     result = _read(world, encode_guid, box)
     if not listing:
-        mail_id = identifiers[1]
+        mail_id = identifiers[0]
         message = next((row for row in result["messages"] if row["mail_id"] == mail_id), None)
         if message is None and command == "mail-delete":
             result = {"mail_id": mail_id, "status": "not_listed", "request_sent": False}
@@ -404,7 +422,7 @@ def execute(world, encode_guid, command, pos, options, money_field):
         elif command == "mail-mark-read":
             result = _mark_read(world, encode_guid, box, message)
         elif taking_item:
-            attachment_id = identifiers[2]
+            attachment_id = identifiers[1]
             attachment = next((row for row in message["attachments"] if row["attachment_id"] == attachment_id), None)
             if attachment is None:
                 raise ValueError("attachment is not present in that message")
@@ -414,4 +432,5 @@ def execute(world, encode_guid, command, pos, options, money_field):
         else:
             result = _take_money(world, encode_guid, box, message, money_field)
 
-    emit_data(world, command.replace("-", "_"), dict(result, mailbox_entry=entry))
+    result = dict(result, mailbox_entry=entry, mailbox_kind="npc" if npc else "go")
+    emit_data(world, command.replace("-", "_"), result)

@@ -10,7 +10,7 @@ from wowcli.session import emit_data
 SEND, SENT = 0x1DBA, 0
 MAX_ATTACHMENTS = 12
 MAX_COPPER = 99_999_999_999
-USAGE = 'mail-send MAILBOX_ENTRY RECIPIENT "SUBJECT" [body="TEXT"] [money=N] [items=BAG:SLOT,...] [cod=N]'
+USAGE = 'mail-send MAILBOX_ENTRY|npc:ENTRY RECIPIENT "SUBJECT" [body="TEXT"] [money=N] [items=BAG:SLOT,...] [cod=N]'
 
 
 def _validate_text(value, name, limit, *, required=False):
@@ -125,9 +125,7 @@ def execute(world, writer_type, command_line, money_field):
     if len(args) < 3:
         raise ValueError(f"usage: {USAGE}")
     mailbox_entry, recipient, subject = args[:3]
-    entry = int(mailbox_entry)
-    if not 0 < entry <= 0xFFFFFFFF:
-        raise ValueError("mailbox entry must be positive")
+    entry, npc = mail.address(mailbox_entry)
     options = _options(args[3:])
     text = options.get("body", "")
     _validate_text(recipient, "recipient", 511, required=True)
@@ -145,10 +143,10 @@ def execute(world, writer_type, command_line, money_field):
         raise ValueError("cash-on-delivery requires an attachment and no enclosed money")
 
     before = _attachments(world, positions)
-    box = mail.open_box(world, "mail-send", [mailbox_entry], entry)
+    box = mail.open_box(world, "mail-send", [mailbox_entry], entry, npc=npc)
     if _attachments(world, positions) != before:
         raise ValueError("attachments changed while approaching the mailbox")
     draft = {"recipient": recipient, "subject": subject, "body": text,
              "money_copper": money, "cod_copper": cod, "attachments": before}
     result = _send(world, writer_type, box, draft, money_field)
-    emit_data(world, "mail_send", dict(result, mailbox_entry=entry))
+    emit_data(world, "mail_send", dict(result, mailbox_entry=entry, mailbox_kind="npc" if npc else "go"))

@@ -1,3 +1,4 @@
+import json
 import struct
 import unittest
 from types import SimpleNamespace
@@ -8,6 +9,46 @@ from wowcli.gameplay import mail
 
 
 class MailTests(unittest.TestCase):
+    def test_mail_service_address_distinguishes_creatures_and_objects(self):
+        world = Mock()
+        world.play.is_dead.return_value = False
+        world.quest_discovery.game_object.return_value = {"type": 19}
+        box = SimpleNamespace(guid=72, npc_flags=0x04000001, alive=lambda: True)
+        world.play.goto_object.return_value = box
+        with patch.object(mail, "_read", return_value={"messages": []}) as read:
+            mail.execute(world, packed_guid, "mail-list", ["npc:73629"], {}, 1)
+            world.quest_discovery.game_object.assert_not_called()
+            self.assertEqual(world.play.goto_object.call_args.args[2:4], (73629, ("unit",)))
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["mailbox_kind"], "npc")
+            read.assert_called_once_with(world, packed_guid, box)
+            box.npc_flags = 1
+            with self.assertRaisesRegex(ValueError, "mailbox service"):
+                mail.execute(world, packed_guid, "mail-list", ["npc:73629"], {}, 1)
+            read.assert_called_once()
+            mail.execute(world, packed_guid, "mail-list", ["73629"], {}, 1)
+            world.quest_discovery.game_object.assert_called_once_with(world, 73629)
+            self.assertEqual(world.play.goto_object.call_args.args[3], ("go",))
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["mailbox_kind"], "go")
+
+    def test_mailbox_confirmation_keeps_the_same_service(self):
+        box = SimpleNamespace(entry=73629, kind="unit")
+        for action in ("mail-delete", "mail-return", "mail-copy"):
+            row = mail._preview({"mail_id": 7}, action, box)
+            self.assertEqual(row["command"], f"{action} npc:73629 7 confirm=1")
+
+    def test_npc_mailbox_keeps_message_and_attachment_ids_distinct(self):
+        world = Mock()
+        message = {"mail_id": 24, "attachments": [{"attachment_id": 38}], "cod_copper": 0}
+        with patch.object(mail, "open_box") as opened, patch.object(mail, "_read", return_value={"messages": [message]}), \
+                patch.object(mail, "_take", return_value={"status": "taken"}) as take:
+            args = ["npc:73629", "24", "38"]
+            mail.execute(world, packed_guid, "mail-take", args, {}, 0)
+            opened.assert_called_once_with(world, "mail-take", args, 73629, npc=True)
+            self.assertEqual(take.call_args.args[3:5], (message, message["attachments"][0]))
+        for value in ("npc:", "npc:0", "npc:-1", "npc:4294967296", "unit:42"):
+            with self.assertRaises(ValueError):
+                mail.address(value)
+
     def test_unread_preview_and_arrival(self):
         bits = BitWriter()
         bits.bits(2, 20)

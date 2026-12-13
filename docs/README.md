@@ -69,7 +69,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 ## Economy
 
-- [Currencies](currencies.md) · [Merchants](npc-services.md#merchants) · [Player trading](trade.md) · [Mail](mail.md)
+- [Currencies](currencies.md) · [Merchants](npc-services.md#merchants) · [Player trading](trade.md) · [Mail](mail.md) · [Mailbox NPCs](mail.md#use-a-mailbox-npc)
 - [Auction house](auction-house.md) · [Browse by cursor](auction-house.md#browse-by-server-cursor) · [Black market](black-market.md)
 
 ## Social and guilds
