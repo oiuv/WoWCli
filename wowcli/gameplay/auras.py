@@ -85,6 +85,14 @@ def matching(world, guid, metadata, *, side=None, spell=None, dispel=None, mine=
     return rows, baseline, missing
 
 
+def filter_unit(world, guid, metadata, spell, without):
+    """A missing spell is conclusive only after a full list for this unit."""
+    rows, baseline, _ = matching(world, guid, metadata, spell=spell)
+    if not rows and not baseline:
+        return None, rows, baseline
+    return bool(rows) != without, rows, baseline
+
+
 def snapshot(world, args):
     token, side, spell, dispel, mine, timeout, gone = _parse(args)
     unit = targeting.visible_unit(world, token)

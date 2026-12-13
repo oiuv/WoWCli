@@ -87,6 +87,68 @@ class ItemUseTests(unittest.TestCase):
         world.use_item.assert_called_once_with(255, 28, ITEM_GUID)
         world.play.find_item.assert_not_called()
 
+    def peons(self, world):
+        world.client_catalog.spell_dispel_type = lambda _: None
+        world.play.combat.complete_auras.add(516)
+        world.play.combat.auras[517] = {0: (0, {"spell_id": 17743, "caster_guid": "517",
+                                                       "flags": 2, "remaining_ms": None})}
+        return [SimpleNamespace(guid=x, kind="unit", position=lambda: (1., 2., 3.), alive=lambda: True)
+                for x in (515, 516, 517)]
+
+    def test_aura_item_selects_a_confirmed_match_and_allows_a_changed_spawn(self):
+        for selector, expected in (("aura", 517), ("without-aura", 516)):
+            world = self.entry_world()
+            peons = self.peons(world)
+            world.play.used_targets[("use-item-failed", 10556)] = {expected}
+
+            def select(*args, **kwargs):
+                matched = [p for p in peons if kwargs["pred"](p)]
+                self.assertEqual([p.guid for p in matched], [expected])
+                self.assertIsNone(kwargs["fresh_key"])
+                return matched[0]
+
+            world.play.goto_object = select
+            world.play._wait = lambda *_: world.casts.receive_failure(struct.pack("<IIB", 19938, 13, 2))
+            with self.subTest(selector=selector):
+                run_verb(world, None, f"use-item 117 on=npc:10556 {selector}=17743 fail=ok", strict=True)
+                self.assertEqual(world.play.use_item_target.call_args.kwargs["target_guid"], expected)
+                result = json.loads(world.emit.call_args.kwargs["data"])
+                self.assertEqual(result["aura_filter"], {"spell_id": 17743, "without": expected == 516})
+                self.assertEqual(result["status"], "rejected")
+
+    def test_changed_aura_after_walk_never_uses_the_item(self):
+        for allow in (False, True):
+            world = self.entry_world()
+            peon = self.peons(world)[2]
+
+            def approach(*args, **kwargs):
+                self.assertTrue(kwargs["pred"](peon))
+                world.play.combat.auras.clear()
+                return peon
+
+            world.play.goto_object = approach
+            line = "use-item 117 on=npc:10556 aura=17743"
+            if allow:
+                run_verb(world, None, line + " fail=ok", strict=True)
+                world.play.stuck.assert_not_called()
+            else:
+                with self.assertRaisesRegex(RuntimeError, "command stopped"):
+                    run_verb(world, None, line, strict=True)
+            result = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual((result["status"], result["sent"]), ("target_changed", False))
+            world.play.use_item_target.assert_not_called()
+            world.play.face.assert_not_called()
+
+    def test_invalid_aura_selectors_stop_before_item_or_movement(self):
+        for args in ("self aura=1", "on=go:10556 aura=1", "at=npc:10556 aura=1", "on=10556 aura=1",
+                     "on=npc:10556 aura=0", "on=npc:10556 without-aura=4294967296",
+                     "on=npc:10556 aura=1 without-aura=4", "on=npc:10556 aura=1 aura=2"):
+            world = self.entry_world()
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                run_verb(world, None, "use-item 117 " + args, strict=True)
+            world.play.goto_object.assert_not_called()
+            world.play.use_item_target.assert_not_called()
+
     def test_only_a_matched_bad_target_excludes_the_spawn(self):
         for reason in (13, 70):
             world = self.entry_world()

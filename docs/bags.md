@@ -95,6 +95,26 @@ use-item 17202 @target wait=4
 use-item 16114 on=npc:10556 range=3 quest=25134 wait=5
 ```
 
+For a creature whose state matters, use the same aura filter as `nearby`.
+
+```text
+nearby 95 kind=unit entry=10556 aura=17743
+use-item 16114 on=npc:10556 aura=17743 range=3 quest=25134 wait=5
+quest-journal 25134
+```
+
+`aura=ID` requires an observed effect. `without-aura=ID` requires a full
+aura list and no matching effect. Both require `on=npc:ENTRY`. The closest
+matching creature can qualify again after its state changes. WoWCli
+checks it on arrival. If it no longer matches, `target_changed` and
+`sent=false` tell you that the item was not used. Scan again before
+retrying. A sent request includes its filter in `aura_filter`.
+
+In the Valley of Trials two successive uses hit distinct sleeping peons,
+advancing quest 25134 from 2/4 to 4/4. A separate check with the inverse
+filter picked an awake peon and the realm returned `BAD_TARGETS`.
+The character then turned the quest in to NPC 11378.
+
 The entry form emits `item_use_result`. Check its `status` even if the
 command finishes normally. `wait` sets the response window in seconds
 (default 1.5). Increase it for long casts. A timeout leaves the outcome

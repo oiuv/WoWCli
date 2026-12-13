@@ -50,12 +50,10 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
         if aura is not None:
             if obj.kind not in ("unit", "player"):
                 continue
-            rows, baseline, _ = auras.matching(world, obj.guid, metadata, spell=aura)
-            if not rows and not baseline:
-                # The realm can omit the entire aura list when it would be empty.
+            accepted, rows, baseline = auras.filter_unit(world, obj.guid, metadata, aura, without)
+            if accepted is None:
                 unknown += 1
-                continue
-            if (without and rows) or (not without and not rows):
+            if not accepted:
                 continue
             projected = dict(projected, matching_auras=rows, aura_baseline_received=baseline)
         matches.append((distance, obj, position, projected))
