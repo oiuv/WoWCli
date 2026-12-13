@@ -1,5 +1,43 @@
 # Vehicle controls
 
+## Click one unit or board a vehicle
+
+```text
+nearby 40 kind=unit entry=34775
+spellclick 34775 guid=17388547518765204550 vehicle=1 timeout=30
+vehicle-state
+vehicle-exit
+```
+
+Copy a current GUID from `nearby`. With `guid=`, WoWCli walks to that live
+unit only, even when a closer one has the same entry. You can reuse the
+same GUID. Without it, WoWCli prefers unused spawns. Set `fresh=0` to
+choose the nearest. `optional=1` skips a missing target immediately.
+`range=` defaults to 3.5 yards. `wait=` limits each search and boarding
+wait (defaults of 8 and 10 seconds respectively). `timeout=` limits the
+whole operation, including walking.
+
+Read `spellclick_result` for the requested GUID, selected `guid`, `sent`
+and observed `vehicle`. For a [quest map](quest-discovery.md#choose-an-isle-of-thunder-assignment),
+`sent` confirms only that WoWCli issued the click. Check `quest-choice`
+separately. With `vehicle=1`, `boarded` requires a vehicle GUID and a valid
+seat. A quest NPC can put the character on a different unit. Compare
+`same_vehicle` and `vehicle.vehicle_guid` with the clicked GUID.
+
+| Result | Next step |
+| --- | --- |
+| `already_boarded` | Continue from the current seat. No second click was sent. |
+| `different_vehicle`, `boarding_in_progress` | Check `vehicle-state` before exiting or trying again. |
+| `not_visible`, `target_gone`, `approach_failed` | Inspect nearby units and the route. |
+| `not_boarded`, `timed_out` | Check `sent` and the current seat before retrying. |
+
+On the isolated realm a player passed a Demolisher 4 yards away, boarded
+the selected one 14.7 yards away in seat 0 and switched to the first one
+after exiting. Neither a repeated click nor a second target while seated
+sent another request.
+
+## Check the current vehicle
+
 Use `nearby` to locate a clickable vehicle. Then run
 `spellclick ENTRY vehicle=1` and `vehicle-state`. The client reports the
 observed seat number and whether the realm granted movement control.

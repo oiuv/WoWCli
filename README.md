@@ -552,7 +552,7 @@ its last position, so a later verb for the same entry walks back there.
 | `destroy ITEM_ENTRY [count=N] [guid=ITEM_GUID] [preview=1]` | [Preview or permanently destroy carried items](docs/bags.md#destroy-carried-items). The count is a total across stacks. Omitting it destroys all matching copies. |
 | `spirit-healer [ENTRY]` | As a ghost (it releases first if needed), walk to the spirit healer (default 6491), talk to it and accept the resurrection (`CMSG_SPIRIT_HEALER_ACTIVATE`). |
 | `cast-on SPELL ENTRY [range=R] [min=M] [go=1]` | Walk into range (default 20 yd) of the nearest ENTRY, face it, target it and cast SPELL. After a line-of-sight or range failure it moves closer (never nearer than `min=`) and tries again, up to 4 times; then STUCK. |
-| `spellclick ENTRY [vehicle=1]` | Walk to the unit and spell-click it. `vehicle=1` also waits until you are seated. |
+| [`spellclick ENTRY [guid=GUID] [vehicle=1]`](docs/vehicles.md#click-one-unit-or-board-a-vehicle) | Walk to a specific unit and click it. `vehicle=1` waits for an observed seat. |
 | `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. For destination-only spells, `target=` uses the object's position and `at=` supplies the point directly. See [vehicle commands](docs/vehicles.md) for state and cast results. |
 | [`pet-bar [SLOT SPELL_ID\|clear]`](docs/hunter-pets.md#arrange-pet-spell-slots) | Inspect, replace or clear combat pet spell buttons. |
 | [`pet-autocast SPELL_ID on\|off`](docs/hunter-pets.md#toggle-pet-autocast) | Change a combat pet spell's automatic casting and confirm the result. |

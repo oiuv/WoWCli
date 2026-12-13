@@ -59,6 +59,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import auction_notices, item_sets, loot_method, vignettes
+from wowcli.gameplay import spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -9417,6 +9418,13 @@ def run_play_verb(w, args_cli, verb, rest):
             raise ValueError(f"usage: {verb} ENTRY QUEST_ID [guid=GUID] [wait=S] [timeout=S]")
         with npc_approach.interaction_budget(w, verb, rest, pos[:1], kv, quest=int(pos[1])):
             return _run_play_verb(w, args_cli, verb, rest, pos, kv)
+    if verb == "spellclick":
+        if not pos or not _is_int(pos[0]) or int(pos[0]) > 0xFFFFFFFF:
+            if kv:
+                raise ValueError("spellclick options require an NPC entry")
+            return False
+        with npc_approach.interaction_budget(w, verb, rest, pos, kv):
+            return _run_play_verb(w, args_cli, verb, rest, pos, kv)
     if verb in ("goto-npc", "goto-go", "use-go", "talk") or (
             verb == "use-item" and len(pos) == 1 and item_use.approaches_object(kv)):
         with npc_approach.interaction_budget(w, verb, rest, pos, kv):
@@ -9430,8 +9438,6 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
         return False
     # A full unit GUID, including an expanded @target, cannot be a bag slot.
     if verb == "use-item" and len(pos) >= 2 and _is_int(pos[0]) and _is_int(pos[1]) and int(pos[1]) <= 0xFFFFFFFF:
-        return False
-    if verb == "spellclick" and (not pos or not _is_int(pos[0]) or int(pos[0]) > 0xFFFFFFFF):
         return False
     if verb == "kill":
         target_guid = focused_combat.parse_guid(rest, pos, kv)
@@ -9862,24 +9868,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
     elif verb == "use-item":
         item_use.use_carried(w, args, pos, kv, timeout, stuck_s, quest)
     elif verb == "spellclick":
-        # spellclick ENTRY [range=R] [vehicle=1] [optional=1]  (optional=1: nothing to click in view is OK, e.g. fires that
-        # only exist in one phase of a fight)
-        if kv.get("optional", "0") == "1":
-            used_sc = ps.used_targets.get((verb, int(pos[0])), set()) if kv.get("fresh", "1") != "0" else set()
-            if not [o for o in ps.objects_of(int(pos[0]), ("unit",)) if o.alive() and o.guid not in used_sc]:
-                ps.ok(verb, args, "none-in-view")
-                return True
-        npc = ps.goto_object(verb, args, int(pos[0]), ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
-                             fresh_key=None if kv.get("fresh", "1") == "0" else (verb, int(pos[0])),
-                             pred=lambda o: o.alive())
-        ps.face(npc.position())
-        w.spellclick(npc.guid)
-        if kv.get("vehicle", "0") not in ("0", ""):
-            if not ps._wait(lambda: ps.vehicle and ps.vehicle_guid is not None, float(kv.get("wait", 10))):
-                ps.stuck(verb, args, "no-vehicle-after-click")
-        else:
-            w.pump(1.5)
-        ps.ok(verb, args, "guid=%d vehicle=%d" % (npc.guid, int(ps.vehicle)))
+        spell_click.execute(w, args, int(pos[0]), kv, timeout, stuck_s, quest)
     elif verb == "collect":
         item_collection.execute(w, args, pos, kv, stuck_s, quest, rest_limit)
     elif verb == "wait-quest" and ("objective" in kv or "count" in kv):
