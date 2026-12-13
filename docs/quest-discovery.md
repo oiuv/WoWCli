@@ -5,6 +5,26 @@ and world objects offering quests or expecting a turn-in. `quest-list GIVER_ENTR
 an NPC and opens its quest dialog. Add `go=1` for a quest object such as a notice board. Some scripted quests are accepted automatically when
 this dialog opens.
 
+Check `quest_list.window` before acting. A `gossip` menu can contain
+several quests or none. Use `gossip-menu` to inspect its other options.
+A dedicated `quest_list` packet includes the giver's `greeting`.
+A single quest can open `quest_details`, `quest_request_items` or
+`quest_reward` directly.
+
+Each row in `quest_list.quests` reports `quest_status` and `added_to_log`.
+When the latter is true, the quest appeared in the character's log
+during this visit. Skip `accept` and read `quest-journal QUEST_ID`.
+A quest can already be complete at that point. Check the journal
+again after a slow response if the expected update has yet to arrive.
+
+On the isolated realm, opening Kaltunk's dialogue added 25152 as
+`complete`. Marshal McBride added 28766 as `incomplete`. The same
+character saw `quest_request_items` on the second visit and
+`quest_reward` after six worgs. Only the first visit reported
+`added_to_log=true`. Viewing quest 333 left it out of the log.
+NPC 9796 offered no quests until the hunter turned in 25126, then
+added 25136 during the next visit.
+
 When a single quest opens a turn-in window, the entry in
 `quest_list.quests` includes `window`. A `quest_request_items` window
 includes the realm's `can_complete` flag. For `quest_reward`, inspect the

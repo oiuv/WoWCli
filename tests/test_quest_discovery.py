@@ -45,6 +45,58 @@ class QuestObservationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no quest dialog"):
             discovery.list_at(world, self.npc)
 
+    def test_direct_quest_waits_for_log_fields_and_does_not_infer_acceptance_from_flags(self):
+        for after, added in (("complete", True), ("incomplete", True), ("none", False)):
+            with self.subTest(after=after):
+                discovery, world = self.quest_giver()
+                log = {}
+                player = world.play
+                player.quest_log = lambda: log
+                player.quest_status = lambda quest: log.get(quest, "none")
+
+                def receive(ready, timeout):
+                    if player.quest_details is None:
+                        player.quest_details = {"giver_guid": "12", "quest": 5, "title": "Sample",
+                                                "flags": quests.QUEST_FLAGS_AUTO_ACCEPT}
+                        self.assertTrue(ready())
+                    else:
+                        self.assertFalse(ready())
+                        if added:
+                            log[5] = after
+                        self.assertEqual(ready(), added)
+
+                player._wait = receive
+                row, = discovery.observe_list(world, self.npc)["quests"]
+                self.assertEqual((row["window"], row["quest_status"], row["added_to_log"]),
+                                 ("quest_details", after, added))
+                player.questgiver_hello.assert_called_once_with(12)
+
+    def test_menu_keeps_the_greeting_and_reports_only_newly_listed_quests(self):
+        discovery, world = self.quest_giver()
+        log = {4: "incomplete"}
+        world.play.quest_log = lambda: log
+        world.play.quest_status = lambda quest: log.get(quest, "none")
+        rows = [{"quest": q, "title": "Sample"} for q in (4, 5, 6)]
+
+        def receive(ready, timeout):
+            log.update({4: "complete", 6: "incomplete", 7: "incomplete"})
+            discovery.menu = {"guid": 12, "greeting": "Hello!", "quests": rows}
+            self.assertTrue(ready())
+
+        world.play._wait = receive
+        result = discovery.observe_list(world, self.npc)
+        self.assertEqual((result["window"], result["greeting"]), ("quest_list", "Hello!"))
+        self.assertEqual([(r["quest"], r["quest_status"], r["added_to_log"]) for r in result["quests"]],
+                         [(4, "complete", False), (5, "none", False), (6, "incomplete", True)])
+        self.assertNotIn("quest_status", rows[0])
+
+    def test_empty_gossip_window_is_a_reply_without_visible_quests(self):
+        discovery, world = self.quest_giver()
+        world.play.quest_log = lambda: {}
+        world.play.questgiver_hello.side_effect = lambda guid: setattr(world, "gossip", {"guid": guid, "quests": []})
+        world.play._wait = lambda ready, timeout: self.assertTrue(ready())
+        self.assertEqual(discovery.observe_list(world, self.npc), {"window": "gossip", "quests": []})
+
     def test_poi_keeps_signed_coordinates_and_turn_in_index(self):
         header = BitWriter()
         header.bits(1, 20)

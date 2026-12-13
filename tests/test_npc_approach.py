@@ -71,6 +71,7 @@ class NpcApproachTests(unittest.TestCase):
     def test_quest_list_at_a_board_requires_the_requested_guid(self):
         world = self.world
         world.quest_discovery = cli.quests.QuestDiscovery(Mock())
+        self.play.quest_status = Mock(return_value="none")
         board = self.play.objs[21] = cli.TrackedObject(21, 5)
         board.fields[cli.UF_ENTRY] = 206111
         board.pos = (0., 1., 1.)
@@ -87,6 +88,9 @@ class NpcApproachTests(unittest.TestCase):
         row = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((row["giver_guid"], row["requested_guid"], row["kind"]), ("21", "21", "go"))
         self.assertEqual(row["quests"][0]["quest"], 27724)
+        self.assertEqual(row["quests"][0]["quest_status"], "none")
+        self.assertFalse(row["quests"][0]["added_to_log"])
+        self.assertEqual(row["window"], "gossip")
         self.assertIsNone(world._action_deadline)
 
     def test_quest_commands_never_fall_back_to_a_different_quest_giver(self):

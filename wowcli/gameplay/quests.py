@@ -12,6 +12,7 @@ CREATURE_QUERY, CREATURE_REPLY = 0x0842, 0x048B
 GAME_OBJECT_QUERY, GAME_OBJECT_REPLY = 0x1461, 0x06BF
 QUEST_QUERY, QUEST_REPLY = 0x02D5, 0x0276
 QUEST_LIST = 0x02D4
+QUEST_FLAGS_AUTO_ACCEPT = 0x00080000
 QUEST_STATUS_QUERY, QUEST_STATUS_REPLY = 0x02F1, 0x06CE
 QUEST_POI_QUERY, QUEST_POI_REPLY = 0x10C2, 0x067F
 AVAILABLE, TURN_IN, IN_PROGRESS = 0x0994, 0x3648, 0x0020
@@ -381,10 +382,34 @@ class QuestDiscovery:
         if world.gossip is not None and world.gossip["guid"] == npc.guid:
             return [{**quest, "quest": quest["id"]} for quest in world.gossip["quests"]]
         if quest_acceptance.matches(player.quest_details, npc.guid):
-            return [{"quest": player.quest_details["quest"], "title": player.quest_details["title"]}]
+            details = player.quest_details
+            return [{"quest": details["quest"], "title": details["title"], "window": "quest_details",
+                     "flags": details["flags"]}]
         if window := turnin_window():
             return [window]
         raise ValueError("no quest dialog received from this giver")
+
+    def observe_list(self, world, giver, *, is_go=False):
+        player = world.play
+        before = set(player.quest_log())
+        rows = self.list_at(world, giver, is_go=is_go)
+        menu = self.menu if self.menu and self.menu["guid"] == giver.guid else None
+        if len(rows) == 1 and rows[0].get("window") == "quest_details":
+            quest = rows[0]["quest"]
+            # SendPreparedQuest can add a single quest before sending its details.
+            # The player's updated fields may arrive in the next world tick.
+            if quest not in before and rows[0]["flags"] & QUEST_FLAGS_AUTO_ACCEPT:
+                player._wait(lambda: quest in player.quest_log(), 1.0)
+
+        observed = []
+        for row in rows:
+            status = player.quest_status(row["quest"])
+            added = row["quest"] not in before and status in quest_acceptance.IN_LOG
+            observed.append(dict(row, quest_status=status, added_to_log=added))
+        if menu:
+            return {"window": "quest_list", "quests": observed, "greeting": menu["greeting"]}
+        window = rows[0].get("window") if rows else None
+        return {"window": window or "gossip", "quests": observed}
 
     def lookup_markers(self, world, writer, quest):
         self.pois.pop(quest, None)
@@ -457,8 +482,9 @@ class QuestDiscovery:
             data = quest_turnins.query(world, self, args)
         elif command == "quest-list":
             with npc_approach.dialogue_source(world, command, args) as (giver, requested, is_go, _):
-                data = {"entry": giver.entry, "giver_guid": str(giver.guid), "requested_guid": requested,
-                        "kind": "go" if is_go else "unit", "quests": self.list_at(world, giver, is_go=is_go)}
+                data = self.observe_list(world, giver, is_go=is_go)
+                data.update(entry=giver.entry, giver_guid=str(giver.guid), requested_guid=requested,
+                            kind="go" if is_go else "unit")
         elif command == "quest-nearby":
             if len(args) > 1:
                 raise ValueError("usage: quest-nearby [RADIUS]")
