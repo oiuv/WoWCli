@@ -25,6 +25,8 @@ orb showed `0x24` with a wing unfinished and `0x20` with all four complete.
 
 | Command | Effect |
 | --- | --- |
+| `talk ENTRY [option=TEXT] [go=1]` | Approach and open the conversation. With an option, select by text substring. Use `go=1` for a game object. |
+| `use-go ENTRY [loot=1] [quest=ID]` | Approach and use a game object. Request loot with `loot=1` or check a quest's progress with `quest=ID`. |
 | `gossip-open ENTRY [go=1]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
 | `gossip-menu` | Read the current conversation, including the greeting, options, and any listed quests. |
 | `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |

@@ -7,6 +7,8 @@ character, use `help topics` to browse the command categories. Try
 guides. The [feature list](../FEATURES.md) tracks verified behavior and
 known realm issues.
 
+[Client and plugins](#client-and-plugins) · [Gameplay](#gameplay) · [Travel](#travel) · [Groups and PvP](#groups-instances-and-pvp) · [Items](#items-and-equipment) · [Economy](#economy) · [Social](#social-and-guilds) · [Playtests](#playtests)
+
 ## Client and plugins
 
 - [Interactive commands](../README.md#interactive-gameplay) · [Script steps](../README.md#step-verbs) · [Connection recovery](session-recovery.md)
@@ -15,28 +17,39 @@ known realm issues.
 
 ## Gameplay
 
-- [Find and complete quests](quest-discovery.md) · [Find turn-ins](quest-discovery.md#find-quest-turn-ins) · [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
-- [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains) · [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
-- [Combat](combat-state.md) · [Auras](gameplay/auras.md) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal) · [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt) · [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar) · [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md)
+- [Find and complete quests](quest-discovery.md) · [Find turn-ins](quest-discovery.md#find-quest-turn-ins)
+- [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
+- [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains)
+- [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
+- [Combat](combat-state.md) · [Aim a spell](combat-state.md#select-a-unit-and-aim-a-spell) · [Auras](gameplay/auras.md) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal)
+- [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt)
+- [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)
+- [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md)
 - [Battle Pet Journal](battle-pet-journal.md) · [Wild pet battles and capture](wild-pet-battle.md)
 - [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
 
 ## Travel
 
-- [Find your location](travel/locations.md) · [Scout with a spell](travel/locations.md#scout-with-a-spell) · [Exploration progress](travel/locations.md#check-exploration-progress) · [Convert a map pin](travel/locations.md#convert-a-guides-coordinates)
-- [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement)
+- [Find your location](travel/locations.md) · [Scout with a spell](travel/locations.md#scout-with-a-spell)
+- [Exploration progress](travel/locations.md#check-exploration-progress) · [Convert a map pin](travel/locations.md#convert-a-guides-coordinates)
+- [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Wait for travel](travel.md#face-a-direction-or-wait-for-travel)
+- [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement)
 - [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)
 
 ## Groups, instances and PvP
 
-- [Groups and raids](group.md) · [Group health and damage](group.md#check-the-group-in-combat) · [Assist a teammate](group.md#assist-a-teammate) · [Keep a focus](group.md#keep-a-focus) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
-- [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds) · [PvP](pvp.md) · [Player duels](gameplay/duels.md) · [Leave an outdoor battlefield](pvp.md#leave-an-outdoor-battlefield) · [Battleground and arena queues](instances/battlegrounds.md)
+- [Groups and raids](group.md) · [Group health and damage](group.md#check-the-group-in-combat) · [Assist a teammate](group.md#assist-a-teammate) · [Keep a focus](group.md#keep-a-focus)
+- [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
+- [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds)
+- [PvP](pvp.md) · [Player duels](gameplay/duels.md)
+- [Leave an outdoor battlefield](pvp.md#leave-an-outdoor-battlefield) · [Battleground and arena queues](instances/battlegrounds.md)
 
 ## Items and equipment
 
 - [Loot and rewards](loot.md) · [Bags](bags.md) · [Personal bank](bank.md) · [Void storage](void-storage.md)
-- [Equipment](equipment.md) · [Sockets](item-sockets.md) · [Enchantments](enchantments.md) · [Reforging](reforging.md) · [Upgrades](item-upgrades.md) · [Transmogrification](transmog.md)
+- [Equipment](equipment.md) · [Sockets](item-sockets.md) · [Enchantments](enchantments.md)
+- [Reforging](reforging.md) · [Upgrades](item-upgrades.md) · [Transmogrification](transmog.md)
 
 ## Economy
 

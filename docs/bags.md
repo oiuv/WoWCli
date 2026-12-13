@@ -61,6 +61,14 @@ checked again after relogging.
 
 ## Use an item and confirm the result
 
+Use `use-item ITEM_ENTRY` to find a carried item by entry. Add `self` to
+target yourself, `on=npc:ENTRY` for a creature, `on=go:ENTRY` for an object,
+or `at=X,Y,Z` for a point on the ground. With `on=ENTRY`, both creatures
+and objects can match. The default approach range is five yards.
+
+Use `use-item BAG SLOT` for a specific slot. Choose the confirmation
+command below if a script depends on knowing the outcome.
+
 Run `use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]` for food,
 potions, quest items, a Hearthstone or an equipped item's own effect. For example,
 `use-item-confirm 255 28` uses the item observed in backpack slot 28. The

@@ -55,6 +55,13 @@ A GUID outside the range returns `out_of_range`. A target absent
 from the current view returns `unavailable`. `unconfirmed`
 means the client did not receive a matching inspection reply.
 
+## Send a message
+
+Choose the audience before sending. Use `say TEXT` for nearby players,
+`party TEXT` for the party, `raid-chat TEXT` for the raid, or
+`guild-chat TEXT` for the guild. Each command sends a real message on
+the active character.
+
 ## Player whispers
 
 | Command | Effect |

@@ -46,6 +46,12 @@ training mount's Charge. If `goto-path` starts during that movement, it
 waits for the realm's path to finish and plans from the resulting
 position.
 
+## Wait for boarding or departure
+
+Use `vehicle-wait on` after boarding or `vehicle-wait off` after leaving.
+The command watches the character's vehicle state without requesting a
+seat change. The defaults are `on` and `timeout=60` seconds.
+
 ## Free a passenger seat
 
 On your own multi-passenger mount, check `vehicle-seats`. Match a

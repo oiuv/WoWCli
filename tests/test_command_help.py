@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -62,9 +63,18 @@ class CommandHelpTests(unittest.TestCase):
         self.assertNotIn("Social", self.ask("spec")["commands"])
         self.assertNotIn("enchant-preview", self.ask("character-preview")["suggestions"])
 
-    def test_all_command_guides_exist(self):
+    def test_specific_help_points_to_the_action_guide(self):
+        self.assertEqual(self.ask("pet-heal")["guides"], ["docs/wild-pet-battle.md"])
+        self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/death-recovery.md"])
+
+    def test_all_command_guides_mention_the_verb(self):
         root = Path(__file__).resolve().parents[1]
+        words = {}
         for topic, rows in session.COMMAND_HELP.items():
             for row in rows:
                 path = command_help.guide(topic, row)
-                self.assertTrue((root / path).is_file(), (topic, row, path))
+                if path not in words:
+                    text = (root / path).read_text(encoding="utf-8")
+                    words[path] = set(re.findall(r"[\w-]+", text))
+                verb = row.split()[0]
+                self.assertTrue(verb in words[path], (topic, row, path))

@@ -1192,6 +1192,24 @@ if the ensuing request times out. When a cooldown for the requested spell
 or item is confirmed by the realm, `cast-confirm` and `use-item-confirm`
 return `cooldown` with the observed timer and an empty cast sequence.
 
+## Select a unit and aim a spell
+
+- `select-nearest ENTRY` selects the nearest visible matching creature
+  or game object. Check `target-state` before taking an action.
+- `attack-stop` requests an end to melee auto-attacks. A creature can
+  keep attacking you after you stop swinging.
+- `cast-on SPELL_ID ENTRY [range=R] [min=M] [go=1]` approaches a matching
+  unit, faces it and casts. The default approach range is 20 yards.
+  Use `min=8` for an ability that needs a gap or `go=1` for a game object.
+- `cast-at SPELL_ID X,Y,Z` aims a ground spell at world coordinates.
+- `probe-attack ENTRY at=X,Y,Z [seconds=S]` approaches the matching unit
+  closest to the given point and **starts a real melee attack**. It counts
+  hits and damage for five seconds by default, then requests a stop.
+- `react SECONDS map=KEY:SPELL,... [until=COND]` casts in response to new
+  chat lines. Matching ignores case and treats underscores in a key as
+  spaces. Use a distinctive scripted prompt in a trusted setting because
+  a player message can also trigger the cast.
+
 ## Fight one specific creature
 
 First find the intended creature with `nearby 100 kind=unit entry=40421`.

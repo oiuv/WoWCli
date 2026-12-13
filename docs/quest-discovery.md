@@ -123,6 +123,12 @@ were still ready to turn in after relogging. The realm rejected quest
 
 ## Quest journal and rewards
 
+- `quest-log` prints slots, statuses, objective counts and quests rewarded
+  this session. Use `quest-journal` for structured output.
+- `wait-quest QUEST_ID accepted|complete|rewarded [timeout=SECONDS]` waits
+  up to 60 seconds by default. An already completed quest satisfies
+  `accepted`. A rewarded quest satisfies all three conditions.
+
 - `quest-journal` lists active quests, their status and current objective counts.
   `quest-journal QUEST_ID` looks up a specific quest. `rewarded_bit` comes from the
   realm's completion data and the ID mapping in the extracted `QuestV2.dbc`. A
@@ -161,6 +167,12 @@ were still ready to turn in after relogging. The realm rejected quest
 - `turnin GIVER_ENTRY QUEST_ID [reward=INDEX]` opens and claims in one command.
   The optional choice index starts at zero. Use the two-step flow to inspect
   the choices before claiming.
+- `turnin-go ENTRY QUEST_ID [reward=INDEX]` turns a quest in at a game
+  object. It is equivalent to `turnin ENTRY QUEST_ID go=1` with the same
+  reward index.
+- `choose-reward [INDEX]` answers the pending offer, including one opened
+  automatically. The default is index 0. Use `quest-claim` when you have
+  the item ID instead of its position in the list.
 
 ## Choose an Isle of Thunder assignment
 

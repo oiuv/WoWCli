@@ -51,6 +51,12 @@ On a local Horde run of scenario `654`, one ghost went from 303.48 to
 192.1 yards away. Repeating the same command resumed from the water.
 Both received `resurrected` after `corpse-reclaim`.
 
+## Answer a resurrection request
+
+Use `res-accept` to accept a pending resurrection offer from another
+character, or `res-accept decline` to turn it down. Without a pending
+offer the client sends nothing. Check `state` to see when you are alive.
+
 ## Resurrect in place
 
 Before releasing your spirit, check `death-state` or run `self-res`.

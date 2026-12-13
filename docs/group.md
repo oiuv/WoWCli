@@ -15,6 +15,15 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+Use `uninvite NAME_OR_GUID [REASON]` to request a member's removal.
+Check the updated roster or, in a Dungeon Finder group, follow the
+[removal vote](dungeon-finder.md#vote-to-remove-a-member). The `disband`
+command sends the same request as `leave`. The remaining members may
+still be grouped.
+
+Use `summon-accept` to accept a pending summon or `summon-accept decline`
+to refuse it. Check `location` for your arrival after accepting.
+
 ## Check the group in combat
 
 ```text
@@ -338,6 +347,13 @@ When the realm completes the check, remaining unanswered members are shown
 as `no_response`. The final responses stay available until the next check or
 until the character leaves the group. Ready check updates also appear
 as `readycheck` events.
+
+## Dungeon difficulty
+
+Before entering a dungeon, the party leader can run
+`dungeon-difficulty normal|heroic|challenge [timeout=SECONDS]`.
+The shorter `difficulty` command accepts the same modes. Check the
+difficulty in `group-state` before the party enters.
 
 ## Raid difficulty
 

@@ -49,6 +49,15 @@ class DocumentationTests(unittest.TestCase):
         anchors = {p: _anchors(lines) for p, lines in pages.items()}
         indexed = set()
         for page, lines in pages.items():
+            columns = None
+            for line in lines:
+                if line.startswith("|") and line.rstrip().endswith("|"):
+                    count = len(re.findall(r"(?<!\\)\|", line)) - 1
+                    if columns is not None:
+                        self.assertEqual(count, columns, (page.relative_to(ROOT), line))
+                    columns = count
+                else:
+                    columns = None
             for href in LINK.findall("\n".join(lines)):
                 link = urlsplit(href)
                 if link.scheme or link.netloc:

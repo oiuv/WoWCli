@@ -109,6 +109,18 @@ with argument `3` at Well of Eternity and `map_not_allowed` at End Time
 with the heroic entrance temporarily disabled. A permitted character then
 entered Well of Eternity successfully.
 
+## Face a direction or wait for travel
+
+- `face RADIANS` turns the character to an absolute orientation.
+- `wait-map MAP_ID [timeout=SECONDS]` waits for the expected map after
+  a crossing or teleport. It starts no movement and defaults to 120 seconds.
+- `hold X,Y,Z seconds=S [fight=1] [entries=A,B] [radius=R] [until=COND]`
+  walks to a spot and stays nearby until time runs out or the condition
+  matches. Fighting is enabled by default. Use `fight=0` for a passive wait.
+- `leave-camp [entries=A,B] [radius=R] [dist=D]` checks for hostiles
+  within 30 yards by default. If it finds any, it tries to move 35 yards
+  away and deal with pursuers.
+
 ## Walk to coordinates
 
 If you have a guide's zone percentages, [convert the pin to world coordinates](travel/locations.md#convert-a-guides-coordinates) first.
@@ -1545,7 +1557,8 @@ faction-select alliance
 faction-select horde
 ```
 
-Run one of those commands. WoWCli opens the visible NPC's menu if needed,
+Run one of those commands. The alias `select-faction horde|alliance` makes
+the same permanent choice. WoWCli opens the visible NPC's menu if needed,
 selects the option that opens the faction prompt, and waits for the realm
 to send the prompt before submitting your choice. It reports
 `faction_selection_result` with the observed race, map, and arrival. Once the

@@ -49,6 +49,14 @@ a boar. The effects had over five and fifteen seconds remaining. Each
 disappeared in under half a second. Repeating either request sent nothing.
 A warrior also removed Battle Shout with the character command.
 
+## Direct a combat pet
+
+- `pet-attack target=ENTRY` sends the pet to the nearest living creature
+  of that entry. With no target, `pet-attack` uses the first attacker.
+- `pet-stay` tells the pet to remain in place. Use `pet-follow` to recall it.
+- Choose `pet-passive` to direct attacks yourself, `pet-defensive` for a
+  defensive response or `pet-assist` to have the pet assist you.
+
 ## Stop an attack
 
 Use `pet-stop` when the pet is attacking the wrong target. The `pet_stop`
