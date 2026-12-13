@@ -264,7 +264,7 @@ COMMAND_HELP = {
                     "pet-auras", "pet-aura-cancel SPELL_ID_OR_NAME",
                     "pet-attack [target=ENTRY]", "pet-stop", "pet-cast SLOT|SPELL [target=ENTRY|at=X,Y,Z]", "pet-follow",
                     "pet-stay", "pet-passive", "pet-defensive", "pet-assist"],
-    "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-training", "pet-train NPC_ENTRY",
+    "Battle pets": ["pet-lineup", "pet-changes [limit=N]", "pet-equip SLOT PET_ID", "pet-training", "pet-train NPC_ENTRY",
                     "pet-heal", "pet-bandage [ITEM_GUID]", "pet-stable-heal NPC_ENTRY",
                     "pet-rename PET_ID NAME", "pet-favorite PET_ID on|off", "pet-abilities PET_ID",
                     "pet-ability PET_ID ABILITY_ID", "pet-companion", "pet-inspect [NAME_OR_GUID]", "pet-summon PET_ID", "pet-dismiss",

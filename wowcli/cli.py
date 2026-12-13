@@ -74,6 +74,7 @@ from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
+from wowcli.gameplay.pets import changes as pet_changes
 from wowcli.gameplay.pets import companion as pet_companion
 from wowcli.gameplay import pvp_honor, pvp_record, raid_roster
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
@@ -344,6 +345,7 @@ OPCODE_NAMES = {
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
     titles.EARNED: "SMSG_TITLE_EARNED", titles.LOST: "SMSG_TITLE_LOST",
+    **pet_changes.MESSAGES,
     pet_companion.RESPONSE: "SMSG_BATTLE_PET_QUERY_NAME_RESPONSE",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
@@ -1061,6 +1063,7 @@ class WorldClient:
         self.char_class = None
         self.battle_pet_journal_body = None
         self.companion_names = pet_companion.Names()
+        self.pet_changes = pet_changes.Changes()
         self.chat_lines = []
         self.npc_say_lines = []
         self.melee_log = []
@@ -1659,6 +1662,11 @@ class WorldClient:
                 self.companion_names.receive(ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("companion name decode failed: %s" % exc)
+        elif op in pet_changes.MESSAGES:
+            try:
+                self.pet_changes.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("battle pet change decode failed for 0x%04X: %s" % (op, exc))
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:
@@ -4610,6 +4618,10 @@ def run_verb(w, args_cli, line, *, strict=False):
 
     if verb in pet_learning.COMMANDS:
         pet_learning.execute(w, ByteReader, packed_guid, UF_ITEM_STACK, UF_UNIT_LEVEL, verb, rest)
+        return
+
+    if verb == "pet-changes":
+        session.emit_data(w, "pet_changes", w.pet_changes.query(rest))
         return
 
     if verb in battle_pet.COMMANDS:

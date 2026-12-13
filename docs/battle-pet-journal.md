@@ -10,6 +10,29 @@ python -m wowcli --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --st
 
 Set `MOP_PASSWORD` in the current process as described in the [connection settings](../README.md#pointing-it-at-a-server).
 
+## Journal changes
+
+Run `pet-changes [limit=N]` to read recent `pet_change` notices on this
+connection, oldest first. The default is 10. The history holds 50 entries.
+Each notice includes `pet_id` and a `kind`:
+
+- `updated` includes the pet's current stats, quality, XP, nickname and
+  flags. A notification can announce a newly learned pet.
+- `slot` uses a one-based slot and pet ID 0 for an empty slot. A slot
+  unlock can trigger this notice, as can removing an equipped pet.
+- `removed` identifies the pet that left the journal. The notice alone
+  does not distinguish caging from releasing.
+
+Use `pet-lineup` for the current collection and slots. The realm does
+not send these notices for every edit. Reading the history makes no
+request and leaves the history intact.
+
+In an isolated session, training unlocked slot 1. Learning, caging
+and uncaging a Bombay Cat produced an update, a removal and an update
+with a new ID. A second, favorited cat named 月影 defeated a wild
+Rabbit and reached level 2. The update matched the fresh lineup,
+including the nickname, favorite flag, XP and 190/190 health.
+
 ## Managing the collection
 
 Use `pet-lineup` to find the pet ID in the collection. A pet ID identifies one owned pet.
