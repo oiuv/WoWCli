@@ -27,6 +27,26 @@ request IDs unique to distinguish a deliberate retry from the interrupted
 command. Send `exit` to end the session instead of resuming. If recovery runs
 out of attempts, the client reports `session_end` and exits with code 1.
 
+## Realm notices
+
+Check `server-notices` before starting a long action. The `server_notices`
+snapshot includes the latest login message in `motd`, any outstanding restart
+or shutdown notice in `maintenance`, and the last 10 notices. Use
+`server-notices limit=0` for the summary or `limit=50` for the full buffer.
+
+Each `server_notice` event has a sequence number, kind and the realm's text
+when provided. Kinds include `motd`, `notification`, `announcement`,
+`shutdown`, `restart`, `shutdown_cancelled` and `restart_cancelled`.
+The original `lines` are available for a multi-line login message.
+
+`announced_seconds` comes from a recognized realm countdown.
+`maintenance.estimated_seconds` subtracts elapsed time on the client.
+An unfamiliar time format leaves both values null and preserves the text.
+A matching cancellation clears the maintenance notice. A zero estimate alone
+cannot confirm a shutdown. History follows the world connection across
+character switches and starts over on reconnect. The client never requests
+a restart or automatically quits in response to a notice.
+
 ## Exit and relog
 
 Send `exit` or close stdin to end the process. Read the final
@@ -52,6 +72,12 @@ return to the same character. Check [login restrictions](client/characters.md#ch
 on the latest roster before retrying.
 
 ## Live check
+
+On an isolated build 18414 realm, a character received a login greeting,
+an on-screen notification and a server announcement. The fixture scheduled
+and cancelled a restart, then repeated the check for a shutdown. Both
+warnings reported 86,465 seconds. Each cancellation cleared the countdown
+while the connection stayed open.
 
 On an isolated build 18414 realm, a duel request in Durotar prevented
 logout with reason 2. The challenger could still inspect character state

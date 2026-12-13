@@ -21,7 +21,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 - [Choose a character](client/characters.md) · [Login selectors](client/characters.md#choose-a-login-character) · [Required rename](client/characters.md#complete-a-required-rename)
 - [Race and class combinations](client/characters.md#check-race-and-class-combinations) · [Preview a name](client/characters.md#preview-a-name) · [Add a character while playing](client/characters.md#create-during-a-session)
-- [Interactive commands](../README.md#interactive-gameplay) · [Script steps](../README.md#step-verbs) · [Connection recovery](session-recovery.md)
+- [Interactive commands](../README.md#interactive-gameplay) · [Script steps](../README.md#step-verbs) · [Connection recovery](session-recovery.md) · [Realm notices](session-recovery.md#realm-notices)
 - [Plugin development](plugins.md) · [个人插件入门与示例](../plugins_local/README.md)
 - [Static client data](../README.md#static-client-data) · [Navigation data](../README.md#prepare-navigation-data) · [Detour tools](../navpath/README.md)
 

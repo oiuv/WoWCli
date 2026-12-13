@@ -3,7 +3,7 @@
 from collections import deque
 
 from wowcli.packet import PacketGuid
-from wowcli.session import emit_data
+from wowcli.session import emit_data, recent_events
 
 
 CREDIT = 0x100A
@@ -39,12 +39,7 @@ class HonorLog:
         emit_data(world, "pvp_credit", row)
 
     def query(self, world, fields, args):
-        limit = 10
-        if args:
-            size = args[0].removeprefix("limit=")
-            if len(args) != 1 or size == args[0] or not size.isdecimal() or int(size) > HISTORY_LIMIT:
-                raise ValueError(f"usage: pvp-honor [limit=0..{HISTORY_LIMIT}]")
-            limit = int(size)
+        recent = recent_events(self.history, "pvp-honor", args)
         me = world.play.me()
         if me is None:
             raise ValueError("wait for the character")
@@ -55,4 +50,4 @@ class HonorLog:
                                     "lifetime": lifetime},
                 "session_awarded_raw": self.awarded_raw, "session_awarded": self.awarded_raw / PRECISION,
                 "session_credits": self.count,
-                "recent": list(self.history)[-limit:] if limit else []}
+                "recent": recent}

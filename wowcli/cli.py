@@ -51,7 +51,7 @@ import zlib
 import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
-from wowcli import character_options, character_rename, characters, command_help, session
+from wowcli import character_options, character_rename, characters, command_help, realm_notices, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
@@ -970,6 +970,7 @@ class WorldClient:
         self.bf_accept = False
         self.characters = []
         self.char_create_result = None
+        self.notices = realm_notices.RealmNotices()
         self.reset_character_state()
 
     def reset_character_state(self):
@@ -1425,6 +1426,12 @@ class WorldClient:
             self.reset_character_state()
             if previous is not None:
                 session.emit_data(self, "character_left", previous)
+            return
+        if op in realm_notices.MESSAGES:
+            try:
+                self.notices.receive(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("realm notice decode failed for 0x%04X: %s" % (op, exc))
             return
         self.play.on_packet(op, body)
         if op in (SMSG_UPDATE_OBJECT, SMSG_COMPRESSED_UPDATE_OBJECT):
@@ -3951,6 +3958,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "experience":
         fields = (UF_PLAYER_FLAGS, UF_PLAYER_XP, UF_PLAYER_NEXT_XP, UF_PLAYER_REST_XP, UF_PLAYER_MAX_LEVEL)
         session.emit_data(w, "experience", w.experience.query(w, fields, rest))
+        return
+    if verb == "server-notices":
+        session.emit_data(w, "server_notices", w.notices.query(rest))
         return
     if verb == "server-time":
         if rest:

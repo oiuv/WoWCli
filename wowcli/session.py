@@ -35,6 +35,17 @@ def emit_data(world, event, data, **fields):
     world.emit(event, **fields, data=json.dumps(data, ensure_ascii=True, separators=(",", ":")))
 
 
+def recent_events(history, verb, args):
+    """Select a bounded tail in arrival order without draining the event log."""
+    limit = 10
+    if args:
+        size = args[0].removeprefix("limit=")
+        if len(args) != 1 or size == args[0] or not size.isdecimal() or int(size) > history.maxlen:
+            raise ValueError(f"usage: {verb} [limit=0..{history.maxlen}]")
+        limit = int(size)
+    return list(history)[-limit:] if limit else []
+
+
 def logout_result(world):
     """A request can be refused even when transport and command dispatch succeeded."""
     try:

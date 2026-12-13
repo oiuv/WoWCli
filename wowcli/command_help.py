@@ -10,7 +10,7 @@ COMMAND_HELP = {
     "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS [page=N]] [show=N]", "state", "wait SECONDS",
                 "characters [refresh]", "character-switch NAME_OR_GUID", "create NAME RACE CLASS [GENDER]",
                 "character-options [race=ID] [class=ID]",
-                "resume", "plugins", "exit",
+                "server-notices [limit=N]", "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
                "quest-track [QUEST_ID|off]", "quest-choice [pve|pvp confirm=1]",
@@ -284,7 +284,7 @@ _TOPIC_GUIDES = {
 }
 _COMMAND_GUIDES = {
     "client/characters": ("characters", "character-switch", "create", "character-options"),
-    "session-recovery": ("resume", "relog", "exit"),
+    "session-recovery": ("server-notices", "resume", "relog", "exit"),
     "quest-discovery": ("creature-info", "object-info", "object-read"),
     "plugins": ("plugin", "plugins"),
     "talents": ("talent", "glyph", "spec", "respec-", "loot-spec"),
