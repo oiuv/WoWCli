@@ -170,7 +170,8 @@ class Conversation:
         self.response["window"] = WINDOWS[opcode]
         self.response.pop("service", None)
         if opcode == services.VENDOR_LIST:
-            self.response["service"] = {"offer_count": len(reply["offers"]), "reason": reply["reason"]}
+            self.response["service"] = {"offer_count": len(reply["offers"]), "reason": reply["reason"],
+                                        "revision": reply.get("revision")}
         elif opcode == services.TRAINER_LIST:
             self.response["service"] = {"spell_count": len(reply["spells"]), "trainer_type": reply["trainer_type"]}
         elif opcode == services.TAXI_LIST:

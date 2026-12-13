@@ -58,7 +58,7 @@ different NPC or a packet that failed to decode cannot confirm the window.
 
 | Window | Result and next command |
 | --- | --- |
-| `vendor` | Compare `service.offer_count` with `vendor-list NPC_ENTRY`. The realm also sends a numeric `service.reason`. |
+| `vendor` | Use [vendor-list](npc-services.md#merchants) without arguments for this page. `service.revision` identifies the shop, alongside `service.offer_count` and `service.reason`. |
 | `trainer` | Read `service.spell_count` and `service.trainer_type`. Use `trainer-list NPC_ENTRY` for prices and requirements. |
 | `flight_map` | `service.source` identifies the departure node. Check `service.known_node_count` against `taxi-list NPC_ENTRY`. |
 | `auction_house` | Check `service.house_id` and `service.enabled` before an [auction search](auction-house.md). |

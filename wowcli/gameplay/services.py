@@ -171,6 +171,7 @@ DECODERS = {
 class NpcServices:
     def __init__(self):
         self.replies = {}
+        self.vendor_revision = 0
         self.taxi_arrival = None
         self.taxi_legs_remaining = 0
         self.taxi_next_spline_by = 0.0
@@ -179,8 +180,13 @@ class NpcServices:
         self.buyback_counts = {}
 
     def receive(self, opcode, reader):
+        if opcode == VENDOR_LIST:
+            self.clear_vendor()
         self.replies[opcode] = DECODERS[opcode](reader)
-        if opcode == TAXI_REPLY:
+        if opcode == VENDOR_LIST:
+            self.vendor_revision += 1
+            self.replies[opcode]["revision"] = self.vendor_revision
+        elif opcode == TAXI_REPLY:
             if self.replies[opcode] == TAXI_OK:
                 self.taxi_next_spline_by = time.monotonic() + 8.0
             else:
@@ -233,23 +239,41 @@ class NpcServices:
         return dict(result, status="unconfirmed")
 
     def open_vendor(self, world, encode, npc):
-        self.replies.pop(VENDOR_LIST, None)
+        self.clear_vendor()
         request = encode(npc.guid, (6, 7, 3, 1, 2, 0, 4, 5), (0, 7, 1, 6, 4, 3, 5, 2))
         world.send_packet(VENDOR_LIST_REQUEST, request)
         if not world.play._wait(lambda: self.replies.get(VENDOR_LIST, {}).get("guid") == str(npc.guid), 5.0):
             raise ValueError("merchant list not received")
         return self.replies[VENDOR_LIST]
 
-    def purchase_offer(self, world, encode, npc, item, slot=None):
-        offers = self.open_vendor(world, encode, npc)["offers"]
-        candidates = [offer for offer in offers if offer["type"] == 1 and offer["entry"] == item]
-        if slot is not None:
-            candidates = [offer for offer in candidates if offer["slot"] == slot]
-        if not candidates:
-            raise ValueError("merchant does not list that item at the requested slot")
-        if len(candidates) > 1:
-            raise ValueError("merchant has multiple offers for this item; use vendor-list and provide slot=")
-        return candidates[0]
+    def clear_vendor(self):
+        self.replies.pop(VENDOR_LIST, None)
+
+    def current_vendor(self, world, npc_flags):
+        page = self.replies.get(VENDOR_LIST)
+        if not page:
+            raise ValueError("no current vendor list. Open the vendor or choose a shop from gossip")
+        npc = world.play.objs.get(int(page["guid"]))
+        if not (npc and npc.kind == "unit" and npc.alive() and npc.u32(npc_flags) & merchant.VENDOR_FLAG):
+            self.clear_vendor()
+            raise ValueError("the vendor is no longer visible")
+        position = npc.position()
+        if position is None or not math.dist(world.pos, position) <= 5.0:
+            self.clear_vendor()
+            raise ValueError("vendor is out of range. Reopen the shop nearby")
+        return npc, page
+
+    def vendor_list(self, world, encode, npc_flags, args):
+        if not args:
+            npc, page = self.current_vendor(world, npc_flags)
+        else:
+            if len(args) != 1 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
+                raise ValueError("usage: vendor-list [NPC_ENTRY]")
+            npc = world.play.goto_object("vendor-list", args, int(args[0]), ("unit",), 3.5, 90.0, 15.0,
+                                         pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & merchant.VENDOR_FLAG))
+            page = self.open_vendor(world, encode, npc)
+        return dict(page, entry=npc.entry, source="requested" if args else "observed",
+                    offers=[merchant.describe_offer(world, offer) for offer in page["offers"]])
 
     def taxi_status(self, world, encode, npc_flags, entry):
         # Opening the ordinary taxi menu can learn a node. Query the visible
@@ -414,6 +438,8 @@ class NpcServices:
                 raise ValueError(f"usage: {command} NPC_ENTRY")
             action = self.taxi_status if command == "taxi-status" else self.learn_taxi
             data = action(world, encode, npc_flags, int(args[0]))
+        elif command == "vendor-list":
+            data = self.vendor_list(world, encode, npc_flags, args)
         elif command == "npc-services":
             data = npc_directory.nearby(world, npc_flags, args)
         else:
@@ -433,7 +459,7 @@ class NpcServices:
             if entry <= 0 or (target is not None and not 0 < target <= 0xFFFFFFFF):
                 raise ValueError("NPC entry and target ID must be positive IDs")
             flag = {"trainer-list": TRAINER_FLAG, "trainer-learn": TRAINER_FLAG,
-                    "vendor-list": merchant.VENDOR_FLAG, "taxi-list": FLIGHT_MASTER_FLAG,
+                    "taxi-list": FLIGHT_MASTER_FLAG,
                     "taxi-route": FLIGHT_MASTER_FLAG, "taxi-take": FLIGHT_MASTER_FLAG,
                     "bind-home": INNKEEPER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
@@ -448,9 +474,6 @@ class NpcServices:
                     for spell in data["spells"]:
                         record = self.client_record(world, "spell", spell["spell_id"])
                         spell["name"] = record.get("name")
-            elif flag == merchant.VENDOR_FLAG:
-                data = dict(self.open_vendor(world, encode, npc), entry=npc.entry)
-                data["offers"] = [merchant.describe_offer(world, offer) for offer in data["offers"]]
             else:
                 data = self.open_taxi(world, encode, npc)
                 if command == "taxi-list":

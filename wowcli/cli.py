@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
+from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -2572,6 +2572,7 @@ class WorldClient:
             bw.bit(gb[idx] != 0)
         body = bw.flush() + guid_byte_seq(guid, (4, 7, 1, 0, 5, 3, 6, 2))
         self.gossip = None
+        self.npc_services.clear_vendor()
         self.send_packet(CMSG_GOSSIP_HELLO, body)
         log("sent CMSG_GOSSIP_HELLO guid=%d" % guid)
         self.emit("gossip_hello", guid=guid)
@@ -2597,6 +2598,7 @@ class WorldClient:
         body = (struct.pack("<II", int(option), int(menu_id)) + bw.flush()
                 + guid_byte_seq(guid, (7, 3, 4, 6, 0, 5)) + code_b
                 + guid_byte_seq(guid, (2, 1)))
+        self.npc_services.clear_vendor()
         self.send_packet(CMSG_GOSSIP_SELECT_OPTION, body)
         log("sent CMSG_GOSSIP_SELECT_OPTION option=%d menu=%d guid=%d" % (int(option), int(menu_id), guid))
         self.emit("gossip_select", option=int(option), menu=int(menu_id), guid=guid)
@@ -9456,6 +9458,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
             result = ground_walk.execute(w, args, pos, kv, float(kv.get("timeout", 300)), float(kv.get("stuck", 30)))
             session.emit_data(w, "goto_result", result)
             return True
+    order = vendor_purchase.parse(args, pos, kv) if verb == "buy" else None
     sale = vendor_sales.parse(args, pos, kv) if verb == "sell" else None
     gear = gear_up.parse(args, kv) if verb == "gear-up" else None
     preview = bool((sale and sale.preview) or (gear and gear.preview))
@@ -10085,26 +10088,11 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
                                  (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY), UF_PLAYER_COINAGE)
         ps.ok(verb, args, "npc=%d status=%s" % (vendor.guid, outcome["status"]))
     elif verb == "buy":
-        if len(pos) != 2:
-            raise ValueError("usage: buy VENDOR_ENTRY ITEM_ID [slot=N] [count=N]")
-        vendor_entry, item = map(int, pos)
-        count = int(kv.get("count", 1))
-        slot = int(kv["slot"]) if "slot" in kv else None
-        wait = float(kv.get("wait", 5))
-        if not 0 < count <= 255:
-            raise ValueError("count must be between 1 and 255 items")
-        if not 0 < vendor_entry <= 0xFFFFFFFF or not 0 < item <= 0xFFFFFFFF or (slot is not None and slot <= 0):
-            raise ValueError("vendor entry, item and slot must be positive integers")
-        if not math.isfinite(wait) or wait <= 0:
-            raise ValueError("purchase wait must be finite and positive")
-        vendor = ps.goto_object(verb, args, vendor_entry, ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
-                                pred=lambda obj: bool(obj.u32(UF_UNIT_NPC_FLAGS) & merchant.VENDOR_FLAG))
-        ps.face(vendor.position())
-        offer = w.npc_services.purchase_offer(w, packed_guid, vendor, item, slot)
-        result = merchant.purchase(w, BitWriter, vendor, offer, count, UF_PLAYER_COINAGE, wait)
+        result = vendor_purchase.execute(w, BitWriter, packed_guid, order, args, UF_UNIT_NPC_FLAGS,
+                                         UF_PLAYER_COINAGE, timeout, stuck_s)
         session.emit_data(w, "vendor_buy", result)
         if result["status"] not in ("bought", "partially_bought"):
-            ps.stuck(verb, args, "%s item=%d have=%d" % (result["status"], item, result["total"]), quest)
+            ps.stuck(verb, args, "%s item=%d have=%d" % (result["status"], order.item, result["total"]), quest)
         ps.ok(verb, args, "have=%d quest=%s" % (result["total"], ps.quest_state_str(quest)))
     elif verb == "gear-up":
         result = gear_up.execute(w, BitWriter, packed_guid, args, gear, UF_PLAYER_INV_SLOTS, UF_PLAYER_SKILLS,

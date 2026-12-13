@@ -260,12 +260,40 @@ for the innkeeper confirmation.
 
 ## Merchants
 
+After choosing a shop with `gossip-choose`, run `vendor-list` with **no
+arguments** to read the very same page. Some merchants have different
+stock behind different options. `vendor-list NPC_ENTRY` opens the default
+shop and replaces the current page.
+
+```text
+gossip-open 295
+gossip-choose 2
+vendor-list
+buy 295 159 count=5 revision=3
+```
+
+Use an option from your menu and replace `3` with the `revision` from
+`vendor_list` or `gossip_choose.service`. This number identifies the
+**shop page** within the session. The menu's own revision is separate.
+With a page revision, `buy` requires the same visible NPC within five
+yards, checks the item and slot, and sends no request for a new list.
+A different page, a new conversation or a purchase invalidates the old
+page. Reopen it before ordering again. Without a revision, `buy` requests
+the default shop as usual.
+
+On the isolated realm, a temporary option on Farley (295) used the
+realm's VendorTest 465 list. The alternate page had 22 entries and
+the default page had 12. The selected page delivered item 2723 for
+47 copper. Reusing the revision or replacing it with the default page
+blocked the stale order. A regular purchase delivered five waters for
+23 copper. The temporary option was removed after the test.
+
 - `vendor-list NPC_ENTRY` shows item IDs, copper prices, stock, and bundle
   sizes. Extended prices list currency amounts, trade-in items and eligibility
   requirements when `ItemExtendedCost.db2` is available. A stock value of
   `-1` means unlimited stock. Inspect a record offline with
   `python -m wowcli data lookup item-extended-cost 3934`.
-- `buy NPC_ENTRY ITEM_ID [slot=N] [count=N]` buys the number of individual
+- `buy NPC_ENTRY ITEM_ID [slot=N] [count=N] [revision=N]` buys the number of individual
   items specified by `count`, which defaults to one. The listed price is for
   the displayed bundle. Choose a whole number of bundles for extended prices.
   Use `slot=N` if the same item has multiple offers. The `vendor_buy` event
