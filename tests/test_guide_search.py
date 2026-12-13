@@ -22,6 +22,18 @@ class GuideSearchTests(unittest.TestCase):
         self.assertEqual(page.splitlines()[first["line"] - 1], "## Dalaran well")
         self.assertTrue(any(s["anchor"] == "dalaran-well" for s in self.ask("5273")["sections"]))
 
+    def test_travel_topics_open_the_full_route_and_keep_links_out_of_excerpts(self):
+        for title, guide in (("Molten Core window", "instances/raid-travel"),
+                             ("Raigonn artillery", "instances/dungeon-travel"),
+                             ("Dalaran teleport crystals", "travel/world-portals"),
+                             ("Deeprun Tram", "travel/transport-quests")):
+            with self.subTest(title=title):
+                rows = self.ask(title)["sections"]
+                self.assertEqual(rows[0]["guide"], f"docs/{guide}.md")
+                self.assertFalse(any("<a name=" in row.get("excerpt", "") for row in rows))
+                detail, = self.ask(title, "show=1")["sections"]
+                self.assertGreater(len(detail["markdown"].splitlines()), 7)
+
     def test_find_a_heading_by_words_with_gaps_or_in_reverse_order(self):
         for tokens in (("stance", "stealth"), ("STEALTH", "stance")):
             row, = self.ask(*tokens, "show=1")["sections"]

@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 10
 HEADING = re.compile(r"^(#{1,6})\s+(.+)")
 LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+NAMED_ANCHOR = re.compile(r'<a name="[\w-]+"></a>')
 
 
 def sections(lines):
@@ -49,7 +50,7 @@ def _match(pattern, title, body, keywords):
         return 2, title
     first = None
     for line in body:
-        line = LINK.sub(r"\1", line).strip()
+        line = LINK.sub(r"\1", NAMED_ANCHOR.sub("", line)).strip()
         if match := pattern.search(line):
             # Prefer a direct example over a passing reference in prose.
             if not line[:match.start()].strip(" |-*`"):

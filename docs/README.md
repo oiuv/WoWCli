@@ -51,6 +51,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement) · [Check movement forces](travel/movement-forces.md) · [Knockbacks](travel/movement-forces.md#instant-knockbacks) · [Jump on foot](travel/movement-forces.md#jump-on-foot) · [Strafe or back up](travel/movement-forces.md#step-without-turning)
 - [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Fly from an inn](travel/indoor-takeoff.md) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
 - [Death Gate](travel/death-gate.md) · [Capital portals for death knights](travel/death-gate.md#deliver-a-letter-to-a-capital) · [Acherus floor transfers](travel.md#acherus-floor-transfers) · [Fly back to the roof](travel/acherus.md)
+- [World portals and dialogue routes](travel/world-portals.md) · [Ships, elevators and quest transport](travel/transport-quests.md)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)
 
 ## Groups, instances and PvP
@@ -58,6 +59,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Groups and raids](group.md) · [Party and role targets](group.md#target-a-party-slot-or-role) · [Group health and damage](group.md#check-the-group-in-combat) · [Assist a teammate](group.md#assist-a-teammate) · [Keep a focus](group.md#keep-a-focus)
 - [Minimap pings](group.md#read-or-send-a-minimap-ping) · [Ground markers](group.md#place-a-ground-marker)
 - [Dungeon and raid guides by expansion](instances/README.md) · [Pandaria boss mechanics](instances/README.md#mists-of-pandaria)
+- [Dungeon checkpoints and passages](instances/dungeon-travel.md) · [Raid shortcuts and teleporters](instances/raid-travel.md)
 - [Instance exit warning](group.md#check-an-instance-exit-warning) · [Reset schedule](group.md#check-the-scheduled-reset) · [Instance lockouts](group.md#instance-lockouts) · [Save notices](group.md#read-instance-save-notices) · [Dungeon Finder](dungeon-finder.md) · [Replacement offers](dungeon-finder.md#check-for-a-replacement-offer) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
 - [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds)
 - [PvP](pvp.md) · [Player duels](gameplay/duels.md)
@@ -81,4 +83,5 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 ## Playtests
 
+- [Portals, scheduled travel and quest routes](playtests/travel.md)
 - [Aldric's player session](playtests/2026-12-08-aldric.md) · [Wild pet capture and relog](wild-pet-battle.md#live-check--2026-12-08)

@@ -42,11 +42,23 @@ def _anchors(lines):
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_moved_travel_links_preserve_the_original_fragment(self):
+        page = INDEX.parent / "travel.md"
+        routes = re.findall(r'<a name="([\w-]+)"></a>\[[^\]]+\]\(([^)]+)\)', "\n".join(_prose(page)))
+        self.assertGreaterEqual(len(routes), 59)
+        for old, link in routes:
+            with self.subTest(old=old):
+                self.assertEqual(urlsplit(link).fragment, old)
+
     def test_local_links_anchors_and_guide_index(self):
         guides = set(INDEX.parent.rglob("*.md"))
         roots = {"README.md", "AGENTS.md", "FEATURES.md", "navpath/README.md", "plugins_local/README.md"}
         pages = {p: list(_prose(p)) for p in guides | {ROOT / name for name in roots}}
         anchors = {p: _anchors(lines) for p, lines in pages.items()}
+        for page, lines in pages.items():
+            for name in re.findall(r'<a name="([\w-]+)"></a>', "\n".join(lines)):
+                self.assertNotIn(name, anchors[page], (page, name))
+                anchors[page].add(name)
         indexed = set()
         for page, lines in pages.items():
             columns = None
