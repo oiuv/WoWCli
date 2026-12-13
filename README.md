@@ -331,7 +331,8 @@ pass `encoding="utf-8"` to Python's `subprocess.Popen`. An explicit
 `PYTHONIOENCODING` takes precedence. The first input line, a `--script`
 file and `wowcli.local.json` can start with a UTF-8 byte order mark.
 With the default pipe settings, a malformed line returns a
-`command_result` error and the session reads the next line.
+`command_result` error and the session reads the next line. A [gameplay stop](docs/session-recovery.md#gameplay-stops)
+includes the reason, verb, map, position and any related quest ID.
 
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
 request ID in `command_result`. A `dispatched` result means the client processed the command.

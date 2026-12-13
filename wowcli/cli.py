@@ -7386,7 +7386,7 @@ class PlayState:
             pass
         log("STUCK verb=%s args=%s reason=%s pos=%s quest=%s"
             % (verb, ",".join(args) or "-", str(reason).replace(" ", "_"), self.pos_str(), self.quest_state_str(quest)))
-        raise SystemExit(3)
+        raise session.GameplayStopped(verb, reason, self.w.map_id, self.w.pos, quest)
 
     def ok(self, verb, args, extra=""):
         log("OK %s %s%s" % (verb, " ".join(args), (" " + extra) if extra else ""))

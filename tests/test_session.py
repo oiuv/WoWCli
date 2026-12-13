@@ -73,6 +73,27 @@ class SessionCommandTests(unittest.TestCase):
 
 
 class InteractiveRecoveryTests(unittest.TestCase):
+    def test_step_stop_preserves_exit_code_and_only_enriches_its_own_result(self):
+        world = SimpleNamespace(char_guid=71, map_id=0, pos=(1, 2, 3), emit=Mock(), pump=Mock(), move_stop=Mock())
+        play = PlayState(world)
+        play.quest_state_str = Mock(return_value="42:incomplete")
+        with patch("wowcli.cli.log"), self.assertRaises(SystemExit) as stopped:
+            play.stuck("wait-quest", ["42", "unused"], "objective-timeout", 42)
+        self.assertEqual(stopped.exception.code, 3)
+        world.move_stop.assert_called_once_with()
+        commands = io.StringIO('{"id":"q","command":"wait-quest 42 complete"}\ninvalid\nplain\nstate\nexit\n')
+        dispatch = Mock(side_effect=[stopped.exception, ValueError("bad command"), SystemExit(3), None])
+        self.assertEqual(session.run_interactive(world, dispatch, commands), 0)
+        rows = [json.loads(item.kwargs["data"]) for item in world.emit.call_args_list
+                if item.args == ("command_result",)]
+        self.assertEqual(rows[0], {"id": "q", "status": "error", "error": "3", "exit_code": 3,
+                                   "verb": "wait-quest", "reason": "objective-timeout",
+                                   "map": 0, "position": [1, 2, 3], "quest": 42})
+        self.assertEqual(rows[1]["error"], "bad command")
+        self.assertEqual(rows[2]["error"], "3")
+        self.assertEqual(rows[3]["status"], "dispatched")
+        self.assertTrue(all("reason" not in row for row in rows[1:]))
+
     def test_world_loss_marks_command_uncertain_and_discards_old_input(self):
         old = SimpleNamespace(char_guid=71, s=Mock(), pump=Mock(), emit=Mock())
         new = SimpleNamespace(char_guid=71, char_name="Tester", map_id=1, pump=Mock())

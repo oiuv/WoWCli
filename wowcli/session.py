@@ -8,6 +8,15 @@ import time
 from wowcli.command_help import COMMAND_HELP as COMMAND_HELP
 
 
+class GameplayStopped(SystemExit):
+    """Keep step exit code 3 while carrying the reason through interactive dispatch."""
+
+    def __init__(self, verb, reason, map_id, position, quest=None):
+        super().__init__(3)
+        self.details = {"verb": verb, "reason": str(reason), "exit_code": self.code,
+                        "map": map_id, "position": position, "quest": int(quest) if quest else None}
+
+
 def event_fields(fields):
     data = {key: value for key, value in fields.items() if key != "account"}
     if isinstance(data.get("data"), str):
@@ -183,7 +192,8 @@ def run_interactive(world, dispatch, stream, *, reconnect=None, attempts=0):
                 try:
                     dispatch(world, command)
                 except (SystemExit, ValueError) as exc:
-                    emit_data(world, "command_result", dict(result, status="error", error=str(exc)))
+                    details = exc.details if isinstance(exc, GameplayStopped) else {}
+                    emit_data(world, "command_result", dict(result, status="error", error=str(exc), **details))
                     continue
                 active_guid = world.char_guid or active_guid
                 last_dispatched = request_id

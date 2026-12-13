@@ -18,6 +18,7 @@ realm confirms character entry and current player state, the client emits
 | `unconfirmed` | The connection failed while this command ran. Its game outcome is unknown. |
 | `not_dispatched` | The command was read on the old connection or before the recovered session was resumed. |
 | `dispatched` | The command ran. Use its gameplay events for realm confirmation. |
+| `error` | Invalid input or a gameplay step stopped. Read the result before choosing the next command. |
 
 Send `resume` after `session_reconnected` and wait for
 `session_resumed` before sending gameplay commands. Each retry requires a fresh
@@ -26,6 +27,23 @@ request. Use observations from the fresh world state to decide on a retry. For e
 request IDs unique to distinguish a deliberate retry from the interrupted
 command. Send `exit` to end the session instead of resuming. If recovery runs
 out of attempts, the client reports `session_end` and exits with code 1.
+
+## Gameplay stops
+
+A step that logs `STUCK` exits a batch script with code 3. In interactive mode
+the same step returns `command_result` and leaves the session open. For example,
+if a quest counter stays at zero, the result for request `q1` can look like this
+(coordinates rounded here).
+
+```json
+{"id":"q1","status":"error","error":"3","exit_code":3,"verb":"wait-quest","reason":"objective-timeout","map":0,"position":[-8834.38,-139.26,81.66],"quest":26391}
+```
+
+Use `quest_objective_wait` for the last count on a timeout. For
+`objective-not_in_log`, check `quest-journal` before retrying. A step such as
+`wait-map` can report a location with `quest: null`. Argument errors have an
+`error` message and can omit all of the stop fields. Send the next command
+directly. Only a reconnected session needs `resume`.
 
 ## Realm notices
 
