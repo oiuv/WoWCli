@@ -1878,7 +1878,8 @@ class ClientCatalog:
             if table.fields != 12:
                 raise ValueError("expected the 12-column CurrencyTypes.dbc from build 18414")
             flags = table.number(row, 9)
-            result.update(name=table.text(row, 2), category_id=table.number(row, 1), precision=100 if flags & 0x08 else 1)
+            result.update(name=table.text(row, 2), category_id=table.number(row, 1), precision=100 if flags & 0x08 else 1,
+                          total_cap_raw=table.number(row, 7), week_cap_raw=table.number(row, 8))
         elif kind == "item-extended-cost":
             if table.fields != 31:
                 raise ValueError("expected the 31-column ItemExtendedCost.db2 from build 18414")

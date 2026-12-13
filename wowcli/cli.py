@@ -62,7 +62,8 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_purchase, vendor_refunds, vendor_sales
+from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
+from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -4612,6 +4613,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in auction_sales.COMMANDS:
         positional, options = _kv_split(rest)
         auction_sales.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, verb, positional, options)
+        return
+    if verb == "vendor-exchange":
+        vendor_exchange.execute(w, UF_UNIT_NPC_FLAGS, rest)
         return
     if verb in vendor_refunds.COMMANDS:
         vendor_refunds.execute(w, packed_guid, UF_ITEM_DYNAMIC_FLAGS, rest)

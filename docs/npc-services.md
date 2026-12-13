@@ -302,6 +302,8 @@ blocked the stale order. A regular purchase delivered five waters for
   item and currency deductions agree with the quote at the realm's displayed
   precision. A completed purchase can have an unverified cost when the price
   table or debit observation is unavailable.
+- For currency offers (type 2), use [vendor-exchange](currencies.md#exchange-currency-at-a-vendor)
+  to check costs and caps before confirming an exchange.
 - `vendor-sell NPC_ENTRY BAG SLOT COUNT` sells the specified quantity from
   one carried stack. Use `inventory-state` to find its bag and slot. A
   confirmed sale reports the copper received and the buyback slot.

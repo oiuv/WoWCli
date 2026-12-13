@@ -7,6 +7,16 @@ from wowcli.client_data import ClientCatalog, ClientTable
 
 
 class ClientTableTests(unittest.TestCase):
+    def test_currency_caps_keep_raw_units_alongside_precision(self):
+        with TemporaryDirectory() as data:
+            folder = Path(data) / "dbc"
+            folder.mkdir()
+            row = struct.pack("<12I", 392, 2, 0, 0, 0, 0, 0, 400099, 20000, 8, 0, 0)
+            table = struct.pack("<4s4I", b"WDBC", 1, 12, len(row), 1) + row + bytes(1)
+            (folder / "CurrencyTypes.dbc").write_bytes(table)
+            info = ClientCatalog(data).lookup("currency", 392)
+            self.assertEqual((info["precision"], info["total_cap_raw"], info["week_cap_raw"]), (100, 400099, 20000))
+
     def test_versioned_db2_range_and_copy_record(self):
         strings = b"\x00Sample\x00"
         blob = (

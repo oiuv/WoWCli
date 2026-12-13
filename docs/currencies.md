@@ -18,6 +18,40 @@ Names are optional and come from extracted build 18414 client data. Look up
 static currency metadata offline with `python -m wowcli data lookup currency 81`.
 Balances and cap changes come from the live realm.
 
+## Exchange currency at a vendor
+
+```text
+vendor-list 73305
+currencies 777
+vendor-exchange 752
+```
+
+Find a type 2 offer on the current [vendor page](npc-services.md#merchants).
+The Timeless Isle merchant 73305 offers one Mogu Rune of Fate (752)
+for 1,000 Timeless Coins (777). Use `bundles=N` to request multiple
+bundles and `slot=N` to select one of several offers.
+
+Check the `vendor_exchange` preview for the gain, balances, costs and
+any limits. Only send its `confirm_command` if you accept the price.
+This command includes `revision=N confirm=1` and checks the same page
+and current balances again. Opening another page invalidates the number.
+The check needs `CurrencyTypes.dbc` and `ItemExtendedCost.db2`.
+
+A blocked exchange sends no purchase. The client checks the total and
+weekly limits before spending anything. Currency data lookups expose
+`total_cap_raw` and `week_cap_raw` in client table units. Divide by
+`precision` for displayed units. Zero means no cap in that table.
+A realm can override those limits.
+
+The realm sends wallet changes separately. Only `exchanged` confirms
+both the credit and payment. After an `unconfirmed` result, check the
+two balances and inventory before considering another exchange.
+
+On the isolated realm, a paladin started with 3,000 test coins and
+exchanged 2,000 at vendor 73305 for two runes. Both balances persisted
+after login. With two runes held and a cap of 20, a request for 19 more
+stopped locally with `currency_cap`. Neither wallet changed.
+
 ## Track a currency
 
 ```text
