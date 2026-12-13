@@ -210,6 +210,13 @@ Local checks on a warrior, paladin and hunter recorded damage from all
 three spells without a target aura state rejection (result 114). Unit
 tests cover the two temporary aura exceptions.
 
+Assassination rogues use Dispatch (111240) when the target has the
+realm's below-35% state (13) or the rogue has the active Blindside
+effect (121153, effect 0). This applies to Sinister Strike (1752)
+when the specialization replaces it, too. A local fight against a
+53,681 HP Young Crocolisk recorded five successful Dispatch casts,
+two above the threshold and three below, with no cast rejections.
+
 During a stun, the built-in fight loop keeps reading updates and waits
 for the realm to clear `UNIT_FLAG_STUNNED` before the next attack or
 rotation spell. This check leaves manual spell commands unchanged.

@@ -23,7 +23,8 @@ CLASS_ROTATIONS = {
         (879, "r", 0, 15)],
     3: [(75, "auto", 0, 0), (34026, "r", 0, 6), (53351, "r", 0, 10), (3044, "r", 0, 1.5), (77767, "r", 2.0, 1.5),
         (56641, "r", 2.0, 1.5)],
-    4: [(2098, "m", 0, 1.5), (1329, "m", 0, 1.5), (84617, "m", 0, 1.5), (1752, "m", 0, 1.5)],
+    4: [(2098, "m", 0, 1.5), (111240, "m", 0, 1.5), (1329, "m", 0, 1.5),
+        (84617, "m", 0, 1.5), (1752, "m", 0, 1.5)],
     5: [(589, "dot", 0, 15), (8092, "r", 1.5, 8), (47540, "r", 2.0, 9), (14914, "r", 1.5, 10), (15407, "r", 3.0, 1.5),
         (585, "r", 1.5, 1.5)],
     6: [(45477, "r", 0, 3), (45462, "m", 0, 3), (49998, "m", 0, 3), (55050, "m", 0, 3), (49020, "m", 0, 3),
@@ -39,12 +40,11 @@ CLASS_ROTATIONS = {
 }
 
 
-# SpellAuraRestrictions.dbc, build 18414. TargetAuraState 2 is the server's
-# below-20% flag. Bits in UNIT_FIELD_AURA_STATE are indexed from state 1.
-_LOW_HEALTH = 1 << (2 - 1)
-_LOW_HEALTH_SPELLS = {5308, 24275, 53351}  # Execute, Hammer of Wrath, Kill Shot
+# SpellAuraRestrictions.dbc, build 18414. TargetAuraState 2 is below 20%,
+# state 13 is below 35%. UNIT_FIELD_AURA_STATE bits start at state 1.
+_TARGET_STATES = {5308: 2, 24275: 2, 53351: 2, 111240: 13}
 # SpellEffect.dbc: SPELL_AURA_ABILITY_IGNORE_AURASTATE, spell and effect index.
-_OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging Wrath
+_OVERRIDES = {5308: (144442, 0), 24275: (31884, 2), 111240: (121153, 0)}
 
 
 # SpellAuraRestrictions.dbc: states 5 (Judgment) and 10 (Victory Rush).
@@ -139,7 +139,8 @@ def caster_ready(spell, caster_state):
 
 def target_ready(spell, target_state, caster_auras):
     """Choose a starter rotation spell using the last state sent by the realm."""
-    if spell not in _LOW_HEALTH_SPELLS or target_state & _LOW_HEALTH:
+    required = _TARGET_STATES.get(spell)
+    if required is None or target_state & (1 << (required - 1)):
         return True
     if spell not in _OVERRIDES:
         return False

@@ -282,6 +282,30 @@ class RotationTests(unittest.TestCase):
         fields[cli.UF_UNIT_POWER + 1] = 35
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 2098))
 
+    def test_dispatch_uses_its_own_health_threshold_and_blindside_effect(self):
+        self.play.char_class = 4
+        self.play.known_spells = {111240, 1329, 1752}
+        catalog = self.world.client_catalog
+        catalog.learned_replacements = {1752: [(111240, "specialization")]}
+        catalog.has_spell = lambda _: True
+        self.target.fields[cli.UF_UNIT_AURA_STATE] = 2
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 1329))
+        self.assertNotIn(111240, self.play.spell_cd)
+        self.play.gcd_until = 0.
+        self.play.spell_cd.clear()
+        self.target.fields[cli.UF_UNIT_AURA_STATE] = 1 << 12
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 111240))
+        self.assertFalse(rotation.target_ready(5308, 1 << 12, {}))
+        self.target.fields[cli.UF_UNIT_AURA_STATE] = 0
+        self.play.gcd_until = 0.
+        self.play.spell_cd.clear()
+        buff = {"spell_id": 121153, "effect_mask": 3, "remaining_ms": 2000}
+        self.play.combat.auras[12] = {1: (time.monotonic(), buff)}
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 111240))
+        self.assertFalse(rotation.target_ready(111240, 0, {1: (time.monotonic() - 3, buff)}))
+        buff["effect_mask"] = 2
+        self.assertFalse(rotation.target_ready(111240, 0, self.play.combat.auras[12]))
+
     def test_envenom_requires_the_same_target_even_when_the_spell_is_free(self):
         self.play.char_class = 4
         self.play.known_spells = {2098, 32645}
