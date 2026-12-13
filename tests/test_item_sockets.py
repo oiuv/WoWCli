@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import json
 import struct
 import unittest
 from unittest.mock import Mock
@@ -30,6 +31,76 @@ class ItemSocketTests(unittest.TestCase):
         header = struct.pack("<4I", 86180, 0, item_templates.ITEM_SPARSE_HASH, len(record))
         self.assertEqual(item_templates.decode_template(ByteReader(header + record)),
                          (86180, item_templates.ItemTemplate("测试护甲", (2, 4, 0), 4848, 0, description="abc")))
+
+    def preview_fixture(self, existing=False):
+        start = UF_ITEM_ENCHANTMENT
+        fields = {start + 3 * 2: 4643, start + 3 * 3: 4650, start + 3 * 5: 4848} if existing else {}
+        robe = SimpleNamespace(entry=86180, u32=lambda field: fields.get(field, 0))
+        player = SimpleNamespace(u64=lambda field: TARGET if field == 108 else 0)
+        carried = [(255, 23, RED, 76692, 2), (255, 24, YELLOW, 76700, 1)]
+        play = SimpleNamespace(me=lambda: player, objs={TARGET: robe}, is_dead=lambda: False, inventory=lambda: carried)
+        catalog = SimpleNamespace(gem_properties=lambda i: {2207: (4643, 2), 2214: (4650, 4)}.get(i),
+                                  socket_enchantment=lambda i, _: {4643: (76692, "Red"), 4650: (76700, "Yellow"),
+                                                                    4848: (0, "Bonus")}.get(i),
+                                  socket_gem_color=lambda i: {4643: 2, 4650: 4}.get(i),
+                                  lookup=lambda *a: None)
+        self.world = SimpleNamespace(play=play, client_catalog=catalog, emit=Mock(), send_packet=Mock())
+        templates = item_templates.ItemTemplates()
+        templates.records = {
+            86180: item_templates.ItemTemplate("Robe", (2, 4, 0), 4848, 0),
+            76692: item_templates.ItemTemplate("Red Gem", (0, 0, 0), 0, 2207),
+            76700: item_templates.ItemTemplate("Yellow Gem", (0, 0, 0), 0, 2214),
+        }
+        self.feature = sockets.ItemSockets(templates)
+        return fields
+
+    def preview(self, *args):
+        self.feature.execute(self.world, BitWriter, 100, UF_ITEM_ENCHANTMENT, "socket-gems", ["chest", *args])
+        self.world.send_packet.assert_not_called()
+        self.assertIsNone(self.feature.pending_guid)
+        self.assertEqual(self.world.emit.call_args.args, ("item_socket_result",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_preview_tracks_bonus_and_leaves_the_item_and_stacks_untouched(self):
+        fields = self.preview_fixture()
+        response = self.preview(f"1={RED}", f"2={YELLOW}", "preview=1")
+        self.assertEqual(response["status"], "preview")
+        self.assertFalse(response["socket_bonus"]["active"])
+        projection = response["projection"]
+        self.assertTrue(projection["socket_bonus"]["active"])
+        self.assertEqual([r["consume_guid"] for r in projection["sockets"]], [str(RED), str(YELLOW)])
+        self.assertFalse(projection["requires_replace"])
+        fields[UF_ITEM_ENCHANTMENT + 3 * 6] = 3717
+        extra = self.preview(f"1={RED}", f"2={YELLOW}", "preview=1")["projection"]
+        self.assertTrue(extra["socket_bonus"]["active"])
+        self.assertEqual(extra["sockets"][2]["action"], "empty")
+        self.assertFalse(self.preview(f"1={RED}", "preview=1")["projection"]["socket_bonus"]["active"])
+
+    def test_preview_marks_replacement_keeps_other_color_and_requires_actual_confirmation(self):
+        self.preview_fixture(existing=True)
+        response = self.preview(f"2={RED}", "preview=1")
+        self.assertTrue(response["socket_bonus"]["active"])
+        projection = response["projection"]
+        self.assertEqual(projection["replaced_sockets"], [2])
+        self.assertEqual([r["action"] for r in projection["sockets"]], ["keep", "replace"])
+        self.assertFalse(projection["socket_bonus"]["active"])
+        self.assertFalse(projection["sockets"][1]["matches"])
+        with self.assertRaisesRegex(ValueError, "occupied"):
+            self.preview(f"2={RED}")
+        self.world.send_packet.assert_not_called()
+        self.world.client_catalog.gem_properties = Mock(side_effect=FileNotFoundError())
+        unknown = self.preview(f"2={YELLOW}", "replace=1", "preview=1")["projection"]
+        self.assertIsNone(unknown["socket_bonus"]["active"])
+        self.assertIsNone(unknown["sockets"][1]["matches"])
+
+    def test_rejects_ambiguous_preview_arguments_and_special_gems(self):
+        self.preview_fixture()
+        self.world.client_catalog.gem_properties = lambda _: (42, 1)
+        for args in (("preview=1",), (f"1={RED}", "preview=1", "preview=1"),
+                     (f"1={RED}", "preview=yes"), (f"1={RED}", "preview=1")):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.preview(*args)
+        self.world.send_packet.assert_not_called()
 
     def test_confirmation_requires_matching_socket_reply_and_stack_consumption(self):
         carried = [(255, 23, RED, 76692, 2), (255, 24, YELLOW, 76700, 1)]

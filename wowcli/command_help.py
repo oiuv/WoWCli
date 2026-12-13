@@ -246,7 +246,7 @@ COMMAND_HELP = {
                   "enchant-preview ENCHANT_ID|spell=SPELL_ID|scroll=ITEM_GUID [level=N]",
                   "enchant-spell SPELL_ID ITEM_GUID|EQUIPMENT_SLOT [replace=1]",
                   "enchant-scroll SCROLL_GUID ITEM_GUID|EQUIPMENT_SLOT [replace=1]", "enchant-vellum SPELL_ID VELLUM_GUID",
-                  "socket-gems ITEM_GUID|EQUIPMENT_SLOT N=GEM_GUID [N=GEM_GUID ...] [replace=1]",
+                  "socket-gems ITEM_GUID|EQUIPMENT_SLOT N=GEM_GUID [N=GEM_GUID ...] [replace=1] [preview=1]",
                   "reforge-options ITEM_GUID|EQUIPMENT_SLOT", "reforge-item NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT FROM TO",
                   "reforge-remove NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT",
                   "transmog-state SLOT", "transmog-options SLOT", "transmog-item NPC_ENTRY SLOT SOURCE_GUID|void:GUID",

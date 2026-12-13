@@ -109,18 +109,50 @@ class ItemSockets:
                 "socket_bonus": {"enchantment_id": template.bonus, "active": bonus == template.bonus,
                                  "effect": bonus_details[1] if bonus_details else None} if template.bonus else None}
 
-    def socket(self, world, writer_type, field, target, selected, replace, level=None):
+    def preview(self, world, field, target, selection, level):
+        current = self.describe(world, field, target, level=level)
+        template = self.templates.records[target[1].entry]
+        projected, replaced, required = [], [], []
+        catalog = world.client_catalog
+        for socket in current["sockets"]:
+            number = socket["socket"]
+            old = socket["enchantment_id"]
+            if number in selection:
+                guid, entry, props = selection[number]
+                if old:
+                    replaced.append(number)
+                enchant, color = props or (None, None)
+                details = read_optional(catalog.socket_enchantment, enchant, level) if enchant else None
+                gem = dict(socket, gem_entry=entry, gem_name=self.templates.records[entry].name,
+                           enchantment_id=enchant, effect=details[1] if details else None,
+                           consume_guid=str(guid), action="replace" if old else "insert")
+            else:
+                color = read_optional(catalog.socket_gem_color, old) if old else 0
+                gem = dict(socket, consume_guid=None, action="keep" if old else "empty")
+            matches = bool(socket["color_mask"] & color) if color is not None else None
+            gem.update(gem_color_mask=color or None, matches=matches)
+            # Item::GemsFitSockets only checks the original template sockets.
+            if template.colors[number - 1]:
+                required.append(matches)
+            projected.append(gem)
+        active = False if False in required else (None if None in required else True)
+        bonus = current["socket_bonus"]
+        projection = {"sockets": projected, "socket_bonus": dict(bonus, active=active) if bonus else None,
+                      "replaced_sockets": replaced, "requires_replace": bool(replaced)}
+        return dict(current, status="preview", projection=projection)
+
+    def socket(self, world, writer_type, field, target, selected, replace, level=None, *, preview=False):
         player = world.play
         target_guid, item, _ = target
         carried = {guid: (entry, count) for _, _, guid, entry, count in player.inventory()}
         gem_guids = tuple(selected.get(number, 0) for number in range(1, SOCKET_COUNT + 1))
         counts = {}
-        expected = {}
+        selection = {}
         colors = available_colors(item, field, self.templates.records[item.entry])
         for number, guid in selected.items():
             if not colors[number - 1]:
                 raise ValueError(f"the item has no socket {number}")
-            if enchantment(item, field, FIRST_GEM_ENCHANTMENT + number - 1) and not replace:
+            if enchantment(item, field, FIRST_GEM_ENCHANTMENT + number - 1) and not (replace or preview):
                 raise ValueError(f"socket {number} is occupied; replace=1 destroys the existing gem")
             if guid not in carried or guid == target_guid:
                 raise ValueError(f"gem GUID {guid} is not a separate carried item")
@@ -129,11 +161,15 @@ class ItemSockets:
             if not template or not template.gem_properties:
                 raise ValueError(f"item GUID {guid} cannot be socketed as a gem")
             props = read_optional(world.client_catalog.gem_properties, template.gem_properties)
+            selection[number] = guid, entry, props
             if props:
-                expected[number] = props[0]
                 for special in (1, 32):  # The realm restricts meta and cogwheel sockets.
                     if (props[1] == special) != (colors[number - 1] == special):
                         raise ValueError(f"gem GUID {guid} is incompatible with socket {number}")
+
+        if preview:
+            return self.preview(world, field, target, selection, level)
+        expected = {number: props[0] for number, (_, _, props) in selection.items() if props}
 
         def confirmed():
             if not self.result or any(
@@ -159,7 +195,7 @@ class ItemSockets:
 
     def execute(self, world, writer_type, inventory_field, field, command, args, *, level_field=None):
         usage = ("usage: item-sockets ITEM_GUID|EQUIPMENT_SLOT" if command == "item-sockets" else
-                 "usage: socket-gems ITEM_GUID|EQUIPMENT_SLOT 1=GEM_GUID [2=GEM_GUID] [3=GEM_GUID] [replace=1]")
+                 "usage: socket-gems ITEM_GUID|EQUIPMENT_SLOT 1=GEM_GUID [2=GEM_GUID] [3=GEM_GUID] [replace=1] [preview=1]")
         if not args or world.play.me() is None:
             raise ValueError(usage if not args else "the player must be in the world")
         level = world.play.me().u32(level_field) if level_field is not None else None
@@ -177,11 +213,12 @@ class ItemSockets:
         options = {}
         for arg in args[1:]:
             key, separator, value = arg.partition("=")
-            if not separator or key in options or key not in {"1", "2", "3", "replace"}:
+            if not separator or key in options or key not in {"1", "2", "3", "replace", "preview"}:
                 raise ValueError(usage)
             options[key] = value
         replace = options.pop("replace", "0")
-        if not options or replace not in {"0", "1"}:
+        preview = options.pop("preview", "0")
+        if not options or replace not in {"0", "1"} or preview not in {"0", "1"}:
             raise ValueError(usage)
         selected = {int(number): int(value, 16 if value.lower().startswith("0x") else 10)
                     for number, value in options.items()}
@@ -192,4 +229,6 @@ class ItemSockets:
             raise ValueError("every gem GUID must identify a separate carried item")
         self.templates.fetch(world, writer_type, [(target_guid, item.entry),
                              *((guid, carried[guid]) for guid in selected.values())])
-        emit_data(world, "item_socket_result", self.socket(world, writer_type, field, target, selected, replace == "1", level))
+        result = self.socket(world, writer_type, field, target, selected, replace == "1", level,
+                             preview=preview == "1")
+        emit_data(world, "item_socket_result", result)

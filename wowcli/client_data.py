@@ -499,6 +499,17 @@ class ClientCatalog:
                     stats.setdefault(enchants.number(effect, 8 + i), amount)
         return stats
 
+    @cached_property
+    def _socket_gem_colors(self):
+        table, _ = self._table("gem-properties")
+        if table.fields != 6:
+            raise ValueError("expected the six-column GemProperties.dbc from build 18414")
+        return {table.number(row, 1): table.number(row, 4) for row in table.records.values()
+                if table.number(row, 1)}
+
+    def socket_gem_color(self, enchantment_id):
+        return self._socket_gem_colors.get(enchantment_id)
+
     def gem_properties(self, properties_id):
         table, _ = self._table("gem-properties")
         if table.fields != 6:
