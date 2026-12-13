@@ -635,6 +635,18 @@ milliseconds. The client matches the spell and request sequence, and verifies th
 success packet. A spell can execute and still miss its target. The result exposes
 both hit GUIDs and miss reasons when supplied by the realm.
 
+When an active aura replaces an action, send the learned spell ID as usual.
+The client snapshots the active effect amount and checks its spell family
+and mask against the local build 18414 tables. For a matching replacement,
+`spell_id` is the ID returned by the realm, `requested_spell_id` is the
+original action and `override_aura_id` identifies the aura. If the tables
+are missing or the candidates disagree, only the original ID can match.
+
+On the local 5.4.8 realm a staff-wielding monk requested Jab (100780).
+Aura 108561 changed it to 108557. The two successful replies showed energy
+100 → 60 in Fierce Tiger and mana 300,000 → 276,000 in Wise Serpent.
+At 11 yards the same action returned `OUT_OF_RANGE` with both spell IDs.
+
 On rejection, read `reason` and `reason_name`. The player's `combat-state`
 keeps the numeric code under `last_cast_failure.result` with the same name
 and cast sequence. Check the sequence before associating an earlier

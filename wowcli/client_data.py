@@ -913,18 +913,11 @@ class ClientCatalog:
                     or (percent and power not in (0, 1, 2, 3, 15))):
                 return None
         spells, _ = self._table("spell")
-        options, _ = self._table("spell-class-options")
-        if spells.fields < 15 or options.fields < 7:
-            raise ValueError("invalid spell family layout")
         spell = spells.records.get(spell_id)
-        if spell is None:
+        family = self._spell_family(spells, spell, allow_empty=power == 5)
+        if family is None:
             return None
-        family_id = spells.number(spell, 14)
-        family = options.records.get(family_id)
-        if family is None and (family_id or power != 5):
-            return None
-        # Path of Frost has an explicit rune cost but no spell family.
-        mask = 0 if family is None else sum(options.number(family, i + 2) << (32 * i) for i in range(4))
+        _, mask = family
         flags = tuple(bit for bit in range(128) if mask & (1 << bit))
         if power == 5:
             costs, _ = self._table("spell-rune-cost")
@@ -936,6 +929,55 @@ class ClientCatalog:
             counts = tuple(costs.number(cost, index) for index in range(1, 5))
             return RuneCost(counts, costs.number(cost, 5), flags)
         return slot, power, fixed, percent, flags
+
+    def _spell_family(self, spells, spell, *, allow_empty=False):
+        options, _ = self._table("spell-class-options")
+        if spells.fields < 15 or options.fields < 7:
+            raise ValueError("invalid spell family layout")
+        if spell is None:
+            return None
+        family_id = spells.number(spell, 14)
+        family = options.records.get(family_id)
+        if family is None:
+            # Path of Frost has an explicit rune cost but no spell family.
+            return (0, 0) if allow_empty and not family_id else None
+        mask = sum(options.number(family, i + 2) << (32 * i) for i in range(4))
+        return options.number(family, 6), mask
+
+    @cached_property
+    def _action_bar_effects(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        result = {}
+        for row in effects.records.values():
+            if effects.number(row, 4) not in (332, 333) or effects.number(row, 1):
+                continue
+            index = effects.number(row, 28)
+            mask = sum(effects.number(row, 19 + i) << (32 * i) for i in range(4))
+            if index < 32 and mask:
+                result.setdefault(effects.number(row, 27), []).append((index, mask))
+        return result
+
+    def has_spell(self, spell_id):
+        spells, _ = self._table("spell")
+        return spell_id in spells.records
+
+    def action_bar_effects(self, spell_id, aura_ids):
+        """Match AuraEffect::IsAffectingSpell using the base-difficulty effect masks."""
+        candidates = self._action_bar_effects.keys() & aura_ids
+        if not candidates:
+            return {}
+        spells, _ = self._table("spell")
+        family = self._spell_family(spells, spells.records.get(spell_id))
+        if not family:
+            return {}
+        result = {}
+        for aura in candidates:
+            source = self._spell_family(spells, spells.records.get(aura))
+            if source and source[0] == family[0]:
+                result[aura] = [i for i, mask in self._action_bar_effects[aura] if mask & family[1]]
+        return result
 
     def spell_global_recovery(self, spell_id):
         return self._spell_recovery(spell_id, category_column=8, duration_column=5)

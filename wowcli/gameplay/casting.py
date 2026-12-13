@@ -4,6 +4,7 @@ import math
 import struct
 from contextlib import contextmanager
 
+from wowcli.gameplay.spell_overrides import action_bar_override
 from wowcli.gameplay.spell_results import failure_details, miss_details
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -312,6 +313,15 @@ class CastConfirmation:
         self.item_guid = None
         self.caster_guid = None
         self.result = None
+        self.override = None
+
+    def _match_spell(self, spell):
+        requested, _ = self.pending
+        if self.item_guid is not None or requested == spell:
+            return {}
+        if self.override and self.override[0] == spell:
+            return {"requested_spell_id": requested, "override_aura_id": self.override[1]}
+        return None
 
     def receive_failure(self, body, *, pet=False):
         if self.pending is None or self.result is not None or len(body) < 9:
@@ -321,9 +331,9 @@ class CastConfirmation:
             if self.caster_guid is None:
                 return
             spell, reason = reason, spell
-        expected_spell, expected_sequence = self.pending
-        if sequence == expected_sequence and (self.item_guid is not None or spell == expected_spell):
-            self.result = {"spell_id": spell, "cast_sequence": sequence,
+        details = self._match_spell(spell)
+        if sequence == self.pending[1] and details is not None:
+            self.result = {"spell_id": spell, "cast_sequence": sequence, **details,
                            "status": "rejected", "reason": reason, **failure_details(reason, body[9:])}
 
     def receive_success(self, guid, reader):
@@ -333,16 +343,15 @@ class CastConfirmation:
     def match_success(self, guid, reply):
         if self.pending is None or self.result is not None:
             return
-        spell, sequence = self.pending
+        _, sequence = self.pending
         caster = self.caster_guid if self.caster_guid is not None else guid
         if reply["caster_guid"] != str(caster) or reply["cast_sequence"] != sequence:
             return
-        if self.item_guid is not None:
-            if reply["cast_source_guid"] != str(self.item_guid):
-                return
-        elif reply["spell_id"] != spell:
+        if self.item_guid is not None and reply["cast_source_guid"] != str(self.item_guid):
             return
-        self.result = dict(reply, status="executed")
+        details = self._match_spell(reply["spell_id"])
+        if details is not None:
+            self.result = dict(reply, status="executed", **details)
 
     @contextmanager
     def expect(self, spell=None, item_guid=None, *, caster_guid=None):
@@ -357,9 +366,11 @@ class CastConfirmation:
             self.pending = None
             self.item_guid = None
             self.caster_guid = None
+            self.override = None
 
     def run(self, world, spell, target, timeout, *, destination=None):
         with self.expect(spell=spell) as sequence:
+            self.override = action_bar_override(world, spell)
             if destination is None:
                 world.cast(spell, target, sequence=sequence)
             else:
