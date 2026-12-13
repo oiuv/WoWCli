@@ -16,6 +16,12 @@ calendar-uninvite EVENT_ID INVITE_ID
 calendar-cancel EVENT_ID confirm=1
 ```
 
+Use `observed_utc_offset_minutes` to read the difference between the
+local calendar and UTC at the time of this reply. For example, 480 means
+the local clock is eight hours ahead of UTC. The field is null when the
+two timestamps are missing or inconsistent. This is a single observation.
+Check again after a daylight saving change.
+
 Enter calendar times in the realm's local time. Use the `realm_time` from `calendar-list` as a reference. Event types are `raid`, `dungeon`, `pvp`, `meeting`, `other`, and `heroic`. Use `dungeon=ID` to associate an activity with a dungeon and `dungeon=-1` to clear it. Quote titles and option values that contain spaces.
 
 Create a personal event, then use its `event_id` to invite players individually. For an invitation, use `calendar-rsvp` with `accept`, `tentative`, or `decline`. Organizers can find invitation IDs and available character names in the `calendar-event` response.

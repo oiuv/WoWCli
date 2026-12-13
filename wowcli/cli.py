@@ -347,6 +347,7 @@ OPCODE_NAMES = {
     titles.EARNED: "SMSG_TITLE_EARNED", titles.LOST: "SMSG_TITLE_LOST",
     **pet_changes.MESSAGES,
     **spellbook.CHANGES,
+    **character_stats.CLOCK_MESSAGES,
     pet_companion.RESPONSE: "SMSG_BATTLE_PET_QUERY_NAME_RESPONSE",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
@@ -1082,6 +1083,7 @@ class WorldClient:
         self.unsok_observations = unsok.Observations()
         self.played_time_reply = None
         self.server_time_reply = None
+        self.login_clock = {}
         self.experience = experience.ExperienceLog()
         self.player_actions = spellbook.ActionBar()
         self.gear_sets = gear_sets.EquipmentSets()
@@ -1621,6 +1623,11 @@ class WorldClient:
                 self.experience.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("experience decode failed for 0x%04X: %s" % (op, exc))
+        elif op in character_stats.CLOCK_MESSAGES:
+            try:
+                self.login_clock.update(character_stats.decode_clock(op, ByteReader(body)))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("login clock decode failed: %s" % exc)
         elif op == character_stats.SERVER_TIME_REPLY:
             try:
                 self.server_time_reply = character_stats.decode_server_time(body)

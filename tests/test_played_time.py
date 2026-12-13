@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli import cli
-from wowcli.gameplay import character_stats as stats
+from wowcli.gameplay import calendar_packets, character_stats as stats
 
 
 class PlayedTimeTests(unittest.TestCase):
@@ -27,6 +27,31 @@ class PlayedTimeTests(unittest.TestCase):
                          {"server_time_unix": 1704067199, "server_time_utc": "2023-12-31T23:59:59Z",
                           "daily_reset_unix": 1704067260, "daily_reset_utc": "2024-01-01T00:01:00Z",
                           "daily_reset_in_seconds": 61})
+
+    def test_login_clock_and_timezone_labels_are_independent_of_live_utc(self):
+        packed = calendar_packets.encode_time("2024-01-01T08:00")
+        self.world.login_clock = stats.decode_clock(stats.LOGIN_CLOCK, cli.ByteReader(
+            struct.pack("<IIIIf", 0, packed, 0, packed, 1 / 60)))
+        self.world.login_clock.update(stats.decode_clock(stats.TIMEZONES, cli.ByteReader(
+            bytes.fromhex("0e 0c") + b"Etc/UTCUTC")))
+        self.world.send_packet.side_effect = lambda *_: setattr(self.world, "server_time_reply", {"now": 1})
+        found = stats.server_time(self.world)
+        clock = found["login_clock"]
+        self.assertEqual(clock["timezone_labels"], ["Etc/UTC", "UTC"])
+        self.assertEqual(clock["local_time"], "2024-01-01T08:00")
+        self.assertEqual(clock["secondary_local_time"], clock["local_time"])
+        self.assertAlmostEqual(clock["minutes_per_second"], 1 / 60)
+        self.assertEqual(self.world.server_time_reply, {"now": 1})
+        self.assertEqual(calendar_packets.observed_utc_offset(clock["local_time"], 1704067259), 480)
+        self.assertEqual(calendar_packets.observed_utc_offset("2023-12-31T20:30", 1704067200), -210)
+        self.assertIsNone(calendar_packets.observed_utc_offset("2024-01-02T00:00", 1704067200))
+        self.assertIsNone(calendar_packets.observed_utc_offset(None, 1704067200))
+
+    def test_clock_rejects_wrong_sizes_and_invalid_game_speed(self):
+        for op, payload in ((stats.TIMEZONES, b"\x0e\x0cUTC"), (stats.LOGIN_CLOCK, bytes(21)),
+                            (stats.LOGIN_CLOCK, bytes(16) + struct.pack("<f", float("nan")))):
+            with self.assertRaises(ValueError):
+                stats.decode_clock(op, cli.ByteReader(payload))
 
     def test_server_time_timeout_bad_size_and_expired_reset(self):
         for size in (0, 7, 9):

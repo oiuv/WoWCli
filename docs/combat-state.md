@@ -457,8 +457,17 @@ for a countdown independent of the client clock. If the realm sends an
 out-of-range countdown, the reset fields are null. Query again after the
 reset. Raid lockouts and the character's played time have separate clocks.
 
+When available, `login_clock` preserves the realm's two local timestamps
+at login, its game minutes per second and both advertised timezone labels.
+These timestamps have minute precision and stay fixed until the next login.
+For a current local clock and its measured UTC offset, use
+[`calendar-list`](calendar.md). The realm can advertise a fixed timezone
+label independent of its actual calendar clock.
+
 On a local 18414 realm, consecutive queries two seconds apart reduced the
 countdown by two seconds. The reset timestamp stayed the same after login.
+A separate login and relog both advertised `Etc/UTC` but reported 20:10
+local at 12:10 UTC. The calendar independently measured +480 minutes.
 
 ## Experience and level gains
 

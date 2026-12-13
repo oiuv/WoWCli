@@ -1,6 +1,6 @@
 """Mists of Pandaria 5.4.8 (18414) calendar packet layouts."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 import struct
 
@@ -36,6 +36,15 @@ def decode_time(value):
         2000 + ((value >> 24) & 31), ((value >> 20) & 15) + 1,
         ((value >> 14) & 63) + 1, (value >> 6) & 31, value & 63,
     ).isoformat(timespec="minutes")
+
+
+def observed_utc_offset(local_time, unix_time):
+    """Both timestamps come from the same calendar snapshot, one with minute precision."""
+    if not local_time or not unix_time:
+        return None
+    utc = datetime.fromtimestamp(unix_time, timezone.utc).replace(tzinfo=None, second=0)
+    minutes = int((datetime.fromisoformat(local_time) - utc).total_seconds() // 60)
+    return minutes if abs(minutes) <= 14 * 60 else None
 
 
 def encode_time(value):
@@ -196,6 +205,7 @@ def decode_calendar(reader):
     return {
         "events": event_rows, "invitations": invite_rows, "realm_time": realm_time,
         "server_unix_time": unix_time, "lockouts": lockout_rows,
+        "observed_utc_offset_minutes": observed_utc_offset(realm_time, unix_time),
         "holidays": holidays, "raid_resets": resets,
     }
 

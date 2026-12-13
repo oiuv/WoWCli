@@ -4,9 +4,30 @@ from datetime import datetime, timezone
 import math
 import struct
 
+from wowcli.gameplay.calendar_packets import decode_time
+
 
 PLAYED_TIME_REQUEST, PLAYED_TIME_REPLY = 0x03F6, 0x11E2
 SERVER_TIME_REQUEST, SERVER_TIME_REPLY = 0x0640, 0x100F
+LOGIN_CLOCK, TIMEZONES = 0x082B, 0x19C1
+CLOCK_MESSAGES = {LOGIN_CLOCK: "SMSG_LOGIN_SETTIMESPEED", TIMEZONES: "SMSG_SET_TIMEZONE_INFORMATION"}
+
+
+def decode_clock(opcode, reader):
+    if opcode == TIMEZONES:
+        sizes = reader.read_bits(7), reader.read_bits(7)
+        if sum(sizes) != reader.remaining():
+            raise ValueError("invalid timezone label sizes")
+        return {"timezone_labels": [reader.read_string(size).decode("utf-8") for size in sizes]}
+
+    reader.read_u32()
+    local = decode_time(reader.read_u32())
+    reader.read_u32()
+    secondary = decode_time(reader.read_u32())
+    rate = reader.read_f32()
+    if reader.remaining() or not math.isfinite(rate) or rate < 0:
+        raise ValueError("invalid login clock")
+    return {"local_time": local, "secondary_local_time": secondary, "minutes_per_second": rate}
 
 
 def _utc(timestamp):
@@ -34,6 +55,8 @@ def server_time(world):
     world.send_packet(SERVER_TIME_REQUEST, b"")
     if not world.play._wait(lambda: world.server_time_reply is not None, 5.0):
         raise ValueError("server time not confirmed")
+    if getattr(world, "login_clock", None):
+        return dict(world.server_time_reply, login_clock=world.login_clock.copy())
     return world.server_time_reply
 
 
