@@ -125,6 +125,43 @@ class ProfessionTests(unittest.TestCase):
             self.assertFalse(result["specialty_removed"])
             world.send_packet.assert_called_once_with(0x1841, bytes([i]))
 
+    def test_preview_checks_all_materials_without_casting(self):
+        world = Mock(map_id=0)
+        world.play.known_spells = {123}
+        world.play.combat.blocking_cooldown.return_value = {"remaining_ms": 500}
+        world.play.inventory.return_value = [(0, 1, 33, 7, 5), (0, 2, 34, 7, 2), (0, 3, 35, 9, 1)]
+        world.client_catalog.spell_focus.return_value = None
+        world.client_catalog.lookup.side_effect = lambda kind, entry: {"name": "Ore"} if entry == 7 else None
+        recipe = {"spell_id": 123, "name": "Recipe", "materials": [{"item_id": 7, "required_count": 2},
+                                                                    {"item_id": 9, "required_count": 1}],
+                  "variable_product": False, "product_item_ids": [10], "may_discover": False}
+        world.client_catalog.profession_recipes.return_value = [recipe]
+
+        def preview(args):
+            professions._craft_recipe(world, [{"skill_id": 186}], args)
+            self.assertEqual(world.emit.call_args.args, ("craft_result",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        row = preview(["123", "count=4", "preview=1"])
+        self.assertEqual(row, preview(["123", "preview=1", "count=4"]))
+        self.assertEqual((row["status"], row["crafted_count"], row["max_by_materials"]), ("preview", 0, 1))
+        self.assertEqual(row["cooldown"]["remaining_ms"], 500)
+        self.assertFalse(row["materials_sufficient"])
+        self.assertEqual([(m["name"], m["total_needed"], m["missing_count"]) for m in row["materials"]],
+                         [("Ore", 8, 1), (None, 4, 3)])
+        self.assertTrue(preview(["123", "preview=1"])["materials_sufficient"])
+        recipe["materials"] = []
+        self.assertIsNone(preview(["123", "preview=1"])["max_by_materials"])
+        world.casts.run.assert_not_called()
+        world.send_packet.assert_not_called()
+
+    def test_invalid_preview_does_not_turn_into_a_real_craft(self):
+        for value in ("", "abc", "0", "1 count=0", "1 preview=0", "1 preview=1 preview=1",
+                      "1 count=2 count=3", "1 preview", "1 preview=1 count=x"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                professions._craft_args(value.split())
+        self.assertEqual(professions._craft_args(["7", "count=2"]), (7, 2, False))
+
     def test_craft_confirms_each_product_before_sending_the_next_cast(self):
         recipe = {"spell_id": 3275, "product_item_ids": [1251],
                   "materials": [{"item_id": 2589, "required_count": 1}]}

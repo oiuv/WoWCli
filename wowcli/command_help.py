@@ -31,7 +31,7 @@ COMMAND_HELP = {
                   "glyph-apply SPELL_ID [SLOT]", "glyph-clear SLOT [confirm=1]", "professions", "profession-unlearn SKILL_ID [confirm=1]",
                   "profession-specializations [SKILL_ID]", "profession-spec-unlearn SPELL_ID [confirm=1]",
                   "profession-inspect NAME_OR_GUID SKILL_ID [spell=RECIPE_ID]",
-                  "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "control-state [limit=N]", "combo-points [limit=N]", "runes [limit=N]", "cooldowns [item=ID|spell=ID]",
+                  "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N] [preview=1]", "combat-state [GUID]", "control-state [limit=N]", "combo-points [limit=N]", "runes [limit=N]", "cooldowns [item=ID|spell=ID]",
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-info SPELL_ID [NAME_OR_GUID]", "spell-focus SPELL_ID",
                   "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]",
                   "rotation-preview [NAME_OR_GUID]",

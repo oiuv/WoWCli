@@ -3,7 +3,8 @@
 import struct
 
 from wowcli import profession_data
-from wowcli.gameplay.inventory import carried_counts
+from wowcli.gameplay import spell_focus
+from wowcli.gameplay.inventory import carried_counts, describe_item
 from wowcli.session import emit_data
 
 
@@ -184,19 +185,54 @@ def craft(world, recipe, count):
     return dict(result, status="crafted")
 
 
+def _craft_args(args):
+    usage = "usage: craft SPELL_ID [count=N] [preview=1]"
+    if not args or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
+        raise ValueError(usage)
+    count, preview = None, False
+    for token in args[1:]:
+        if token == "preview=1" and not preview:
+            preview = True
+        elif token.startswith("count=") and count is None and token[6:].isdecimal():
+            count = int(token[6:])
+            if count <= 0:
+                raise ValueError("craft count must be positive")
+        else:
+            raise ValueError(usage)
+    return int(args[0]), count or 1, preview
+
+
+def _craft_preview(world, recipe, count):
+    spell = recipe["spell_id"]
+    focus = spell_focus.locate(world, spell)
+    # The focus query can receive inventory updates. Count materials afterwards.
+    counts = carried_counts(world.play)
+    materials = []
+    for material in recipe["materials"]:
+        entry, amount = material["item_id"], material["required_count"]
+        name = describe_item(world, 0, entry, counts[entry])["name"]
+        total = count * amount
+        materials.append(dict(material, name=name, in_bags=counts[entry], total_needed=total,
+                              missing_count=max(0, total - counts[entry])))
+    maximum = min((row["in_bags"] // row["required_count"] for row in materials), default=None)
+    return {"status": "preview", "spell_id": spell, "name": recipe["name"], "requested_count": count,
+            "crafted_count": 0, "materials": materials, "max_by_materials": maximum,
+            "materials_sufficient": maximum is None or maximum >= count, "spell_focus": focus,
+            "cooldown": _cooldown(world, spell), "product_item_ids": recipe["product_item_ids"],
+            "variable_product": recipe["variable_product"], "may_discover": recipe["may_discover"]}
+
+
 def _craft_recipe(world, skills, args):
-    if not 1 <= len(args) <= 2 or (len(args) == 2 and not args[1].startswith("count=")):
-        raise ValueError("usage: craft SPELL_ID [count=N]")
-    spell_id = int(args[0])
-    count = int(args[1].split("=", 1)[1]) if len(args) == 2 else 1
-    if count <= 0:
-        raise ValueError("craft count must be positive")
+    spell_id, count, preview = _craft_args(args)
     if spell_id not in world.play.known_spells:
         raise ValueError(f"recipe spell {spell_id} is not learned")
     recipe = next((recipe for skill in skills
                    for recipe in world.client_catalog.profession_recipes(skill["skill_id"], {spell_id})), None)
     if recipe is None or not (recipe["product_item_ids"] or recipe["variable_product"] or recipe["may_discover"]):
         raise ValueError(f"spell {spell_id} has no supported item-creation or research effect")
+    if preview:
+        emit_data(world, "craft_result", _craft_preview(world, recipe, count))
+        return
     result = craft(world, recipe, count)
     learned_recipes = world.client_catalog.profession_recipes(recipe["skill_id"], set(result["learned_spell_ids"]))
     result["discovered_recipes"] = [{"spell_id": row["spell_id"], "name": row["name"]} for row in learned_recipes]

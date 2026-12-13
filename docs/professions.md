@@ -91,6 +91,29 @@ specialty recipes. Each removal succeeded. Gnomish Engineering removed
 Alchemy recipes stayed available. A new login after removing Gnomish
 Engineering and Potion Master confirmed the profession ranks and spellbook.
 
+## Preview a batch
+
+```text
+craft 2657 count=5 preview=1
+```
+
+For a learned recipe, `preview=1` returns `craft_result.status=preview`.
+It never casts or consumes materials. Each item lists the amount per cast,
+`total_needed`, `in_bags` and `missing_count`. Check `materials_sufficient`
+for this batch and `max_by_materials` for the number of casts supported
+by the current bags. That limit is null when no materials are listed.
+A cast may make several items. The preview does not predict bonus items.
+
+Inspect `cooldown` and [spell_focus](gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
+separately. A preview can request nearby object descriptions. Other
+requirements, including available bag space, can still block a cast.
+
+At Goldshire on an isolated realm, three Copper Ore supported three
+casts. Previewing five showed a shortage of two. Previewing two
+showed no shortage. Neither preview changed the bags. After
+`craft 2657 count=2` produced two Copper Bars, the next preview
+showed one cast left.
+
 ## Craft an item or research a recipe
 
 Run `craft SPELL_ID [count=N]`. The client checks bag materials and visible
