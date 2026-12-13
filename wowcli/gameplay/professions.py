@@ -3,8 +3,8 @@
 import struct
 
 from wowcli import profession_data
-from wowcli.gameplay import spell_focus
-from wowcli.gameplay.inventory import carried_counts, describe_item
+from wowcli.gameplay import spell_focus, spell_supplies
+from wowcli.gameplay.inventory import carried_counts
 from wowcli.session import emit_data
 
 
@@ -206,18 +206,14 @@ def _craft_preview(world, recipe, count):
     spell = recipe["spell_id"]
     focus = spell_focus.locate(world, spell)
     # The focus query can receive inventory updates. Count materials afterwards.
-    counts = carried_counts(world.play)
-    materials = []
-    for material in recipe["materials"]:
-        entry, amount = material["item_id"], material["required_count"]
-        name = describe_item(world, 0, entry, counts[entry])["name"]
-        total = count * amount
-        materials.append(dict(material, name=name, in_bags=counts[entry], total_needed=total,
-                              missing_count=max(0, total - counts[entry])))
+    supplies = spell_supplies.requirements(world, spell, count=count, materials=recipe["materials"])
+    materials = supplies["materials"]
     maximum = min((row["in_bags"] // row["required_count"] for row in materials), default=None)
     return {"status": "preview", "spell_id": spell, "name": recipe["name"], "requested_count": count,
             "crafted_count": 0, "materials": materials, "max_by_materials": maximum,
             "materials_sufficient": maximum is None or maximum >= count, "spell_focus": focus,
+            "tools": supplies["tools"], "tool_categories": supplies["tool_categories"],
+            "supplies_status": supplies["status"],
             "cooldown": _cooldown(world, spell), "product_item_ids": recipe["product_item_ids"],
             "variable_product": recipe["variable_product"], "may_discover": recipe["may_discover"]}
 

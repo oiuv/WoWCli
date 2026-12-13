@@ -45,6 +45,37 @@ failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
 base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
+## Check materials and tools
+
+```text
+spell-info 73624
+spell-info 3508
+craft 3508 preview=1
+```
+
+Read `item_requirements` for one ordinary cast, including on a replacement
+spell. `materials` lists consumable items and `tools` lists specific items
+that must be present. Check `in_bags`, `equipped`, `total_needed` and
+`missing_count` on each row. Bank contents do not count. `tool_categories`
+lists categories such as Blacksmith Hammer separately. The tested realm
+checks explicit tool IDs and can allow a cast without the listed category.
+
+A status of `met` or `unmet` refers to these item counts. `none` means no
+specific materials or tools, `unknown` means the inventory is incomplete,
+and `unavailable` flags missing data. A null `missing_count` is unresolved.
+Realms can waive reagents for particular auras or item casts. Check the
+cast result for `REAGENTS` and `TOTEMS` on a refusal.
+
+A direct cast can consume worn gear when `may_consume_equipped` is true.
+To avoid spending it, use the [craft preview](../professions.md#preview-a-batch)
+and `craft` for supported recipes. That command counts consumable materials
+only in bags. Check which copy you are moving before unequipping it.
+
+On an isolated realm, spell 73624 reported missing Elementium Bar (52186),
+then missing Jeweler's Kit (20815). With both materials and the kit present,
+the spell consumed six bars and one Ocean Sapphire. The monocle appeared
+in the bags and the kit remained.
+
 ## Check the casting area
 
 ```text

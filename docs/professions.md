@@ -104,6 +104,18 @@ for this batch and `max_by_materials` for the number of casts supported
 by the current bags. That limit is null when no materials are listed.
 A cast may make several items. The preview does not predict bonus items.
 
+Read `supplies_status` for the combined material and tool check.
+[Specific tools](gameplay/spell-info.md#check-materials-and-tools) are reusable.
+Tool categories are shown for reference. At an anvil on the isolated realm,
+six Copper Bars supported one Copper Chain Belt (2661). The category list
+included Blacksmith Hammer and the realm allowed the cast without one.
+
+When a recipe consumes equipment, `craft` requires the item in a bag.
+For Green Iron Hauberk (3508), a worn Green Leather Armor (4255) showed
+as `equipped=1` and `missing_count=1`. Crafting stopped with `missing_materials`.
+After unequipping the armor, the preview and cast succeeded and the
+character received item 3844.
+
 Inspect `cooldown` and [spell_focus](gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
 separately. A preview can request nearby object descriptions. Other
 requirements, including available bag space, can still block a cast.

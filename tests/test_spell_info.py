@@ -73,6 +73,7 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["override"]["base_cast_ms"], 0)
         self.assertEqual(row["override"]["aura_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["area_requirements"]["status"], "unavailable")
+        self.assertEqual(row["override"]["item_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["target"]["status"], "unknown")
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
@@ -92,6 +93,45 @@ class SpellInfoTests(unittest.TestCase):
         self.data["spell"] = table(25, {0: spell, 12: 7, 14: 9, 24: 101}), "Spell.dbc"
         self.data["spell-casting-requirements"] = table(7, {0: 7, 1: flags}), "requirements.dbc"
         self.other.pos = (2, 0, 0)
+
+    def test_reagents_are_consumed_but_tools_can_be_worn(self):
+        self.data["spell"] = table(25, {0: 19750, 19: 4, 22: 7, 24: 101}), "Spell.dbc"
+        self.data["spell-reagents"] = table(19, {0: 4, 1: 52186, 2: 52186, 9: 2, 10: 4}), "SpellReagents.db2"
+        self.data["spell-totems"] = table(5, {0: 7, 1: 14, 2: 162, 3: 43567, 4: 43568}), "SpellTotems.dbc"
+        self.data["totem-category"] = table(4, {0: 14, 1: 1}, b"\0Spanner\0"), "TotemCategory.dbc"
+        play = self.world.play
+        play.inventory = Mock(return_value=[(255, 23, 101, 52186, 5), (255, 24, 102, 43567, 1)])
+        item = cli.TrackedObject(789, 1)
+        item.fields[cli.UF_ENTRY] = 43568
+        play.objs[789] = item
+        play.me().fields[cli.UF_PLAYER_INV_SLOTS + 30] = 789
+        row = self.read()["item_requirements"]
+        self.assertEqual(row["status"], "unmet")
+        self.assertEqual(row["materials"][0]["missing_count"], 1)
+        self.assertEqual([(t["item_id"], t["in_bags"], t["equipped"]) for t in row["tools"]],
+                         [(43567, 1, 0), (43568, 0, 1)])
+        self.assertEqual(row["tool_categories"], [{"id": 14, "name": "Spanner"}, {"id": 162, "name": None}])
+        play.inventory.return_value.append((19, 1, 103, 52186, 1))
+        self.assertEqual(self.read()["item_requirements"]["status"], "met")
+        self.data["spell-reagents"] = table(19, {0: 4, 1: 43568, 9: 1}), "SpellReagents.db2"
+        self.assertTrue(self.read()["item_requirements"]["materials"][0]["may_consume_equipped"])
+        del play.objs[789]
+        self.assertEqual(self.read()["item_requirements"]["status"], "unknown")
+        self.world.send_packet.assert_not_called()
+
+    def test_missing_tool_table_preserves_materials_and_category_only_is_advisory(self):
+        self.data["spell"] = table(25, {0: 19750, 19: 4, 22: 7, 24: 101}), "Spell.dbc"
+        self.data["spell-reagents"] = table(19, {0: 4, 1: 52191, 9: 1}), "SpellReagents.db2"
+        self.world.play.inventory = Mock(return_value=[(255, 23, 101, 52191, 1)])
+        row = self.read()["item_requirements"]
+        self.assertEqual(row["status"], "unavailable")
+        self.assertEqual(row["unavailable"], ["tools"])
+        self.assertEqual(row["materials"][0]["in_bags"], 1)
+        self.data["spell-totems"] = table(5, {0: 7, 1: 162}), "SpellTotems.dbc"
+        row = self.read()["item_requirements"]
+        self.assertEqual(row["tool_categories"], [{"id": 162, "name": None}])
+        self.assertEqual(row["status"], "met")
+        self.assertEqual(row["tools"], [])
 
     def test_area_groups_compare_terrain_and_zone_across_chained_rows(self):
         self.assertEqual(self.read()["area_requirements"]["status"], "none")

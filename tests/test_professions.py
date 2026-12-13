@@ -131,6 +131,8 @@ class ProfessionTests(unittest.TestCase):
         world.play.combat.blocking_cooldown.return_value = {"remaining_ms": 500}
         world.play.inventory.return_value = [(0, 1, 33, 7, 5), (0, 2, 34, 7, 2), (0, 3, 35, 9, 1)]
         world.client_catalog.spell_focus.return_value = None
+        world.client_catalog.spell_tools.return_value = ([11], [{"id": 14, "name": "Arclight Spanner"}])
+        world.play.equipped_inventory.return_value = [(255, 16, 11, 11, 1)]
         world.client_catalog.lookup.side_effect = lambda kind, entry: {"name": "Ore"} if entry == 7 else None
         recipe = {"spell_id": 123, "name": "Recipe", "materials": [{"item_id": 7, "required_count": 2},
                                                                     {"item_id": 9, "required_count": 1}],
@@ -146,10 +148,19 @@ class ProfessionTests(unittest.TestCase):
         self.assertEqual(row, preview(["123", "preview=1", "count=4"]))
         self.assertEqual((row["status"], row["crafted_count"], row["max_by_materials"]), ("preview", 0, 1))
         self.assertEqual(row["cooldown"]["remaining_ms"], 500)
+        self.assertEqual(row["supplies_status"], "unmet")
+        self.assertEqual(row["tool_categories"][0]["id"], 14)
+        self.assertEqual(row["tools"][0]["total_needed"], 1)
+        self.assertEqual(row["tools"][0]["missing_count"], 0)
+        self.assertEqual(preview(["123", "preview=1"])["supplies_status"], "met")
         self.assertFalse(row["materials_sufficient"])
         self.assertEqual([(m["name"], m["total_needed"], m["missing_count"]) for m in row["materials"]],
                          [("Ore", 8, 1), (None, 4, 3)])
         self.assertTrue(preview(["123", "preview=1"])["materials_sufficient"])
+        world.play.equipped_inventory.return_value.append((255, 4, 100, 7, 1))
+        worn = preview(["123", "preview=1", "count=4"])["materials"][0]
+        self.assertEqual((worn["equipped"], worn["missing_count"]), (1, 1))
+        self.assertNotIn("may_consume_equipped", worn)
         recipe["materials"] = []
         self.assertIsNone(preview(["123", "preview=1"])["max_by_materials"])
         world.casts.run.assert_not_called()

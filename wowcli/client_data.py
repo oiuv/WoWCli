@@ -89,6 +89,8 @@ LINKED_TABLES = {
     "spell-effects": "SpellEffect.dbc",
     "spell-interrupts": "SpellInterrupts.dbc",
     "spell-reagents": "SpellReagents.db2",
+    "spell-totems": "SpellTotems.dbc",
+    "totem-category": "TotemCategory.dbc",
     "gem-properties": "GemProperties.dbc",
     "reforge": "ItemReforge.dbc",
     "item-upgrade": "ItemUpgrade.db2",
@@ -1188,6 +1190,32 @@ class ClientCatalog:
             })
         return recipes
 
+    def spell_tools(self, spell_id):
+        spells, _ = self._table("spell")
+        spell = spells.records.get(spell_id)
+        if spells.fields != 25 or spell is None:
+            raise ValueError("missing build 18414 Spell.dbc row")
+        key = spells.number(spell, 22)
+        if not key:
+            return [], []
+        table, _ = self._table("spell-totems")
+        row = table.records.get(key)
+        if table.fields != 5 or row is None:
+            raise ValueError("missing build 18414 SpellTotems.dbc row")
+        tools = [item for i in (3, 4) if (item := table.number(row, i))]
+        categories = []
+        for column in (1, 2):
+            category = table.number(row, column)
+            if category:
+                try:
+                    names, _ = self._table("totem-category")
+                    record = names.records.get(category)
+                    name = names.text(record, 1) if names.fields == 4 and record is not None else None
+                except (OSError, ValueError, struct.error):
+                    name = None
+                categories.append({"id": category, "name": name})
+        return tools, categories
+
     def spell_materials(self, spell_id):
         table, _ = self._table("spell")
         row = table.records.get(spell_id)
@@ -1199,6 +1227,8 @@ class ClientCatalog:
         if not entry:
             return []
         reagents, _ = self._table("spell-reagents")
+        if reagents.fields != 19:
+            raise ValueError("expected build 18414 SpellReagents.db2")
         row = reagents.records.get(entry)
         if row is None:
             raise ValueError(f"spell reagent record {entry} is missing")

@@ -7320,6 +7320,10 @@ class PlayState:
         """[(bag, slot, item guid, entry, count)] for the backpack and the four bags."""
         return self._storage_items(inventory.PACK_SLOTS, inventory.CARRIED_BAG_SLOTS)
 
+    def equipped_inventory(self):
+        """Worn gear and equipped bags in the same format as inventory()."""
+        return self._storage_items(range(len(inventory.SLOT_NAMES)), ())
+
     def bank_inventory(self):
         """Occupied slots in the personal bank and its equipped bags."""
         return self._storage_items(inventory.BANK_SLOTS, inventory.BANK_BAG_SLOTS)

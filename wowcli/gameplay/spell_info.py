@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay import targeting
+from wowcli.gameplay import spell_supplies, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.gameplay.spell_requirements import (area_requirements, aura_requirements,
                                                facing_requirements, form_requirements)
@@ -67,6 +67,7 @@ def execute(world, args, unit_start):
     result.update(data, status="found", equipment=play.spell_equipment(spell))
     result["schools"] = [name for bit, name in enumerate(SCHOOLS) if data["school_mask"] & (1 << bit)]
     target = targeting.visible_unit(world, args[1]) if len(args) == 2 else None
+    result["item_requirements"] = spell_supplies.requirements(world, spell)
     result["area_requirements"] = area_requirements(world, spell)
     result["form_requirements"] = form_requirements(world, spell)
     result["aura_requirements"] = aura_requirements(world, spell, target)
@@ -84,6 +85,7 @@ def execute(world, args, unit_start):
                 description = None
             override["name"] = description["name"] if description else None
             override["equipment"] = play.spell_equipment(replacement)
+            override["item_requirements"] = spell_supplies.requirements(world, replacement)
             override["area_requirements"] = area_requirements(world, replacement)
             override["form_requirements"] = form_requirements(world, replacement)
             override["aura_requirements"] = aura_requirements(world, replacement, target)
