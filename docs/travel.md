@@ -232,6 +232,30 @@ A transfer clears the previous trigger history. For example, after leaving
 Un'Goro through 5462 and returning to Kalimdor by another route, the first
 step at the Hatchery (6215) can only trigger areas at the new location.
 
+### Resume walking after fear
+
+When the realm revokes [movement control](gameplay/auras.md#wait-for-movement-control),
+a path walk pauses. After control returns the client computes a new route
+from the latest observed position. Time spent without control counts
+toward `timeout` but pauses the no-progress check set by `stuck`.
+If the deadline expires during the pause, `goto-path` reports
+`movement-control-timeout` with the distance still to go. In an
+[interactive session](session-recovery.md), wait for control and retry.
+
+```text
+control-state wait-mover=12
+goto-path -9441,69,57.7 map=0 range=1.5 timeout=30
+```
+
+Short actions such as `step`, `jump` and `water-walk` return
+`movement_locked` and `movement_sent: false` when started without
+control. Choose a fresh direction or landing point after regaining it.
+
+In an isolated duel, Fear interrupted a 37-yard walk with `stuck=2`.
+Control changed from `revoked` to `pending` to `active`. The walk
+finished in 14.74 seconds, 1.23 yards from the intended point.
+The server and client final positions agreed within 0.001 yard.
+
 ## Walk through a local portal
 
 Re-export `travel-portals.json` to add local area triggers. Give the map

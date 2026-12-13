@@ -82,6 +82,11 @@ class MovementControl:
         self.allowed = None
         self.active = None
 
+    def suspended(self, world):
+        """Wait only for a known loss of control or a grant awaiting SetMover."""
+        return (self.guid is not None and self.active is None
+                and self.guid == (world.move_guid or world.char_guid))
+
     def snapshot(self, world):
         local = world.move_guid or world.char_guid
         if self.guid is None:

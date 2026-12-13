@@ -35,6 +35,52 @@ class GroundWalkTests(unittest.TestCase):
         w.play.pos_corrected += 1
         w.play.teleport_arrival = {"position": w.pos, "kind": "same_map", "map_id": w.map_id}
 
+    def test_control_loss_during_a_step_replans_from_the_server_position(self):
+        w = self.world
+        control = w.play.control.movement
+        now = [0.0]
+
+        def tick(dt):
+            now[0] += dt
+            if w.pump.call_count == 2:
+                control.update(w, w.char_guid, False)
+                w.pos = (1, 4, 0)
+            elif 3 <= w.pump.call_count <= 7:
+                self.assertEqual(w.move_forward.call_count, 2)
+                w.move_stop.assert_not_called()
+                w._observe_walk_area_triggers.assert_not_called()
+                if w.pump.call_count == 6:
+                    control.update(w, w.char_guid, True)
+                if w.pump.call_count == 7:
+                    control.update(w, w.char_guid)
+
+        w.pump.side_effect = tick
+        with patch.object(cli.time, "time", side_effect=lambda: now[0]):
+            result = self.walk("9,0,0 range=0 stuck=1 timeout=9")
+        self.assertEqual(result["status"], "arrived")
+        self.assertEqual(w.play.nav_path.call_count, 2)
+        self.assertEqual(w.play.nav_path.call_args.args[0], (1, 4, 0))
+        self.assertTrue(w.move_forward.call_args_list[2].kwargs["start"])
+        w.move_stop.assert_called_once()
+
+    def test_loss_of_control_timeout_never_sends_a_stop_or_changes_position(self):
+        w = self.world
+        w.play.control.movement.update(w, w.char_guid, False)
+        now = [0.0]
+        def tick(dt):
+            now[0] += dt
+
+        w.pump.side_effect = tick
+        with patch.object(cli.time, "time", side_effect=lambda: now[0]):
+            with self.assertRaises(cli.session.GameplayStopped) as caught:
+                self.walk("9,0,0 stuck=.1 timeout=1")
+        self.assertEqual(caught.exception.details["reason"], "movement-control-timeout dist=9.0")
+        self.assertAlmostEqual(now[0], 1.0)
+        w.play.nav_path.assert_not_called()
+        w.move_forward.assert_not_called()
+        w.move_stop.assert_not_called()
+        self.assertEqual(w.pos, (0, 0, 0))
+
     def test_teleport_stops_before_observing_new_floor_or_sending_old_movement(self):
         w = self.world
         w.pump.side_effect = lambda dt: self.teleport() if w.pump.call_count == 2 else None

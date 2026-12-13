@@ -37,6 +37,15 @@ class DirectionalStepTests(unittest.TestCase):
         self.assertEqual(self.w.emit.call_args.args, ("step_result",))
         return json.loads(self.w.emit.call_args.kwargs["data"])
 
+    def test_explicit_loss_of_control_refuses_steps_before_any_path_or_packet(self):
+        w = self.w
+        w.play.control.movement.update(w, w.char_guid, False)
+        result = self.step("left 4")
+        self.assertEqual(result["status"], "movement_locked")
+        self.assertFalse(result["movement_sent"])
+        w.send_packet.assert_not_called()
+        w.play.nav_path.assert_not_called()
+
     def test_four_directions_use_native_movement_and_preserve_facing(self):
         starts = {**step_packets.STARTS, "forward": (cli.MSG_MOVE_START_FORWARD, cli.MSE_START_FORWARD, 1)}
         for direction, x, y in (("left", -4, 0), ("right", 4, 0), ("forward", 0, 4), ("back", 0, -4)):

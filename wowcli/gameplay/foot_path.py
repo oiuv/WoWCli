@@ -40,6 +40,8 @@ def blocked(world):
         return "character_unavailable"
     if play.is_dead():
         return "dead"
+    if play.control.movement.suspended(world):
+        return "movement_locked"
     if play.rooted:
         return "rooted"
     if play.vehicle or world.on_transport or play.on_taxi() or play.flight.airborne:

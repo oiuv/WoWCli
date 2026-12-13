@@ -7402,7 +7402,8 @@ class PlayState:
 
     def stuck(self, verb, args, reason, quest=None):
         try:
-            self.w.move_stop()
+            if not self.control.movement.suspended(self.w):
+                self.w.move_stop()
         except Exception:                  # noqa: BLE001 - best effort before exiting
             pass
         log("STUCK verb=%s args=%s reason=%s pos=%s quest=%s"
@@ -8213,7 +8214,12 @@ class PlayState:
                     w.pump(roll_movement.HEARTBEAT)
                     continue
                 now = time.time()
-                server_driving = self.sync_driver_spline(now)
+                suspended = self.control.movement.suspended(w)
+                server_driving = self.sync_driver_spline(now) or suspended
+                if suspended:
+                    # Fear and confusion can move us away from the old route.
+                    # Preserve the command deadline but suspend the stuck timer.
+                    last_prog = now
                 if server_driving:
                     moving = False
                     path = None
@@ -8235,9 +8241,11 @@ class PlayState:
                 rem = self._path_remaining(w.pos, path, idx) if path else d
                 if rem < best - 0.5:
                     best, last_prog = rem, now
-                if now - t0 > timeout or now - last_prog > stuck_s:
-                    reason = "timeout" if now - t0 > timeout else "no-position-progress"
-                    if status == "nopath":
+                if now - t0 >= timeout or now - last_prog > stuck_s:
+                    reason = "timeout" if now - t0 >= timeout else "no-position-progress"
+                    if suspended:
+                        reason = "movement-control-timeout"
+                    elif status == "nopath":
                         reason = "path-not-found"
                     if fail == "return":
                         result = "stuck"
@@ -8366,7 +8374,8 @@ class PlayState:
                     o = math.atan2(path[idx][1] - y, path[idx][0] - x) % (2 * math.pi)
                 w.move_forward((x, y, z), o)
                 w.pump(dt)
-                if w.map_id == map_id and (not stop_on_transfer or self.teleport_arrival is arrival):
+                if (w.map_id == map_id and not self.control.movement.suspended(w)
+                        and (not stop_on_transfer or self.teleport_arrival is arrival)):
                     if defer_area_trigger is None:
                         triggered = w._observe_walk_area_triggers()
                     else:
@@ -8375,7 +8384,7 @@ class PlayState:
                         # Give a final-step trigger a chance to transfer us before reporting arrival.
                         w.pump(min(dt, max(0.0, timeout - (time.time() - t0))))
         finally:
-            if moving and w.map_id == map_id:
+            if moving and w.map_id == map_id and not self.control.movement.suspended(w):
                 w.move_stop()
                 w.emit("pos", x="%.1f" % w.pos[0], y="%.1f" % w.pos[1], z="%.1f" % w.pos[2])
 

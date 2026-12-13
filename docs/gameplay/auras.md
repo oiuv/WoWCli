@@ -97,7 +97,8 @@ login, where the realm can assign the player directly. Changes produce
 `wait-mover` waits for the original local mover to be active. Check
 `wait_mover` for `active`, `timed_out` or `mover_changed`. If a seat
 change switched the local mover, read `vehicle-state` before continuing.
-Waiting sends no movement requests.
+Waiting sends no movement requests. A [path walk](../travel.md#resume-walking-after-fear)
+can wait and replan on its own.
 
 On an isolated realm both characters received an active mover at login.
 In a duel, Fear (5782) applied aura 118699 and revoked the target's
