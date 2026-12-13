@@ -267,7 +267,7 @@ COMMAND_HELP = {
     "Battle pets": ["pet-lineup", "pet-equip SLOT PET_ID", "pet-training", "pet-train NPC_ENTRY",
                     "pet-heal", "pet-bandage [ITEM_GUID]", "pet-stable-heal NPC_ENTRY",
                     "pet-rename PET_ID NAME", "pet-favorite PET_ID on|off", "pet-abilities PET_ID",
-                    "pet-ability PET_ID ABILITY_ID", "pet-companion", "pet-summon PET_ID", "pet-dismiss",
+                    "pet-ability PET_ID ABILITY_ID", "pet-companion", "pet-inspect [NAME_OR_GUID]", "pet-summon PET_ID", "pet-dismiss",
                     "pet-learn-items", "pet-learn ITEM_GUID",
                     "pet-cages", "pet-cage PET_ID confirm=1", "pet-uncage ITEM_GUID",
                     "pet-release PET_ID confirm=1", "pet-battle-find [RADIUS] [entry=ID] [limit=N]",

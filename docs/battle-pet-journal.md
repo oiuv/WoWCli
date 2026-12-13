@@ -45,6 +45,33 @@ Species restrictions and ability choices come from the extracted 18414
 the realm's journal, companion object, or bag contents. A result of `unconfirmed` means the
 expected change could not be observed. Re-read the journal and bags before retrying.
 
+## Inspect a visible companion
+
+```text
+pet-inspect
+nearby 30 kind=player
+pet-inspect @target
+pet-inspect PLAYER_GUID
+```
+
+Use `pet-inspect` for your own summoned companion, or supply a visible
+player's name, GUID or unit reference. Choose the player who summoned
+the companion. A hunter's combat pet is a separate unit.
+
+`pet_inspect` reports the owner's GUID, the companion's world GUID,
+journal pet ID, creature entry and name, species, family and nickname.
+The species and family require local pet data. An empty nickname on a
+`confirmed` reply means the pet uses its default name. `not_observed`
+means there is no visible companion to query. `changed` means the owner
+or companion left view or changed during the query. Retry after the
+new summon appears. `unconfirmed` means no matching reply arrived.
+
+On an isolated realm, the owner and a nearby player both identified
+a Bombay Cat (species 40, creature 7385) with no nickname. The observer
+then saw `Moonshadow` and `月影` after two renames. Summoning it again
+changed its world GUID and preserved the nickname. After dismissal,
+the observer got `not_observed` without sending a name query.
+
 ## Protocol
 
 | Direction | Opcode | Payload |

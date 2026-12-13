@@ -74,6 +74,7 @@ from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
+from wowcli.gameplay.pets import companion as pet_companion
 from wowcli.gameplay import pvp_honor, pvp_record, raid_roster
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
@@ -339,6 +340,7 @@ OPCODE_NAMES = {
     0x1802: "SMSG_MOVE_SET_HOVER", 0x02D3: "SMSG_MOVE_UNSET_HOVER",
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
+    pet_companion.RESPONSE: "SMSG_BATTLE_PET_QUERY_NAME_RESPONSE",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
     calendar_packets.LOCKOUT_ADDED: "SMSG_CALENDAR_RAID_LOCKOUT_ADDED",
@@ -1054,6 +1056,7 @@ class WorldClient:
         self.void_storage = void_storage.VoidStorage()
         self.char_class = None
         self.battle_pet_journal_body = None
+        self.companion_names = pet_companion.Names()
         self.chat_lines = []
         self.npc_say_lines = []
         self.melee_log = []
@@ -1644,6 +1647,11 @@ class WorldClient:
                 self.hunter_care.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("hunter care decode failed for 0x%04X: %s" % (op, exc))
+        elif op == pet_companion.RESPONSE:
+            try:
+                self.companion_names.receive(ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("companion name decode failed: %s" % exc)
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:
@@ -4568,6 +4576,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         pet_care.execute(w, ByteReader, packed_guid, UF_PLAYER_FLAGS, UF_UNIT_NPC_FLAGS, verb, rest)
         return
 
+    if verb == "pet-inspect":
+        fields = (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY, UF_UNIT_BATTLE_PET_COMPANION_GUID)
+        session.emit_data(w, "pet_inspect", w.companion_names.inspect(w, fields, rest))
+        return
     if verb in pet_collection.COMMANDS:
         fields = (UF_UNIT_CRITTER, UF_UNIT_BATTLE_PET_COMPANION_GUID)
         pet_collection.execute(w, ByteReader, packed_guid, BitWriter, fields, verb, line)
@@ -6532,6 +6544,7 @@ UF_UNIT_CHARM = UF_OBJECT_END + 0x000
 UF_UNIT_SUMMON = UF_OBJECT_END + 0x002
 UF_UNIT_CRITTER = UF_OBJECT_END + 0x004
 UF_UNIT_CHARMED_BY = UF_OBJECT_END + 0x006
+UF_UNIT_SUMMONED_BY = UF_OBJECT_END + 0x008
 UF_UNIT_CREATED_BY = UF_OBJECT_END + 0x00A
 UF_UNIT_TARGET = UF_OBJECT_END + 0x00E
 UF_UNIT_BATTLE_PET_COMPANION_GUID = UF_OBJECT_END + 0x010
