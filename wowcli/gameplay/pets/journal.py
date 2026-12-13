@@ -3,6 +3,7 @@
 import json
 import struct
 
+from wowcli.gameplay.pets.capture import quality_name
 from wowcli.session import emit_data
 
 
@@ -137,7 +138,8 @@ def execute(w, reader, pack, verb, rest):
     elif verb == "pet-lineup":
         pets, slots = read(w, reader)
         emit_data(w, "pet_lineup", {
-            "pets": [dict(pet, pet_id=str(pet["pet_id"])) for pet in pets],
+            "pets": [dict(pet, pet_id=str(pet["pet_id"]), quality_name=quality_name(pet["quality"]))
+                     for pet in pets],
             "slots": [dict(slot, pet_id=str(slot["pet_id"])) for slot in slots],
         })
     else:
@@ -147,4 +149,4 @@ def execute(w, reader, pack, verb, rest):
             w.emit("battle_pet_slot", **slot)
         for pet in pets:
             pet["nickname"] = json.dumps(pet["nickname"], ensure_ascii=True)
-            w.emit("battle_pet", **pet)
+            w.emit("battle_pet", quality_name=quality_name(pet["quality"]), **pet)

@@ -1,6 +1,9 @@
+import json
 import struct
 import unittest
+from unittest.mock import Mock, patch
 
+from wowcli.gameplay.pets import journal
 from wowcli.gameplay.pets.journal import decode_journal
 from wowcli.cli import ByteReader
 
@@ -45,6 +48,18 @@ class BattlePetJournalTests(unittest.TestCase):
             {"slot": 2, "pet_id": 0, "unlocked": 0},
             {"slot": 3, "pet_id": 0, "unlocked": 0},
         ])
+
+    def test_quality_labels_preserve_journal_values_in_both_formats(self):
+        for command in ("pet-lineup", "pet-journal"):
+            world = Mock()
+            records = decode_journal(ByteReader(POPULATED_JOURNAL))
+            with patch.object(journal, "read", return_value=records):
+                journal.execute(world, ByteReader, None, command, [])
+            if command == "pet-lineup":
+                pets = json.loads(world.emit.call_args.kwargs["data"])["pets"]
+            else:
+                pets = [call.kwargs for call in world.emit.call_args_list if call.args == ("battle_pet",)]
+            self.assertEqual([(row["quality"], row["quality_name"]) for row in pets], [(3, "rare"), (0, "poor")])
 
     def test_rejects_truncated_journal(self):
         with self.assertRaises(struct.error):

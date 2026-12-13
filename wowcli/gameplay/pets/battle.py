@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay.pets import battle_moves, battle_view, round_log
+from wowcli.gameplay.pets import battle_moves, battle_view, capture, round_log
 from wowcli.gameplay.pets.battle_moves import REPLACE_FRONT, TRAP_READY
 from wowcli.session import emit_data
 
@@ -389,7 +389,8 @@ class WildBattle:
         for pet in pets:
             world.emit("pet_battle_entry", side="player" if pet["team"] == 0 else "wild",
                        slot=pet["index"] + 1, species=pet["species"], level=pet["level"],
-                       quality=pet["quality"], health=pet["health"], max_health=pet["max_health"],
+                       quality=pet["quality"], quality_name=capture.quality_name(pet["quality"]),
+                       health=pet["health"], max_health=pet["max_health"],
                        abilities=",".join(str(ability["id"]) for ability in pet["abilities"]))
         self._emit_state(world)
 

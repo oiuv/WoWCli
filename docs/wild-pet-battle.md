@@ -2,7 +2,8 @@
 
 WoWCli can walk to a visible wild pet, enter the battle, submit player actions, and read
 the server's round and final results. Wild battles use the ordinary player session and
-the account's existing Pet Journal loadout.
+the account's existing Pet Journal loadout. To check quality, weaken a target and
+verify a new journal entry, see [Catch a rare wild pet](gameplay/pet-capture.md).
 
 ## CLI steps
 
@@ -86,7 +87,8 @@ Reading the snapshot consumes no turn and sends no battle request.
   ability IDs, names if available, cooldowns and lockdowns. Check
   `must_replace`, `abilities_locked`, `swap_locked` and `trap_status`
   before acting. A forced replacement takes priority over a swap lock.
-  The player slots are 1–3 and the wild slots start at 4.
+  The player slots are 1–3 and the wild slots start at 4. Check
+  [trap health](gameplay/pet-capture.md#weaken-the-target) for the remaining damage needed.
 - `finished` includes the winner, capture count and each pet's final
   health, level and XP. Compare `level_before` and `xp_before` with
   `level` and `xp`. XP is progress in the current level. The final packet

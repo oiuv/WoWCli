@@ -91,6 +91,8 @@ species, packed breed and quality, and level. The confirmed new pet must match t
 - `battle_pet_slot` carries the one-based `slot`, `pet_id`, and `unlocked` (0 or 1).
 - `battle_pet` carries the pet ID, species, creature template, display ID, JSON-escaped nickname,
   level, quality, breed, flags, health, max health, power, speed, and XP.
+  Both the journal and `pet-lineup` include `quality_name`. For example,
+  [a rare pet](gameplay/pet-capture.md) has quality 3.
 
 - `pet_abilities` includes the pet's species, level, and slot choices. Skills show their [damage type](wild-pet-battle.md#check-damage-types) and base cooldown in turns. Each choice reports whether it is unlocked and selected.
 - `pet_companion` identifies the active pet and world object, or reports an empty or unconfirmed state.

@@ -93,6 +93,38 @@ class PetBattleViewTests(unittest.TestCase):
         self.assertEqual(log.rounds[0]["round"], 4)
         self.world.send_packet.assert_not_called()
 
+    def test_trap_threshold_and_nonlethal_damage_follow_the_wild_front(self):
+        self.game.trap = 4
+        self.game.pets[3].update(health=95, max_health=215, quality=3)
+        first = battle_view.snapshot(self.world)
+        self.assertEqual(first["trap_health"], {"slot": 4, "threshold": 75, "damage_needed": 20,
+                                                "max_nonlethal_damage": 94})
+        self.assertEqual(first["pets"][1]["quality_name"], "rare")
+        self.game.pets[3]["health"] = 75
+        row = battle_view.snapshot(self.world)
+        self.assertEqual(row["trap_health"]["damage_needed"], 0)
+        self.assertFalse(row["trap_ready"])
+        self.assertNotIn("pet-battle-catch", row["commands"])
+        self.game.trap = 1
+        self.game.pets[4] = dict(self.game.pets[3], index=4, health=1, max_health=154)
+        self.game.fronts[1] = 4
+        row = battle_view.snapshot(self.world)
+        self.assertEqual(row["trap_health"], {"slot": 5, "threshold": 53, "damage_needed": 0,
+                                             "max_nonlethal_damage": 0})
+        self.assertIn("pet-battle-catch", row["commands"])
+
+    def test_capture_limits_and_unknown_quality(self):
+        self.game.pets[3]["quality"] = 77
+        for status in (0, 3, 5, 6, 7, 8, 999):
+            self.game.trap = status
+            row = battle_view.snapshot(self.world)
+            self.assertIsNone(row["trap_health"])
+            self.assertIsNone(row["pets"][1]["quality_name"])
+            self.assertNotIn("pet-battle-catch", row["commands"])
+        self.game.trap = 4
+        self.game.pets[3]["health"] = 0
+        self.assertIsNone(battle_view.snapshot(self.world)["trap_health"])
+
     def test_repeated_reads_and_input_restrictions(self):
         self.game.flags = 12
         self.game.trap = 4
@@ -175,6 +207,7 @@ class PetBattleViewTests(unittest.TestCase):
         row = battle_view.snapshot(self.world)
         self.assertEqual((row["status"], row["winner"], row["captured"]), ("finished", "player", 1))
         self.assertTrue(row["pets"][1]["captured"])
+        self.assertEqual(row["pets"][1]["quality_name"], "uncommon")
         pet = row["pets"][0]
         self.assertEqual((pet["level_before"], pet["level"], pet["health"], pet["xp"]), (1, 2, 190, 7))
         self.assertTrue(pet["participated"])

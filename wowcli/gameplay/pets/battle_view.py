@@ -1,9 +1,9 @@
 """Read-only views of a build 18414 wild pet encounter."""
 
-from wowcli.gameplay.pets import battle_effects, battle_moves, families
+from wowcli.gameplay.pets import battle_effects, battle_moves, capture, families
 
 TRAP_STATUS = {
-    0: "disabled", 1: "ready", 3: "dead_pet", 4: "health_too_high",
+    0: "disabled", 1: "ready", 3: "dead_pet", capture.HEALTH_TOO_HIGH: "health_too_high",
     5: "collection_limit", 6: "not_capturable", 7: "npc_pet", 8: "already_trapped",
 }
 
@@ -11,7 +11,8 @@ TRAP_STATUS = {
 def _identity(pet):
     return {"side": "wild" if pet["team"] else "player", "slot": pet["index"] + 1,
             "pet_id": str(pet["pet_id"]) if pet["pet_id"] else None,
-            "species": pet["species"], "quality": pet["quality"]}
+            "species": pet["species"], "quality": pet["quality"],
+            "quality_name": capture.quality_name(pet["quality"])}
 
 
 def snapshot(world):
@@ -36,8 +37,8 @@ def snapshot(world):
             "swap_locked": bool(game.flags & battle_moves.LOCK_SWAP),
             "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),
             "trap_code": game.trap, "trap_status": TRAP_STATUS.get(game.trap, "unknown"),
-            "trap_ready": game.trap == battle_moves.TRAP_READY, "pets": pets,
-            "commands": battle_moves.commands(game, world)}
+            "trap_ready": game.trap == battle_moves.TRAP_READY, "trap_health": capture.trap_health(game),
+            "pets": pets, "commands": battle_moves.commands(game, world)}
 
 
 def final_header(reader):
