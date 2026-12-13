@@ -1,5 +1,6 @@
 """Build 18414 aura prerequisites, checked against the last visible unit updates."""
 
+import math
 import struct
 import time
 
@@ -130,3 +131,47 @@ def form_requirements(world, spell):
             return dict(result, status="unknown")
         return dict(result, status="unmet", reason="requires_stealth")
     return dict(result, status="met")
+
+
+# SpellMgr sets these positioning checks independently of the facing flag.
+_BEHIND = {53, 5221, 6785, 21987, 58563}
+_IN_FRONT = {12540, 13579, 24698, 28456, 29425, 34940, 36862, 38863, 52743}
+_DEATHWING_LIMBS = {56471, 56168, 56846, 56167}
+
+
+def facing_requirements(world, spell, target, pos):
+    """Compare the caster and target's horizontal half-circles without turning."""
+    relative = None
+    if spell in _BEHIND and target.entry not in _DEATHWING_LIMBS:
+        relative = "behind"
+    elif spell in _IN_FRONT:
+        relative = "front"
+    try:
+        slots = world.play.combat.auras.get(world.char_guid, {})
+        must_face, exception = world.client_catalog.spell_facing(spell, _active(slots, 138106))
+    except (OSError, ValueError, struct.error):
+        return {"status": "unavailable"}
+    result = {"must_face_target": must_face, "required_position": relative}
+    if exception:
+        result["override_aura_id"] = exception
+    if not pos or not world.pos:
+        return dict(result, status="unknown")
+    dx, dy = pos[0] - world.pos[0], pos[1] - world.pos[1]
+    if not (dx or dy) or not all(map(math.isfinite, (dx, dy, world.orientation))):
+        return dict(result, status="unknown")
+
+    turn = math.remainder(math.atan2(dy, dx) - world.orientation, math.tau)
+    result.update(turn_radians=round(turn, 5), facing_target=abs(turn) <= math.pi / 2)
+    heading = getattr(target.spline, "heading_at", None)
+    angle = heading(time.time(), target.o) if heading else getattr(target.spline, "o", target.o)
+    if angle is not None and math.isfinite(angle):
+        other = math.remainder(math.atan2(-dy, -dx) - angle, math.tau)
+        result["target_facing_caster"] = abs(other) <= math.pi / 2
+    if relative:
+        if "target_facing_caster" not in result:
+            return dict(result, status="unknown")
+        if result["target_facing_caster"] != (relative == "front"):
+            return dict(result, status="unmet", reason="NOT_BEHIND" if relative == "behind" else "NOT_INFRONT")
+    if must_face and not result["facing_target"]:
+        return dict(result, status="unmet", reason="UNIT_NOT_INFRONT")
+    return dict(result, status="met" if relative or must_face or exception else "none")

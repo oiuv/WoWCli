@@ -45,6 +45,34 @@ failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
 base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
+## Check facing and position
+
+```text
+spell-info 3044 @focus
+face-target @focus
+spell-info 3044 @focus
+cast-confirm 3044 @focus
+```
+
+Check `target.facing` alongside the range. The query leaves the character
+in place. `turn_radians` is the shortest signed turn toward the target.
+Positive turns are counterclockwise viewed from above. The facing estimate
+uses the two horizontal half-circles and the latest movement information.
+When positions coincide, the direction is unknown. A self check skips it.
+
+| Reason | What to do |
+| --- | --- |
+| `UNIT_NOT_INFRONT` | Turn toward the target. Check `must_face_target` and `facing_target`. |
+| `NOT_BEHIND` | Move behind the target, then face it. Check `required_position` and `target_facing_caster`. |
+| `NOT_INFRONT` | Move into the target's front half-circle. |
+
+`SpellCastingRequirements.dbc` describes the usual facing check.
+Some skills have additional realm rules. Treat moving targets as estimates.
+On an isolated realm, Arcane Shot at 16 yards failed with
+`UNIT_NOT_INFRONT` and hit after turning. Backstab failed with `NOT_BEHIND`
+even while facing the dummy. Crossing to the other side and turning
+back allowed Backstab to hit.
+
 ## Check aura requirements
 
 Use `spell-info 111240 @target` to check Dispatch. Read

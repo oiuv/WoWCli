@@ -1,4 +1,5 @@
 import json
+import math
 import struct
 import unittest
 from tempfile import TemporaryDirectory
@@ -74,6 +75,55 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["override"]["target"]["status"], "unknown")
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
+
+    def facing_rules(self, spell=19750, flags=1):
+        self.data["spell"] = table(25, {0: spell, 12: 7, 14: 9, 24: 101}), "Spell.dbc"
+        self.data["spell-casting-requirements"] = table(7, {0: 7, 1: flags}), "requirements.dbc"
+        self.other.pos = (2, 0, 0)
+
+    def test_horizontal_facing_is_independent_of_range(self):
+        self.facing_rules()
+        self.world.orientation = math.pi
+        result = self.read()["target"]
+        self.assertEqual(result["status"], "in_range")
+        self.assertEqual(result["facing"]["reason"], "UNIT_NOT_INFRONT")
+        self.world.orientation = math.tau - .4
+        self.assertEqual(self.read()["target"]["facing"]["turn_radians"], .4)
+        self.world.orientation = math.pi / 2
+        self.assertTrue(self.read()["target"]["facing"]["facing_target"])
+        self.other.pos = (0, 0, 2)
+        self.assertEqual(self.read()["target"]["facing"]["status"], "unknown")
+        self.world.send_packet.assert_not_called()
+
+    def test_target_facing_and_position_rules_are_separate(self):
+        self.facing_rules(53)
+        self.other.o = math.pi
+        check = self.read("53 @focus")["target"]["facing"]
+        self.assertEqual((check["required_position"], check["reason"]), ("behind", "NOT_BEHIND"))
+        self.other.o = 0
+        self.assertEqual(self.read("53 @focus")["target"]["facing"]["status"], "met")
+        self.facing_rules(12540)
+        self.assertEqual(self.read("12540 @focus")["target"]["facing"]["reason"], "NOT_INFRONT")
+        self.other.spline = Mock()
+        self.other.spline.pos_at.return_value = (2, 0, 0)
+        self.other.spline.heading_at.return_value = math.pi
+        self.assertEqual(self.read("12540 @focus")["target"]["facing"]["status"], "met")
+
+    def test_cloak_and_dagger_only_exempts_the_matching_rogue_skills(self):
+        self.facing_rules(1833)
+        self.world.orientation = math.pi
+        self.world.play.combat.auras[self.world.char_guid] = {0: (0, {"spell_id": 138106})}
+        for mask, expected in ((0x400, "met"), (1, "unmet")):
+            self.data["spell-class-options"] = table(7, {0: 9, 2: mask, 6: 8}), "options.dbc"
+            check = self.read("1833 @focus")["target"]["facing"]
+            self.assertEqual(check["status"], expected)
+            self.assertEqual("override_aura_id" in check, mask == 0x400)
+
+    def test_optional_facing_table_and_ordinary_spells(self):
+        self.facing_rules(flags=0)
+        self.assertEqual(self.read()["target"]["facing"]["status"], "none")
+        del self.data["spell-casting-requirements"]
+        self.assertEqual(self.read()["target"]["facing"]["status"], "unavailable")
 
     def form_rules(self, allowed=0, excluded=0, attr=0, attr2=0, current=0, flags=1):
         self.data["spell"] = table(25, {0: 19750, 20: 7, 24: 101}), "Spell.dbc"

@@ -69,6 +69,7 @@ LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
+    "spell-casting-requirements": "SpellCastingRequirements.dbc",
     "spell-shapeshift": "SpellShapeshift.dbc",
     "shapeshift-forms": "SpellShapeshiftForm.dbc",
     "spell-aura-restrictions": "SpellAuraRestrictions.dbc",
@@ -1285,6 +1286,25 @@ class ClientCatalog:
         # SPELL_EFFECT_INTERRUPT_CAST, base difficulty only.
         return frozenset(effects.number(row, 27) for row in effects.records.values()
                          if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
+
+    def spell_facing(self, spell_id, cloak_and_dagger=False):
+        spells, _ = self._table("spell")
+        row = spells.records.get(spell_id)
+        if spells.fields != 25 or row is None:
+            raise ValueError("missing build 18414 Spell.dbc row")
+        key = spells.number(row, 12)
+        needs_facing = spell_id == 2812  # Denounce is set explicitly by SpellMgr.
+        if key:
+            table, _ = self._table("spell-casting-requirements")
+            entry = table.records.get(key)
+            if table.fields != 7 or entry is None:
+                raise ValueError("missing build 18414 SpellCastingRequirements row")
+            needs_facing |= bool(table.number(entry, 1) & 1)
+        if needs_facing and cloak_and_dagger:
+            family = self._spell_family(spells, row)
+            if family and family[0] == 8 and family[1] & 0x700:
+                return False, 138106
+        return needs_facing, None
 
     def spell_form_limits(self, spell_id):
         spells, _ = self._table("spell")
