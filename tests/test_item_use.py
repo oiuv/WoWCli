@@ -22,6 +22,89 @@ class ItemUseTests(unittest.TestCase):
                                                                item_use_cooldown=lambda *_: None))
         return world
 
+    def entry_world(self):
+        world = self.build_world()
+        p = world.play
+        p.find_item = Mock(return_value=(255, 28, ITEM_GUID))
+        p.char_class = 1
+        p.vehicle = False
+        p.is_dead = Mock(return_value=False)
+        p.stuck = Mock(side_effect=RuntimeError("command stopped"))
+        p.quest_state_str = Mock(return_value="-")
+        p.ok, p.use_item_target, p.face, p.walk_to = Mock(), Mock(), Mock(), Mock()
+        p.used_targets = {}
+        p.goto_object = Mock(return_value=SimpleNamespace(guid=516, position=lambda: (1., 2., 3.)))
+        return world
+
+    def test_entry_reports_inventory_rejection_before_stopping_or_continuing(self):
+        for on_error in ("", " fail=ok"):
+            world = self.entry_world()
+
+            def wait(check, _timeout):
+                world.inventory_failure = (39, (ITEM_GUID, 0))
+                self.assertTrue(check())
+
+            world.play._wait = wait
+            if on_error:
+                run_verb(world, None, "use-item 117 self" + on_error, strict=True)
+                world.play.stuck.assert_not_called()
+            else:
+                with self.assertRaisesRegex(RuntimeError, "command stopped"):
+                    run_verb(world, None, "use-item 117 self", strict=True)
+                self.assertEqual(world.play.stuck.call_args.args[2], "inventory-error=39(item_unavailable)")
+            result = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual((result["status"], result["inventory_error"], result["requested_target_guid"]),
+                             ("rejected", 39, "71"))
+
+    def test_entry_approach_reuses_the_matched_cast_and_ignores_other_failure_sequences(self):
+        for args, target, dest in (("on=npc:10556", 516, None), ("at=go:123 lift=1", None, (1., 2., 4.)),
+                                   ("at=4,5,6", None, (4., 5., 6.)), ("@target", 0x0700000000000204, None)):
+            world = self.entry_world()
+            world.resolve_target = int
+            guid = 0x0700000000000204
+            world.play.objs[71] = SimpleNamespace(guid=71, kind="player", u64=lambda _: guid)
+            world.play.objs[guid] = SimpleNamespace(guid=guid, kind="unit", position=lambda: (1., 2., 3.))
+
+            def wait(check, timeout):
+                self.assertEqual(timeout, 5)
+                world.casts.receive_failure(struct.pack("<IIB", 138162, 13, 0))
+                self.assertFalse(check())
+                world.casts.match_success(71, {"spell_id": 19938, "cast_sequence": 2, "caster_guid": "71",
+                                               "cast_source_guid": str(ITEM_GUID)})
+                self.assertTrue(check())
+
+            world.play._wait = wait
+            run_verb(world, None, "use-item 117 wait=5 " + args, strict=True)
+            world.play.use_item_target.assert_called_once_with(255, 28, ITEM_GUID, target_guid=target,
+                                                                dest=dest, sequence=2)
+            result = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual((result["status"], result["spell_id"]), ("executed", 19938))
+            self.assertEqual(world.play.used_targets, {})
+
+    def test_bag_and_slot_remain_a_direct_request(self):
+        world = self.entry_world()
+        run_verb(world, None, "use-item 255 28", strict=True)
+        world.use_item.assert_called_once_with(255, 28, ITEM_GUID)
+        world.play.find_item.assert_not_called()
+
+    def test_only_a_matched_bad_target_excludes_the_spawn(self):
+        for reason in (13, 70):
+            world = self.entry_world()
+            world.play._wait = lambda *_: world.casts.receive_failure(struct.pack("<IIB", 19938, reason, 2))
+            run_verb(world, None, "use-item 117 on=10556 fail=ok", strict=True)
+            failed = world.play.used_targets.get(("use-item-failed", 10556), set())
+            self.assertEqual(failed, {516} if reason == 13 else set())
+
+    def test_ambiguous_item_target_and_invalid_wait_do_not_move_or_use(self):
+        for args in ("self on=12", "on=12 at=1,2,3", "wait=nan", "wait=0", "at=nan,2,3"):
+            world = self.entry_world()
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                run_verb(world, None, "use-item 117 " + args, strict=True)
+            world.play.goto_object.assert_not_called()
+            world.play.walk_to.assert_not_called()
+            world.play.use_item_target.assert_not_called()
+            world.use_item.assert_not_called()
+
     def test_item_match_uses_its_own_source_guid_and_sequence(self):
         world = self.build_world()
 

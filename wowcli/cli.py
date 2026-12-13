@@ -9400,7 +9400,8 @@ def run_play_verb(w, args_cli, verb, rest):
     pos, kv = _kv_split(rest)
     if verb == "accept" and len(pos) < 2:
         return False
-    if verb == "use-item" and len(pos) >= 2 and _is_int(pos[0]) and _is_int(pos[1]):
+    # A full unit GUID, including an expanded @target, cannot be a bag slot.
+    if verb == "use-item" and len(pos) >= 2 and _is_int(pos[0]) and _is_int(pos[1]) and int(pos[1]) <= 0xFFFFFFFF:
         return False
     if verb == "spellclick" and (not pos or not _is_int(pos[0]) or int(pos[0]) > 0xFFFFFFFF):
         return False
@@ -9472,8 +9473,7 @@ def run_play_verb(w, args_cli, verb, rest):
         ps._ensure_hunter_pet(verb)
     if (ps.char_class == 3 and not ps.is_dead() and verb in ("use-item", "use-go", "talk", "accept", "accept-go", "turnin",
             "turnin-go", "equip", "spellclick", "collect", "goto-path", "goto-npc", "goto-go")):
-        # a hunter's Auto Shot keeps repeating at a dead target: every tick fails BAD_TARGETS (13) and the flood both
-        # swamps the log and is read as the failure of the next cast (use-item cast-failed=13)
+        # Stop Auto Shot when switching interactions so a dead target does not flood the log.
         try:
             w.cancel_auto_repeat()
         except OSError:
@@ -9846,61 +9846,7 @@ def run_play_verb(w, args_cli, verb, rest):
         ps.ok(verb, args, "guid=%d looted=%d quest=%s changed=%d" % (
             go.guid, n, ps.quest_state_str(quest), int(before != (ps.quest_state_str(quest), len(ps.inventory())))))
     elif verb == "use-item":
-        # use-item ITEM_ENTRY [on=ENTRY|at=x,y,z|self] [range=R] [quest=Q]
-        item = int(pos[0])
-        found = ps.find_item(item)
-        if not found:
-            ps.stuck(verb, args, "item-not-in-bags item=%d" % item, quest)
-        bag, slot, iguid = found
-        target, dest = None, None
-        if "on" in kv:
-            on = kv["on"]
-            kinds = ("go",) if on.startswith("go:") else ("unit",) if on.startswith("npc:") else ("unit", "go")
-            on_entry = int(on.split(":", 1)[1]) if ":" in on else int(on)
-            bad_key = ("use-item-failed", on_entry)
-            bad = ps.used_targets.setdefault(bad_key, set())
-            ps.gone_ok = kv.get("fail", "stuck") == "ok"
-            try:
-                o = ps.goto_object(verb, args, on_entry, kinds, float(kv.get("range", 5.0)), timeout,
-                                   stuck_s, quest=quest,
-                                   fresh_key=None if kv.get("fresh", "1") == "0" else (verb, on_entry),
-                                   # dead=1: the item is used on a corpse (25123 Blastshadow's Soulstone 73702 on his body)
-                                   pred=lambda x: (x.kind == "go" or (x.alive() != (kv.get("dead", "0") == "1")))
-                                   and x.guid not in bad
-                                   and ("maxdz" not in kv or (x.position() and w.pos
-                                                             and abs(x.position()[2] - w.pos[2]) <= float(kv["maxdz"]))))
-            finally:
-                ps.gone_ok = False
-            if o is None:
-                ps.ok(verb, args, "target-gone")
-                return True
-            target = o.guid
-            ps.face(o.position())
-        elif "at" in kv and kv["at"].split(":", 1)[0] in ("go", "npc"):
-            # at=go:ENTRY / at=npc:ENTRY: a ground-targeted item thrown at the nearest such object (fresh by default)
-            kind_, ent_ = kv["at"].split(":", 1)
-            o = ps.goto_object(verb, args, int(ent_), ("go",) if kind_ == "go" else ("unit",), float(kv.get("range", 5.0)),
-                               timeout, stuck_s, quest=quest,
-                               fresh_key=None if kv.get("fresh", "1") == "0" else (verb, "at", int(ent_)))
-            p_ = o.position()
-            # aim a little above the object's origin: a rock/deposit model blocks the line of sight to its own base
-            dest = (p_[0], p_[1], p_[2] + float(kv.get("lift", 2.0)))
-            ps.face(dest)
-        elif "at" in kv:
-            dest = _xyz(kv["at"])
-            ps.walk_to(lambda: dest, float(kv.get("range", 5.0)), verb, args, timeout=timeout, stuck_s=stuck_s, quest=quest)
-        elif "self" in pos[1:] or "self" in kv:
-            target = w.char_guid
-        t0 = time.time()
-        ps.use_item_target(bag, slot, iguid, target, dest)
-        w.pump(1.5)
-        fails = [(s, r) for t, s, r in ps.cast_fail if t >= t0]
-        if fails and "on" in kv and target:
-            ps.used_targets.setdefault(("use-item-failed", on_entry), set()).add(target)   # never pick it again
-        if fails and kv.get("fail", "stuck") != "ok":
-            ps.stuck(verb, args, "cast-failed result=%d(%s)" % (fails[-1][1], SPELL_FAILED_NAMES.get(fails[-1][1], "?")), quest)
-        ps.ok(verb, args, "bag=%d slot=%d quest=%s%s" % (bag, slot, ps.quest_state_str(quest),
-              (" cast-failed=%d" % fails[-1][1]) if fails else ""))
+        item_use.use_carried(w, args, pos, kv, timeout, stuck_s, quest)
     elif verb == "spellclick":
         # spellclick ENTRY [range=R] [vehicle=1] [optional=1]  (optional=1: nothing to click in view is OK, e.g. fires that
         # only exist in one phase of a fight)

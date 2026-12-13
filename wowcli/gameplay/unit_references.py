@@ -21,7 +21,7 @@ COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state
             "pet-attack-confirm": 0, "pet-move": 0,
             "follow-member": 0, "profession-inspect": 0, "pet-inspect": 0, "attack": 0, "attack-confirm": 0, "attack-state": 0,
             "auto-repeat-state": 0, "cast": 1, "cast-confirm": 1, "pet-cast-confirm": 1, "action-cast": 1,
-            "use-item-confirm": 2, "quest-use": 1,
+            "use-item": 1, "use-item-confirm": 2, "quest-use": 1,
             "interrupt": 1, "spell-info": 1, "rotation-preview": 0, "threat": 0, "combat-log": 0, "auras": 0, "dispel": 1}
 
 

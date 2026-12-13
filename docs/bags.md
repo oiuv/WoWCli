@@ -85,6 +85,29 @@ target yourself, `on=npc:ENTRY` for a creature, `on=go:ENTRY` for an object,
 or `at=X,Y,Z` for a point on the ground. With `on=ENTRY`, both creatures
 and objects can match. The default approach range is five yards.
 
+For an exact target in view, pass a name, full GUID or reference such as
+`@target`, `@focus` or `@party1`. Face the target first when required.
+Only the entry and coordinate selectors (`on=` and `at=`) walk into range.
+
+```text
+face-target @target
+use-item 17202 @target wait=4
+use-item 16114 on=npc:10556 range=3 quest=25134 wait=5
+```
+
+The entry form emits `item_use_result`. Check its `status` even if the
+command finishes normally. `wait` sets the response window in seconds
+(default 1.5). Increase it for long casts. A timeout leaves the outcome
+unconfirmed. A matched refusal or a confirmed cooldown stops the step
+unless you supply `fail=ok`. That option keeps the result visible to the
+script. A failure on another cast sequence does not stop this command.
+
+On the local realm, item 22218 produced inventory error 39 and no
+consumption. A Snowball cast first returned `UNIT_NOT_INFRONT`. After
+turning, both the target and focus requests hit the intended player and
+used one Snowball each. For quest 25134 the item failed on the character
+with `BAD_TARGETS` and raised the wake-up count to 2/4 on a sleeping peon.
+
 Use `use-item BAG SLOT` for a specific slot. Choose the confirmation
 command below if a script depends on knowing the outcome.
 

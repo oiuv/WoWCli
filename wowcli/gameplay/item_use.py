@@ -104,3 +104,87 @@ def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_gu
     summary = inventory.describe_item(world, guid, entry, initial_count)
     return dict(result, item_id=entry, item_guid=str(guid), name=summary["name"], bag=bag, slot=slot,
                 equipped=equipped, cast_sequence=sequence, consumed=consumed, remaining_in_bags=remaining)
+
+
+def _approach(world, args, options, timeout, stuck, quest):
+    """Approach one spawn by entry, either as a direct target or a ground marker."""
+    play = world.play
+    ground = "at" in options
+    spec = options["at" if ground else "on"]
+    kind, _, entry = spec.rpartition(":")
+    kinds = {"go": ("go",), "npc": ("unit",), "": ("unit", "go")}
+    if kind not in kinds:
+        raise ValueError("expected an entry, npc:ENTRY or go:ENTRY")
+    entry = int(entry)
+    key = ("use-item", "at", entry) if ground else ("use-item", entry)
+    failed = play.used_targets.get(("use-item-failed", entry), set())
+    dead = options.get("dead") == "1"
+    max_dz = float(options["maxdz"]) if "maxdz" in options else None
+
+    def eligible(obj):
+        if obj.guid in failed or (obj.kind != "go" and obj.alive() == dead):
+            return False
+        return max_dz is None or (obj.position() and world.pos and abs(obj.position()[2] - world.pos[2]) <= max_dz)
+
+    play.gone_ok = not ground and options.get("fail") == "ok"
+    try:
+        obj = play.goto_object("use-item", args, entry, kinds[kind], float(options.get("range", 5.0)),
+                               timeout, stuck, quest=quest, pred=None if ground else eligible,
+                               fresh_key=None if options.get("fresh") == "0" else key)
+    finally:
+        play.gone_ok = False
+    if obj is None:
+        return None, None
+    if not ground:
+        play.face(obj.position())
+        return obj.guid, None
+    # Aim above a deposit's origin so its own model does not block line of sight.
+    x, y, z = obj.position()
+    dest = (x, y, z + float(options.get("lift", 2.0)))
+    play.face(dest)
+    return None, dest
+
+
+def _failure(result):
+    if result["status"] == "cooldown":
+        return "item-cooldown"
+    if result["status"] != "rejected":
+        return None
+    if "inventory_error" in result:
+        return "inventory-error=%d(%s)" % (result["inventory_error"], result["inventory_reason"])
+    return "cast-failed result=%d(%s)" % (result["reason"], result["reason_name"])
+
+
+def use_carried(world, args, positional, options, timeout, stuck, quest):
+    """Use a carried item by entry with optional approach and a matched response."""
+    play = world.play
+    if not positional or len(positional) - 1 + len(options.keys() & {"on", "at", "self"}) > 1:
+        raise ValueError("usage: use-item ITEM_ENTRY [TARGET|self|on=ENTRY|at=X,Y,Z] [wait=SECONDS]")
+    entry = int(positional[0])
+    wait = float(options.get("wait", 1.5))
+    if not math.isfinite(wait) or wait <= 0:
+        raise ValueError("item wait must be finite and positive")
+    found = play.find_item(entry)
+    if not found:
+        play.stuck("use-item", args, f"item-not-in-bags item={entry}", quest)
+    bag, slot, guid = found
+    if "on" in options or options.get("at", "").startswith(("go:", "npc:")):
+        target, dest = _approach(world, args, options, timeout, stuck, quest)
+        if target is None and dest is None:
+            play.ok("use-item", args, "target-gone")
+            return
+    else:
+        token = "self" if "self" in options else positional[1] if len(positional) == 2 else None
+        target, dest = resolve_use(world, token, options.get("at"))
+        if dest:
+            play.walk_to(lambda: dest, float(options.get("range", 5.0)), "use-item", args,
+                         timeout=timeout, stuck_s=stuck, quest=quest)
+    result = confirm(world, bag, slot, guid, entry, timeout=wait, target_guid=target, dest=dest)
+    emit_data(world, "item_use_result", result)
+    failure = _failure(result)
+    if failure and "on" in options and result.get("reason_name") == "BAD_TARGETS":
+        on_entry = int(options["on"].rpartition(":")[2])
+        play.used_targets.setdefault(("use-item-failed", on_entry), set()).add(target)
+    if failure and options.get("fail") != "ok":
+        play.stuck("use-item", args, failure, quest)
+    play.ok("use-item", args, f"bag={bag} slot={slot} quest={play.quest_state_str(quest)} status={result['status']}")
