@@ -13,6 +13,7 @@ class AutomaticKillTests(unittest.TestCase):
         self.world.send_packet = Mock()
         self.world.move_stop = Mock()
         self.world.map_id, self.world.pos = 1, (12., 32., 7.)
+        self.world.quest_discovery.quest = Mock(return_value=None)
         self.play = self.world.play
         self.play.is_dead = Mock(return_value=False)
         self.play._ensure_hunter_pet = Mock()
@@ -74,6 +75,60 @@ class AutomaticKillTests(unittest.TestCase):
         self.assertEqual((r["kills"], r["confirmed_deaths"], r["quest_only_credits"]), (1, 0, 1))
         self.assertEqual(r["quest_credit"], {"count": 6, "required": 6})
         self.assertIsNone(r["killer_guid"])
+
+    def active_quest(self, *, count=6, kind=0, storage=2):
+        self.play.quest_log.return_value = {71: {"state": 0, "counts": [0, 1, count]}}
+        step = {"id": 87, "object": 3098, "type": kind, "storage": storage, "amount": 6}
+        self.world.quest_discovery.quest.return_value = {"found": True, "objectives": [
+            {"id": 86, "type": 1, "storage": 0, "amount": 1, "object": 123}, step]}
+
+    def test_resumed_quest_uses_storage_slot_before_combat_or_leaving_a_vehicle(self):
+        self.active_quest()
+        self.play.vehicle, self.play.vehicle_guid = True, 11
+        row = self.run_kill("quest=71")
+        self.assertEqual((row["reason"], row["kills"], row["quest_status"]), ("quest_credit", 0, "incomplete"))
+        self.assertEqual((row["objective_id"], row["credit_source"]), (87, "quest_log"))
+        self.assertEqual(row["quest_credit"], {"count": 6, "required": 6})
+        self.world.send_packet.assert_not_called()
+        self.play.fight.assert_not_called()
+        self.assertEqual(self.run_kill("quest=71 guid=7")["status"], "goal_met")
+        self.play._ensure_hunter_pet.assert_not_called()
+
+    def test_progress_uses_last_field_update_and_one_quest_query(self):
+        self.active_quest(count=4)
+
+        def fight(*args, **kwargs):
+            self.play.quest_log.return_value[71]["counts"][2] += 1
+            return "dead"
+
+        self.play.fight.side_effect = fight
+        result = self.run_kill("quest=71")
+        self.assertEqual((result["kills"], result["credit_source"]), (2, "quest_log"))
+        self.world.quest_discovery.quest.assert_called_once_with(self.world, 71)
+
+    def test_newer_credit_packet_can_precede_log_update(self):
+        self.active_quest(count=5)
+        self.play.quest_credit[(71, 3098)] = (6, 6)
+        r = self.run_kill("quest=71")
+        self.assertEqual((r["reason"], r["credit_source"], r["kills"]), ("quest_credit", "quest_credit", 0))
+
+    def test_item_of_same_number_and_an_invalid_slot_do_not_satisfy_kill(self):
+        self.active_quest(kind=1)
+        self.play.quest_credit[(71, 3098)] = (6, 6)
+        row = self.run_kill("quest=71 count=1")
+        self.assertEqual((row["kills"], row["quest_credit"], row["objective_id"]), (1, None, None))
+        self.play.quest_credit.clear()
+        self.active_quest(storage=-1)
+        row = self.run_kill("quest=71 count=1")
+        self.assertEqual((row["kills"], row["quest_credit"]), (1, None))
+
+    def test_quest_query_shares_the_combat_budget(self):
+        self.active_quest()
+        self.world.quest_discovery.quest.side_effect = cli.session.ActionDeadlineExceeded
+        r = self.run_kill("quest=71 timeout=.1", stopped=True)
+        self.assertEqual((r["status"], r["kills"]), ("timed_out", 0))
+        self.world.quest_discovery.quest.assert_called_once()
+        self.play.fight.assert_not_called()
 
     def test_defending_against_another_entry_does_not_count(self):
         attacker = self.unit(12, 3102)

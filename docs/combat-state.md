@@ -1774,6 +1774,21 @@ does not increase the count. The last counted target has a
 `last_target_guid` and `last_outcome`. Its `killer_guid` is present only
 when a fresh kill event identified the killer during that fight.
 
+When resuming a quest after login, use `kill ENTRY quest=Q`. The client
+queries the quest definition if needed, then reads the storage slot
+of the matching creature objective. `objective_id` identifies the step.
+`credit_source` is `quest_log` for restored counters or `quest_credit`
+when a newer notification leads the log. `quest_credit.count` and
+`quest_credit.required` refer to the quest across sessions. A missing
+or ambiguous objective leaves the log estimate unavailable. An item
+with the same numeric ID cannot provide a creature counter.
+
+For quest 25132 on the isolated realm a hunter reached 7/7 on
+objective 265588 while item 4859 was still 0/1. After a fresh login,
+`kill 3102 quest=25132` read 7/7 from the log and stopped at zero
+new kills. The same command with a visible unit GUID also stopped
+without starting combat. The quest remained incomplete.
+
 On interruption, read the partial totals and `reason` before resuming.
 `optional=1` allows the script to continue after a stop. The result
 still identifies the interruption. For one selected GUID, see

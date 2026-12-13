@@ -1,5 +1,6 @@
 """Track automatic combat separately from the result of fighting one specific GUID."""
 
+from wowcli.gameplay.quest_progress import objective_progress
 from wowcli.session import GameplayStopped, emit_data
 
 
@@ -7,9 +8,36 @@ class KillGoal:
     def __init__(self, play, entry, count, quest, until):
         self.play, self.entry = play, entry
         self.count, self.quest, self.until = count, quest, until
+        self.queried = self.other_objective = False
+        self.objective = None
         self.reason = None
         self.kills = self.deaths = 0
         self.last_guid = self.last_outcome = self.killer = None
+
+    def _progress(self):
+        """Credit packets can precede the field update and are absent after a relog."""
+        if not self.quest:
+            return None, None
+        packet = self.play.quest_credit.get((self.quest, self.entry))
+        if self.objective is not None:
+            log = self.play.quest_log().get(self.quest)
+            step = objective_progress(self.play.w, self.objective, log)
+            count = step["progress"]
+            required = self.objective["amount"]
+            if count is not None and (not packet or packet[1] != required or count >= packet[0]):
+                return (count, required), "quest_log"
+        if packet and not self.other_objective and (self.objective is None or packet[1] == self.objective["amount"]):
+            return packet, "quest_credit"
+        return None, None
+
+    def _load_objective(self):
+        self.queried = True
+        definition = self.play.w.quest_discovery.quest(self.play.w, self.quest)
+        rows = [row for row in (definition or {}).get("objectives", ()) if row["object"] == self.entry]
+        matches = [row for row in rows if row["type"] == 0 and row["amount"] > 0]
+        self.other_objective = bool(rows) and len(matches) != 1
+        if len(matches) == 1:
+            self.objective = matches[0]
 
     def done(self, kills):
         if self.count is not None and kills >= self.count:
@@ -18,11 +46,15 @@ class KillGoal:
             self.reason = "condition"
         elif self.quest:
             status = self.play.quest_status(self.quest)
-            progress = self.play.quest_credit.get((self.quest, self.entry))
+            if not self.queried and status == "incomplete":
+                self._load_objective()
+                status = self.play.quest_status(self.quest)
             if status in ("complete", "rewarded"):
                 self.reason = "quest_" + status
-            elif progress and progress[0] >= progress[1] > 0:
-                self.reason = "quest_credit"
+            else:
+                progress, _ = self._progress()
+                if progress and progress[0] >= progress[1] > 0:
+                    self.reason = "quest_credit"
         return self.reason is not None
 
     def counted(self, kills, guid, outcome, since):
@@ -37,7 +69,7 @@ class KillGoal:
                 self.killer = event["source_guid"]
 
     def report(self, status, *, stopped=None, optional=False):
-        progress = self.play.quest_credit.get((self.quest, self.entry)) if self.quest else None
+        progress, source = self._progress()
         emit_data(self.play.w, "kill_result", {
             "entry": self.entry, "status": status, "reason": stopped or self.reason,
             "kills": self.kills, "count": self.count, "confirmed_deaths": self.deaths,
@@ -45,6 +77,7 @@ class KillGoal:
             "last_target_guid": self.last_guid, "last_outcome": self.last_outcome,
             "killer_guid": self.killer, "optional": optional, "quest": self.quest,
             "quest_status": self.play.quest_status(self.quest) if self.quest else None,
+            "objective_id": self.objective["id"] if self.objective else None, "credit_source": source,
             "quest_credit": {"count": progress[0], "required": progress[1]} if progress else None,
         })
 
