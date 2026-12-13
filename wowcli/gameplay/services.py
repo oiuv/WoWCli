@@ -13,13 +13,14 @@ TRAINER_LIST_REQUEST, TRAINER_LIST = 0x034B, 0x189F
 TRAINER_BUY, TRAINER_BUY_FAILED = 0x0352, 0x042E
 TRAINER_KNOWN, TRAINER_AVAILABLE = 0, 1
 TAXI_STATUS_REQUEST, TAXI_STATUS = 0x02E1, 0x169E
+ENABLE_TAXI = 0x0741
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
 TRAINER_FLAG, FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 0x10, 0x2000, 0x10000
-COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-status", "taxi-list", "taxi-route", "taxi-take", "vendor-list",
-            "home-location", "bind-home"}
+COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-status", "taxi-learn", "taxi-list",
+            "taxi-route", "taxi-take", "vendor-list", "home-location", "bind-home"}
 
 
 def decode_trainer(reader):
@@ -269,8 +270,34 @@ class NpcServices:
             return {"status": "unconfirmed", "entry": entry, "guid": str(npc.guid), "known": None}
         result = dict(self.replies[TAXI_STATUS], status="received", entry=entry)
         if result["known"] is False:
-            result["learn_command"] = f"taxi-list {entry}"
+            result["learn_command"] = f"taxi-learn {entry}"
         return result
+
+    def learn_taxi(self, world, encode, npc_flags, entry):
+        before = self.taxi_status(world, encode, npc_flags, entry)
+        result = {"entry": entry, "guid": before.get("guid"), "known": before["known"], "request_sent": False}
+        if before["known"] is True:
+            return dict(result, status="already_known")
+        if before["known"] is None:
+            return dict(result, status="not_visible" if before["status"] == "not_visible" else "unconfirmed")
+
+        guid = int(before["guid"])
+        npc = world.play.goto_object("taxi-learn", [str(entry)], entry, ("unit",), 3.5, 90.0, 15.0,
+                                     pred=lambda obj: obj.guid == guid and bool(obj.u32(npc_flags) & FLIGHT_MASTER_FLAG))
+        if not npc or npc.guid != guid:
+            return dict(result, status="not_visible")
+        self.replies.pop(TAXI_STATUS, None)
+        self.replies.pop(NEW_TAXI_PATH, None)
+        world.send_packet(ENABLE_TAXI, encode(guid, (3, 1, 6, 0, 4, 7, 2, 5), (1, 6, 3, 0, 4, 5, 7, 2)))
+
+        # SMSG_NEW_TAXI_PATH has no GUID. Only the matching node status proves the unlock.
+        def received():
+            return self.replies.get(TAXI_STATUS, {}).get("guid") == before["guid"]
+
+        matched = world.play._wait(received, 5.0)
+        known = self.replies[TAXI_STATUS]["known"] if matched else None
+        result.update(request_sent=True, known=known, new_path=NEW_TAXI_PATH in self.replies)
+        return dict(result, status="learned" if known else "unconfirmed")
 
     def open_taxi(self, world, encode, npc):
         self.replies.pop(TAXI_LIST, None)
@@ -388,10 +415,11 @@ class NpcServices:
             if args:
                 raise ValueError("usage: home-location")
             data = self.home_location(world)
-        elif command == "taxi-status":
+        elif command in ("taxi-status", "taxi-learn"):
             if len(args) != 1 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
-                raise ValueError("usage: taxi-status NPC_ENTRY")
-            data = self.taxi_status(world, encode, npc_flags, int(args[0]))
+                raise ValueError(f"usage: {command} NPC_ENTRY")
+            action = self.taxi_status if command == "taxi-status" else self.learn_taxi
+            data = action(world, encode, npc_flags, int(args[0]))
         elif command == "npc-services":
             if len(args) > 1:
                 raise ValueError("usage: npc-services [RADIUS]")

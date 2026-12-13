@@ -111,7 +111,7 @@ class NpcServiceTests(unittest.TestCase):
         world.send_packet.side_effect = lambda *_: reply(3, 8)
         self.assertIsNone(query()["known"])
         world.send_packet.side_effect = lambda *_: reply(3)
-        self.assertEqual(query()["learn_command"], "taxi-list 352")
+        self.assertEqual(query()["learn_command"], "taxi-learn 352")
         world.send_packet.side_effect = lambda *_: reply(1)
         self.assertTrue(query()["known"])
         play.nearest.return_value = None
@@ -119,6 +119,51 @@ class NpcServiceTests(unittest.TestCase):
         self.assertEqual(world.send_packet.call_count, 4)
         with self.assertRaises(ValueError):
             services.decode_taxi_status(ByteReader(bytes(2)))
+
+    def test_taxi_learn_uses_the_matching_status_and_never_opens_the_flight_map(self):
+        state = services.NpcServices()
+        npc = SimpleNamespace(guid=0x0807060504030201, u32=lambda _: services.FLIGHT_MASTER_FLAG)
+        play = SimpleNamespace(nearest=Mock(return_value=npc), goto_object=Mock(return_value=npc),
+                               _wait=lambda condition, _: condition())
+        world = SimpleNamespace(play=play, send_packet=Mock())
+
+        def learn():
+            return state.learn_taxi(world, packed_guid, 123, 352)
+
+        def reply(op, payload):
+            if op == services.TAXI_STATUS_REQUEST:
+                code, low = 3, 0
+            else:
+                self.assertEqual((op, payload), (0x0741, bytes.fromhex("ff 03 06 05 00 04 07 09 02")))
+                state.receive(services.NEW_TAXI_PATH, ByteReader(b""))
+                code, low = 1, response
+            state.receive(services.TAXI_STATUS, ByteReader(bytes([0xFC | code, 0xC0, low, 7, 2, 3, 4, 6, 9, 5])))
+
+        world.send_packet.side_effect = reply
+        response = 8
+        self.assertEqual(learn()["status"], "unconfirmed")
+        response = 0
+        self.assertEqual(learn(), {"status": "learned", "entry": 352, "guid": str(npc.guid),
+                                   "request_sent": True, "new_path": True, "known": True})
+        self.assertTrue(play.goto_object.call_args.kwargs["pred"](npc))
+        self.assertFalse(play.goto_object.call_args.kwargs["pred"](SimpleNamespace(guid=8)))
+        self.assertEqual(world.send_packet.call_count, 4)
+
+    def test_taxi_learn_only_moves_for_a_confirmed_unknown_node(self):
+        state = services.NpcServices()
+        world = Mock()
+        for before, expected in (({"known": True}, "already_known"),
+                                 ({"known": None, "status": "not_visible"}, "not_visible"),
+                                 ({"known": None, "status": "unconfirmed"}, "unconfirmed")):
+            state.taxi_status = Mock(return_value=before)
+            result = state.learn_taxi(world, packed_guid, 123, 352)
+            self.assertEqual(result["status"], expected)
+            self.assertFalse(result["request_sent"])
+        world.play.goto_object.assert_not_called()
+        world.send_packet.assert_not_called()
+        for invalid in ([], ["0"], ["-1"], ["523", "extra"]):
+            with self.assertRaises(ValueError):
+                state.execute(world, packed_guid, 123, "taxi-learn", invalid)
 
     def test_taxi_node_mask_keeps_one_based_node_ids(self):
         bits = BitWriter()

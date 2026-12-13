@@ -315,7 +315,7 @@ verb in `wowcli/cli.py`.
 | Exploration | `exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]`, `area-info AREA_ID`. [Check exploration progress](docs/travel/locations.md#check-exploration-progress) |
 | Map coordinates | `location`, `map-zones [NAME_OR_ID]`, `map-point ZONE_ID X,Y [map=ID]`. [Find a zone and translate a pin](docs/travel/locations.md) |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `taxi`, `areatrigger ID` |
-| Flight masters | `taxi-status NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
+| Flight masters | `taxi-status NPC_ENTRY`, `taxi-learn NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
 | Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/npc-services.md#mounts-and-riding) |
 | Flying mounts | `fly-state`, `fly-takeoff [HEIGHT]`, `fly-to X,Y,Z`, `fly-land`, `fly-route [MAP_ID] X,Y`, `fly-travel [MAP_ID] X,Y`. [Flight controls](docs/npc-services.md#flying-mounts) |
 | Hearthstone | `hearthstone [timeout=SECONDS]`, `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |

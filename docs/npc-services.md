@@ -18,16 +18,19 @@ reason. If the result is `unconfirmed`, check `trainer-list` before trying again
 | Command | Effect |
 | --- | --- |
 | `taxi-status NPC_ENTRY` | Check whether a visible flight master's node is known. The character stays in place and keeps the menu closed. |
+| `taxi-learn NPC_ENTRY` | Approach a visible flight master only if the node is unknown. Learn it without opening the flight map. |
 | `taxi-list NPC_ENTRY` | Approach a flight master and list the current node and the character's known nodes. Visiting a new flight master may unlock its node. |
 | `taxi-route NPC_ENTRY NODE_ID_OR_NAME` | Preview the route, transfer points, and base fare in copper. |
 | `taxi-take NPC_ENTRY NODE_ID_OR_NAME` | Request the planned trip from the flight master. The realm handles connecting legs. |
 
 Use `npc-services` to find a flight master. For example, `taxi-status 523`
 at Sentinel Hill returns `taxi_status` with the NPC's GUID and `known`.
-When `known` is false, run the returned `learn_command` (`taxi-list 523`)
-to visit the flight master. Check again to confirm the unlock. Treat
-`known: null` as unknown, including when the NPC is out of sight or the
-realm has yet to reply.
+When `known` is false, run the returned `learn_command` (`taxi-learn 523`).
+Read the `taxi_learn` event. `learned` requires a fresh positive node
+status for the same flight master. `already_known` skips the walk and
+the unlock request. `request_sent` refers to the unlock only. For
+`not_visible`, get the flight master in view. For `unconfirmed`, check
+`taxi-status` again before retrying.
 
 The planner uses `TaxiPath.dbc` and routes through known nodes only.
 It minimizes the base fare and prefers fewer legs when the fare is equal.
