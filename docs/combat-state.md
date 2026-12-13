@@ -439,6 +439,18 @@ or gaining an aura to see the updated values.
   Use `inventory-state` to see which weapons and shield are equipped.
 - `spells` shows the cast time multiplier, healing bonus, and per-school
   damage bonuses and crit chances. Combat ratings are raw rating points.
+- `inebriation` separates the current percentage from `aura_modifier`,
+  the signed amount from effects that simulate inebriation. The realm
+  classifies 0 as `sober`, 1–49 as `tipsy`, 50–89 as `drunk` and
+  90–100 as `smashed`. A change of band emits `inebriation_changed`.
+  Its `item_id` is null when no source item was reported. `last_change`
+  retains your last such notice, even when the percentage later moves
+  within the same band.
+
+In a local session, item 2594 raised the reported percentage by 20
+per use. The character crossed three bands and a nearby player
+remained sober. Aura 65607 alone reported a modifier of 60 and
+an actual percentage of zero.
 
 Run `played-time` for a fresh pair of realm counters. The `played_time`
 event reports the active character, GUID, current level, total time

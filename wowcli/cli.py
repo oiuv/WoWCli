@@ -348,6 +348,7 @@ OPCODE_NAMES = {
     **pet_changes.MESSAGES,
     **spellbook.CHANGES,
     **character_stats.CLOCK_MESSAGES,
+    character_stats.INEBRIATION: "SMSG_CROSSED_INEBRIATION_THRESHOLD",
     pet_companion.RESPONSE: "SMSG_BATTLE_PET_QUERY_NAME_RESPONSE",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
@@ -1085,6 +1086,7 @@ class WorldClient:
         self.played_time_reply = None
         self.server_time_reply = None
         self.login_clock = {}
+        self.last_inebriation = None
         self.experience = experience.ExperienceLog()
         self.player_actions = spellbook.ActionBar()
         self.gear_sets = gear_sets.EquipmentSets()
@@ -7508,6 +7510,8 @@ class PlayState:
                 self.entry_error = record
             w.challenge_mode.observe_game_error(code)
             session.emit_data(w, "game_error", record)
+        elif op == character_stats.INEBRIATION:
+            character_stats.observe_inebriation(w, ByteReader(body))
         elif op == environment.WEATHER:
             w.environment.receive_weather(w, ByteReader(body))
         elif op == environment.DAMAGE:

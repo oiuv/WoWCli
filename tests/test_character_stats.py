@@ -4,6 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from wowcli import cli
+from wowcli.gameplay import character_stats
 from wowcli.cli import TrackedObject, UF_OBJECT_END, UF_UNIT_END, UF_UNIT_LEVEL, run_verb
 
 
@@ -45,6 +47,31 @@ def _stats(world):
 
 
 class CharacterStatsTests(unittest.TestCase):
+    def test_inebriation_uses_second_byte_separately_from_aura_modifier(self):
+        world = _world()
+        fields = world.play.me().fields
+        fields[UF_UNIT_END + 0x320] = 60
+        for percent, label in [(0, "sober"), (1, "tipsy"), (49, "tipsy"), (50, "drunk"),
+                               (89, "drunk"), (90, "smashed"), (100, "smashed")]:
+            fields[UF_UNIT_END + 0x008] = 0xA50001 | (percent << 8)
+            self.assertEqual(_stats(world)["inebriation"],
+                             {"percent": percent, "state": label, "aura_modifier": 60, "last_change": None})
+
+    def test_inebriation_change_ignores_other_players(self):
+        w = _world()
+        w.char_guid = 0x0807060504030201
+        packet = bytes.fromhex("ff 05") + struct.pack("<II", 2594, 1) + bytes.fromhex("04 06 09 00 02 07 03")
+        character_stats.observe_inebriation(w, cli.ByteReader(packet))
+        w.emit.assert_called_once()
+        notice = {"item_id": 2594, "state": "tipsy"}
+        self.assertEqual(w.last_inebriation, notice)
+        character_stats.observe_inebriation(w, cli.ByteReader(b"\x80" + bytes(9)))
+        self.assertEqual(_stats(w)["inebriation"]["last_change"], notice)
+        with self.assertRaises(ValueError):
+            character_stats.observe_inebriation(w, cli.ByteReader(packet + bytes(1)))
+        with self.assertRaises(ValueError):
+            character_stats.observe_inebriation(w, cli.ByteReader(b"\x80" + struct.pack("<IIB", 0, 4, 0)))
+
     def test_character_sheet_decodes_signed_counts_percentages_and_swing_time(self):
         stats = _stats(_world())
         self.assertEqual(stats["attributes"]["strength"], 30)

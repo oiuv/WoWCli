@@ -5,12 +5,38 @@ import math
 import struct
 
 from wowcli.gameplay.calendar_packets import decode_time
+from wowcli.packet import PacketGuid
+from wowcli.session import emit_data
 
 
 PLAYED_TIME_REQUEST, PLAYED_TIME_REPLY = 0x03F6, 0x11E2
 SERVER_TIME_REQUEST, SERVER_TIME_REPLY = 0x0640, 0x100F
+INEBRIATION = 0x1E9E
+STATES = ("sober", "tipsy", "drunk", "smashed")
 LOGIN_CLOCK, TIMEZONES = 0x082B, 0x19C1
 CLOCK_MESSAGES = {LOGIN_CLOCK: "SMSG_LOGIN_SETTIMESPEED", TIMEZONES: "SMSG_SET_TIMEZONE_INFORMATION"}
+
+
+def observe_inebriation(world, reader):
+    # Player::SetDrunkValue also broadcasts the transition to bystanders.
+    guid = PacketGuid()
+    guid.masks(reader, (0, 4, 2, 6, 5, 1, 3, 7))
+    guid.seqs(reader, (3,))
+    item_id, state = reader.read_u32(), reader.read_u32()
+    guid.seqs(reader, (4, 6, 7, 0, 2, 5, 1))
+    if reader.remaining() or state >= len(STATES) or not guid.value():
+        raise ValueError("invalid inebriation change")
+    if guid.value() != world.char_guid:
+        return
+    world.last_inebriation = {"state": STATES[state], "item_id": item_id or None}
+    emit_data(world, "inebriation_changed", world.last_inebriation)
+
+
+def inebriation(world, player_bytes, aura):
+    percent = (player_bytes >> 8) & 0xff
+    state = 3 if percent >= 90 else 2 if percent >= 50 else 1 if percent else 0
+    return {"percent": percent, "state": STATES[state], "aura_modifier": _signed(aura),
+            "last_change": getattr(world, "last_inebriation", None)}
 
 
 def decode_clock(opcode, reader):
@@ -162,6 +188,7 @@ def snapshot(world, object_end, unit_end, level_field):
     return {
         "character": world.char_name, "guid": str(world.char_guid),
         "race_id": world.char_race, "class_id": world.char_class, "level": player.u32(level_field),
+        "inebriation": inebriation(world, personal(0x008), personal(0x320)),
         "attributes": attributes, "attribute_modifiers": modifiers, "defense": defense,
         "attack_power": attack_power, "weapons": weapons, "spells": spells,
         "combat_ratings": ratings, "mastery": _float(personal(0x5B8)),
