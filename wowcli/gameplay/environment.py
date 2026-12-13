@@ -1,13 +1,39 @@
-"""Realm updates for breath and fatigue during travel."""
+"""Realm updates for travel hazards, breath and fatigue."""
 
 from collections import deque
 import time
 
+from wowcli.packet import PacketGuid
 from wowcli.session import emit_data, recent_events
 
 
+DAMAGE = 0x0DF1
+CAUSES = {0: "fatigue", 1: "drowning", 2: "fall", 3: "lava", 4: "slime", 5: "fire"}
 START, STOP = 0x0E12, 0x1026
 NAMES = {0: "fatigue", 1: "breath", 2: "fire"}
+
+
+def decode_damage(reader):
+    # Player::EnvironmentalDamage sends this to nearby players as well as the victim.
+    target = PacketGuid()
+    target.masks(reader, (5, 7, 1, 4, 2, 0))
+    if reader.read_bit():
+        raise ValueError("unexpected power data in environmental damage")
+    target.masks(reader, (6, 3))
+    absorbed = reader.read_u32()
+    target.seqs(reader, (0, 7))
+    code = reader.read_u8()
+    target.seqs(reader, (6, 3, 5))
+    resisted = reader.read_u32()
+    target.seqs(reader, (1, 2, 4))
+    amount = reader.read_u32()
+    if reader.remaining() or not target.value():
+        raise ValueError("invalid environmental damage")
+    # This message precedes DealDamage and carries no overkill or final health loss.
+    return target.value(), {
+        "type": "damage", "method": "environment", "cause_id": code, "cause": CAUSES.get(code, "unknown"),
+        "amount": amount, "absorbed": absorbed, "resisted": resisted, "overkill": None, "effective_amount": None,
+    }
 
 
 def decode_timer(op, reader):
@@ -46,6 +72,14 @@ class Environment:
     def __init__(self):
         self.timers = {}
         self.history = deque(maxlen=50)
+        self.damage = deque(maxlen=50)
+
+    def receive_damage(self, world, reader):
+        target, detail = decode_damage(reader)
+        detail["map_id"] = world.map_id
+        row = world.combat_log.record(world, None, target, detail)
+        if target == world.char_guid:
+            self.damage.append(row)
 
     def receive(self, world, op, reader):
         row = decode_timer(op, reader)
@@ -63,4 +97,4 @@ class Environment:
         recent = recent_events(self.history, "environment", args)
         now = time.monotonic()
         timers = [estimate(row, now - start) for row, start in self.timers.values()]
-        return {"timers": timers, "recent": recent}
+        return {"timers": timers, "recent": recent, "recent_damage": recent_events(self.damage, "environment", args)}

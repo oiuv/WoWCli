@@ -27,6 +27,24 @@ The `recent` list keeps the last ten updates by default, including
 50 events. Changing maps clears the displayed bars. Leaving the character
 clears the history.
 
+## Check environmental damage
+
+Use `environment limit=5` for the last five timer updates and up to five
+environmental damage reports for your character. Check `recent_damage`
+for the cause, amount, absorbed and resisted points. The two lists are
+limited independently. A timer reaching zero alone cannot confirm an injury.
+
+```text
+environment limit=5
+combat-log type=damage limit=5
+combat-log all type=damage limit=10
+```
+
+The [combat log](../combat-state.md#combat-log) includes the same reports
+with `method=environment`. Use `all` to include nearby players and match
+`target_guid` before taking action. The realm sends no attacker or overkill
+value. Compare `state` health readings to check the result.
+
 ## Live check
 
 An ordinary character swam from coastal water into deep water west of
@@ -35,3 +53,9 @@ Stormwind on an isolated build 18414 realm. The realm started a
 below the surface refilled breath while fatigue continued to drain.
 Swimming back across the boundary refilled fatigue. Each bar received
 a scale of 10 during recovery and then a separate stop message.
+
+In a second swim the realm reported 142,824 points of fatigue damage.
+The swimmer and a nearby player saw the same target and amount in
+`combat-log all`. Only the swimmer's `recent_damage` contained the hit.
+Health changed from 713,725 before the dive to 578,038 on returning
+to coastal water.

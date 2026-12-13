@@ -264,6 +264,13 @@ Healing entries report the attempted amount after absorb and the amount
 of overheal. Effective healing subtracts the overheal. The kill event
 records the player to whom the realm credited the kill.
 
+Environmental damage uses `method=environment` and includes the cause,
+absorbed and resisted amounts from `SMSG_ENVIRONMENTALDAMAGELOG`.
+The realm sends this before final damage resolution. The source GUID,
+overkill and effective amount are null. Group totals skip this damage.
+See [environment](travel/environment.md#check-environmental-damage) for
+a character's recent injuries and the breath and fatigue timers.
+
 The server links each `summon` row to its caster, spell, and entity GUID
 through `SMSG_SPELL_EXECUTE_LOG`.
 

@@ -43,6 +43,8 @@ def _recent(log, members):
         if row is None or event["type"] not in ("damage", "heal"):
             continue
         amount = event["effective_amount"]
+        if amount is None:  # Environmental damage has no effective amount.
+            continue
         if event["type"] == "heal":
             row["healing"] += amount
         else:

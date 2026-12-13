@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from wowcli import cli
-from wowcli.gameplay import environment
+from wowcli.gameplay import environment, group_combat
 
 
 class EnvironmentTests(unittest.TestCase):
@@ -63,7 +63,37 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(self.query()["timers"], [])
         self.assertEqual(self.query()["recent"][0]["map_id"], 1)
         self.world.auto(cli.SMSG_LOGOUT_COMPLETE, b"")
-        self.assertEqual(self.query(), {"timers": [], "recent": []})
+        self.assertEqual(self.query(), {"timers": [], "recent": [], "recent_damage": []})
+
+    def test_damage_is_logged_for_the_observed_victim_only(self):
+        self.world.char_guid = 0x0807060504030201
+        payload = struct.pack("<BBI6BI3BI", 0xFD, 0x80, 135, 0, 9, 3, 6, 5, 7, 70, 3, 2, 4, 610)
+        self.world.auto(0x0DF1, payload)
+        row = self.last("combat_event")
+        self.assertEqual((row["target_guid"], row["source_guid"]), (str(self.world.char_guid), None))
+        self.assertEqual((row["type"], row["method"], row["cause"]), ("damage", "environment", "lava"))
+        self.assertEqual((row["amount"], row["absorbed"], row["resisted"]), (610, 135, 70))
+        self.assertIsNone(row["effective_amount"])
+        self.assertEqual(self.query()["recent_damage"], [row])
+        self.assertEqual(self.query("limit=0")["recent_damage"], [])
+        totals = group_combat._recent(self.world.combat_log, [row["target_guid"]])
+        self.assertEqual(totals[row["target_guid"]]["damage"], 0)
+        self.world.emit.reset_mock()
+        other = struct.pack("<BBIBBII", 4, 0, 0, 3, 2, 0, 110)
+        self.world.auto(environment.DAMAGE, other)
+        self.world.emit.assert_not_called()
+        self.assertEqual(self.query()["recent_damage"], [row])
+        cli.run_verb(self.world, None, "combat-log all type=damage limit=1", strict=True)
+        latest = self.last("combat_log")["events"][0]
+        self.assertEqual((latest["target_guid"], latest["cause"]), ("2", "fall"))
+
+    def test_broken_damage_packets_leave_both_histories_untouched(self):
+        raw = struct.pack("<BBIBBII", 4, 0, 0, 3, 1, 0, 150)
+        for body in (raw[:-1], raw + b"x", b"\x06" + raw[1:], bytes(15)):
+            with self.assertRaises((struct.error, ValueError)):
+                self.world.play._on_packet(environment.DAMAGE, body)
+        self.assertFalse(self.world.combat_log.events)
+        self.assertFalse(self.query()["recent_damage"])
 
     def test_unseen_stop_invalid_updates_and_limits(self):
         self.world.auto(environment.STOP, struct.pack("<I", 2))

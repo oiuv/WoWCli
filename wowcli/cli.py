@@ -334,6 +334,7 @@ OPCODE_NAMES = {
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    environment.DAMAGE: "SMSG_ENVIRONMENTALDAMAGELOG",
     environment.START: "SMSG_START_MIRROR_TIMER", environment.STOP: "SMSG_STOP_MIRROR_TIMER",
     location.PHASE_SHIFT: "SMSG_SET_PHASE_SHIFT",
     area_triggers.DENIED: "SMSG_AREA_TRIGGER_DENIED",
@@ -7401,6 +7402,8 @@ class PlayState:
                 self.entry_error = record
             w.challenge_mode.observe_game_error(code)
             session.emit_data(w, "game_error", record)
+        elif op == environment.DAMAGE:
+            w.environment.receive_damage(w, ByteReader(body))
         elif op in (environment.START, environment.STOP):
             w.environment.receive(w, op, ByteReader(body))
         elif op == location.PHASE_SHIFT:
