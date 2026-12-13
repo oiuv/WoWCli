@@ -23,6 +23,48 @@ class NpcApproachTests(unittest.TestCase):
     def lose_sight(self):
         self.play._update_object(struct.pack("<HIBIBB", 1, 1, 3, 1, 1, 7))
 
+    def test_goto_by_guid_selects_farther_matching_spawn_even_with_zero_wait(self):
+        far = self.create(9, 32972, (92., 0., 1.))
+
+        def walk(goal, *args, **kwargs):
+            self.assertEqual(goal(), far.pos)
+            self.world.pos = (90., 0., 1.)
+            return "ok"
+
+        self.play.walk_to = Mock(side_effect=walk)
+        cli.run_verb(self.world, None, "goto-npc 32972 guid=0x9 wait=0", strict=True)
+        self.play.walk_to.assert_called_once()
+        self.assertEqual(self.world.emit.call_args.args, ("goto_object_result",))
+        row = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((row["guid"], row["requested_guid"], row["kind"]), ("9", "9", "unit"))
+        self.assertEqual((row["distance"], row["range"], row["within_range"]), (2., 3., True))
+        self.assertEqual(row["target_position"], [92., 0., 1.])
+
+    def test_exact_goto_does_not_walk_to_a_different_spawn_or_a_hint(self):
+        self.play.walk_to = Mock()
+        self.play.stuck = Mock(side_effect=ValueError("missing"))
+        for line in ("goto-npc 32972 guid=9 near=1,2,3 wait=0", "goto-go 32972 guid=7 wait=0"):
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "missing"):
+                cli.run_verb(self.world, None, line, strict=True)
+        self.play.walk_to.assert_not_called()
+
+    def test_nearest_gameobject_reports_its_identity_without_an_explicit_guid(self):
+        obj = self.play.objs[10] = cli.TrackedObject(10, 5)
+        obj.fields[cli.UF_ENTRY] = 171938
+        obj.pos = (1., 1., 1.)
+        self.play.walk_to = Mock(return_value="ok")
+        cli.run_verb(self.world, None, "goto-go 171938 wait=0", strict=True)
+        row = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((row["guid"], row["kind"], row["requested_guid"]), ("10", "go", None))
+
+    def test_invalid_guid_range_and_wait_fail_before_approach(self):
+        self.play.goto_object = Mock()
+        for bad in ("guid=0", "guid=-3", "guid=1 guid=2", "guid=18446744073709551616",
+                    "range=nan", "wait=-1", "wait=inf"):
+            with self.subTest(option=bad), self.assertRaises(ValueError):
+                cli.run_verb(self.world, None, "goto-npc 32972 " + bad, strict=True)
+        self.play.goto_object.assert_not_called()
+
     def test_detour_keeps_the_same_walk_and_reacquires_the_exact_npc(self):
         def walk(goal, *args, **kwargs):
             self.assertEqual(goal(), self.npc.pos)

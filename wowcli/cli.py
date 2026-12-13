@@ -8409,12 +8409,18 @@ class PlayState:
         return total
 
     def goto_object(self, verb, args, entry, kinds, rng, timeout, stuck_s, wait_s=8.0, near=None, pred=None,
-                    quest=None, exclude=(), fresh_key=None):
+                    quest=None, exclude=(), fresh_key=None, target_guid=None):
         """Walk to the nearest tracked object of `entry`; returns it. When none is in view: walk to `near` or the
         nearest DB spawn (read-only hint) while watching for it, else wait `wait_s` s; then STUCK not-visible."""
         w = self.w
         t0 = time.time()
         target = None
+        if target_guid is not None:
+            original = pred
+
+            def pred(obj):
+                return obj.guid == target_guid and (original is None or original(obj))
+
         used = self.used_targets.get(fresh_key, set()) if fresh_key else set()
         if w.on_transport and w.transport_local is not None:
             from wowcli.gameplay.transport_deck import in_reach
@@ -8427,13 +8433,17 @@ class PlayState:
                 if fresh_key:
                     self.used_targets.setdefault(fresh_key, set()).add(target.guid)
                 return target
-        while time.time() - t0 < wait_s:
+        if not math.isfinite(wait_s):
+            raise ValueError("object wait must be finite")
+        while True:
             target = self.nearest(entry, kinds, pred, set(exclude) | used)
             if target is None and used and time.time() - t0 > min(3.0, wait_s / 2):
                 target = self.nearest(entry, kinds, pred, exclude)       # only used ones left: take one again
-            if target:
+            if target or time.time() - t0 >= wait_s:
                 break
             w.pump(0.5)
+        if target is None and target_guid is not None:
+            self.stuck(verb, args, f"not-visible entry={entry} guid={target_guid}", quest)
         npc_interaction = kinds == ("unit",) and verb in npc_approach.INTERACTIONS
         if self.flight.airborne and npc_interaction:
             if target is None:
@@ -9485,12 +9495,7 @@ def run_play_verb(w, args_cli, verb, rest):
     if verb == "goto-path":
         session.emit_data(w, "goto_result", ground_walk.execute(w, args, pos, kv, timeout, stuck_s))
     elif verb in ("goto-npc", "goto-go"):
-        # goto-npc ENTRY [range=R] [near=x,y,z] [wait=S] [timeout=S] / goto-go ENTRY [...]
-        kinds = ("unit",) if verb == "goto-npc" else ("go",)
-        o = ps.goto_object(verb, args, int(pos[0]), kinds, float(kv.get("range", 3.0)), timeout, stuck_s,
-                           wait_s=float(kv.get("wait", 8)), near=_xyz(kv["near"]) if "near" in kv else None)
-        from wowcli.gameplay.transport_deck import interaction_distance
-        ps.ok(verb, args, "guid=%d dist=%.1f" % (o.guid, interaction_distance(w, o)) if o else "")
+        npc_approach.execute(w, verb, args, pos, kv, timeout, stuck_s)
     elif verb == "kill":
         # kill ENTRY [guid=GUID] [count=N] [quest=Q] [loot=1] [timeout=S] [stuck=S]
         entry = int(pos[0])

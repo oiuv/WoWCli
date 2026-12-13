@@ -1,9 +1,50 @@
 """Keep walking to a quest giver through a temporary loss of visibility."""
 
+import math
+
+from wowcli.gameplay import transports
+from wowcli.gameplay.transport_deck import interaction_distance
 from wowcli.session import emit_data
 
 
 INTERACTIONS = {"goto-npc", "talk", "gossip-open", "quest-list", "accept", "quest-offer", "turnin"}
+
+
+def exact_guid(args, options):
+    if "guid" not in options:
+        return None
+    guid = int(options["guid"], 0)
+    if not 0 < guid < 1 << 64 or sum(arg.startswith("guid=") for arg in args) != 1:
+        raise ValueError("expected one positive 64-bit GUID")
+    return guid
+
+
+def execute(world, verb, args, positional, options, timeout, stuck):
+    if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
+        raise ValueError(f"usage: {verb} ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S]")
+    guid = exact_guid(args, options)
+    entry = int(positional[0])
+    radius = float(options.get("range", 3))
+    wait = float(options.get("wait", 8))
+    if not math.isfinite(radius) or radius <= 0 or not math.isfinite(wait) or wait < 0:
+        raise ValueError("range must be positive and wait non-negative")
+    kind = "unit" if verb == "goto-npc" else "go"
+    obj = world.play.goto_object(verb, args, entry, (kind,), radius, timeout, stuck, wait_s=wait,
+                                 target_guid=guid)
+    if obj is None or obj.position() is None:
+        world.play.stuck(verb, args, f"target-gone entry={entry}")
+    distance = interaction_distance(world, obj)
+    frame = transports.passenger_frame(world)
+    projected = frame.project(obj) if frame else {}
+    result = {"command": verb, "map_id": world.map_id, "entry": entry, "kind": kind,
+              "guid": str(obj.guid), "requested_guid": str(guid) if guid is not None else None,
+              "range": radius, "distance": round(distance, 3), "within_range": distance <= radius,
+              "target_position": projected.get("position", obj.position()),
+              "position": frame.fields(world.transport_local)["position"] if frame else world.pos}
+    if projected:
+        result["target_position_source"] = projected["position_source"]
+    emit_data(world, "goto_object_result", result)
+    world.play.ok(verb, args, f"guid={obj.guid} dist={distance:.1f}")
 
 
 class Approach:

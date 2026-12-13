@@ -158,6 +158,30 @@ entered Well of Eternity successfully.
   within 30 yards by default. If it finds any, it tries to move 35 yards
   away and deal with pursuers.
 
+## Approach one visible creature or object
+
+```text
+nearby 95 kind=unit entry=10556 aura=17743
+goto-npc 10556 guid=GUID range=3 wait=0
+nearby 60 kind=go entry=171938
+goto-go 171938 guid=GUID range=3 wait=0
+```
+
+Replace `GUID` with the full decimal or hexadecimal ID of the selected
+row. See [aura filters](travel/locations.md#find-a-unit-by-aura) to find
+sleeping peons. With a GUID the client waits for that individual only.
+A missing target stops the step without walking to a spawn hint or a
+different object with the same entry. `wait=0` checks the current view
+once. Omit the GUID for the ordinary nearest match and location hints.
+
+Read `goto_object_result` for the actual GUID, map, character and target
+positions, distance and `within_range`. Recheck the target if its state
+can change during the walk. Approaching does not use an item or open loot.
+
+Two local characters chose the second closest match. They reached the
+requested peon at 2.295 yards and the requested cactus at 2.546 yards.
+Both stayed in place for a missing GUID.
+
 ## Walk to coordinates
 
 If you have a guide's zone percentages, [convert the pin to world coordinates](travel/locations.md#convert-a-guides-coordinates) first.
