@@ -10612,7 +10612,8 @@ def main():
     _stall_watchdog_start()
     local = _load_local_defaults()
     ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
-                                 epilog="Client data tools: python -m wowcli data --help")
+                                 epilog="Browse game commands with python -m wowcli help. "
+                                        "Explore client data with python -m wowcli data --help.")
     ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))

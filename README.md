@@ -65,7 +65,9 @@ The game client was originally ported from
 [LoA-Pandaria-Playerbots at 847d6744](https://github.com/oiuv/LoA-Pandaria-Playerbots/tree/847d6744e6f82735d73d8bef3f25cb7bde581e3e/contrib/headless-client).
 The bundled Detour sources and their license are in `third_party/recastnavigation/`.
 
-Run `python -m wowcli --help` from the repository root for the client commands.
+Run `python -m wowcli --help` from the repository root for startup options.
+To explore game commands before setting up a connection, try
+[`python -m wowcli help`](#browse-commands-offline).
 
 For automatic navigation, [prepare the map data](#prepare-navigation-data) first.
 The same extraction workflow produces the `dbc/` folder used by [static client data lookups](#static-client-data).
@@ -214,6 +216,28 @@ Output is line based and meant to be grepped: `LOGIN-OK`, `LOGIN-MS`, `step: ...
 observed event, and a JSON summary of battleground world states at the end of a battleground
 session. Exit code 0 means the session ran to the end; non-zero means a login failure, a failed
 gate (`wait-for-server-pos`) or a session timeout.
+
+## Browse commands offline
+
+Run these commands from the repository root. They read the built-in
+catalog without opening a session, loading plugins or reading game data.
+
+```powershell
+python -m wowcli help
+python -m wowcli help battle pets
+python -m wowcli help jump
+python -m wowcli help '@target'
+python -m wowcli help gear set --json
+python -m wowcli help --all --json
+```
+
+With no query you get the topic list. Use `--all` for every built-in
+signature. A filtered query includes paths to the relevant guides.
+Quote unit references such as `'@target'` in PowerShell.
+Use `--json` for the same object as the corresponding in-session
+`command_help` event. Exit codes are 0 for a match, 1 for no matches
+and 2 for invalid arguments. For enabled plugin commands, use
+`help plugin` inside the game session.
 
 ## Interactive gameplay
 

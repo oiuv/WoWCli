@@ -1,8 +1,9 @@
 # WoWCli documentation
 
 Start with the [quick start](../README.md#quick-start) and
-[connection settings](../README.md#pointing-it-at-a-server). For an active
-character, use `help topics` to browse the command categories. Try
+[connection settings](../README.md#pointing-it-at-a-server).
+[Browse commands offline](../README.md#browse-commands-offline) with
+`python -m wowcli help`. During a session use `help topics`. Try
 `help gear-set` or `help pet-battle-catch` for matching commands and their
 guides. The [feature list](../FEATURES.md) tracks verified behavior and
 known realm issues.
