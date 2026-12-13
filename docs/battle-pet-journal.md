@@ -92,7 +92,7 @@ species, packed breed and quality, and level. The confirmed new pet must match t
 - `battle_pet` carries the pet ID, species, creature template, display ID, JSON-escaped nickname,
   level, quality, breed, flags, health, max health, power, speed, and XP.
 
-- `pet_abilities` includes the pet's species, level, and slot choices. Each choice reports whether it is unlocked and selected.
+- `pet_abilities` includes the pet's species, level, and slot choices. Skills show their [damage type](wild-pet-battle.md#check-damage-types) and base cooldown in turns. Each choice reports whether it is unlocked and selected.
 - `pet_companion` identifies the active pet and world object, or reports an empty or unconfirmed state.
 - `pet_cages` lists carried cages and their observed metadata. `pet_collection_result` reports the requested mutation and its confirmed state.
 

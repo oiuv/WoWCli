@@ -15,10 +15,12 @@ class PetCollectionTest(unittest.TestCase):
 
     def test_locked_alternative_leaves_the_first_tier_selected(self):
         catalog = SimpleNamespace(battle_pet_abilities={75: {0: [(110, 1), (152, 10)]}},
-                                  battle_pet_ability_names={110: "Bite"})
+                                  battle_pet_ability_names={110: "Bite"}, battle_pet_skill_types={110: (7, 0)})
         world = SimpleNamespace(client_catalog=catalog)
         rows = collection._abilities(world, {"species": 75, "level": 4, "flags": 16})
         self.assertEqual(rows[0]["name"], "Bite")
+        self.assertEqual(rows[0]["family_name"], "beast")
+        self.assertEqual(rows[0]["base_cooldown"], 0)
         self.assertTrue(rows[0]["selected"])
         self.assertFalse(rows[1]["unlocked"])
 

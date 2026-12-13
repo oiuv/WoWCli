@@ -32,7 +32,8 @@ For more than ten results, add a page number as in `help docs cast page=2`.
 - [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt)
 - [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)
 - [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md)
-- [Battle Pet Journal](battle-pet-journal.md) · [Find a wild pet](wild-pet-battle.md#choose-a-wild-pet) · [Wild pet battles and capture](wild-pet-battle.md) · [Rounds and results](wild-pet-battle.md#check-a-round-or-result) · [Choose a move](wild-pet-battle.md#choose-a-move) · [Round log](wild-pet-battle.md#read-the-battle-log)
+- [Battle Pet Journal](battle-pet-journal.md) · [Find a wild pet](wild-pet-battle.md#choose-a-wild-pet) · [Wild pet battles and capture](wild-pet-battle.md)
+- [Rounds and results](wild-pet-battle.md#check-a-round-or-result) · [Choose a move](wild-pet-battle.md#choose-a-move) · [Round log](wild-pet-battle.md#read-the-battle-log) · [Damage types](wild-pet-battle.md#check-damage-types)
 - [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
 
 ## Travel

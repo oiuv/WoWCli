@@ -99,6 +99,35 @@ The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
 
+## Check damage types
+
+`pet-battle-find` shows a wild pet's `family_name`. Use `pet-abilities PET_ID`
+to see each of your skills' families and base cooldowns before a battle.
+During a battle, `pet-battle-state` adds `damage_vs_front` for skills
+with a recognized damage effect.
+
+| Field | Meaning |
+| --- | --- |
+| `slot` | Opposing front pet used for this comparison. |
+| `matchup` | `strong`, `neutral` or `weak`. |
+| `multiplier` | Base type modifier from the local 18414 damage table. |
+
+The comparison uses the **skill's** family against the defending pet.
+For example, Claw is a beast attack. Its base multiplier is 1.5 against
+critters and 0.66 against flying pets. Health, critical hits, passives
+and other effects can change the actual damage. Check `pet-battle-log`
+after the turn for reported damage and flags.
+
+The modifier is null for healing, utility, unrecognized effects or
+missing local data. It uses the species, ability, turn and effect DB2
+tables and `gtBattlePetTypeDamageMod.dbc` from the same client build.
+
+Two ordinary players on an isolated 18414 realm used Claw against
+a Rabbit, a Small Frog and a Chicken. The server reported strong,
+neutral and weak damage respectively. The type modifier is independent
+of hit chance. One strong attack missed, leaving the Rabbit at 202 health.
+The next test hit reduced it to 110.
+
 ## Read the battle log
 
 ```text

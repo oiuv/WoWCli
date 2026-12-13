@@ -35,7 +35,11 @@ class PetBattleViewTests(unittest.TestCase):
         self.game = game = battle.WildBattle()
         self.world = SimpleNamespace(wild_battle=game, emit=Mock(), send_packet=Mock(),
                                      client_catalog=SimpleNamespace(battle_pet_ability_names={429: "Claw"},
-                                                                    battle_pet_effect_abilities={710: 429}))
+                                                                    battle_pet_effect_abilities={710: 429},
+                                                                    battle_pet_skill_types={429: (7, 0)},
+                                                                    battle_pet_species_families={44: 7, 378: 4},
+                                                                    battle_pet_effect_properties={429: {24}},
+                                                                    battle_pet_damage_modifiers={(4, 7): 1.5}))
         game.active = True
         game.round = 1
         game.wild_guid = 2**63 + 8
@@ -58,6 +62,8 @@ class PetBattleViewTests(unittest.TestCase):
         self.assertTrue(info["must_replace"] and info["swap_locked"])
         self.assertEqual(info["trap_status"], "health_too_high")
         self.assertEqual(info["pets"][0]["abilities"][0]["name"], "Claw")
+        self.assertEqual(info["pets"][0]["abilities"][0]["damage_vs_front"],
+                         {"slot": 4, "matchup": "strong", "multiplier": 1.5})
         self.assertEqual(info["pets"][0]["pet_id"], str(2**54 + 5))
         self.assertIsNone(info["pets"][1]["pet_id"])
         self.world.send_packet.assert_not_called()

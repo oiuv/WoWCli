@@ -35,7 +35,7 @@ class WildPetsTest(unittest.TestCase):
         self.play.objs[12].alive = lambda: False
         data = wild.find(self.world, 157, ["11"], {"entry": "61080", "limit": "1"})
         self.assertEqual(data, {"map": 0, "matched": 2, "pets": [
-            {"guid": "7", "entry": 61080, "species": 378, "family": 4, "name": "Rabbit",
+            {"guid": "7", "entry": 61080, "species": 378, "family": 4, "family_name": "critter", "name": "Rabbit",
              "level": 2, "position": (4, 0, 0), "distance": 4.0}]})
         self.play.walk_to.assert_not_called()
 

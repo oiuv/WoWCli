@@ -4,7 +4,7 @@ import shlex
 import struct
 
 from wowcli.gameplay import item_use
-from wowcli.gameplay.pets import journal
+from wowcli.gameplay.pets import families, journal
 from wowcli.session import emit_data
 
 
@@ -82,6 +82,7 @@ def _abilities(world, pet):
         names = world.client_catalog.battle_pet_ability_names
     except (OSError, ValueError) as exc:
         raise ValueError("could not read 18414 battle pet ability data") from exc
+    skills = families.skill_types(world.client_catalog)
     rows = []
     for slot, options in sorted(choices.items()):
         selected = 0
@@ -91,7 +92,7 @@ def _abilities(world, pet):
             unlocked = pet["level"] >= required
             rows.append({"slot": slot + 1, "ability_id": ability, "name": names.get(ability),
                          "required_level": required, "unlocked": unlocked, "alternative": bool(tier),
-                         "selected": unlocked and tier == selected})
+                         "selected": unlocked and tier == selected, **families.skill(skills, ability)})
     return rows
 
 

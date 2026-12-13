@@ -2,6 +2,7 @@
 
 import math
 
+from wowcli.gameplay.pets import families
 from wowcli.gameplay.pets.battle import WILD_PET_FLAG
 
 
@@ -46,7 +47,8 @@ def find(world, level_field, args, options):
     for distance, obj, position in hits[:limit]:
         species_id, family = species.get(obj.entry, (None, None))
         rows.append({"guid": str(obj.guid), "entry": obj.entry, "species": species_id, "family": family,
-                     "level": obj.u32(level_field) or None, "position": position, "distance": round(distance, 2)})
+                     "family_name": families.name(family), "level": obj.u32(level_field) or None,
+                     "position": position, "distance": round(distance, 2)})
     # Resolve names only after taking the snapshot. Template requests can pump world updates.
     for row in rows:
         row["name"] = (world.quest_discovery.creature(world, row["entry"]) or {}).get("name")

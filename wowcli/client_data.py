@@ -90,6 +90,7 @@ LINKED_TABLES = {
     "enchantment-scaling": "gtSpellScaling.dbc",
     "pet-species-ability": "BattlePetSpeciesXAbility.db2",
     "pet-ability": "BattlePetAbility.db2",
+    "pet-damage-mod": "gtBattlePetTypeDamageMod.dbc",
     "pet-ability-turn": "BattlePetAbilityTurn.db2",
     "pet-ability-effect": "BattlePetAbilityEffect.db2",
     "item-to-pet": "ItemToBattlePet.db2",
@@ -1296,6 +1297,43 @@ class ClientCatalog:
             options.append((ability, required))
             options.sort(key=lambda option: option[1])
         return species
+
+    @cached_property
+    def battle_pet_species_families(self):
+        table, _ = self._table("pet")
+        if table.fields != 9:
+            raise ValueError("expected the nine-column BattlePetSpecies.db2 from build 18414")
+        return {species: table.number(row, 4) for species, row in table.records.items()}
+
+    @cached_property
+    def battle_pet_skill_types(self):
+        table, _ = self._table("pet-ability")
+        if table.fields != 8:
+            raise ValueError("expected the eight-column BattlePetAbility.db2 from build 18414")
+        return {ability: (table.signed_number(row, 1), table.number(row, 3))
+                for ability, row in table.records.items()}
+
+    @cached_property
+    def battle_pet_effect_properties(self):
+        effects, _ = self._table("pet-ability-effect")
+        result = {}
+        for effect, ability in self.battle_pet_effect_abilities.items():
+            result.setdefault(ability, set()).add(effects.number(effects.records[effect], 4))
+        return result
+
+    @cached_property
+    def battle_pet_damage_modifiers(self):
+        table, _ = self._table("pet-damage-mod")
+        if table.fields != 2 or table.count != 100:
+            raise ValueError("expected the 10 by 10 gtBattlePetTypeDamageMod.dbc from build 18414")
+        # The realm uses the row position, indexed by defender then attacking skill family.
+        result = {}
+        for index in range(table.count):
+            value = table.float(table.records_begin + index * table.record_size, 1)
+            if not 0 < value < float("inf"):
+                raise ValueError("invalid battle pet family modifier")
+            result[divmod(index, 10)] = round(value, 5)
+        return result
 
     @cached_property
     def battle_pet_effect_abilities(self):
