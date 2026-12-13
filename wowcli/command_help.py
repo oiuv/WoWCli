@@ -121,7 +121,7 @@ COMMAND_HELP = {
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
-    "Group": ["group-state [refresh]", "group-member NAME_OR_GUID", "group-combat [injured] [range=YARDS]",
+    "Group": ["group-state [refresh]", "group-member NAME_OR_GUID", "group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]",
               "follow-member NAME_OR_GUID [range=YARDS] [seconds=N]",
               "group-role tank|healer|dps|none", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "raid [raid|group]", "raid-assistant NAME_OR_GUID on|off", "raid-subgroup NAME_OR_GUID 1..8",

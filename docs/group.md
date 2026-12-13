@@ -88,6 +88,32 @@ On an isolated build 18414 realm, two grouped duelists both saw 164 damage,
 6,559-point overheal contributed zero. The five-second totals expired
 and the group view cleared on leaving the party.
 
+## Find harmful effects on teammates
+
+```text
+group-combat harmful
+group-combat range=40 dispel=disease
+group-combat injured dispel=poison
+```
+
+`dispel=TYPE` implies `harmful`. Each matching member has a
+`harmful_auras` list with the same spell and duration fields as
+[`auras`](gameplay/auras.md). Read `group_references` and the spell ID
+before acting. For example, if the only healer has Frost Fever, a paladin
+can try `dispel 4987 @healer if-aura=55095` and check the
+[dispel result](gameplay/auras.md#confirm-a-dispel-or-spell-steal).
+The filter describes the effect. It cannot guarantee a successful cast.
+
+Check `aura_scan` before interpreting an empty result. `examined` counts
+visible online members passing the health and range filters. `unavailable`
+lists roster GUIDs offline or out of view. `without_baseline` lists scanned
+members whose full aura list has not arrived. `unknown_dispel_count`
+counts effects whose type could not be checked when filtering by type.
+
+On an isolated build 18414 realm, three clients saw Frost Fever on
+the same paladin during a duel. A poison filter returned no match.
+After Cleanse removed Frost Fever, all three disease scans were empty.
+
 ## Follow a teammate
 
 ```text

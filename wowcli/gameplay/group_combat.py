@@ -3,28 +3,32 @@
 import math
 import time
 
-from wowcli.gameplay import unit_references
+from wowcli.gameplay import auras, unit_references
 from wowcli.session import emit_data
 
 
 COMMANDS = {"group-combat"}
-USAGE = "usage: group-combat [injured] [range=YARDS]"
+USAGE = "usage: group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]"
 WINDOW_SECONDS = 5
 
 
 def _options(args):
-    injured = False
-    radius = None
+    injured = harmful = False
+    radius = dispel = None
     for arg in args:
         if arg == "injured" and not injured:
             injured = True
+        elif arg == "harmful" and not harmful:
+            harmful = True
+        elif arg.startswith("dispel=") and dispel is None:
+            dispel = auras.dispel_type(arg[7:])
         elif arg.startswith("range=") and radius is None:
             radius = float(arg.split("=", 1)[1])
             if not math.isfinite(radius) or radius <= 0:
                 raise ValueError("group-combat range must be a positive number of yards")
         else:
             raise ValueError(USAGE)
-    return injured, radius
+    return injured, radius, harmful or dispel is not None, dispel
 
 
 def _recent(log, members):
@@ -50,12 +54,14 @@ def _recent(log, members):
 
 
 def snapshot(world, args, target_field, combat_flag):
-    injured, radius = _options(args)
+    injured, radius, harmful, dispel = _options(args)
     group = world.party.group
     if not group:
         return {"status": "not_grouped", "group_guid": None, "members": []}
 
     rows = []
+    metadata = {}
+    scan = {"dispel": dispel, "examined": 0, "unavailable": [], "without_baseline": [], "unknown_dispel_count": 0}
     targets = unit_references.group_targets(group, world.char_guid)
     recent = _recent(world.combat_log, (member["guid"] for member in group["members"]))
     for member in group["members"]:
@@ -66,7 +72,9 @@ def snapshot(world, args, target_field, combat_flag):
         row["self"] = guid == world.char_guid
         row["group_references"] = []
         if not row["visible"] or not row["online"]:
-            if not injured and radius is None:
+            if harmful:
+                scan["unavailable"].append(member["guid"])
+            elif not injured and radius is None:
                 rows.append(row)
             continue
 
@@ -79,6 +87,15 @@ def snapshot(world, args, target_field, combat_flag):
         alive = unit.alive() if maximum else None
         if injured and (not alive or hp >= maximum):
             continue
+        if harmful:
+            effects, baseline, unknown = auras.matching(world, guid, metadata, side="harmful", dispel=dispel)
+            scan["examined"] += 1
+            if not baseline:
+                scan["without_baseline"].append(member["guid"])
+            scan["unknown_dispel_count"] += unknown
+            if not effects:
+                continue
+            row["harmful_auras"] = effects
         target = unit.u64(target_field)
         row.update(health=hp if maximum else None, max_health=maximum or None, alive=alive,
                    health_pct=round(100 * hp / maximum, 2) if maximum else None,
@@ -89,8 +106,11 @@ def snapshot(world, args, target_field, combat_flag):
         rows.append(row)
     if injured:
         rows.sort(key=lambda row: row["health"] / row["max_health"])
-    return {"status": "observed", "group_guid": group["guid"], "member_count": len(group["members"]),
-            "window_seconds": WINDOW_SECONDS, "members": rows}
+    result = {"status": "observed", "group_guid": group["guid"], "member_count": len(group["members"]),
+              "window_seconds": WINDOW_SECONDS, "members": rows}
+    if harmful:
+        result["aura_scan"] = scan
+    return result
 
 
 def execute(world, args, target_field, combat_flag):

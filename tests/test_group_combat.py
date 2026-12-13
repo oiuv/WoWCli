@@ -93,9 +93,42 @@ class GroupCombatTests(unittest.TestCase):
             recent = self.read()["members"][1]["recent"]
         self.assertEqual(recent, {"damage": 75, "damage_sources": ["41"], "healing": 11})
 
+    def test_harmful_effects_use_the_same_metadata_as_single_unit_queries(self):
+        w = self.world
+        w.client_catalog = Mock()
+        w.client_catalog.lookup.side_effect = lambda kind, spell: {"name": f"Spell {spell}"}
+        w.client_catalog.spell_dispel_type.side_effect = {55095: 3, 112: 1, 113: 0}.get
+
+        def effect(spell, flags=16):
+            return {"spell_id": spell, "flags": flags, "caster_guid": "42", "remaining_ms": 0}
+
+        by_guid = {
+            self.me.guid: {"auras": [effect(112, 2), effect(55095), effect(114)], "aura_baseline_received": False},
+            self.ally.guid: {"auras": [effect(55095), effect(113)], "aura_baseline_received": True},
+        }
+        w.play.combat = Mock()
+        w.play.combat.snapshot.side_effect = by_guid.__getitem__
+        self.assertNotIn("aura_scan", self.read())
+        w.play.combat.snapshot.assert_not_called()
+        result = self.read("injured", "dispel=Disease", "range=5")
+        self.assertEqual(result["aura_scan"], {"dispel": "disease", "examined": 2,
+                         "unavailable": [str(self.remote.guid)], "without_baseline": [str(self.me.guid)],
+                         "unknown_dispel_count": 1})
+        self.assertEqual([row["name"] for row in result["members"]], ["Tank", "Paladin"])
+        for row in result["members"]:
+            aura, = row["harmful_auras"]
+            self.assertEqual((aura["spell_id"], aura["kind"], aura["dispel"]), (55095, "harmful", "disease"))
+        self.assertEqual(w.client_catalog.lookup.call_count, 3)
+        self.assertFalse(self.read("dispel=magic")["members"])
+        only_self, = self.read("range=4", "harmful")["members"]
+        self.assertEqual([a["spell_id"] for a in only_self["harmful_auras"]], [55095, 114])
+        by_guid[self.me.guid]["auras"].clear()
+        self.assertEqual(self.read("range=4", "dispel=disease")["members"], [])
+
     def test_solo_and_invalid_filters(self):
         self.world.party.group = None
         self.assertEqual(self.read()["status"], "not_grouped")
-        for line in ("range=0", "range=nan", "range=inf", "range=5 range=8", "injured injured", "abc"):
+        for line in ("range=0", "range=nan", "range=inf", "range=5 range=8", "injured injured", "abc",
+                     "harmful harmful", "dispel=", "dispel=invalid", "dispel=magic dispel=poison"):
             with self.assertRaises(ValueError):
                 self.read(line)

@@ -13,6 +13,13 @@ USAGE = ("usage: auras [NAME_OR_GUID] [helpful|harmful] [mine] [spell=ID] "
          "[dispel=TYPE] [wait=SECONDS|wait-gone=SECONDS]")
 
 
+def dispel_type(value):
+    kind = value.casefold()
+    if kind not in DISPEL_TYPES:
+        raise ValueError("unknown dispel type. Use magic, curse, disease, poison or enrage")
+    return kind
+
+
 def _parse(args):
     unit = side = spell = dispel = timeout = None
     mine = gone = False
@@ -26,9 +33,7 @@ def _parse(args):
             if not 0 < spell <= 0xFFFFFFFF:
                 raise ValueError(USAGE)
         elif token.startswith("dispel=") and dispel is None:
-            dispel = token[7:].casefold()
-            if dispel not in DISPEL_TYPES:
-                raise ValueError("unknown dispel type. Use magic, curse, disease, poison or enrage")
+            dispel = dispel_type(token[7:])
         elif token.startswith(("wait=", "wait-gone=")) and timeout is None:
             timeout = float(token.split("=", 1)[1])
             gone = token.startswith("wait-gone=")
@@ -54,6 +59,32 @@ def _metadata(catalog, spell):
     return record["name"] if record else None, dispel
 
 
+def matching(world, guid, metadata, *, side=None, spell=None, dispel=None, mine=False):
+    """Filter one visible unit, reusing static spell data across a scan or wait."""
+    state = world.play.combat.snapshot(guid)
+    rows = []
+    missing = 0
+    for row in state["auras"]:
+        key = row["spell_id"]
+        if spell and spell != key:
+            continue
+        own = row["caster_guid"] == str(world.char_guid)
+        flags = row["flags"]
+        effect = "harmful" if flags & 0x10 else "helpful" if flags & 0x02 else "unknown"
+        if (mine and not own) or (side and side != effect):
+            continue
+        if key not in metadata:
+            metadata[key] = _metadata(world.client_catalog, key)
+        name, kind = metadata[key]
+        if dispel and kind is None:
+            missing += 1
+        if dispel and kind != dispel:
+            continue
+        rows.append(dict(row, name=name, kind=effect, mine=own, dispel=kind))
+    baseline = state["aura_baseline_received"]
+    return rows, baseline, missing
+
+
 def snapshot(world, args):
     token, side, spell, dispel, mine, timeout, gone = _parse(args)
     unit = targeting.visible_unit(world, token)
@@ -65,27 +96,7 @@ def snapshot(world, args):
         nonlocal seen
         if world.play.objs.get(guid) is not unit:
             return {"status": "left_view", "guid": str(guid), "auras": []}
-        state = world.play.combat.snapshot(guid)
-        rows = []
-        missing = 0
-        for row in state["auras"]:
-            key = row["spell_id"]
-            if spell and spell != key:
-                continue
-            own = row["caster_guid"] == str(world.char_guid)
-            flags = row["flags"]
-            effect = "harmful" if flags & 0x10 else "helpful" if flags & 0x02 else "unknown"
-            if (mine and not own) or (side and side != effect):
-                continue
-            if key not in metadata:
-                metadata[key] = _metadata(world.client_catalog, key)
-            name, kind = metadata[key]
-            if dispel and kind is None:
-                missing += 1
-            if dispel and kind != dispel:
-                continue
-            rows.append(dict(row, name=name, kind=effect, mine=own, dispel=kind))
-        baseline = state["aura_baseline_received"]
+        rows, baseline, missing = matching(world, guid, metadata, side=side, spell=spell, dispel=dispel, mine=mine)
         if rows:
             status = "observed"
             seen = True
