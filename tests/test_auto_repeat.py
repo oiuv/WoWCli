@@ -46,6 +46,17 @@ class AutoRepeatTests(unittest.TestCase):
         self.assertFalse(w.play.errors)
         self.assertIn("@focus", command_help.lookup(["auto-repeat-state"])["target_references"])
 
+    def test_personal_combat_cancel_clears_automatic_shots(self):
+        w = self.world
+        w.auto(cli.SMSG_SPELL_GO, SHOT)
+        w.play.auto_shot.add(DUMMY)
+        w.auto(0x0534, b"")
+        self.assertEqual(self.run_line()["status"], "forced_stop")
+        self.assertFalse(w.play.auto_shot)
+        w.auto(cli.SMSG_SPELL_GO, SHOT)
+        self.assertEqual(self.run_line()["status"], "fired")
+        w.send_packet.assert_not_called()
+
     def test_observer_watches_for_release_and_cancellation(self):
         w = self.world
         w.char_guid = OBSERVER

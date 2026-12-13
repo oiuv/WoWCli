@@ -283,6 +283,9 @@ next event, returning `timed_out` or `left_view` if appropriate. Check
 - `cancelled` for a cancellation broadcast. In this realm the server
   sends it to nearby observers and excludes the shooter. A teammate can
   watch with `auto-repeat-state @focus wait=5`.
+- `forced_stop` when the realm ordered your own character to stop
+  attacking after a release or a stop request. This clears the automatic
+  rotation's record of active shots.
 - `unobserved` when no such event has been seen.
 
 A previous release cannot tell you whether the unit is still firing.
@@ -1460,6 +1463,19 @@ Training Dummy 31144. Both saw the same two attackers. As they stopped,
 the list dropped to one and then zero. A teammate's map change ended the
 observer's wait with `left_view`. The traveler saw `unobserved` on arrival.
 
+The realm can also send a personal `attack_cancelled` event. Check
+`last_cancel_age_ms` in your own `attack-state` for the most recent one
+on this map. It stops an active swing but carries no target, death flag or
+reason. A separate stop with those details remains visible. Other units'
+attacks and your selected target are tracked independently. Check `state`
+for the current combat flag.
+
+On a local realm, two duels that ended with a decisive hit each sent
+both players two personal stop orders. The hunter saw `forced_stop`
+while the opponent's last observation of the hunter was still `fired`.
+In separate surrender tests neither player received the personal order.
+Check the [duel result](gameplay/duels.md#read-the-result) independently.
+
 ## Confirm a melee swing
 
 Use `attack-confirm NAME_OR_GUID [timeout=SECONDS]` to start auto-attacking
@@ -1485,6 +1501,7 @@ no target in this packet. For `NOT_IN_RANGE`, move closer. For `BAD_FACING`,
 turn toward the target. Recheck your target after `DEAD_TARGET` or
 `CANNOT_ATTACK`. The server can suppress repeated warnings.
 
+A fresh personal stop order can end the wait with `cancelled`.
 A visibly dead unit returns `dead_target` before sending. A stop or loss
 of visibility returns `stopped` or `left_view`. A timeout returns
 `unconfirmed`. Check `attack-state` before deciding how to proceed.

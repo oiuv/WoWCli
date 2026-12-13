@@ -57,6 +57,43 @@ class MeleeTests(unittest.TestCase):
         self.assertFalse(w.play.errors)
         w.send_packet.assert_not_called()
 
+    def test_empty_personal_cancellation_keeps_incoming_and_other_players(self):
+        w = self.world
+        for body in (FIRST, BACK, SECOND):
+            w.auto(melee.ATTACK_START, body)
+        w.play._wait = Mock(side_effect=lambda *a, **kw: w.auto(melee.CANCEL_COMBAT, b""))
+        result = self.read("wait=1")
+        self.assertEqual((result["status"], result["attacker_guids"]), ("stopped", [str(DUMMY)]))
+        self.assertGreaterEqual(result["last_cancel_age_ms"], 0)
+        self.assertIsNone(result["stopped_target_guid"])
+        self.assertIsNone(result["target_dead"])
+        self.assertEqual(self.read("@focus")["attacker_guids"], [str(TWO)])
+        self.assertNotIn("last_cancel_age_ms", self.read("Paladin"))
+        self.assertNotIn(ONE, w.play.auto_repeat.latest)
+        w.play.melee.reset()
+        self.assertNotIn("last_cancel_age_ms", self.read())
+
+    def test_cancellation_does_not_overwrite_an_explicit_stop_or_accept_trailing_data(self):
+        w = self.world
+        w.auto(melee.ATTACK_START, FIRST)
+        with self.assertRaises(ValueError):
+            w.play.melee.receive(w, melee.CANCEL_COMBAT, cli.ByteReader(b"!"))
+        self.assertEqual(self.read()["status"], "attacking")
+        w.auto(combat_log.ATTACK_STOP, STOP_ONE)
+        w.auto(melee.CANCEL_COMBAT, b"")
+        self.assertEqual(self.read()["stopped_target_guid"], str(DUMMY))
+        self.assertFalse(self.read()["target_dead"])
+        w.play.objs[DUMMY].fields[cli.UF_UNIT_HEALTH] = 100
+
+        def cancel(check, *args, **kwargs):
+            self.assertFalse(check())
+            w.auto(melee.CANCEL_COMBAT, b"")
+            return check()
+
+        w.play._wait = cancel
+        self.assertEqual(self.confirm()["status"], "cancelled")
+        self.assertFalse(w.play.errors)
+
     def test_wait_incoming_stop_and_visibility_change(self):
         w = self.world
         w.play._wait = Mock(return_value=False)

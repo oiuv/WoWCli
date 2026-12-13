@@ -12,7 +12,8 @@ from wowcli.session import emit_data
 COMMANDS = {"attack-state", "attack-confirm", "attack-stop"}
 ATTACK_START = 0x1A9E
 SWING_ERROR = 0x11E1
-OPCODES = {ATTACK_START, combat_log.ATTACK_STOP, SWING_ERROR}
+CANCEL_COMBAT = 0x0534
+OPCODES = {ATTACK_START, combat_log.ATTACK_STOP, SWING_ERROR, CANCEL_COMBAT}
 ERRORS = ("NOT_IN_RANGE", "BAD_FACING", "DEAD_TARGET", "CANNOT_ATTACK")
 
 
@@ -56,6 +57,7 @@ class Melee:
 
     def reset(self):
         self.latest = {}
+        self.last_cancel = None
         self.last_error = None
         self.error_at = None
 
@@ -68,6 +70,19 @@ class Melee:
         return None
 
     def receive(self, world, opcode, reader):
+        if opcode == CANCEL_COMBAT:
+            # CombatStop and StopAttackFaction send a personal, empty packet.
+            # A preceding target-specific stop may already have recorded a death.
+            if reader.remaining() or not world.char_guid:
+                raise ValueError("invalid combat cancellation")
+            actor = world.char_guid
+            self.last_cancel = (actor, time.monotonic())
+            previous = self.latest.get(actor)
+            if previous and previous.active:
+                self.latest[actor] = Swing(0, False)
+            world.play.auto_repeat.forced_stop(world)
+            emit_data(world, "attack_cancelled", {"unit_guid": str(actor)})
+            return
         if opcode == SWING_ERROR:
             # Player::SendAttackSwingResult sends only two bits, with no target.
             if reader.remaining() != 1:
@@ -95,6 +110,8 @@ class Melee:
 
     def forget(self, guid):
         self.latest.pop(guid, None)
+        if self.last_cancel and self.last_cancel[0] == guid:
+            self.last_cancel = None
         for actor, swing in list(self.latest.items()):
             if swing.active and swing.target == guid:
                 del self.latest[actor]
@@ -102,7 +119,8 @@ class Melee:
     def _view(self, guid):
         incoming = sorted(actor for actor, swing in self.latest.items()
                           if swing.active and swing.target == guid)
-        return self.latest.get(guid), incoming
+        cancelled_at = self.last_cancel[1] if self.last_cancel and self.last_cancel[0] == guid else None
+        return self.latest.get(guid), incoming, cancelled_at
 
     def snapshot(self, world, args):
         unit, wait = targeting.watch_args(world, args, "attack-state")
@@ -115,11 +133,14 @@ class Melee:
                 return {"status": "left_view", "unit_guid": str(guid)}
             if self._view(guid) == before:
                 return {"status": "timed_out", "unit_guid": str(guid)}
-        swing, incoming = self._view(guid)
+        swing, incoming, cancelled_at = self._view(guid)
         status = "unobserved"
         if swing:
             status = "attacking" if swing.active else "stopped"
-        return {"status": status, "unit_guid": str(guid),
+        extra = {}
+        if cancelled_at is not None:
+            extra["last_cancel_age_ms"] = int((time.monotonic() - cancelled_at) * 1000)
+        return {"status": status, "unit_guid": str(guid), **extra,
                 "target_guid": str(swing.target) if swing and swing.active else None,
                 "stopped_target_guid": str(swing.target) if swing and not swing.active and swing.target else None,
                 "target_dead": swing.target_dead if swing else None,
@@ -141,6 +162,7 @@ class Melee:
             return dict(result, status="dead_target")
         previous = self.latest.get(actor)
         prior_error = self.last_error
+        prior_cancel = self.last_cancel
         log = world.combat_log
         sequence = log.sequence
 
@@ -159,6 +181,9 @@ class Melee:
                 return True
             if world.play.objs.get(target) is not unit:
                 result.update(status="left_view")
+                return True
+            if self.last_cancel is not None and self.last_cancel is not prior_cancel:
+                result.update(status="cancelled")
                 return True
             current = self.latest.get(actor)
             if current is not None and current is not previous and not current.active and current.target in (0, target):

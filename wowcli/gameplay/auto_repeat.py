@@ -42,6 +42,13 @@ class AutoRepeat:
             self.latest[guid] = (time.monotonic(), {"status": "cancelled"})
             emit_data(world, "auto_repeat_cancelled", {"unit_guid": str(guid)})
 
+    def forced_stop(self, world):
+        guid = world.char_guid
+        world.play.auto_shot.clear()
+        previous = self.latest.get(guid)
+        if previous and previous[1]["status"] in ("fired", "stop_requested"):
+            self.latest[guid] = (time.monotonic(), {"status": "forced_stop"})
+
     def requested(self, guid):
         # SendAutoRepeatCancel broadcasts to other clients. Locally the send
         # alone cannot establish that the realm actually ended a repeat.
