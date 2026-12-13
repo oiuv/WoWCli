@@ -4,7 +4,9 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, auction_scan, bank, black_market, flight_routes, item_upgrades, mail, merchant, reforging, repair, transmog, vendor_refunds, void_storage
+from wowcli.gameplay import auction, auction_buyer, auction_sales, auction_scan, bank, flight_routes
+from wowcli.gameplay import mail, merchant, npc_directory, vendor_refunds
+from wowcli.gameplay.npc_directory import FLIGHT_MASTER_FLAG, INNKEEPER_FLAG, TRAINER_FLAG
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -19,7 +21,6 @@ NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
 BINDER_CONFIRM, SHOW_MAILBOX = 0x1287, 0x1F13
-TRAINER_FLAG, FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 0x10, 0x2000, 0x10000
 COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-status", "taxi-learn", "taxi-list",
             "taxi-route", "taxi-take", "vendor-list", "home-location", "bind-home"}
 
@@ -190,31 +191,6 @@ class NpcServices:
             self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["delay_ms"] / 1000
         elif opcode == auction.SEARCH_RESULT:
             self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["search_delay_ms"] / 1000
-
-    def list_nearby(self, world, field, radius):
-        service_flags = (TRAINER_FLAG | FLIGHT_MASTER_FLAG | INNKEEPER_FLAG | merchant.VENDOR_FLAG
-                         | bank.BANKER_FLAG | auction.AUCTIONEER_FLAG | repair.REPAIR_FLAG | reforging.NPC_FLAG
-                         | transmog.NPC_FLAG | void_storage.NPC_FLAG | black_market.NPC_FLAG)
-        found = []
-        for obj in world.play.objs.values():
-            if obj.kind != "unit" or not obj.position():
-                continue
-            flags = obj.u32(field)
-            item_upgrade = bool(obj.u32(field + 1) & item_upgrades.NPC_FLAG2)
-            distance = math.dist(world.pos, obj.position())
-            if distance > radius or not (flags & service_flags or item_upgrade):
-                continue
-            found.append({"guid": str(obj.guid), "entry": obj.entry, "position": obj.position(),
-                          "distance": round(distance, 1), "trainer": bool(flags & TRAINER_FLAG),
-                          "flightmaster": bool(flags & FLIGHT_MASTER_FLAG),
-                          "repair": bool(flags & repair.REPAIR_FLAG), "reforge": bool(flags & reforging.NPC_FLAG),
-                          "transmog": bool(flags & transmog.NPC_FLAG), "item_upgrade": item_upgrade,
-                          "vault": bool(flags & void_storage.NPC_FLAG), "black_market": bool(flags & black_market.NPC_FLAG),
-                          "vendor": bool(flags & merchant.VENDOR_FLAG), "banker": bool(flags & bank.BANKER_FLAG),
-                          "auctioneer": bool(flags & auction.AUCTIONEER_FLAG), "innkeeper": bool(flags & INNKEEPER_FLAG)})
-        for item in found:
-            item["name"] = (world.quest_discovery.creature(world, item["entry"]) or {}).get("name")
-        return sorted(found, key=lambda item: item["distance"])
 
     def open_trainer(self, world, encode, npc):
         self.replies.pop(TRAINER_LIST, None)
@@ -439,12 +415,7 @@ class NpcServices:
             action = self.taxi_status if command == "taxi-status" else self.learn_taxi
             data = action(world, encode, npc_flags, int(args[0]))
         elif command == "npc-services":
-            if len(args) > 1:
-                raise ValueError("usage: npc-services [RADIUS]")
-            radius = float(args[0]) if args else 100.0
-            if not math.isfinite(radius) or radius <= 0:
-                raise ValueError("radius must be positive")
-            data = {"nearby": self.list_nearby(world, npc_flags, radius)}
+            data = npc_directory.nearby(world, npc_flags, args)
         else:
             if command in {"taxi-route", "taxi-take"}:
                 if len(args) < 2:

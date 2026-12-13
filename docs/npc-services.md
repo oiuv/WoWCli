@@ -2,8 +2,38 @@
 
 Start a player session with `python -m wowcli --cmd play --interactive`.
 
-Use `npc-services [RADIUS]` to find visible trainers, flight masters, innkeepers, vendors, bankers, and auctioneers. Use
-`trainer-list NPC_ENTRY` to approach a trainer and read the trainer's current spell
+## Find the nearest service
+
+Use `npc-services [RADIUS] [service=TYPE] [limit=N]` to list visible NPCs
+within 100 yards or the radius you supply. For example, run the following
+in a city or next to a service NPC.
+
+```text
+npc-services service=banker limit=1
+npc-services 80 service=repair
+npc-services 40 service=stable
+npc-services service=mailbox
+```
+
+Choose `trainer`, `flightmaster`, `vendor`, `repair`, `innkeeper`, `banker`,
+`auctioneer`, `stable`, `mailbox`, `reforge`, `transmog`, `item_upgrade`,
+`vault` or `black_market`. These flags describe the NPC's services.
+An NPC can offer more than one. Check the actual menu for options
+available to your character. The mailbox filter covers [postal NPCs](mail.md#use-a-mailbox-npc).
+Use `nearby 60 kind=go` for mailbox objects.
+
+The `npc_services` event reports `matched` before applying the limit.
+Rows in `nearby` are sorted by distance. Use `entry` for service commands
+and `guid` to [talk to that particular NPC](gossip.md#talk-to-a-specific-npc-or-game-object).
+
+On the isolated realm, `npc-services service=banker limit=1` found Newton
+Burnside two yards away among seven bankers in Stormwind. Opening the bank
+confirmed the same GUID. The mailbox and stable filters also found NPCs
+73629 and 9987 and matched the windows they opened.
+
+## Learn a spell from a trainer
+
+Use `trainer-list NPC_ENTRY` to approach a trainer and read the trainer's current spell
 list. Prices are reported in copper. Spell state 0 means already known, 1 means
 available, and 2 means unavailable. Names come from local `Spell.dbc` when present.
 Use `trainer-learn NPC_ENTRY SPELL_ID` to buy one available offer, then read
