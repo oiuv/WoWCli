@@ -48,13 +48,29 @@ requests two fresh reports for the current character. Check the
 `pvp_record` event for `received` (both), `partial` (one) or
 `unconfirmed` (neither). A missing section is `null`.
 
+- `season` contains the current and previous season IDs received at login.
+  It stays `null` if the realm did not send them.
 - `brackets` contains `arena_2v2`, `arena_3v3`, `arena_5v5` and
   `rated_battleground`. Each has the current rating, games, wins and
   best rating for the week and season. Empty brackets can be all zero.
 - `weekly_conquest` gives points earned, cap and remaining room under
   the overall cap. The arena and random battleground pool shares that
   total with the rated battleground pool. Do not add the two caps.
-  `win_reward` gives the configured award before any cap applies.
+  `remaining_by_source` limits each pool to the smaller of its own remaining
+  capacity and the shared weekly remainder. `win_reward` gives the configured
+  award before any cap applies.
+
+Use `pvp-record rules` to request two additional reports. The `rules` section
+includes `option_bits` in wire order (the realm gives them no names) and
+`conquest_formula` with advertised constants. In this mode `received` requires
+all four replies. Use the personal caps from `weekly_conquest` to plan play.
+The realm can advertise a different minimum in the formula packet.
+
+On an isolated build 18414 realm the character entered season 15 after
+season 14. Both commands reported 1,350 available from the arena or random
+battleground pool and 1,650 from rated battlegrounds, with 1,650 available
+overall. The advertised formula minimum was 2,000. It did not override the
+character's caps.
 
 Use `currencies 390` for your spendable balance and `pvp-status` for the
 current match and its settlement.

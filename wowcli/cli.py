@@ -1647,7 +1647,7 @@ class WorldClient:
                 self.honor.receive(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("PvP credit decode failed: %s" % exc)
-        elif op in pvp_record.DECODERS:
+        elif op in pvp_record.REPLIES:
             try:
                 self.pvp_record.receive(op, body)
             except (ValueError, struct.error) as exc:
