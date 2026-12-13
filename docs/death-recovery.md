@@ -51,6 +51,23 @@ On a local Horde run of scenario `654`, one ghost went from 303.48 to
 192.1 yards away. Repeating the same command resumed from the water.
 Both received `resurrected` after `corpse-reclaim`.
 
+## Check durability after death
+
+```text
+death-state
+repair-list
+inventory-state
+```
+
+The `death_durability` event reports the realm's percentage and the map
+where the notice arrived. In `death-state`, `last_durability_notice` also
+shows the age in milliseconds. It is null before the first notice in a
+character session. A later death can occur without a new notice.
+
+A `reported_percent` of zero can accompany real equipment damage.
+Check [repair-list](equipment.md#repairs) for damaged items and compare
+`inventory-state` before and after a fight to see which slots changed.
+
 ## Answer a resurrection request
 
 Use `res-accept` to accept a pending resurrection offer from another
@@ -119,6 +136,11 @@ Automatic combat uses the same battleground recovery and keeps its original
 combat deadline.
 
 ## Live check
+
+After a level 90 warrior died to Galleon on an isolated 5.4.8 realm,
+the notice reported 0% on map 870. The chest piece went from 55 to 50
+durability, legs from 40 to 36, boots from 25 to 23 and the main hand from
+40 to 36. All four readings persisted through spirit release and revival.
 
 An ordinary Alliance character died twice to Drek'Thar in one isolated 5.4.8
 Alterac Valley match. The first recovery used `bg-resurrect` and the second

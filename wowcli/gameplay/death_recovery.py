@@ -14,7 +14,8 @@ DEATH_RELEASE_LOCATION = 0x1063
 RETURN_TO_GRAVEYARD = 0x12EA
 SELF_RES = 0x0360
 CORPSE_RECLAIM_DELAY = 0x022A
-REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY}
+DURABILITY_DAMAGE = 0x1E3E
+REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY, DURABILITY_DAMAGE}
 COMMANDS = {"death-state", "self-res", "release-spirit", "graveyard-return",
             "corpse-location", "corpse-return", "corpse-reclaim"}
 WATER_WALKING = 0x04000000
@@ -54,6 +55,7 @@ class DeathRecovery:
         self.query_revision = 0
         self.graveyard_revision = 0
         self.reclaim_until = None
+        self.durability_notice = None
 
     def receive(self, world, opcode, reader):
         if opcode == CORPSE_QUERY_REPLY:
@@ -69,6 +71,14 @@ class DeathRecovery:
             if self.graveyard is None:
                 self.corpse = None
                 self.reclaim_until = None
+        elif opcode == DURABILITY_DAMAGE:
+            percent = reader.read_u32()
+            if reader.remaining():
+                raise ValueError("unexpected durability notice trailer")
+            # A reported zero can still accompany actual item durability loss.
+            row = {"map_id": world.map_id, "reported_percent": percent}
+            self.durability_notice = row, time.monotonic()
+            emit_data(world, "death_durability", row)
         elif opcode == CORPSE_RECLAIM_DELAY:
             # A zero delay can arrive without its pending marker bit being flushed.
             remaining_ms = reader.read_u32() if reader.remaining() and not reader.read_bit() else 0
@@ -105,12 +115,16 @@ class DeathRecovery:
 
     def snapshot(self, world):
         distance = self.distance(world)
+        notice = None
+        if self.durability_notice is not None:
+            row, received = self.durability_notice
+            notice = dict(row, age_ms=int((time.monotonic() - received) * 1000))
         return {
             "state": self.state(world), "self_res_spell_id": self.self_res_spell(world),
             "corpse": asdict(self.corpse) if self.corpse else None,
             "graveyard": {"map_id": self.graveyard[0], "position": self.graveyard[1:]} if self.graveyard else None,
             "distance_yards": round(distance, 2) if distance is not None else None,
-            "reclaim_remaining_ms": self.remaining_ms(),
+            "reclaim_remaining_ms": self.remaining_ms(), "last_durability_notice": notice,
         }
 
     def self_res_spell(self, world):

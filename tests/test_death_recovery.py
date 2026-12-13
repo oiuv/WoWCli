@@ -39,6 +39,24 @@ class DeathRecoveryTests(unittest.TestCase):
         self.assertEqual(self.recovery.query(self.world), "not_found")
         self.assertIsNone(self.recovery.corpse)
 
+    def test_durability_notice_preserves_reported_zero_and_original_map(self):
+        self.assertIsNone(self.recovery.snapshot(self.world)["last_durability_notice"])
+        with patch.object(death_recovery.time, "monotonic", return_value=30) as clock:
+            self.recovery.receive(self.world, 0x1E3E, ByteReader(bytes(4)))
+            self.assertEqual(self.world.emit.call_args.args, ("death_durability",))
+            data = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual(data, {"map_id": 0, "reported_percent": 0})
+            clock.return_value = 33.25
+            self.world.map_id = 1
+            self.recovery.execute(self.world, "death-state", [], {})
+            row = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual(row["last_durability_notice"], dict(data, age_ms=3250))
+            self.recovery.receive(self.world, 0x1E3E, ByteReader(struct.pack("<I", 10)))
+            with self.assertRaises(ValueError):
+                self.recovery.receive(self.world, 0x1E3E, ByteReader(bytes(5)))
+            self.assertEqual(self.recovery.snapshot(self.world)["last_durability_notice"],
+                             {"map_id": 1, "reported_percent": 10, "age_ms": 0})
+
     def test_reclaim_requires_ghost_range_and_an_elapsed_server_delay(self):
         self.recovery.receive(self.world, death_recovery.CORPSE_QUERY_REPLY, corpse_reply())
         self.world.pos = (141.0, -24.0, 17.0)
