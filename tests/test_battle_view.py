@@ -199,6 +199,14 @@ class PetBattleViewTests(unittest.TestCase):
             self.game.move(self.world, ByteReader, BitWriter, "pet-battle-pass", [])
         self.world.send_packet.assert_not_called()
 
+    def test_reported_location_survives_settlement(self):
+        self.game.location = {"status": "reported", "map": 0, "origin": [1, 2, 3]}
+        self.assertEqual(battle_view.snapshot(self.world)["location"], self.game.location)
+        self.observe(battle.FINAL_ROUND, final())
+        result = battle_view.snapshot(self.world)
+        self.assertEqual(result["status"], "finished")
+        self.assertEqual(result["location"], self.game.location)
+
     def test_late_final_result_keeps_post_level_health_and_xp(self):
         self.world.pump = lambda _: self.observe(battle.ROUND_RESULT, turn(1))
         self.game.move(self.world, ByteReader, BitWriter, "pet-battle-cast", ["429"])

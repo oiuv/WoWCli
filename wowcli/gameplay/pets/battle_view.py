@@ -32,7 +32,7 @@ def snapshot(world):
                          speed=pet.get("speed"), abilities=abilities, **battle_effects.snapshot(pet, names)))
     families.enrich(world.client_catalog, pets)
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
-            "round": game.round, "input_flags": game.flags,
+            "location": game.location, "round": game.round, "input_flags": game.flags,
             "must_replace": bool(game.flags & battle_moves.REPLACE_FRONT),
             "swap_locked": bool(game.flags & battle_moves.LOCK_SWAP),
             "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),

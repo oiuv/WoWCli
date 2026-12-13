@@ -48,6 +48,27 @@ with `wild_guid` from the initial server packet. A match reports `confirmed`.
 A missing or different ID reports `unconfirmed` or `different` respectively.
 The battle can already be active in either case.
 
+## Read the battlefield layout
+
+Read `location` in `pet_battle_target` or run `pet-battle-state` during a
+battle or after settlement. With `status=reported`, `origin`, `player` and
+`wild` are the battle center and both team positions in X, Y, Z order.
+`map` is the current world map. The realm may include `facing` in radians
+and a raw `location_result`. Absent fields are null. WoWCli sends an
+explicit zero for this optional result. Only the battle start response
+confirms whether the realm accepted the site.
+
+The layout describes the encounter. Continue using `state` for your
+character's actual position. A missing layout is null, and malformed data
+gives `status=invalid` without preventing play.
+
+Two wild Rabbit battles near Goldshire kept the same layout through
+settlement. The center matched the midpoint of the two teams within
+0.001 yard. The player's team position was 0.35 yard above the
+character, as supplied in the battle request. With an omitted location
+result the realm returned 2. Sending zero explicitly left it absent in
+the reply. Both encounters ended in wins.
+
 ## Resolve a refused start
 
 `pet-battle-start` checks character combat and death before walking,
@@ -281,6 +302,7 @@ Both players then used ability 429 and won their respective battles.
 | Step | Opcode | Notes |
 | --- | --- | --- |
 | Request a wild battle | `CMSG_PET_BATTLE_REQUEST_WILD` (`0x06C5`) | Sends the wild creature GUID and the terrain positions occupied by the players' side and the wild pet. |
+| Confirm battle layout | `SMSG_PET_BATTLE_FINALIZE_LOCATION` (`0x082E`) | Returns the origin, both teams, and optional location result and facing. |
 | Receive the lineup | `SMSG_PET_BATTLE_INITIAL_UPDATE` (`0x0E1E`) | Decodes both teams, front pet indices, abilities, levels, quality, and health. |
 | Confirm the front pet | `CMSG_PET_BATTLE_SET_FRONT_PET` (`0x1A07`) | Carries the zero-based team index, also used to replace a defeated front pet. |
 | Receive the first round | `SMSG_PET_BATTLE_FIRST_ROUND` (`0x0613`) | Provides the initial input and trap flags. |

@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader
+from wowcli.gameplay.pets import battle_request
 from wowcli.gameplay.pets.battle import (
     BATTLE_INPUT,
     FINAL_ROUND,
@@ -24,8 +25,26 @@ class WildPetBattleTests(unittest.TestCase):
         expected = (1, 3.35, 2, 5, 7.35, 6, 5.35, 4, 3)
         for actual, value in zip(struct.unpack_from("<9f", body), expected):
             self.assertAlmostEqual(actual, value, places=5)
-        self.assertEqual(body[36:40], bytes.fromhex("21401335"))
+        self.assertEqual(body[36:40], bytes.fromhex("21001335"))
         self.assertAlmostEqual(struct.unpack_from("<f", body, 40)[0], 0.785398, places=6)
+        self.assertEqual(body[44:], bytes(4))
+
+    def test_location_has_distinct_team_coordinate_order_and_optional_fields(self):
+        positions = struct.pack("<9f", 1, 2, 5, 4, 6, 8, 7, 9, 3)
+        for flags, extra, facing, result in (
+                (0xC0, b"", None, None), (0x80, struct.pack("<I", 4), None, 4),
+                (0x40, struct.pack("<f", -1.5), -1.5, None),
+                (0, struct.pack("<If", 8, .25), .25, 8)):
+            self.assertEqual(battle_request.location(positions + bytes([flags]) + extra, 571),
+                             {"status": "reported", "map": 571, "origin": [1, 2, 3],
+                              "player": [4, 5, 6], "wild": [7, 8, 9],
+                              "facing": facing, "location_result": result})
+
+    def test_missing_or_bad_location_remains_separate_from_the_round(self):
+        self.assertIsNone(battle_request.location(None, 0))
+        for body in (bytes(36), bytes(37), bytes(41), bytes(36) + b"\xc0" + bytes(4),
+                     struct.pack("<f", float("nan")) + bytes(32) + b"\xc0"):
+            self.assertEqual(battle_request.location(body, 0), {"status": "invalid"})
 
     def test_cast_catch_and_swap_inputs(self):
         self.assertEqual(

@@ -1,5 +1,8 @@
 """Player readiness and build 18414 wild battle request failures."""
 
+import math
+
+from wowcli.packet import ByteReader
 from wowcli.session import emit_data
 
 
@@ -27,6 +30,26 @@ FAILURES = {
     17: ("journal_locked", "Wait for the journal to be released."),
     18: ("target_in_battle", "Choose another available individual with pet-battle-find."),
 }
+
+
+def location(body, map_id):
+    """Decode the layout returned before the lineup. It is optional for playing the match."""
+    if body is None:
+        return None
+    reader = ByteReader(body)
+    if len(body) not in (37, 41, 45):
+        return {"status": "invalid"}
+    x, y, py, px, pz, wy, wx, wz, z = (reader.read_f32() for _ in range(9))
+    has_facing, has_result = not reader.read_bit(), not reader.read_bit()
+    if reader.remaining() != 4 * (has_facing + has_result):
+        return {"status": "invalid"}
+    result = reader.read_u32() if has_result else None
+    facing = reader.read_f32() if has_facing else None
+    if not all(math.isfinite(v) for v in (x, y, z, px, py, pz, wx, wy, wz, facing or 0)):
+        return {"status": "invalid"}
+    return {"status": "reported", "map": map_id, "origin": [x, y, z],
+            "player": [px, py, pz], "wild": [wx, wy, wz],
+            "facing": facing, "location_result": result}
 
 
 def reject(world, target, code, *, local=False):

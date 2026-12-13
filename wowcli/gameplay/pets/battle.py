@@ -11,13 +11,14 @@ REQUEST_WILD = 0x06C5
 SET_FRONT_PET = 0x1A07
 BATTLE_INPUT = 0x17BA
 
+FINALIZE_LOCATION = 0x082E
 INITIAL_UPDATE = 0x0E1E
 FIRST_ROUND = 0x0613
 ROUND_RESULT = 0x0C1A
 FINAL_ROUND = 0x1C2F
 FINISHED = 0x04BB
 REQUEST_FAILED = 0x022F
-REPLIES = (INITIAL_UPDATE, FIRST_ROUND, ROUND_RESULT, FINAL_ROUND, FINISHED, REQUEST_FAILED)
+REPLIES = (FINALIZE_LOCATION, INITIAL_UPDATE, FIRST_ROUND, ROUND_RESULT, FINAL_ROUND, FINISHED, REQUEST_FAILED)
 
 WILD_PET_FLAG = 0x40000000
 MOVE_LEAVE = 0
@@ -45,9 +46,9 @@ def wild_request(writer, guid, player_pos, target_pos):
     writer.bit(0)  # Battle facing included
     for index in (6, 3, 5, 2, 7, 1, 4):
         writer.bit(parts[index])
-    writer.bit(1)  # No client location error
+    writer.bit(0)  # Supply a zero location result explicitly, even on a clear site.
     packed = bytes(parts[index] ^ 1 for index in (3, 6, 5, 2, 7, 1, 0, 4) if parts[index])
-    return body + writer.flush() + packed + struct.pack("<f", math.atan2(ty - py, tx - px))
+    return body + writer.flush() + packed + struct.pack("<fI", math.atan2(ty - py, tx - px), 0)
 
 
 def battle_input(writer, move, round_number, ability=None, front=None):
@@ -292,11 +293,12 @@ class WildBattle:
         self.winner = None
         self.captured = 0
         self.wild_guid = None
+        self.location = None
         self.result = None
         self.error = None
 
     def receive(self, world, reader, op, body):
-        if op in (INITIAL_UPDATE, FIRST_ROUND, REQUEST_FAILED):
+        if op in (FINALIZE_LOCATION, INITIAL_UPDATE, FIRST_ROUND, REQUEST_FAILED):
             self.packets[op] = body
             return
         if not self.active:
@@ -330,6 +332,7 @@ class WildBattle:
             self._emit_state(world)
         elif op == FINAL_ROUND:
             self.result = battle_view.settlement(self, reader)
+            self.result["location"] = self.location
             self.error = None
             self.active = False
             self.winner, self.captured = self.result["winner"], self.result["captured"]
@@ -382,9 +385,11 @@ class WildBattle:
         _, body = self._wait(world, FIRST_ROUND)
         _, self.trap, self.flags, _, _, _, initial = struct.unpack_from("<HBBHBBI", body)
         self.round = initial + 1
+        self.location = battle_request.location(self.packets.pop(FINALIZE_LOCATION, None), world.map_id)
         self.active = True
         status = "confirmed" if self.wild_guid == target else "different" if self.wild_guid else "unconfirmed"
         emit_data(world, "pet_battle_target", {"requested_guid": str(target), "status": status,
+                                               "location": self.location,
                                                "wild_guid": str(self.wild_guid) if self.wild_guid else None})
         for pet in pets:
             world.emit("pet_battle_entry", side="player" if pet["team"] == 0 else "wild",
