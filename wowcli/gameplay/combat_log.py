@@ -14,7 +14,8 @@ SPELL_EXECUTE = 0x00D8
 ATTACK_STOP = 0x12AF
 DAMAGE_SHIELD = 0x05F3
 IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
-TYPES = {"damage", "heal", "kill", "summon", "miss"}
+INSTANT_KILL = 0x09F8
+TYPES = {"damage", "heal", "kill", "summon", "miss", "instakill"}
 
 
 def receive_attack_stop(world, reader):
@@ -209,6 +210,33 @@ def decode_periodic(reader):
     return source.value(), target.value(), row
 
 
+def decode_instakill(reader):
+    # Spell::EffectInstaKill sends this before damage or any party kill credit.
+    caster, target = PacketGuid(), PacketGuid()
+    caster.masks(reader, (6,))
+    target.masks(reader, (0,))
+    caster.masks(reader, (7,))
+    target.masks(reader, (2,))
+    caster.masks(reader, (3, 1, 2, 0, 4))
+    target.masks(reader, (4, 7, 1, 6, 5))
+    caster.masks(reader, (5,))
+    target.masks(reader, (3,))
+    caster.seqs(reader, (0,))
+    target.seqs(reader, (1,))
+    caster.seqs(reader, (3, 4, 5, 7))
+    target.seqs(reader, (0,))
+    caster.seqs(reader, (6,))
+    target.seqs(reader, (2, 4))
+    caster.seqs(reader, (1,))
+    spell = reader.read_i32()
+    target.seqs(reader, (3,))
+    caster.seqs(reader, (2,))
+    target.seqs(reader, (7, 6, 5))
+    if not caster.value() or not target.value() or spell <= 0:
+        raise ValueError("invalid instant-kill effect")
+    return caster.value(), target.value(), {"type": "instakill", "spell_id": spell}
+
+
 def decode_kill(reader):
     source, target = PacketGuid(), PacketGuid()
     for guid, index in ((source, 7), (source, 2), (target, 1), (source, 4), (target, 2),
@@ -268,7 +296,7 @@ def decode_spell_summons(reader):
     return caster.value(), spell, summoned
 
 
-DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill,
+DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill, INSTANT_KILL: decode_instakill,
             IMMUNITY: decode_immunity, SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
 
 
@@ -338,13 +366,13 @@ class CombatLog:
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
-            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss]")
+            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]")
         limit = int(options.get("limit", 25))
         if not 1 <= limit <= 200:
             raise ValueError("combat-log limit must be between 1 and 200")
         kind = options.get("type")
         if kind and kind not in TYPES:
-            raise ValueError("combat-log type must be damage, heal, kill, summon, or miss")
+            raise ValueError("combat-log type must be damage, heal, kill, summon, miss, or instakill")
         scoped = not args or args[0].lower() != "all"
         guid = str(int(args[0], 0)) if scoped and args else str(world.char_guid) if scoped else None
         matches = [row for row in self.events

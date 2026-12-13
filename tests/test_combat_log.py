@@ -9,6 +9,34 @@ from wowcli.gameplay import combat_log
 
 
 class CombatLogTests(unittest.TestCase):
+    def test_instant_kill_reports_a_spell_without_inferring_damage_or_credit(self):
+        caster, target = 0x0807060504030201, 0x1817161514131211
+        world = SimpleNamespace(char_guid=caster, play=SimpleNamespace(objs={}), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Grimoire of Sacrifice"}))
+        wire = (bytes.fromhex("ff ff 00 13 05 04 07 09 10 06 12 14 03") + struct.pack("<i", 108503)
+                + bytes.fromhex("15 02 19 16 17"))
+        log = combat_log.CombatLog()
+        row = log.receive(world, 0x09F8, ByteReader(wire))
+        self.assertEqual((row["type"], row["source_guid"], row["target_guid"]),
+                         ("instakill", str(caster), str(target)))
+        self.assertEqual((row["spell_id"], row["spell_name"]), (108503, "Grimoire of Sacrifice"))
+        self.assertNotIn("amount", row)
+        self.assertEqual(world.emit.call_args.args, ("combat_event",))
+        log.execute(world, [str(target)], {"type": "instakill"})
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["events"], [row])
+        for kind in ("damage", "kill"):
+            log.execute(world, [], {"type": kind})
+            self.assertFalse(json.loads(world.emit.call_args.kwargs["data"])["events"])
+        for malformed in (wire + b"!", bytes(6), wire[:14]):
+            with self.assertRaises((ValueError, IndexError, struct.error)):
+                log.receive(world, 0x09F8, ByteReader(malformed))
+        self.assertEqual(len(log.events), 1)
+
+    def test_an_instant_effect_can_target_the_caster(self):
+        wire = bytes.fromhex("61 20 02 06 02 07 00 00 00 06")
+        caster, target, details = combat_log.decode_instakill(ByteReader(wire))
+        self.assertEqual((caster, target, details["spell_id"]), (0x0700000000000003, caster, 7))
+
     def test_shield_wearer_damages_attacker_and_overkill_has_a_signed_sentinel(self):
         attacker, wearer = 0x0807060504030201, 0x1817161514131211
         world = SimpleNamespace(char_guid=attacker, play=SimpleNamespace(objs={}), emit=Mock(),

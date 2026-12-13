@@ -345,7 +345,7 @@ remained. The dummy cleared its table after combat.
 
 ## Combat log
 
-Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss]` during play.
+Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]` during play.
 Omitting the GUID selects events involving the current character.
 Use a [unit reference](#use-a-unit-reference) such as `@focus` to filter by a visible unit. The
 `all` selector reads any events the realm sent to this client's view.
@@ -362,6 +362,18 @@ The amount includes overkill. Effective damage subtracts that excess.
 Healing entries report the attempted amount after absorb and the amount
 of overheal. Effective healing subtracts the overheal. The kill event
 records the player to whom the realm credited the kill.
+
+Filter with `combat-log type=instakill` to see instant-kill effects, including
+a caster sacrificing a summon. `SMSG_SPELLINSTAKILLLOG` identifies the caster,
+spell and target. The realm emits it before final damage resolution, so the
+event has no damage amount. Check the target state for death and use
+`combat-log type=kill` to check for separate kill credit.
+
+With Grimoire of Sacrifice (108503) on an isolated realm, a warlock and
+a nearby observer saw the same instant effect on the imp (416). Only
+the warlock received a subsequent kill credit for that GUID. The imp
+disappeared from `combat-pet`, the warlock gained the aura and neither
+client received a damage amount for the effect.
 
 Environmental damage uses `method=environment` and includes the cause,
 absorbed and resisted amounts from `SMSG_ENVIRONMENTALDAMAGELOG`.
