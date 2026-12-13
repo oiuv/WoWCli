@@ -26,6 +26,7 @@ TABLES = {
     "difficulty": "Difficulty.dbc",
     "lfg-dungeon": "LfgDungeons.dbc",
     "achievement": "Achievement.dbc",
+    "title": "CharTitles.dbc",
     "currency": "CurrencyTypes.dbc",
     "faction": "Faction.dbc",
     "battleground": "BattlemasterList.dbc",
@@ -191,6 +192,11 @@ class ClientCatalog:
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    @cached_property
+    def titles_by_index(self):
+        table, _ = self._table("title")
+        return {table.number(row, 4): self.lookup("title", key) for key, row in table.records.items()}
 
     def character_data(self, kind):
         table, source = self._table("character-" + kind)
@@ -1421,6 +1427,10 @@ class ClientCatalog:
             if table.fields != 12:
                 raise ValueError("expected the 12-column Difficulty.dbc from build 18414")
             result.update(name=table.text(row, 11))
+        elif kind == "title":
+            if table.fields != 6:
+                raise ValueError("expected the six-column CharTitles.dbc from build 18414")
+            result.update(male=table.text(row, 2), female=table.text(row, 3), index=table.number(row, 4))
         elif kind == "achievement":
             if table.fields != 15:
                 raise ValueError("expected the 15-column Achievement.dbc from build 18414")

@@ -57,7 +57,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
-from wowcli.gameplay import auras, auto_repeat, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
+from wowcli.gameplay import auras, auto_repeat, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -340,6 +340,7 @@ OPCODE_NAMES = {
     0x1802: "SMSG_MOVE_SET_HOVER", 0x02D3: "SMSG_MOVE_UNSET_HOVER",
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
+    titles.EARNED: "SMSG_TITLE_EARNED", titles.LOST: "SMSG_TITLE_LOST",
     pet_companion.RESPONSE: "SMSG_BATTLE_PET_QUERY_NAME_RESPONSE",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
@@ -1106,6 +1107,7 @@ class WorldClient:
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
+        self.titles = titles.Titles()
         self.social = social.Contacts()
         self.whispers = whispers.Whispers()
         self.channels = channels.ChatChannels()
@@ -1508,6 +1510,8 @@ class WorldClient:
                     self.quest_sharing.receive_result(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest share decode failed for 0x%04X: %s" % (op, exc))
+        elif op in (titles.EARNED, titles.LOST) and len(body) == 4:
+            self.titles.receive(self, op, struct.unpack("<I", body)[0])
         elif op in achievements.REPLIES:
             try:
                 self.achievements.receive(self, op, ByteReader(body))
@@ -4029,6 +4033,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in emotes.COMMANDS:
         w.emotes.execute(w, packed_guid, verb, rest)
+        return
+    if verb in ("titles", "title-set"):
+        fields = (UF_PLAYER_TITLE, UF_PLAYER_KNOWN_TITLES, UF_UNIT_BYTES_0)
+        w.titles.execute(w, fields, verb, rest)
         return
     if verb in achievements.COMMANDS:
         w.achievements.execute(w, verb, rest)
@@ -6576,6 +6584,8 @@ UF_PLAYER_GUILD_LEVEL = UF_UNIT_END + 0x005
 UF_PLAYER_BYTES_2 = UF_UNIT_END + 0x007
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
 UF_PLAYER_VISIBLE_ITEMS = UF_UNIT_END + 0x2F9
+UF_PLAYER_TITLE = UF_UNIT_END + 0x31F
+UF_PLAYER_KNOWN_TITLES = UF_UNIT_END + 0x3D3
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
 UF_PLAYER_SELF_RES_SPELL = UF_UNIT_END + 0x6A7
