@@ -1,4 +1,5 @@
 import json
+import struct
 import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli import encounter_data
-from wowcli.cli import run_verb
+from wowcli.cli import WorldClient, run_verb
 from wowcli.gameplay import instance_lockouts, instance_progress
 
 
@@ -50,6 +51,57 @@ class InstanceProgressTests(unittest.TestCase):
         run_verb(self.world, None, "instance-progress", strict=True)
         self.assertEqual(self.world.emit.call_args.args, ("instance_progress",))
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_dungeon_difficulty_confirms_the_same_party_and_separates_display(self):
+        world = self.world
+        world.map_id = 0
+        group = {"guid": "8", "leader_guid": "21", "dungeon_difficulty": 1}
+        world.party.group = group
+        world.dungeon_difficulty = 2
+        world.send_packet = Mock()
+        world.set_dungeon_difficulty = WorldClient.set_dungeon_difficulty.__get__(world)
+
+        def invoke(command):
+            run_verb(world, None, command, strict=True)
+            self.assertEqual(world.emit.call_args.args, ("dungeon_difficulty_result",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        current = invoke("difficulty status")
+        self.assertEqual((current["status"], current["mode"], current["display_difficulty_id"]),
+                         ("observed", "normal", 2))
+        self.assertFalse(current["request_sent"])
+        self.assertEqual(invoke("dungeon-difficulty normal")["status"], "already_set")
+        world.char_guid = 22
+        self.assertEqual(invoke("dungeon-difficulty heroic")["status"], "not_leader")
+        world.send_packet.assert_not_called()
+        world.char_guid = 21
+
+        def echo(check, timeout):
+            self.assertEqual(timeout, 3.5)
+            self.assertFalse(check())
+            world.party.group = dict(group, guid="9", dungeon_difficulty=2)
+            self.assertFalse(check())
+            world.party.group = dict(group, dungeon_difficulty=2)
+            return check()
+
+        world.play._wait = echo
+        result = invoke("dungeon-difficulty heroic timeout=3.5")
+        self.assertEqual((result["status"], result["request_sent"], result["difficulty_id"]), ("changed", True, 2))
+        world.send_packet.assert_called_once_with(0x1A36, struct.pack("<I", 2))
+
+    def test_dungeon_modes_and_validation(self):
+        world = self.world
+        world.set_dungeon_difficulty = Mock()
+        for command, mode in (("difficulty", 2), ("dungeon-difficulty n", 1), ("difficulty 8", 8),
+                              ("difficulty challenge", 8), ("difficulty h", 2)):
+            run_verb(world, None, command, strict=True)
+            world.set_dungeon_difficulty.assert_called_with(mode, 15.0)
+        world.set_dungeon_difficulty.reset_mock()
+        for args in ("status extra", "3", "h timeout=-1", "normal timeout=nan", "heroic timeout=inf",
+                     "normal timeout=2 ignored", "normal delay=1"):
+            with self.assertRaises(ValueError):
+                run_verb(world, None, "difficulty " + args, strict=True)
+        world.set_dungeon_difficulty.assert_not_called()
 
     def test_raid_difficulty_change_requires_the_server_echo(self):
         world = self.world

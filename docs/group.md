@@ -494,10 +494,27 @@ as `readycheck` events.
 
 ## Dungeon difficulty
 
-Before entering a dungeon, the party leader can run
-`dungeon-difficulty normal|heroic|challenge [timeout=SECONDS]`.
-The shorter `difficulty` command accepts the same modes. Check the
-difficulty in `group-state` before the party enters.
+Run `dungeon-difficulty status` to inspect the current setting. The
+`difficulty` alias accepts the same arguments. Include `status` for a
+read-only check since the original no-argument command selects heroic.
+
+Before entering, a solo player or party leader can run
+`dungeon-difficulty normal|heroic|challenge [timeout=SECONDS]`. The
+`dungeon_difficulty_result` shows the selected `difficulty_id`, `mode`
+and whether a request was sent. In a party it also reports the personal
+`display_difficulty_id`. A change needs confirmation in the same party's
+roster. Use `group-state refresh` after an `unconfirmed` result.
+
+`already_set`, `loading`, `not_leader` and `inside_instance` skip the
+request. The realm can silently refuse a change if a teammate is still
+inside a dungeon.
+
+On an isolated realm a solo character changed from heroic to challenge
+and then normal. Two party members saw heroic after the leader selected
+it. With one teammate inside Shadowfang Keep, the leader's attempt to
+switch back timed out and the roster retained heroic. Once both players
+had left, the same switch succeeded. Both clients also confirmed a raid
+leader's change to 25-player normal.
 
 ## Raid difficulty
 

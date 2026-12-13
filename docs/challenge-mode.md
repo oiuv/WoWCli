@@ -1,5 +1,6 @@
 # Challenge mode
 
+Check `difficulty status` before changing modes.
 Set `difficulty challenge` before entering a supported dungeon. The group
 leader selects the difficulty while the party is outside. The realm checks
 the dungeon-specific entry requirements, including the Heroic achievement

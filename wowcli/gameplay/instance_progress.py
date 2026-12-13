@@ -4,14 +4,11 @@ import sqlite3
 import struct
 from uuid import uuid4
 
+from wowcli.gameplay.instance_difficulty import RAID_DIFFICULTY, execute_raid_difficulty
 from wowcli.session import emit_data
 
 
-RAID_DIFFICULTY = 0x0591  # CMSG and SMSG use the same opcode in build 18414.
 _INSTANCE_TYPES = {1: "dungeon", 2: "raid"}
-_RAID_MODES = {"10-normal": 3, "25-normal": 4, "10-heroic": 5, "25-heroic": 6}
-_RAID_MODE_NAMES = {value: name for name, value in _RAID_MODES.items()}
-_INSTANCE_MAP_TYPES = {1, 2, 5}
 
 
 def _lookup(catalog, kind, entry):
@@ -21,49 +18,6 @@ def _lookup(catalog, kind, entry):
         return catalog.lookup(kind, entry) or {}
     except (OSError, ValueError, struct.error):
         return {}
-
-
-def execute_raid_difficulty(world, args):
-    if len(args) > 1 or (args and args[0] not in _RAID_MODES):
-        raise ValueError("usage: raid-difficulty [10-normal|25-normal|10-heroic|25-heroic]")
-
-    group = world.party.group or {}
-
-    def observed_mode():
-        # Leaving a raid can display 10-normal even when the group's setting is still 0.
-        roster = world.party.group
-        return roster.get("raid_difficulty") if roster else world.raid_difficulty
-
-    previous = observed_mode()
-    result = {}
-    if not args:
-        status = "observed" if previous is not None else "unknown"
-    else:
-        requested = _RAID_MODES[args[0]]
-        result.update(requested_difficulty_id=requested, previous_difficulty_id=previous)
-        if requested == previous:
-            status = "already_set"
-        elif world.play.pending_worldport is not None:
-            status = "loading"
-        elif group and group.get("leader_guid") != str(world.char_guid):
-            status = "not_leader"
-        elif _lookup(world.client_catalog, "map", world.map_id).get("instance_type") in _INSTANCE_MAP_TYPES:
-            status = "inside_instance"
-        else:
-            world.send_packet(RAID_DIFFICULTY, struct.pack("<I", requested))
-
-            def acknowledged():
-                roster = world.party.group or {}
-                return (bool(roster) == bool(group) and roster.get("guid") == group.get("guid")
-                        and observed_mode() == requested)
-
-            confirmed = world.play._wait(acknowledged, 5.0)
-            status = "changed" if confirmed else "unconfirmed"
-    current = observed_mode()
-    if world.party.group:
-        result["display_difficulty_id"] = world.raid_difficulty
-    emit_data(world, "raid_difficulty_result", dict(result, status=status, difficulty_id=current,
-                                                    mode=_RAID_MODE_NAMES.get(current)))
 
 
 def _difficulty(world, map_id, instance_type):

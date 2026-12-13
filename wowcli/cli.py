@@ -66,7 +66,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
 from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
@@ -198,7 +198,7 @@ CMSG_GROUP_DISBAND = 0x1798
 # #373: dungeon difficulty (Opcodes.h:459 CMSG, :1050 SMSG; handler MiscHandler.cpp:1950 reads one uint32 = Difficulty enum,
 # DBCEnums.h:409-412: 1 = DUNGEON_DIFFICULTY_NORMAL, 2 = DUNGEON_DIFFICULTY_HEROIC). The server answers with
 # SMSG_SET_DUNGEON_DIFFICULTY (Player.cpp:22163, one uint32) to every group member via Group::SetDungeonDifficulty (Group.cpp:2583).
-CMSG_SET_DUNGEON_DIFFICULTY = 0x1A36
+CMSG_SET_DUNGEON_DIFFICULTY = instance_difficulty.DUNGEON_REQUEST
 SMSG_SET_DUNGEON_DIFFICULTY = 0x1283
 CMSG_LOOT_METHOD = 0x0DE1
 CMSG_GROUP_RAID_CONVERT = 0x032C
@@ -1652,7 +1652,7 @@ class WorldClient:
         elif op in (SMSG_BATTLEFIELD_MGR_ENTERED, SMSG_BATTLEFIELD_MGR_EJECTED, SMSG_BATTLEFIELD_MGR_QUEUE_REQUEST_RESPONSE):
             log("%s (battlefield manager)" % OPCODE_NAMES.get(op, hex(op)))
             self.events.append(("bf_" + OPCODE_NAMES[op].split("MGR_")[1].lower(), body[:16].hex()))
-        elif op == instance_progress.RAID_DIFFICULTY:
+        elif op == instance_difficulty.RAID_DIFFICULTY:
             if len(body) == 4:
                 self.raid_difficulty = struct.unpack("<I", body)[0]
                 self.emit("raid_difficulty", mode=self.raid_difficulty)
@@ -2805,29 +2805,13 @@ class WorldClient:
         log("sent CMSG_GROUP_DISBAND")
 
     def set_dungeon_difficulty(self, mode, timeout=15.0):
-        """#373: CMSG_SET_DUNGEON_DIFFICULTY (MiscHandler.cpp:1950-2007): a single uint32, 1 = normal, 2 = heroic, 8 = challenge.
-        Only the group leader may change it (:1978), nobody in the group may be inside a non-raid dungeon (:1989), and a
-        request equal to the player's current value returns silently (:1963) - so an equal value is not sent. Waits for the
-        server's SMSG_SET_DUNGEON_DIFFICULTY echo (Group::SetDungeonDifficulty, Group.cpp:2603, sends it to every member
-        including the leader) and logs a single greppable result line:
-          DUNGEON-DIFFICULTY OK mode=<n>      (changed, or already <n>)
-          DUNGEON-DIFFICULTY FAIL mode=<n> ... (no echo: not the leader / a member is inside a dungeon / invalid mode)
-        Returns True on OK."""
-        if self.dungeon_difficulty == mode:
-            log("DUNGEON-DIFFICULTY OK mode=%d (already, nothing sent)" % mode)
-            return True
-        self.send_packet(CMSG_SET_DUNGEON_DIFFICULTY, struct.pack("<I", mode))
-        log("sent CMSG_SET_DUNGEON_DIFFICULTY mode=%d" % mode)
-        deadline = time.time() + timeout
-        while time.time() < deadline and self.dungeon_difficulty != mode:
-            self.pump(0.5)
-        if self.dungeon_difficulty == mode:
-            log("DUNGEON-DIFFICULTY OK mode=%d (server echoed SMSG_SET_DUNGEON_DIFFICULTY)" % mode)
-            return True
-        log("DUNGEON-DIFFICULTY FAIL mode=%d: no SMSG_SET_DUNGEON_DIFFICULTY within %.0fs (last known %s; the server drops the "
-            "request if this player is not the group leader or any member is inside a dungeon)"
-            % (mode, timeout, self.dungeon_difficulty))
-        return False
+        """Keep the script log and Boolean return alongside the structured result."""
+        status = instance_difficulty.select_dungeon(self, mode, timeout)
+        if mode is None:
+            return status == "observed"
+        ok = status in {"changed", "already_set"}
+        log("DUNGEON-DIFFICULTY %s mode=%d (%s)" % ("OK" if ok else "FAIL", mode, status))
+        return ok
 
     def group_uninvite(self, target_guid, reason=""):
         """CMSG_GROUP_UNINVITE_GUID (GroupHandler.cpp:375-401): u8 skip, bits
@@ -4109,8 +4093,11 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "instance-encounters":
         w.instance_encounters.execute(w, rest)
         return
+    if verb in {"difficulty", "dungeon-difficulty"}:
+        w.set_dungeon_difficulty(*instance_difficulty.dungeon_args(rest))
+        return
     if verb == "raid-difficulty":
-        instance_progress.execute_raid_difficulty(w, rest)
+        instance_difficulty.execute_raid_difficulty(w, rest)
         return
     if verb == "joust":
         joust.execute(w, rest, UF_PLAYER_INV_SLOTS)
@@ -4674,20 +4661,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             rest[0].lower(), 3)
         master = resolve(rest[1]) if len(rest) > 1 else 0
         w.group_loot_method(method, master or 0)
-    elif verb in ("difficulty", "dungeon-difficulty"):
-        # difficulty <normal|heroic|challenge|1|2|8> [timeout=S] (#373): the group leader's dungeon-difficulty selector, sent like a real
-        # client (CMSG_SET_DUNGEON_DIFFICULTY). Run it AFTER the group is formed (wait-for group members=N) and BEFORE the
-        # first teleport into the dungeon; the server copies it to every bot in the group (Group::SetDungeonDifficulty).
-        # Result line: "DUNGEON-DIFFICULTY OK mode=<n>" or "DUNGEON-DIFFICULTY FAIL mode=<n> ...".
-        want = rest[0].lower() if rest else "heroic"
-        mode = {"normal": 1, "n": 1, "heroic": 2, "h": 2, "challenge": challenge_mode.DIFFICULTY}.get(want)
-        if mode is None:
-            mode = int(want)
-        tmo = 15.0
-        for tok in rest[1:]:
-            if tok.startswith("timeout="):
-                tmo = float(tok.split("=", 1)[1])
-        w.set_dungeon_difficulty(mode, tmo)
     elif verb in ("say", "party", "raid-chat"):
         chat_type = "raid" if verb == "raid-chat" else verb
         w.send_chat(chat_type, " ".join(rest))
