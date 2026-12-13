@@ -5,6 +5,7 @@ import struct
 
 from wowcli.client_data import ConditionalCosts, RuneCost
 from wowcli.gameplay import runes
+from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
 
@@ -83,10 +84,18 @@ class SpellCosts:
                     report_age_ms=view["age_ms"])
 
     def estimate(self, world, spell, unit_start):
+        override = spell_override(world, spell) if spell in world.play.known_spells else None
+        return self.estimate_action(world, spell, unit_start, override)
+
+    def estimate_action(self, world, spell, unit_start, override):
+        """Price the actual action using its own family, resource and stance rows."""
         result = {"spell_id": spell}
         play = world.play
         if spell not in play.known_spells:
             return dict(result, status="not_known")
+        if override:
+            result.update(override, requested_spell_id=spell)
+            spell = override["spell_id"]
         player = play.me()
         if player is None or not play.char_class:
             return dict(result, status="character_unavailable")

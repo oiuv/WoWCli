@@ -54,6 +54,37 @@ class SpellCostTests(unittest.TestCase):
         self.play.on_packet(opcode, modifier(opcode, operation, *values))
         self.assertNotIn(opcode, self.play.errors)
 
+    def test_replacement_uses_its_own_family_modifiers_and_refreshes_after_unlearning(self):
+        self.put("spell", [35395] + [0] * 13 + [42], [902] + [0] * 13 + [43])
+        self.put("spell-class-options", [42, 0, 0, 1 << 15, 0, 0, 10], [43, 0, 4, 0, 0, 0, 10])
+        self.put("specialization-spells", [1, 19, 902, 35395, 0])
+        self.put("talent", [1] + [0] * 10)
+        replacement = self.row.copy()
+        replacement[1] = 902
+        replacement[9] = struct.unpack("<I", struct.pack("<f", 3.))[0]
+        self.put("spell-power", self.row, replacement)
+        self.update(costs.PERCENT, (4., 2))
+        self.assertEqual(self.query()["cost"], 9000)
+        self.play.known_spells.add(902)
+        result = self.query()
+        self.assertEqual((result["spell_id"], result["requested_spell_id"], result["override_source"]),
+                         (902, 35395, "specialization"))
+        self.assertEqual((result["base_cost"], result["cost"], result["multiplier"]), (1800, 7200, 4.))
+        self.assertEqual(self.query(902)["cost"], result["cost"])
+        self.play.known_spells.remove(902)
+        self.assertEqual(self.query()["cost"], 9000)
+        self.assertNotIn("requested_spell_id", self.query())
+
+    def test_aura_replacement_can_have_a_cost_without_being_a_learned_action(self):
+        self.catalog.spell_power = Mock(return_value=(0, 0, 99, 0., ()))
+        self.catalog.has_spell = lambda spell: spell == 902
+        self.catalog.action_bar_effects = lambda spell, auras: {401: [0]}
+        self.play.combat.auras[1] = {2: (0., {"spell_id": 401, "effect_mask": 1, "effect_amounts": [902.]})}
+        result = self.query()
+        self.assertEqual((result["spell_id"], result["override_aura_id"], result["cost"]), (902, 401, 99))
+        self.catalog.spell_power.assert_called_once_with(902, 2)
+        self.assertEqual(self.query(902)["status"], "not_known")
+
     def test_mana_uses_base_mana_and_latest_flat_then_multiplier(self):
         result = self.query()
         self.assertEqual((result["base_cost"], result["cost"], result["sufficient"]), (9000, 9000, False))

@@ -62,6 +62,18 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(self.read()["target"]["status"], "unknown")
         self.world.send_packet.assert_not_called()
 
+    def test_override_has_its_own_cast_time_and_target_range(self):
+        base = self.world.client_catalog.spell_details(19750)
+        replacement = dict(base, name="Fast Heal", base_cast_ms=0, range=None)
+        with patch.object(spell_info, "spell_override", return_value={"spell_id": 902, "override_source": "talent"}), \
+                patch.object(self.world.client_catalog, "spell_details", side_effect=[base, replacement]):
+            row = self.read()
+        self.assertEqual(row["base_cast_ms"], 1500)
+        self.assertEqual(row["override"]["base_cast_ms"], 0)
+        self.assertEqual(row["override"]["target"]["status"], "unknown")
+        self.assertEqual(row["cost"]["spell_id"], 902)
+        self.assertNotIn("target", row["cost"])
+
     def test_melee_minimum_and_ranged_reach(self):
         self.data["spell-range"] = table(8, {0: 5, 3: 5., 4: 5., 5: 1}), "SpellRange.dbc"
         self.other.pos = (0, 3, 4)

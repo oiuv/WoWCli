@@ -139,6 +139,18 @@ Run `spell-cost 3044` for a known spell. This read-only command returns
 means 30 displayed rage). If the slot has not been observed, `current`
 and `sufficient` are null. Resource sufficiency alone cannot confirm a cast.
 
+If the action is replaced, `spell_id` in the cost report is the spell
+being priced and `requested_spell_id` is what you entered. Both
+`spell-info` and automatic combat use the replacement's resource row
+and modifiers. In `spell-info`, the `override` object includes its cast
+time, duration, passive flag, range and, with a target, the range check.
+
+In local duels starting at full resources, the predicted costs matched
+the realm's post-cast balances. A Destruction warlock spent 36,000 mana
+on Immolate through 172 and 60,000 on Incinerate through 686. A paladin
+spent 2,106 mana on Fist of Justice through 853. Jab through 100780
+spent 40 energy in Fierce Tiger and 24,000 mana in Wise Serpent.
+
 For a stance-dependent spell, `cost_aura_id` names the active requirement
 from SpellPower. A null value means the default row was selected after
 the realm supplied a full aura list. Switch stances and repeat

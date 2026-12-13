@@ -67,9 +67,9 @@ def execute(world, args, unit_start):
     if len(args) == 2:
         result["target"] = target_range(world, args[1], data["range"])
     if result["known"]:
-        result["cost"] = play.combat.spell_costs.estimate(world, spell, unit_start)
-        result["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=spell)
         override = spell_override(world, spell)
+        result["cost"] = play.combat.spell_costs.estimate_action(world, spell, unit_start, override)
+        result["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=spell)
         if override:
             replacement = override["spell_id"]
             try:
@@ -77,6 +77,11 @@ def execute(world, args, unit_start):
             except (OSError, ValueError, struct.error):
                 description = None
             override["name"] = description["name"] if description else None
+            if description:
+                for key in ("passive", "base_cast_ms", "base_duration_ms", "range"):
+                    override[key] = description[key]
+                if len(args) == 2:
+                    override["target"] = target_range(world, args[1], description["range"])
             override["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=replacement)
             result["override"] = override
     emit_data(world, "spell_info", result)
