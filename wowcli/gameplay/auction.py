@@ -136,6 +136,12 @@ def search_packet(writer, auctioneer, search):
     return header + bits.flush() + before + query + after
 
 
+def discard_listing(services, auction_id, house_id=None):
+    search = services.latest_auction_search
+    if search and (house_id is None or search[0] == house_id):
+        services.latest_auction_search = (search[0], [row for row in search[1] if row["auction_id"] != auction_id])
+
+
 def open_house(world, encode_guid, npc_flags, command, entry, args):
     if world.play.is_dead():
         raise ValueError("the player must be alive")

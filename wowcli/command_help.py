@@ -105,6 +105,7 @@ COMMAND_HELP = {
                   "sell VENDOR_ENTRY items=A,B [except=A,B] [preview=1]",
                   "sell VENDOR_ENTRY all [except=A,B] [preview=1]"],
     "Auction house": [
+        "auction-notices [AUCTION_ID] [limit=N]",
         "auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [quality=N] [usable=0|1]",
         "auction-scan AUCTIONEER_ENTRY [limit=1..100] [cursor=SCAN:LAST:END]",
         "auction-own AUCTIONEER_ENTRY", "auction-post AUCTIONEER_ENTRY BAG SLOT COUNT START_BID [buyout=N] [hours=N]",

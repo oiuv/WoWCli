@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
-from wowcli.gameplay import loot_method, vignettes
+from wowcli.gameplay import auction_notices, loot_method, vignettes
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -1138,6 +1138,7 @@ class WorldClient:
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
+        self.auction_notices = auction_notices.Notices()
         self.black_market = black_market.BlackMarket()
         self.trade_session = trade.TradeSession(level_field=UF_UNIT_LEVEL)
         self.inventory_failure = None
@@ -1862,6 +1863,11 @@ class WorldClient:
             log("SMSG_SPELL_GO (%d bytes) spell=%s" % (len(body), spell))
             if os.environ.get("HEADLESS_DUMP_SPELLGO") == "1":
                 log("SMSG_SPELL_GO-FULL %s" % body.hex())
+        elif op in auction_notices.REPLIES:
+            try:
+                self.auction_notices.receive(self, op, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("auction notification decode failed for 0x%04X: %s" % (op, exc))
         elif op in black_market.REPLIES:
             try:
                 self.black_market.receive(self, op, ByteReader(body))
@@ -4531,6 +4537,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in black_market.COMMANDS:
         w.black_market.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest)
+        return
+    if verb == "auction-notices":
+        w.auction_notices.execute(w, rest)
         return
     if verb == auction_scan.COMMAND:
         auction_scan.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, *_kv_split(rest))

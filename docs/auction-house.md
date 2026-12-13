@@ -68,6 +68,33 @@ starting bid and buyout appeared in the player's listings and the public search.
 Cancellation removed the listing and returned the item by mail. The player
 claimed the attachment and the original five-item stack persisted after login.
 
+## Follow an auction while online
+
+Use `auction-notices [AUCTION_ID] [limit=N]` anywhere. The client keeps
+the latest 50 notices in this character session. The command returns up
+to 10 in arrival order by default. Filtering by auction ID happens before
+the limit. Each new packet also emits an `auction_notice` event.
+
+- `outbid` identifies the replacement bidder. Search again for the
+  current price before bidding. The bidder packet omits the amount.
+- `won` identifies the winning bidder as your character. Look for the
+  item in your mailbox.
+- `sold` reports the seller's gross winning bid in copper. Check the
+  actual mail for net proceeds and delivery time.
+- `expired` is the seller notification with a zero bid. This realm
+  reuses the same sold bit and 3,600-second delay for unsold expirations.
+
+A notification invalidates that lot in the last search. It does not
+confirm a refund, collection or deposit into your bags.
+
+Three local characters used Auctioneer Beardo in Gadgetzan. One buyer
+bid 220 copper, got outbid at 300, searched again and bought the lot
+for 500. The seller saw `sold` for 500. Mail records showed refunds of
+220 and 300, one item attachment and 525 copper pending for the seller
+after deposit and fees. A second auction used a shortened timer. It
+expired with no bids and immediately returned the item by mail, even
+though the owner packet still had `reported_sold=true`.
+
 ## Pending proceeds
 
 On this realm, check the seller's mailbox for the sale notice and later

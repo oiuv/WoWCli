@@ -84,8 +84,6 @@ def execute(world, encode_guid, writer, npc_flags, command, pos, options):
                                             "bought" if purchased else "bid", auction_id)
         outcome = dict(receipt, amount_copper=amount, entry=lot["entry"], count=lot["count"])
         if purchased and receipt["status"] == "bought":
-            world.npc_services.latest_auction_search = (
-                house_id, [row for row in rows if row["auction_id"] != auction_id],
-            )
+            auction.discard_listing(world.npc_services, auction_id, house_id)
 
     emit_data(world, command.replace("-", "_"), dict(outcome, house_id=house_id, auctioneer_entry=entry))
