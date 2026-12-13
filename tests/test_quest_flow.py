@@ -24,6 +24,60 @@ class QuestFlowTests(unittest.TestCase):
         state.receive(quest_progress.SET_BIT, ByteReader(struct.pack("<I", 9)))
         self.assertTrue(state.completed(25152))
 
+    def test_wait_for_partial_progress_uses_log_and_objective_id(self):
+        world = Mock()
+        objective = {"id": 123, "type": 0, "storage": 1, "amount": 4, "object": 456}
+        world.quest_discovery.quest.return_value = {"found": True, "objectives": [objective]}
+        log = {"state": 0, "counts": [3, 0]}
+        world.play.quest_log.return_value = {42: log}
+        world.play.quest_status.return_value = "incomplete"
+
+        def wait(check, timeout):
+            self.assertEqual(timeout, 3)
+            self.assertFalse(check())
+            log["counts"][0] += 1
+            self.assertFalse(check())
+            log["counts"][1] = 2
+            return check()
+
+        world.play._wait.side_effect = wait
+        result = quest_progress.wait_objective(world, ["42"], {"objective": "123", "count": "2", "timeout": "3"})
+        self.assertEqual(result["status"], "reached")
+        self.assertEqual((result["initial_progress"], result["objective"]["progress"]), (0, 2))
+        self.assertFalse(result["objective"]["complete"])
+        self.assertEqual(world.emit.call_args.args, ("quest_objective_wait",))
+        world.play._wait.side_effect = lambda check, timeout: check()
+        result = quest_progress.wait_objective(world, ["42"], {"objective": "123"})
+        self.assertEqual(result["status"], "timeout")
+        self.assertEqual(result["objective"]["progress"], 2)
+        log["counts"][1] = 4
+        self.assertEqual(quest_progress.wait_objective(world, ["42"], {"objective": "123"})["status"], "reached")
+
+    def test_wait_for_trigger_and_terminal_quest_states(self):
+        world = Mock()
+        definition = {"id": 30, "type": 10, "object": 197, "storage": 1, "amount": 1}
+        world.quest_discovery.quest.return_value = {"found": True, "objectives": [definition]}
+        world.play.quest_log.return_value = {21: {"counts": [0, 0], "state": 0x200}}
+        world.play.quest_status.return_value = "incomplete"
+        world.play._wait.side_effect = lambda check, timeout: check()
+
+        def result(**extra):
+            return quest_progress.wait_objective(world, ["21"], {"objective": "30", **extra})
+
+        self.assertEqual(result()["status"], "reached")
+        world.play.quest_status.return_value = "failed"
+        self.assertEqual(result()["status"], "failed")
+        world.play.quest_log.return_value = {}
+        world.play.quest_status.return_value = "rewarded"
+        self.assertEqual(result()["status"], "not_in_log")
+        for options in ({"count": "1"}, {"objective": "197"}, {"timeout": "nan"}, {"timeout": "0"}, {"other": "1"}):
+            with self.assertRaises(ValueError):
+                result(**options)
+        definition["type"] = 0
+        for count in ("0", "-1", "2"):
+            with self.assertRaises(ValueError):
+                result(count=count)
+
     def test_area_objective_uses_live_flag_or_saved_counter(self):
         objective = {"type": 10, "object": 197, "storage": 3, "amount": 1}
         live = {"counts": [0, 0, 0, 0], "state": 0x100 << 3}

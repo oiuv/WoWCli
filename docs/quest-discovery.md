@@ -302,6 +302,34 @@ up to 106.5 yards away. Two characters followed the detour on an isolated
 The second character ran `turnin 32972 13520` from the water and
 received the reward in the same command.
 
+## Wait for one objective
+
+```text
+quest-journal 28766
+wait-quest 28766 objective=254141 count=1 timeout=30
+wait-quest 28766 objective=254141 timeout=60
+```
+
+Copy `objectives[].id` from your own active quest. The creature entry
+and the map marker index serve different purposes. Add `count=N` to
+wait for an absolute total from 1 to the required amount on creature,
+item, object, conversation or player-kill counters. Omit it to wait
+for the individual objective to be complete. The default wait is 60
+seconds after retrieving the quest details. Other objectives can still
+be open. The command leaves `quest-track` unchanged.
+
+The `quest_objective_wait` event reports `quest_status` and, when observed,
+`initial_progress` and the most recent `objective`. An already satisfied
+condition returns `reached` immediately. `timeout`, `failed` and
+`not_in_log` stop the step with `STUCK`. For a quest already turned in,
+use `wait-quest QUEST_ID rewarded`.
+
+In an isolated Northshire party, one worg kill advanced a warrior's
+28766 (objective 254141) and a paladin's 28762 (253905) from 0/6 to 1/6.
+Waiting for one succeeded. A short full-objective wait timed out with
+1/6. A later wait started at 4/6 and returned at 6/6. The separately
+tracked quest 26391 stayed at 0/8.
+
 ## Track a multi-stage quest
 
 Run `quest-track QUEST_ID` to select one quest. The `quest_track` event gives

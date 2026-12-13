@@ -29,7 +29,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 ## Gameplay
 
-- [Find and complete quests](quest-discovery.md) · [Find turn-ins](quest-discovery.md#find-quest-turn-ins)
+- [Find and complete quests](quest-discovery.md) · [Wait for one objective](quest-discovery.md#wait-for-one-objective) · [Find turn-ins](quest-discovery.md#find-quest-turn-ins)
 - [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
 - [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains)
 - [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)

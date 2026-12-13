@@ -9960,6 +9960,13 @@ def run_play_verb(w, args_cli, verb, rest):
         if ps.item_count(item) < need:
             ps.stuck(verb, args, "have=%d need=%d" % (ps.item_count(item), need), quest)
         ps.ok(verb, args, "have=%d quest=%s" % (ps.item_count(item), ps.quest_state_str(quest)))
+    elif verb == "wait-quest" and ("objective" in kv or "count" in kv):
+        if len(args) != len(pos) + len(kv):
+            raise ValueError("duplicate wait-quest option")
+        result = quest_progress.wait_objective(w, pos, kv)
+        if result["status"] != "reached":
+            ps.stuck(verb, args, "objective-" + result["status"], result["quest"])
+        ps.ok(verb, args, "progress=%s" % result["objective"]["progress"])
     elif verb == "wait-quest":
         # wait-quest QUEST complete|rewarded|accepted [timeout=S]
         qid, want = int(pos[0]), (pos[1] if len(pos) > 1 else "complete")

@@ -157,6 +157,52 @@ def decode_initial_setup(reader):
     return bits
 
 
+def wait_objective(world, args, options):
+    usage = "usage: wait-quest QUEST_ID objective=ID [count=N] [timeout=SECONDS]"
+    if len(args) != 1 or "objective" not in options or set(options) - {"count", "objective", "timeout"}:
+        raise ValueError(usage)
+    quest, key = int(args[0]), int(options["objective"])
+    count = int(options["count"]) if "count" in options else None
+    timeout = float(options.get("timeout", 60))
+    if not (0 < quest <= 0xFFFFFFFF and 0 < key <= 0xFFFFFFFF and math.isfinite(timeout) and timeout > 0):
+        raise ValueError(usage)
+    definition = world.quest_discovery.quest(world, quest)
+    if not definition or not definition.get("found"):
+        raise ValueError("quest details unavailable")
+    objective = next((row for row in definition["objectives"] if row["id"] == key), None)
+    if objective is None:
+        raise ValueError("choose an objective id from quest-journal for this quest")
+    if count is not None:
+        if objective["type"] not in (0, 1, 2, 3, PLAYER_KILLS) or not 1 <= count <= objective["amount"]:
+            raise ValueError("count must be within the required amount of a countable objective")
+
+    player = world.play
+    result = {"quest": quest, "objective_id": key, "requested_count": count}
+
+    def finished():
+        status = player.quest_status(quest)
+        active = player.quest_log().get(quest)
+        result["quest_status"] = status
+        if status == "failed" or not active:
+            result["status"] = "failed" if status == "failed" else "not_in_log"
+            return True
+        observation = objective_progress(world, objective, active)
+        result.setdefault("initial_progress", observation["progress"])
+        result["objective"] = dict(objective, **observation)
+        if count is None:
+            reached = observation["complete"] is True
+        else:
+            reached = observation["progress"] is not None and observation["progress"] >= count
+        if reached:
+            result["status"] = "reached"
+        return reached
+
+    if not player._wait(finished, timeout):
+        result["status"] = "timeout"
+    emit_data(world, "quest_objective_wait", result)
+    return result
+
+
 def abandon(world, args, options):
     if len(args) != 1 or set(options) - {"timeout"}:
         raise ValueError("usage: abandon QUEST_ID [timeout=SECONDS]")
