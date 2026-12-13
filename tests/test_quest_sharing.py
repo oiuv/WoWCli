@@ -38,7 +38,7 @@ class QuestSharingTests(unittest.TestCase):
         sharing = quest_sharing.QuestSharing()
         world = SimpleNamespace(char_guid=8192, quest_sharing=sharing, party=SimpleNamespace(group=None), emit=Mock())
         play = SimpleNamespace(w=world, quest_details=None)
-        quest_dialog.receive(play, ByteReader(wire))
+        self.assertIsNone(quest_dialog.receive(play, ByteReader(wire)))
         self.assertIsNone(play.quest_details)
         invite = sharing.invitation
         self.assertEqual((invite["quest"], invite["title"], invite["sender_guid"], invite["giver_guid"]),

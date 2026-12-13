@@ -1,7 +1,5 @@
 """Quest turn-in windows and reward receipts for client build 18414."""
 
-import time
-
 from wowcli.gameplay import inventory, npc_approach
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -121,15 +119,13 @@ def receive(player, opcode, reader):
     if opcode == OFFER:
         record = decode_offer(reader)
         player.offer = record
-        player.quest_window_guid = record["giver_guid"]
-        player.quest_window_t = time.time()
         emit_data(player.w, "quest_reward_offer", _display(player.w, record))
+        return record
     elif opcode == REQUEST_ITEMS:
         record = decode_requirements(reader)
         player.request_items = record
-        player.quest_window_guid = record["giver_guid"]
-        player.quest_window_t = time.time()
         emit_data(player.w, "quest_reward_requirements", _display(player.w, record))
+        return record
     else:
         receipt = decode_receipt(reader)
         quest = receipt["quest"]

@@ -110,7 +110,10 @@ def decode_giver_list(reader):
     guid[2] = reader.read_bit()
     greeting_len = reader.read_bits(11)
     guid[6], guid[0] = reader.read_bit(), reader.read_bit()
-    headers = [(bool(reader.read_bit()), reader.read_bits(9)) for _ in range(reader.read_bits(19))]
+    count = reader.read_bits(19)
+    if count > reader.remaining() // 20:
+        raise ValueError("invalid quest list count")
+    headers = [(bool(reader.read_bit()), reader.read_bits(9)) for _ in range(count)]
     for index in (1, 3, 4, 5, 7):
         guid[index] = reader.read_bit()
 
@@ -120,13 +123,15 @@ def decode_giver_list(reader):
     for repeatable, title_len in headers:
         flags, quest = reader.read_u32(), reader.read_u32()
         title = _read_text(reader, title_len)
-        flags_ex, icon, level = (reader.read_u32() for _ in range(3))
+        flags_ex, icon, level = reader.read_u32(), reader.read_u32(), reader.read_i32()
         entries.append({"quest": quest, "title": title, "level": level, "icon": icon,
                         "repeatable": repeatable, "flags": flags, "flags_ex": flags_ex})
     for index in (5, 3, 2):
         guid[index] = reader.read_byte_seq(guid[index])
     greeting = _read_text(reader, greeting_len)
     guid[4] = reader.read_byte_seq(guid[4])
+    if reader.remaining():
+        raise ValueError("unexpected quest list trailer")
     return {"guid": int.from_bytes(guid, "little"), "greeting": greeting, "quests": entries}
 
 

@@ -2,7 +2,7 @@
 
 import shlex
 
-from wowcli.gameplay import npc_approach, respec
+from wowcli.gameplay import npc_approach, quest_dialog, quest_rewards, quests, respec
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -12,12 +12,26 @@ COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose", "respec-confirm"}
 RESPEC_QUOTE = 0x02AB
 MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
 SHOW_MAILBOX = 0x1F13
+GOSSIP_FLAG, QUESTGIVER_FLAG = 0x01, 0x02
+QUEST_WINDOWS = {
+    quests.QUEST_LIST: "quest_list", quest_dialog.DETAILS: "quest_details",
+    quest_rewards.REQUEST_ITEMS: "quest_request_items", quest_rewards.OFFER: "quest_reward",
+}
 WINDOWS = {
     SHOW_MAILBOX: "mailbox",
-    0x02D4: "quest_list", 0x134C: "quest_details", 0x0277: "quest_request_items", 0x074F: "quest_reward",
     0x1AAE: "vendor", 0x189F: "trainer", 0x1E1A: "flight_map", 0x0007: "bank",
     0x1287: "bind_confirmation", 0x1613: "pet_stable",
 }
+
+
+def open_dialogue(world, source, is_go):
+    """A quest giver can offer quests without accepting CMSG_GOSSIP_HELLO."""
+    if is_go:
+        world.gameobject_use(source.guid)
+    elif source.npc_flags & QUESTGIVER_FLAG and not source.npc_flags & GOSSIP_FLAG:
+        world.play.questgiver_hello(source.guid)
+    else:
+        world.gossip_hello(source.guid)
 
 
 def decode_menu(reader):
@@ -81,6 +95,7 @@ def decode_point(reader, map_id):
 class Conversation:
     def __init__(self):
         self.revision = 0
+        self.quest_window = None
         self.reset_quote = None
         self.text = DialogueText()
         self.source_guid = None
@@ -126,6 +141,18 @@ class Conversation:
         self.reset_quote = respec.Quote(guid, kind, cost, layout)
         self.response.update(window="respec", quote=self.reset_quote.describe())
         emit_data(world, "respec_quote", self.response["quote"])
+
+    def receive_quest(self, opcode, record):
+        """Observe only a successfully decoded reply. Shared quests have no NPC window."""
+        if opcode == quests.QUEST_LIST:
+            guid = record["guid"]
+            data = {"greeting": record["greeting"], "quests": record["quests"]}
+        else:
+            guid = int(record["giver_guid"])
+            data = {"quests": [{key: record[key] for key in ("quest", "title", "can_complete") if key in record}]}
+        self.quest_window = dict(data, guid=str(guid), window=QUEST_WINDOWS[opcode])
+        if self.response is not None and self.source_guid == guid:
+            self.response.update(self.quest_window)
 
     def receive_window(self, opcode, body):
         if opcode == SHOW_MAILBOX and (len(body) != 8 or int.from_bytes(body, "little") != self.source_guid):
@@ -189,8 +216,8 @@ class Conversation:
             with npc_approach.dialogue_source(world, verb, args) as (source, requested, is_go, _):
                 world.play.face(source.position())
                 world.gossip = None
-                opener = world.gameobject_use if is_go else world.gossip_hello
-                result = self._request(world, writer, packed, source.guid, lambda: opener(source.guid))
+                result = self._request(world, writer, packed, source.guid,
+                                       lambda: open_dialogue(world, source, is_go))
                 emit_data(world, "gossip_open", dict(result, entry=source.entry, requested_guid=requested))
             return
 

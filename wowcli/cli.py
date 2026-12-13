@@ -1657,6 +1657,8 @@ class WorldClient:
         elif op in quests.DECODERS:
             try:
                 self.quest_discovery.receive(op, ByteReader(body))
+                if op == quests.QUEST_LIST:
+                    self.conversation.receive_quest(op, self.quest_discovery.menu)
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest data decode failed for 0x%04X: %s" % (op, exc))
         elif op in services.DECODERS:
@@ -6609,7 +6611,6 @@ SMSG_MOVE_UPDATE_TELEPORT = 0x15A9
 SMSG_INITIAL_SPELLS = 0x045A
 SMSG_QUESTGIVER_QUEST_FAILED = 0x12DE
 SMSG_QUESTGIVER_QUEST_INVALID = 0x027D
-SMSG_QUESTGIVER_QUEST_LIST = 0x02D4
 SMSG_QUESTGIVER_STATUS = 0x1275
 SMSG_QUESTGIVER_STATUS_MULTIPLE = 0x06CE
 SMSG_QUESTUPDATE_ADD_CREDIT = 0x1645
@@ -7000,7 +7001,6 @@ class PlayState:
         self.quest_completed_pkt = set()
         self.quest_failed = set()
         self.quest_details = None
-        self.quest_window_guid = None
         self.offer = None               # last SMSG_QUESTGIVER_OFFER_REWARD {quest, choices}
         self.request_items = None       # last SMSG_QUESTGIVER_REQUEST_ITEMS {quest, can_complete}
         self.quest_invalid = None
@@ -7632,17 +7632,16 @@ class PlayState:
             if op == cast_control.SPELL_FAILURE and w.map_id == unsok.MAP_ID:
                 w.unsok_observations.observe_failure(ByteReader(body))
             self.cast_control.receive(w, op, ByteReader(body), channel_field=UF_UNIT_CHANNEL_SPELL)
-        elif op == SMSG_QUESTGIVER_QUEST_LIST:
-            self.quest_window_t = time.time()
-            self.quest_window_guid = str((w.quest_discovery.menu or {}).get("guid"))
         elif op == auto_repeat.CANCEL:
             self.auto_repeat.cancelled(w, ByteReader(body))
         elif op in melee.OPCODES:
             self.melee.receive(w, op, ByteReader(body))
         elif op == quest_dialog.DETAILS:
-            quest_dialog.receive(self, ByteReader(body))
+            if details := quest_dialog.receive(self, ByteReader(body)):
+                w.conversation.receive_quest(op, details)
         elif op in quest_rewards.REPLIES:
-            quest_rewards.receive(self, op, ByteReader(body))
+            if offer := quest_rewards.receive(self, op, ByteReader(body)):
+                w.conversation.receive_quest(op, offer)
         elif op == SMSG_QUEST_UPDATE_COMPLETE and len(body) >= 4:
             qid = struct.unpack_from("<I", body, 0)[0]
             if qid not in self.quest_completed_pkt:
@@ -9810,13 +9809,15 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
         npc, _, _ = npc_approach.approach(w, verb, args, int(pos[0]), "go" if is_go else "unit", kv, timeout, stuck_s)
         ps.face(npc.position())
         w.gossip = None
-        t_hello = time.time()
-        if is_go:
-            w.gameobject_use(npc.guid)
-        else:
-            w.gossip_hello(npc.guid)
-        if not ps._wait(lambda: (w.gossip is not None and w.gossip["guid"] == npc.guid)
-                        or (getattr(ps, "quest_window_t", 0) >= t_hello and ps.quest_window_guid == str(npc.guid)), 8.0):
+        previous = w.conversation.quest_window
+        gossip.open_dialogue(w, npc, is_go)
+
+        def answered():
+            window = w.conversation.quest_window
+            return ((w.gossip is not None and w.gossip["guid"] == npc.guid)
+                    or (window is not None and window is not previous and window["guid"] == str(npc.guid)))
+
+        if not ps._wait(answered, 8.0):
             if kv.get("optional", "0") == "1":      # e.g. an event NPC that is busy (no gossip) on a resumed run
                 ps.ok(verb, args, "no-gossip-menu (optional)")
                 return True

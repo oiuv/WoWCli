@@ -2,8 +2,9 @@ import json
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from wowcli import cli
 from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay import dialogue_text, gossip
 
@@ -11,7 +12,80 @@ from wowcli.gameplay import dialogue_text, gossip
 GUID = 0xF130000044002202
 
 
+def giver_list(guid):
+    parts = guid.to_bytes(8, "little")
+    bits = BitWriter()
+    bits.bit(bool(parts[2]))
+    bits.bits(5, 11)
+    bits.bit(bool(parts[6]))
+    bits.bit(bool(parts[0]))
+    bits.bits(1, 19)
+    bits.bit(0)
+    bits.bits(4, 9)
+    for index in (1, 3, 4, 5, 7):
+        bits.bit(bool(parts[index]))
+
+    def seq(*indices):
+        return bytes(parts[i] ^ 1 for i in indices if parts[i])
+
+    row = struct.pack("<II4sIIi", 0, 333, b"Test", 0, 2, -1)
+    return bytes(8) + bits.flush() + seq(1, 0, 6, 7) + row + seq(5, 3, 2) + b"Hello" + seq(4)
+
+
 class GossipTests(unittest.TestCase):
+    def test_talk_and_open_wait_for_a_new_decoded_list_from_the_speaker(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        world.pos = (0., 0., 0.)
+        world.pump, world.emit, world.gossip_hello = Mock(), Mock(), Mock()
+        actor = world.play.objs[GUID] = cli.TrackedObject(GUID, 3)
+        actor.fields[cli.UF_ENTRY], actor.pos = 68, (1., 0., 0.)
+        actor.fields[cli.UF_UNIT_NPC_FLAGS] = 2
+        world.play.questgiver_hello = Mock()
+        world.play.face, world.play.walk_to = Mock(), Mock(return_value="ok")
+        op, packet = cli.quests.QUEST_LIST, giver_list(GUID)
+        world.auto(op, packet)
+
+        def wait(done, timeout):
+            self.assertFalse(done())  # Same giver, earlier conversation.
+            world.auto(op, giver_list(GUID + 1))
+            self.assertFalse(done())
+            for bad in (packet[:-1], packet + b"x"):
+                world.auto(op, bad)
+                self.assertFalse(done())
+            world.auto(op, packet)
+            self.assertTrue(done())
+            return True
+
+        world.play._wait = wait
+        for verb in ("talk", "gossip-open"):
+            cli.run_verb(world, None, f"{verb} 68 guid={GUID} wait=0", strict=True)
+        self.assertEqual(world.play.questgiver_hello.call_count, 2)
+        world.gossip_hello.assert_not_called()
+        actor.fields[cli.UF_UNIT_NPC_FLAGS] = 3
+        cli.run_verb(world, None, f"gossip-open 68 guid={GUID} wait=0", strict=True)
+        world.gossip_hello.assert_called_once_with(GUID)
+        self.assertEqual(world.play.questgiver_hello.call_count, 2)
+        self.assertEqual(world.emit.call_args.args, ("gossip_open",))
+        row = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((row["status"], row["window"], row["greeting"]), ("window", "quest_list", "Hello"))
+        self.assertEqual((row["quests"][0]["quest"], row["quests"][0]["level"]), (333, -1))
+
+    def test_single_quest_windows_match_the_requested_speaker(self):
+        conversation = gossip.Conversation()
+        conversation.source_guid = GUID
+        for opcode, window in ((cli.quest_dialog.DETAILS, "quest_details"),
+                               (cli.quest_rewards.REQUEST_ITEMS, "quest_request_items"),
+                               (cli.quest_rewards.OFFER, "quest_reward")):
+            conversation.response = {}
+            data = {"quest": 333, "title": "Test"}
+            if opcode == cli.quest_rewards.REQUEST_ITEMS:
+                data["can_complete"] = False
+            conversation.receive_quest(opcode, dict(data, giver_guid=str(GUID + 1)))
+            self.assertEqual(conversation.response, {})
+            conversation.receive_quest(opcode, dict(data, giver_guid=str(GUID)))
+            self.assertEqual(conversation.response, {"window": window, "guid": str(GUID), "quests": [data]})
+
     def test_mailbox_window_requires_the_current_speaker(self):
         conversation = gossip.Conversation()
         conversation.source_guid = GUID

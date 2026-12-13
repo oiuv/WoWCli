@@ -50,6 +50,33 @@ The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
 
+## Read a quest window
+
+Use `gossip-open 1427` to talk to Harlan Bagley. Both `gossip-open` and
+`talk` use the quest greeting for NPCs with only the quest giver flag.
+When both flags are present, they use the normal gossip greeting so that
+other options remain available. Game objects still use `go=1`.
+
+For a `window` response from `gossip-open` or `gossip-choose`, read
+`window` and `quests`. Each quest includes its ID in `quest` and its title.
+
+| Window | What to check |
+| --- | --- |
+| `quest_details` | Check the journal before accepting. The realm may already have added the quest. |
+| `quest_request_items` | Read `can_complete` to see whether the giver accepts the turn-in. |
+| `quest_reward` | Review the choices with `quest-offer` before claiming a reward. |
+| `quest_list` | Read the list and its `greeting`. A normal gossip menu instead lists its quests under `menu.quests`. |
+
+Only a fresh reply from the current giver counts. A party invitation
+can use the same details packet and is handled separately.
+[Quest discovery](quest-discovery.md) covers journal status and turn-ins.
+
+On the isolated realm, Harlan offered quest 333. Galgar and Zureetha
+reported incomplete objectives for 25136 and 25132. Marshal McBride
+offered the reward for 28762. A temporary test object with three quest
+links also returned a separate list. In each case `talk` recognized the
+window and the IDs from `gossip-open` matched `quest-list`.
+
 ## Talk to a specific NPC or game object
 
 ```text

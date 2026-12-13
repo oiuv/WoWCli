@@ -1,7 +1,5 @@
 """Read an actual quest-giver dialog from build 18414, including party shares."""
 
-import time
-
 from wowcli.gameplay import npc_approach, quest_acceptance
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -105,10 +103,9 @@ def receive(player, reader):
     world = player.w
     if world.quest_sharing.receive_details(world, details):
         return
-    player.quest_window_t = time.time()
-    player.quest_window_guid = details["giver_guid"]
     player.quest_details = details
     emit_data(world, "quest_details", details)
+    return details
 
 
 def execute(world, args):
