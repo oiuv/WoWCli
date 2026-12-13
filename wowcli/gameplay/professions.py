@@ -21,9 +21,12 @@ _SKILL_WORDS = 64
 _SKILL_TIER = 64
 _SKILL_RANK = 128
 _SKILL_CAP = 256
+_SKILL_MODIFIER = 320
+_SKILL_TALENT = 384
 
 
-def skill_ranks(player, base):
+def skill_ranks(player, base, *, effective=False):
+    """Optionally include the two bonuses used by Player::GetSkillValue."""
     for word in range(_SKILL_WORDS):
         field = base + word
         ids = player.u32(field)
@@ -35,8 +38,13 @@ def skill_ranks(player, base):
         for shift in (0, 16):
             skill_id = (ids >> shift) & 0xFFFF
             if skill_id:
+                rank = (ranks >> shift) & 0xFFFF
+                if effective:
+                    rank += (player.u32(field + _SKILL_MODIFIER) >> shift) & 0xFFFF
+                    rank += (player.u32(field + _SKILL_TALENT) >> shift) & 0xFFFF
+                    rank &= 0xFFFF
                 yield {"skill_id": skill_id, "tier": (tiers >> shift) & 0xFFFF,
-                       "rank": (ranks >> shift) & 0xFFFF, "max_rank": (caps >> shift) & 0xFFFF}
+                       "rank": rank, "max_rank": (caps >> shift) & 0xFFFF}
 
 
 def snapshot(player, base, catalog):

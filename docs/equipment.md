@@ -76,21 +76,9 @@ item-info 16730
 item-info 19682
 ```
 
-The realm supplies the item's set ID. `item_set` is null for unrelated
-items. A nonzero ID survives a missing local table (`data_unavailable`)
-or a missing row (`not_found`). With `ItemSet.dbc`, read the listed
-`item_ids`, the number of pieces and spell ID for each bonus, and any
-skill requirement. Some sets list only a selection of items. Membership
-comes from the item itself. A bonus definition gives the threshold.
-Check your equipment separately for the current piece count.
-
-On a local realm both 16730 and 16731 belonged to set 189 with bonuses
-at two, four, six and eight pieces. Bloodvine Vest (19682) linked to set
-421 with Tailoring 300 required for the bonus. Gladiator's Emblem (102481)
-linked to set 1203 and Snowball (17202) had no set.
-
-For an offline lookup, run `python -m wowcli data lookup item 16730`,
-then `python -m wowcli data lookup item-set 189` from the project root.
+Check `item_set` for the set ID and thresholds. Run `set-bonuses` to
+check the pieces you are wearing. See [Item set bonuses](gameplay/item-sets.md)
+for the skill checks, observed effects and offline lookup.
 
 ### Check an item's map, zone and holiday
 

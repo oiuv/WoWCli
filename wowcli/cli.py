@@ -58,7 +58,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
-from wowcli.gameplay import auction_notices, loot_method, vignettes
+from wowcli.gameplay import auction_notices, item_sets, loot_method, vignettes
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -4393,6 +4393,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "item-read":
         w.reading.execute(w, BitWriter, packed_guid, rest)
+        return
+    if verb == "set-bonuses":
+        item_sets.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_PLAYER_SKILLS, rest)
         return
     if verb == "item-info":
         item_info.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_DYNAMIC_FLAGS, UF_PLAYER_SKILLS, rest)

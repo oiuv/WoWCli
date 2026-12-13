@@ -1,0 +1,56 @@
+# Item set bonuses
+
+## Find the bonus thresholds
+
+```text
+item-info 16730
+item-info 19682
+```
+
+The realm supplies the item's set ID. `item_set` is null for unrelated
+items. A nonzero ID survives a missing local table (`data_unavailable`)
+or a missing row (`not_found`). With `ItemSet.dbc`, read the listed
+`item_ids`, the number of pieces and spell ID for each bonus, and any
+skill requirement. Some sets list only a selection of items. Membership
+comes from the item itself. A bonus definition gives the threshold.
+Check your equipment separately for the current piece count.
+
+On a local realm both 16730 and 16731 belonged to set 189 with bonuses
+at two, four, six and eight pieces. Bloodvine Vest (19682) linked to set
+421 with Tailoring 300 required for the bonus. Gladiator's Emblem (102481)
+linked to set 1203 and Snowball (17202) had no set.
+
+For an offline lookup, run `python -m wowcli data lookup item 16730`,
+then `python -m wowcli data lookup item-set 189` from the project root.
+
+## Check equipped pieces
+
+```text
+set-bonuses
+set-bonuses 189
+character-stats
+```
+
+Use `set-bonuses` for every set you are wearing or supply one set ID
+to inspect its progress even with zero equipped pieces. In the
+`set_bonuses` event, each row in `sets` counts the equipped instances
+and lists their slot, GUID, entry and name. Broken gear still counts
+on this realm. Items in the backpack do not.
+
+`missing_pieces` is the shortfall for each bonus. `eligible` checks the
+piece count and any required skill rank, including skill modifiers.
+`spell_known` checks the character's current spellbook.
+`aura_observed` reports a matching spell in the current aura list.
+Passive modifiers may have no visible aura. A proc may use a different
+spell. Use `character-stats` or the [combat log](../combat-state.md)
+to check its effect.
+
+With set 189 on the isolated realm, equipping the second piece added
+spell 29092 and the fourth added 30770. Removing and replacing the
+boots took Strength from 356 to 328 and back to 356. The boots supplied
+8 Strength and spell 30770 accounted for the other 20. The passive
+bonus appeared in the spellbook without a visible aura. A second
+character wore all three Bloodvine pieces. That character had Tailoring
+rank 0, so the bonus requiring rank 300 remained ineligible.
+
+Use [gear sets](../equipment.md#gear-sets) to save and switch outfits.

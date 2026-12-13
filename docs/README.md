@@ -66,7 +66,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 ## Items and equipment
 
 - [Loot and rewards](loot.md) · [Bags](bags.md) · [Personal bank](bank.md) · [Void storage](void-storage.md)
-- [Equipment](equipment.md) · [Sockets](item-sockets.md) · [Enchantments](enchantments.md)
+- [Equipment](equipment.md) · [Item set bonuses](gameplay/item-sets.md) · [Sockets](item-sockets.md) · [Enchantments](enchantments.md)
 - [Reforging](reforging.md) · [Upgrades](item-upgrades.md) · [Transmogrification](transmog.md)
 
 ## Economy
