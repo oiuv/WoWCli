@@ -3,8 +3,9 @@
 import math
 import struct
 
-from wowcli.gameplay import npc_approach, quest_acceptance, quest_turnins
+from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
+from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
@@ -16,7 +17,37 @@ QUEST_FLAGS_AUTO_ACCEPT = 0x00080000
 QUEST_STATUS_QUERY, QUEST_STATUS_REPLY = 0x02F1, 0x06CE
 QUEST_POI_QUERY, QUEST_POI_REPLY = 0x10C2, 0x067F
 AVAILABLE, TURN_IN, IN_PROGRESS = 0x0994, 0x3648, 0x0020
+GIVER_FILTERS = {"available": AVAILABLE, "turn_in": TURN_IN, "in_progress": IN_PROGRESS}
+NEARBY_USAGE = "usage: quest-nearby [RADIUS] [status=available|turn-in|in-progress] [limit=N]"
 COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go", "quest-turnins"}
+
+
+def decode_giver_statuses(reader):
+    """Player::SendQuestGiverStatusMultiple returns the full set in view."""
+    count = reader.read_bits(21)
+    if count > reader.remaining() // 5:  # one mask byte and a 32-bit status per giver
+        raise ValueError("truncated quest giver status list")
+    guids = []
+    for _ in range(count):
+        guid = PacketGuid()
+        guid.masks(reader, (4, 0, 3, 6, 5, 7, 1, 2))
+        guids.append(guid)
+    result = {}
+    for guid in guids:
+        guid.seqs(reader, (6, 2, 7, 5, 4))
+        status = reader.read_u32()
+        guid.seqs(reader, (1, 3, 0))
+        result[guid.value()] = status
+    return result
+
+
+def _givers(play, selected):
+    mask = GIVER_FILTERS.get(selected, AVAILABLE | TURN_IN | IN_PROGRESS)
+    for guid, status in play.qg_status.items():
+        obj = play.objs.get(guid)
+        if status & mask and obj and obj.kind in ("unit", "go"):
+            flags = {key: bool(status & bit) for key, bit in GIVER_FILTERS.items()}
+            yield obj, {"kind": obj.kind, "status": status, **flags}
 
 
 def _read_text(reader, length):
@@ -315,6 +346,15 @@ class QuestDiscovery:
         if pending:
             world.play._wait(lambda: all(entry in cache for cache, entry in pending), 4.0)
 
+    def template_names(self, world, entries):
+        keys = dict.fromkeys(entries)
+        self.prime_givers(world, keys)
+        names = {}
+        for kind, entry in keys:
+            cache = self.creatures if kind == "unit" else self.game_objects
+            names[kind, entry] = (cache.get(entry) or {}).get("name")
+        return names
+
     def creature(self, world, entry):
         self.prime_givers(world, [("unit", entry)])
         return self.creatures.get(entry)
@@ -334,29 +374,15 @@ class QuestDiscovery:
         self.prime_quests(world, [quest])
         return self.quests.get(quest)
 
-    def nearby(self, world, radius):
+    def nearby(self, world, args):
+        radius, selected, limit = nearby_query.parse(args, NEARBY_USAGE, "status", GIVER_FILTERS)
+        previous = world.play.qg_status
         world.send_packet(QUEST_STATUS_QUERY, b"")
-        if not world.pump(4.0, stop_on=(QUEST_STATUS_REPLY,)):
+        world.pump(4.0, stop_on=(QUEST_STATUS_REPLY,))
+        if world.play.qg_status is previous:
             raise ValueError("quest giver status reply not received")
-        visible = []
-        for guid, status in world.play.qg_status.items():
-            obj = world.play.objs.get(guid)
-            if not (obj and obj.position()):
-                continue
-            distance = math.dist(world.pos, obj.position())
-            if distance <= radius and status & (AVAILABLE | TURN_IN | IN_PROGRESS):
-                visible.append((distance, obj, status))
-        return [
-            {
-                "guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
-                "name": ((self.creature if obj.kind == "unit" else self.game_object)(world, obj.entry)
-                         or {}).get("name"),
-                "position": obj.position(), "distance": round(distance, 1), "status": status,
-                "available": bool(status & AVAILABLE), "turn_in": bool(status & TURN_IN),
-                "in_progress": bool(status & IN_PROGRESS),
-            }
-            for distance, obj, status in sorted(visible, key=lambda row: row[0])
-        ]
+        summary, rows = nearby_query.closest(world, _givers(world.play, selected), radius, limit)
+        return {**summary, "status": selected, "givers": rows}
 
     def list_at(self, world, npc, *, is_go=False):
         player = world.play
@@ -491,12 +517,7 @@ class QuestDiscovery:
                 data.update(entry=giver.entry, giver_guid=str(giver.guid), requested_guid=requested,
                             kind="go" if is_go else "unit")
         elif command == "quest-nearby":
-            if len(args) > 1:
-                raise ValueError("usage: quest-nearby [RADIUS]")
-            radius = float(args[0]) if args else 100.0
-            if not math.isfinite(radius) or radius <= 0:
-                raise ValueError("radius must be positive")
-            data = {"givers": self.nearby(world, radius)}
+            data = self.nearby(world, args)
         else:
             if len(args) != 1:
                 raise ValueError(f"{command} requires one numeric ID")

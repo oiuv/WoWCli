@@ -7690,20 +7690,8 @@ class PlayState:
             st = r.u32()
             g.seqs(r, (4, 6, 1, 5, 2, 0, 3))
             self.qg_status[g.value()] = st
-        elif op == SMSG_QUESTGIVER_STATUS_MULTIPLE and len(body) >= 3:
-            r = MvReader(body)
-            n = r.bits(21)
-            gs = []
-            for _ in range(n):
-                g = MvGuid()
-                g.masks(r, (4, 0, 3, 6, 5, 7, 1, 2))
-                gs.append(g)
-            r.flush()
-            for g in gs:
-                g.seqs(r, (6, 2, 7, 5, 4))
-                st = r.u32()
-                g.seqs(r, (1, 3, 0))
-                self.qg_status[g.value()] = st
+        elif op == SMSG_QUESTGIVER_STATUS_MULTIPLE:
+            self.qg_status = quests.decode_giver_statuses(ByteReader(body))
         elif op == battleground_revive.TIMER:
             self.battleground_revive.receive(self.w, ByteReader(body))
         elif op in death_recovery.REPLIES:

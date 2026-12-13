@@ -1,7 +1,28 @@
 # Quest discovery and navigation
 
-Start `python -m wowcli --cmd play --interactive`. Use `quest-nearby [RADIUS]` to find NPCs
-and world objects offering quests or expecting a turn-in. `quest-list GIVER_ENTRY` approaches
+Start `python -m wowcli --cmd play --interactive`. Use `quest-nearby` to find
+quest NPCs and objects in view. It checks up to 100 yards by default.
+
+```text
+quest-nearby 80 status=available
+quest-nearby status=turn-in limit=1
+quest-nearby 60 status=in-progress
+```
+
+The `quest_nearby` event counts all matches in `matched` and lists the
+nearest first in `givers`. Each row keeps its `available`, `turn_in`
+and `in_progress` flags. One NPC can appear in more than one search.
+The filters follow the server's dialog markers. A repeatable turn-in
+marker alone does not confirm you have the items. Check the quest dialog
+before handing anything in.
+
+On the isolated realm, Gornek (3143) carried both the available and
+turn-in markers (0x404) and appeared in both searches. The nearest
+turn-in led to Galgar's dialog for completed quest 25136. In Stormwind
+the available search also returned the Hero's Call Board (206111).
+
+Use `entry` and `guid` from the same row to open that giver's dialog.
+`quest-list GIVER_ENTRY` approaches
 an NPC and opens its quest dialog. Add `go=1` for a quest object such as a notice board. Some scripted quests are accepted automatically when
 this dialog opens.
 

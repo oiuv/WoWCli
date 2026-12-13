@@ -13,7 +13,7 @@ COMMAND_HELP = {
                 "character-options [race=ID] [class=ID]",
                 "server-notices [limit=N]", "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
-    "Quests": ["quest-nearby [RADIUS]", "quest-list GIVER_ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "quest-info QUEST_ID",
+    "Quests": ["quest-nearby [RADIUS] [status=available|turn-in|in-progress] [limit=N]", "quest-list GIVER_ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "quest-info QUEST_ID",
                "quest-dialog GIVER_ENTRY QUEST_ID [go=1] [guid=GUID] [wait=S] [timeout=S]",
                "quest-track [QUEST_ID|off]", "quest-choice [pve|pvp confirm=1]",
                "quest-journal [QUEST_ID]", "quest-turnins [QUEST_ID ...]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
