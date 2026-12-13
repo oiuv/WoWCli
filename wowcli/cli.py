@@ -8499,7 +8499,7 @@ class PlayState:
                 return ("cast", 6343)
         player = self.me()
         caster_state = player.u32(UF_UNIT_AURA_STATE) if player else 0
-        for requested, spell, kind, cast_s, cd_s in rotation_actions(self):
+        for requested, spell, kind, cast_s, cd_s in rotation_actions(self, tgt.guid):
             if self.spell_cd.get(spell, 0) > now:
                 continue
             if not caster_ready(spell, caster_state):

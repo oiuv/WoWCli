@@ -51,7 +51,7 @@ _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging 
 _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
 
 
-def rotation_actions(play):
+def rotation_actions(play, target_guid=None):
     """Use each effective action once, keeping the earliest learned button's priority."""
     entries = CLASS_ROTATIONS.get(play.char_class, ())
     by_id = {row[0]: row for row in entries}
@@ -65,6 +65,8 @@ def rotation_actions(play):
         if actual in seen:
             continue
         seen.add(actual)
+        if actual in (2098, 32645) and not play.combo_points.points_for(play.w.char_guid, target_guid):
+            continue
         # For example, Corruption is instant, but Immolate has its own cast and refresh times.
         yield requested, actual, *by_id.get(actual, row)[1:]
 
@@ -114,7 +116,7 @@ def power_ready(world, spell, unit_start):
         cost = estimate.get("cost", WARRIOR_RAGE_COST[spell] * 10)
         player = play.me()
         return player is None or player.u32(unit_start + 0x01A) >= cost
-    if play.char_class not in (2, 3, 5, 6, 7, 8, 9, 10, 11):
+    if play.char_class not in CLASS_ROTATIONS:
         return True
     estimate = play.combat.spell_costs.estimate(world, spell, unit_start)
     if play.char_class == 10 and spell in MONK_CHI_COST:

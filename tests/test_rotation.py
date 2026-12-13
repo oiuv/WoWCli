@@ -260,6 +260,45 @@ class RotationTests(unittest.TestCase):
         self.play.combat.spell_costs.multipliers[4] = 0.
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 100784))
 
+    def test_rogue_checks_combo_target_owner_and_energy_before_a_finisher(self):
+        self.play.char_class = 4
+        self.play.known_spells = {2098, 1752}
+        self.world.client_catalog.spell_power.side_effect = lambda spell, cls: (
+            1, 3, {2098: 35, 1752: 50}[spell], 0., (17,))
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_POWER + 1] = 100
+        fields[cli.UF_UNIT_POWER + 1] = 50
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 1752))
+        self.play.gcd_until = 0.
+        self.play.spell_cd.clear()
+        fields[cli.UF_UNIT_POWER + 1] = 35
+        for points in (None, (12, 23, 4), (25, 24, 5), (12, 24, 0)):
+            self.play.combo_points.latest = points
+            self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.assertFalse(self.play.spell_cd)
+        self.play.combo_points.latest = (12, 24, 2)
+        fields[cli.UF_UNIT_POWER + 1] = 34
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        fields[cli.UF_UNIT_POWER + 1] = 35
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 2098))
+
+    def test_envenom_requires_the_same_target_even_when_the_spell_is_free(self):
+        self.play.char_class = 4
+        self.play.known_spells = {2098, 32645}
+        catalog = self.world.client_catalog
+        catalog.learned_replacements = {2098: [(32645, "specialization")]}
+        catalog.has_spell = lambda _: True
+        catalog.spell_power.side_effect = lambda *_: (1, 3, 35, 0., (23,))
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_POWER + 1] = 100
+        fields[cli.UF_UNIT_POWER + 1] = 0
+        self.play.combat.spell_costs.multipliers[23] = 0.
+        self.play.combo_points.latest = (12, 23, 5)
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.play.combo_points.latest = (12, 24, 1)
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 32645))
+        self.world.cast.assert_called_once_with(2098, 24)
+
     def test_monk_chi_threshold_without_tables(self):
         self.play.char_class = 10
         self.play.known_spells = {100780, 100784, 100787}

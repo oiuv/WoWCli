@@ -250,6 +250,17 @@ opened with Plague Strike, used Icy Touch after a frost rune returned
 and landed Frost Strike later in the fight. The realm confirmed the kill
 without a resource rejection.
 
+Rogues require positive [combo points](#check-combo-points) from their own
+character on this enemy before attempting Eviscerate or Envenom.
+The rotation checks the available energy and current spell cost before
+choosing a generator or finisher. A free finisher still needs points.
+
+A level 90 rogue originally received both `NO_COMBO_POINTS` and `NO_POWER`
+in a fight against a Bonepicker Felfeeder. The repeat started with Sinister
+Strike followed by Eviscerate. On a fresh Windroc, energy dropped to four
+and the rotation waited for it to recover. Both kills completed without
+a cast failure.
+
 The rotation considers each effective spell once. If two learned buttons
 both cast Immolate, the first keeps its priority and both use Immolate's
 cast time, cooldown and refresh interval. The client waits while a local
