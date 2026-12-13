@@ -442,11 +442,11 @@ class SpellInfoTests(unittest.TestCase):
         self.other.pos = (0, 0, 4.9)
         self.assertEqual(self.read()["target"]["status"], "in_range")
         limit = {"min": 8, "max": 25}
-        self.assertEqual(spell_info._bounds(10, 3, 0, limit, 0)["status"], "too_close")
-        self.assertEqual(spell_info._bounds(11, 3, 0, limit, 0)["status"], "in_range")
-        self.assertEqual(spell_info._bounds(4, 3, 2, limit, 0)["status"], "too_close")
-        self.assertEqual(spell_info._bounds(4, 3, 2, limit, 55294)["status"], "in_range")
-        self.assertEqual(spell_info._bounds(7, 6, 1, {"min": 0, "max": 5}, 0)["status"], "in_range")
+        self.assertEqual(spell_info.range_bounds(10, 3, 0, limit, 0)["status"], "too_close")
+        self.assertEqual(spell_info.range_bounds(11, 3, 0, limit, 0)["status"], "in_range")
+        self.assertEqual(spell_info.range_bounds(4, 3, 2, limit, 0)["status"], "too_close")
+        self.assertEqual(spell_info.range_bounds(4, 3, 2, limit, 55294)["status"], "in_range")
+        self.assertEqual(spell_info.range_bounds(7, 6, 1, {"min": 0, "max": 5}, 0)["status"], "in_range")
 
     def test_missing_data_unlearned_and_invalid_queries(self):
         self.world.play.known_spells.clear()

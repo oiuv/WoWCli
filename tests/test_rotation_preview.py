@@ -1,4 +1,5 @@
 import json
+import struct
 import time
 import unittest
 from tempfile import TemporaryDirectory
@@ -138,6 +139,39 @@ class RotationPreviewTests(unittest.TestCase):
         self.assertTrue(0 < first["remaining_ms"] <= 2000)
         self.assertEqual(play.rotation_step(self.target, 3.), ("cast", 879))
         w.cast.assert_called_once_with(879, self.target.guid)
+
+    def test_warrior_charge_uses_both_reaches_and_an_exclusive_maximum(self):
+        self.play.char_class = 1
+        self.play.known_spells = {100}
+        for unit, reach in ((self.play.me(), 1.5), (self.target, 2.)):
+            unit.fields[cli.UF_UNIT_COMBAT_REACH] = struct.unpack("<I", struct.pack("<f", reach))[0]
+        self.play.face = Mock()
+        self.world.pump = Mock()
+        for distance, expected in ((10., "too_close"), (11.499, "too_close"), (11.5, "in_range"),
+                                   (27., "in_range"), (28.5, "too_far")):
+            with self.subTest(distance=distance):
+                self.world.cast.reset_mock()
+                self.play.spell_cd.clear()
+                self.target.pos = distance, 0., 0.
+                status = self.preview()["charge_range"]
+                self.assertEqual(status, {"status": expected, "min_distance": 11.5,
+                                          "max_distance_exclusive": 28.5, "combined_reach": 3.5})
+                self.world.cast.assert_not_called()
+                result = rotation.warrior_opener(self.play, self.target, distance, opening=True)
+                if expected == "in_range":
+                    self.assertEqual(result, 100)
+                    self.world.cast.assert_called_once_with(100, self.target.guid)
+                else:
+                    self.assertIsNone(result)
+                    self.world.cast.assert_not_called()
+
+    def test_too_close_for_charge_allows_battle_shout(self):
+        play = self.play
+        play.char_class, play.known_spells = 1, {100, 6673}
+        self.target.fields[cli.UF_UNIT_COMBAT_REACH] = 0x40000000
+        self.assertEqual(rotation.warrior_opener(play, self.target, 9., opening=True), 6673)
+        self.world.cast.assert_called_once_with(6673)
+        self.assertNotIn(100, play.spell_cd)
 
     def test_warrior_reads_both_openers_recovery_before_approaching(self):
         w, play = self.world, self.play

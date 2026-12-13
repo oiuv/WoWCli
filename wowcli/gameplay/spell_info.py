@@ -13,7 +13,7 @@ from wowcli.session import emit_data
 SCHOOLS = ("physical", "holy", "fire", "nature", "frost", "shadow", "arcane")
 
 
-def _bounds(distance, reach, kind, limits, entry):
+def range_bounds(distance, reach, kind, limits, entry):
     # Spell::CheckRange uses 3D center distances and a strict upper bound.
     melee = max(5.0, reach + 4 / 3)
     maximum = melee if kind == 1 else limits["max"] + reach
@@ -44,7 +44,7 @@ def target_range(world, spell, target, limits):
         return dict(result, status="unknown")
     result.update(distance=round(distance, 3), combined_reach=round(reach, 3))
     for side in ("friendly", "hostile"):
-        result[side] = _bounds(distance, reach, limits["type"], limits[side], target.entry)
+        result[side] = range_bounds(distance, reach, limits["type"], limits[side], target.entry)
     friendly, hostile = result["friendly"]["status"], result["hostile"]["status"]
     result["status"] = friendly if friendly == hostile else "depends_on_reaction"
     return result

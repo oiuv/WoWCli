@@ -8,6 +8,7 @@ from wowcli.gameplay import targeting
 from wowcli.gameplay.control import (
     UNIT_FLAG_CONFUSED, UNIT_FLAG_FLEEING, UNIT_FLAG_PACIFIED, UNIT_FLAG_SILENCED, UNIT_FLAG_STUNNED,
 )
+from wowcli.gameplay.spell_info import range_bounds
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.gameplay.spell_requirements import control_requirements, state_override
 
@@ -212,12 +213,24 @@ def recovery(play, spell, now):
     return None
 
 
+def charge_range(play, target, distance):
+    """SpellRange 95 in build 18414. Charge uses the sum of both combat reaches."""
+    player = play.me()
+    if not player:
+        return {"status": "unknown"}
+    reach = player.combat_reach + target.combat_reach
+    if not math.isfinite(distance) or not math.isfinite(reach) or reach < 0:
+        return {"status": "unknown"}
+    bounds = range_bounds(distance, reach, 0, {"min": 8., "max": 25.}, target.entry)
+    return dict(bounds, combined_reach=round(reach, 3))
+
+
 def warrior_opener(play, target, distance, opening):
     """Try one opener, returning the successful spell ID so the caller can recheck range."""
     now = time.time()
     if play.gcd_until > now or control_pause(play):
         return None
-    if (8.0 <= distance <= 25.0 and 100 in play.known_spells
+    if (100 in play.known_spells and charge_range(play, target, distance)["status"] == "in_range"
             and not prevention(play, 100) and not recovery(play, 100, now)):
         play.face(target.position())
         play.w.set_selection(target.guid)
@@ -344,6 +357,8 @@ def preview(world, args, unit_start):
         return dict(result, status="unavailable", reason="invalid_target")
     if result["distance"] is None:
         return dict(result, status="unavailable", reason="position")
+    if play.char_class == 1 and 100 in play.known_spells:
+        result["charge_range"] = charge_range(play, target, distance)
     pause, wait = _pause(play, now)
     if pause:
         return dict(result, status="waiting", reason=pause, remaining_ms=wait)

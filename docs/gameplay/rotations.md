@@ -65,6 +65,24 @@ The preview covers spell selection only. Moving into range or generating
 a resource can change the choice. Check hostility and line of sight
 separately. Use [combat events](../combat-state.md) for actual outcomes.
 
+## Check Charge before a warrior pull
+
+For warriors that know Charge, `rotation-preview @target` includes
+`charge_range`. It is a range check for the approach, separate from
+`selected_spell_id`. A warrior can still need to wait for control or
+cooldown recovery before using an in-range Charge.
+
+Compare `distance` with `min_distance` (inclusive) and
+`max_distance_exclusive`. Both use three-dimensional center distance
+and include `combined_reach` for the two units. The automatic opener
+uses the same check as [spell-info](spell-info.md) and skips Charge
+at either end of the range, leaving Battle Shout and walking available.
+
+On the isolated realm, a warrior facing a boar had 2.127 yards of
+combined reach. At 9 yards the previous opener received `TOO_CLOSE`.
+The updated opener walked at 9 and 28 yards and successfully charged at
+26 yards. All three choices matched the preview.
+
 ## Local checks
 
 When a paladin started combat immediately after Blessing of Kings
