@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import interrupts, profession_inspection
+from wowcli.gameplay import interrupts, profession_inspection, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -4468,6 +4468,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         w.play.death.execute(w, verb, positional, options)
         return
+    if verb == "threat":
+        w.play.threat.execute(w, rest, UF_UNIT_TARGET)
+        return
     if verb == "combat-log":
         positional, options = _kv_split(rest)
         w.combat_log.execute(w, positional, options)
@@ -7000,6 +7003,7 @@ class PlayState:
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
+        self.threat = threat.Threat()
         self.totems = totems.Totems()
         self.cast_control = cast_control.CastControl()
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
@@ -7122,6 +7126,7 @@ class PlayState:
     def _forget(self, guid, *, out_of_range=False):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
         self.combat.forget(guid)
+        self.threat.tables.pop(guid, None)
         self.cast_control.units.pop(guid, None)
         self.totems.forget(guid)
         o = self.objs.pop(guid, None)
@@ -7462,6 +7467,8 @@ class PlayState:
             self.totems.receive(w, ByteReader(body))
         elif op == combat_state.SPELL_HISTORY:
             self.combat.receive_history(w.char_guid, ByteReader(body))
+        elif op in threat_packets.OPCODES:
+            self.threat.receive(w, op, ByteReader(body))
         elif op in combat_state.OPCODES:
             self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
         elif op == SMSG_DESTROY_OBJECT:
@@ -7517,6 +7524,7 @@ class PlayState:
             x, mapid, y, z, o = struct.unpack("<fIfff", body[:20])
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
+            self.threat.tables.clear()
             self.vehicle_flight.reset()
             self.passenger_offset = None
             self.pos_corrected += 1

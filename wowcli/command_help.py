@@ -31,7 +31,7 @@ COMMAND_HELP = {
                   "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]",
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]",
                   "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",
-                  "cast SPELL_ID [GUID]",
+                  "threat [GUID] [wait=SECONDS] | threat all", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state [NAME_OR_GUID] [wait=SECONDS]",
                   "nearby-casts [range=YARDS]", "cast-stop [SPELL_ID]", "interrupts",
                   "interrupt SPELL_ID NAME_OR_GUID [if-spell=ID] [wait=SECONDS]",

@@ -132,10 +132,43 @@ expire during that wait. `unconfirmed` means an aura remains after the wait.
 Harmful and known passive effects are skipped. The realm decides which
 beneficial auras can be removed.
 
+## Read creature threat
+
+```text
+focus @target
+threat
+threat @focus wait=4
+threat all
+combat-log @focus type=damage limit=5
+```
+
+`threat` shows the last table received for your selected creature. You
+can also pass a creature GUID or a [unit reference](#use-a-unit-reference).
+Use `threat all` to list visible creatures with nonempty tables.
+These queries leave your target unchanged.
+
+In `threat_state`, `victim_guid` identifies the last victim announced by
+the realm if still on the list. It can be unknown. Members are sorted
+by the server's integer threat values. `pct_of_max` compares each value
+to the largest number and is null when all values are zero. A taunt can
+make a lower-ranked member the victim. Use `age_ms` to check freshness.
+
+Add `wait=4` to wait up to four seconds for the next table update on
+one creature, including a removal or full clear. This can also report
+`timed_out` or `left_view`. A normal query distinguishes `no_target`,
+`no_threat_observed`, `observed` and `cleared`. The client drops the
+table when the creature leaves view or you switch maps.
+
+Two players attacked a Stormwind training dummy on an isolated 18414
+realm. After Taunt, the warrior became the victim with 255 threat while
+the paladin still had 325. When the paladin left, only the warrior
+remained. The dummy cleared its table after combat.
+
 ## Combat log
 
 Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]` during play.
-Omitting the GUID selects events involving the current character. The
+Omitting the GUID selects events involving the current character.
+Use a [unit reference](#use-a-unit-reference) such as `@focus` to filter by a visible unit. The
 `all` selector reads any events the realm sent to this client's view.
 The session keeps the latest 512 entries. Queries return up to 25 entries
 by default and accept a limit from 1 to 200.
