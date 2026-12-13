@@ -88,6 +88,36 @@ After switching the setting off, the same character manually passed on all
 three items from Dark Shaman Koranthal. The other player's six Greed wins
 were verified in the bags.
 
+## Check or change loot rules
+
+Run `loot-method` or `loot-method status` to inspect the active group's
+method, item quality threshold and designated master. The leader can use
+any of the following forms.
+
+```text
+loot-method freeforall
+loot-method roundrobin
+loot-method group threshold=rare
+loot-method needbeforegreed
+loot-method master Seryne threshold=2
+loot-method threshold=epic
+```
+
+Choose a current member by name or GUID for master loot. Changing only
+the threshold keeps the current method and master. Omitting the threshold
+keeps the observed quality. Accepted values are `poor`, `common`, `uncommon`,
+`rare`, `epic`, `legendary`, `artifact` and `heirloom` (IDs 0 through 7).
+
+The `loot_method` event separates `requested` from `current` and indicates
+whether a packet was sent. Only a fresh roster from the same group
+matching the requested settings confirms `changed`. Check again after
+`unconfirmed` or `group_changed` before retrying.
+
+Two ordinary characters on a local realm observed identical settings
+for all five methods. Changing the threshold alone preserved the named
+master. Reassigning by GUID reached both clients, and a repeated request,
+a typo and a non-leader attempt left the rules intact.
+
 ## Assign master loot
 
 The group leader can run `loot-method master NAME_OR_GUID` to select the

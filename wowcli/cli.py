@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
-from wowcli.gameplay import vignettes
+from wowcli.gameplay import loot_method, vignettes
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -4762,10 +4762,7 @@ def run_verb(w, args_cli, line, *, strict=False):
     elif verb == "select":
         pass  # character selection happens before the script runs
     elif verb == "loot-method":
-        method = {"freeforall": 0, "roundrobin": 1, "master": 2, "group": 3, "needbeforegreed": 4}.get(
-            rest[0].lower(), 3)
-        master = resolve(rest[1]) if len(rest) > 1 else 0
-        w.group_loot_method(method, master or 0)
+        loot_method.execute(w, rest)
     elif verb in ("say", "party", "raid-chat"):
         chat_type = "raid" if verb == "raid-chat" else verb
         w.send_chat(chat_type, " ".join(rest))
