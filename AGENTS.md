@@ -11,7 +11,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - `wowcli/gameplay/services.py` handles trainer and flight master interactions. `wowcli/gameplay/inventory.py` provides bag and equipment observations.
 - `wowcli/gameplay/pets/` contains the built-in Battle Pet Journal and wild pet battle modules.
 - `wowcli/plugins/` contains the opt-in extension API and bundled plugins. Keep personal plugins in `plugins_local/` at the repository root. Git tracks only its ignore rules, [quick start](plugins_local/README.md) and the shipped example. See the [plugin guide](docs/plugins.md).
-- Use the [documentation index](docs/README.md) to find guides by topic. Link new guides from the index and check relative links when moving pages.
+- Use the [documentation index](docs/README.md) to find guides by topic. Keep new guides in a topic folder. Link them from the index and update relative links and command help when moving pages. Run `python -B -m unittest discover -s tests -p test_documentation.py` to check the index, links and heading anchors.
 - `navpath/` contains the native Detour pathfinding tool, its Python wrapper, and the offline route validator.
 - `third_party/recastnavigation/` contains the vendored Detour source and license. Keep ordinary client changes in this repository and preserve the dependency's license and notices.
 
