@@ -89,6 +89,7 @@ COMMAND_HELP = {
                   "sell VENDOR_ENTRY all [except=A,B] [preview=1]"],
     "Auction house": [
         "auction-search AUCTIONEER_ENTRY [NAME] [offset=N] [quality=N] [usable=0|1]",
+        "auction-scan AUCTIONEER_ENTRY [limit=1..100] [cursor=SCAN:LAST:END]",
         "auction-own AUCTIONEER_ENTRY", "auction-post AUCTIONEER_ENTRY BAG SLOT COUNT START_BID [buyout=N] [hours=N]",
         "auction-cancel AUCTIONEER_ENTRY AUCTION_ID", "auction-bids AUCTIONEER_ENTRY",
         "auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT", "auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT",

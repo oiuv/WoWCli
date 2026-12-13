@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auction, auction_buyer, auction_sales, bank, black_market, flight_routes, item_upgrades, mail, merchant, reforging, repair, transmog, vendor_refunds, void_storage
+from wowcli.gameplay import auction, auction_buyer, auction_sales, auction_scan, bank, black_market, flight_routes, item_upgrades, mail, merchant, reforging, repair, transmog, vendor_refunds, void_storage
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -140,7 +140,7 @@ DECODERS = {
     VENDOR_LIST: decode_vendor, bank.SHOW_BANK: bank.decode_open,
     auction.HELLO: auction.decode_hello, auction.SEARCH_RESULT: auction.decode_search,
     auction_sales.OWN_LIST: auction.decode_listings, auction_sales.COMMAND_RESULT: auction_sales.decode_result,
-    auction_buyer.BIDS_RESULT: auction.decode_listings,
+    auction_buyer.BIDS_RESULT: auction.decode_listings, auction_scan.RESULT: auction_scan.decode_page,
     mail.UNREAD_RESULT: mail.decode_unread, mail.ARRIVAL: mail.decode_arrival,
     mail.LIST_RESULT: mail.decode_list, mail.RESULT: mail.decode_result,
     **merchant.DECODERS,
@@ -167,6 +167,8 @@ class NpcServices:
                 self.taxi_arrival = None
                 self.taxi_legs_remaining = 0
                 self.taxi_next_spline_by = 0.0
+        elif opcode == auction_scan.RESULT:
+            self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["delay_ms"] / 1000
         elif opcode == auction.SEARCH_RESULT:
             self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["search_delay_ms"] / 1000
 

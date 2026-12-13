@@ -41,7 +41,7 @@ known realm issues.
 ## Economy
 
 - [Currencies](currencies.md) · [Merchants](npc-services.md#merchants) · [Player trading](trade.md) · [Mail](mail.md)
-- [Auction house](auction-house.md) · [Black market](black-market.md)
+- [Auction house](auction-house.md) · [Browse by cursor](auction-house.md#browse-by-server-cursor) · [Black market](black-market.md)
 
 ## Social and guilds
 

@@ -474,6 +474,7 @@ its last position, so a later verb for the same entry walks back there.
 | `void-storage-move NPC_ENTRY SLOT\|void:GUID DESTINATION_SLOT` | Move or swap stored items. [Void storage](docs/void-storage.md) |
 | `upgrade-options ITEM_GUID\|EQUIPMENT_SLOT` | Inspect item level, the next upgrade and its cost. [Equipment upgrades](docs/item-upgrades.md) |
 | `upgrade-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]` | Apply the item's next upgrade and verify the result. [Equipment upgrades](docs/item-upgrades.md) |
+| [`auction-scan AUCTIONEER_ENTRY [limit=N] [cursor=SCAN:LAST:END]`](docs/auction-house.md#browse-by-server-cursor) | Read one batch of public listings and get the next command, when available. |
 | `black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]` | Read live black market listings and your highest bids. [Black market auctions](docs/black-market.md) |
 | `black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER` | Place an explicit bid and verify the reply and wallet debit. [Black market auctions](docs/black-market.md) |
 | `item-enchants ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the installed enchantments and any temporary timers. [Equipment enchantments](docs/enchantments.md) |

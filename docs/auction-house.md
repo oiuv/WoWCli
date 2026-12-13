@@ -16,6 +16,29 @@ Use the same search and pass `offset=NEXT_OFFSET` to request the next page.
 The event's `next_offset` is null on the last page. The client observes the
 search delay returned by the realm.
 
+## Browse by server cursor
+
+Run `auction-scan 8670 limit=50` at Auctioneer Chilton to read one batch
+of public listings in auction ID order. The default is 50 lots. Choose
+a limit from 1 to 100. Each lot includes its item GUID, stack size,
+seller, bids, buyout, remaining time and expiration time.
+
+- `more` includes a ready-to-run `next_command`. Use it with the same
+  character and auction house. WoWCli observes the server delay.
+- `complete` indicates the end of this scan. Listings can change
+  between pages.
+- `unavailable` means no scan ID was returned. The realm sends the
+  same reply for an empty house and for a throttled request. Use
+  `search_command` for a normal search. Wait before starting a new scan.
+- For `rejected` or `unconfirmed`, check a normal search before retrying.
+
+Scans are read-only. Run `auction-search` again before bidding or buying.
+
+On an isolated 18414 realm, three lots of Refreshing Spring Water appeared
+as two pages of two and one. The three unique IDs and prices matched
+ordinary search. Another character received `unavailable` during the scan
+cooldown and still saw all three lots through ordinary search.
+
 ## Live check
 
 An ordinary character opened auction house 7 at Auctioneer Chilton (8670).
@@ -44,6 +67,13 @@ five. The realm charged a 100-copper deposit. The same auction ID, stack size,
 starting bid and buyout appeared in the player's listings and the public search.
 Cancellation removed the listing and returned the item by mail. The player
 claimed the attachment and the original five-item stack persisted after login.
+
+## Pending proceeds
+
+On this realm, check the seller's mailbox for the sale notice and later
+payment. In an isolated test, a 207-copper buyout generated an immediate
+notice and scheduled 276 copper including the returned deposit after fees.
+The server's pending-sales handler returned zero while payment was pending.
 
 ## Bid and buyout
 
