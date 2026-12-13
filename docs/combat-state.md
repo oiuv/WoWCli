@@ -808,10 +808,18 @@ report `no_cast_observed`.
 `nearby-casts` lists other visible casters, ordered by estimated time
 remaining. The optional range is measured in yards. Each row gives the
 caster GUID, spell, explicit target when known, and the time estimate.
-The client applies reported delays and channel updates. A channel that
-started before you came into view can have `source=channel_field` and
-unknown duration. These observations do not establish whether you can
-interrupt a spell. Check `spell_interrupt` for a confirmed interruption.
+The client applies reported delays and channel updates. When a unit comes
+into view mid-spell, `source=resume_cast_bar` means the realm supplied
+both the original duration and a remaining timer. The cast sequence is
+unknown. The unit's channel field identifies a channel. If the field is
+the only information available, `source=channel_field` has no timing
+estimate. Check `spell_interrupt` for a confirmed interruption.
+
+On an isolated realm an observer arrived midway through a ten-second
+Hearthstone cast and saw 5,031 ms left. Entering view during Eagle Eye
+showed 56,286 ms remaining of a 60,000 ms channel. The caster's next
+readings were within 170 ms of the observer's. Cancelling either spell
+cleared the observer's cast bar.
 
 On an isolated 18414 realm, one player saw another's 1,500 ms Flash
 of Light and 6,000 ms First Aid channel. The watch cleared on completion

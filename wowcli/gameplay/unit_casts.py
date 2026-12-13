@@ -23,7 +23,8 @@ def _activity(world, unit, channel_spell):
     pending = world.play.cast_control.units
     activity = pending.get(unit.guid)
     if activity and activity.remaining_ms():
-        return activity
+        if not (activity.resumed and activity.kind == "channel" and unit.u32(channel_spell) != activity.spell_id):
+            return activity
     if activity:
         del pending[unit.guid]
     # A channel can begin before its caster enters view. The public field
@@ -38,12 +39,13 @@ def _view(world, unit, activity, channel_target, channel_spell):
         target = None
     else:
         result = activity.fields()
-        result["source"] = "channel_start" if activity.kind == "channel" else "spell_start"
+        result["source"] = ("resume_cast_bar" if activity.resumed else
+                            "channel_start" if activity.kind == "channel" else "spell_start")
         if activity.kind == "channel" and activity.duration_ms == 0xFFFFFFFF:
             result.update(remaining_ms=None, duration_ms=None)
         target = activity.target_guid
     if result["kind"] == "channel" and unit.u32(channel_spell) == result["spell_id"]:
-        target = unit.u64(channel_target)
+        target = unit.u64(channel_target) or target
     try:
         spell = world.client_catalog.lookup("spell", result["spell_id"])
     except (OSError, ValueError, struct.error):

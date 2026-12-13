@@ -14,7 +14,8 @@ SPELL_FAILURE = 0x04AF
 SPELL_DELAYED = 0x087A
 CHANNEL_START = 0x10F9
 CHANNEL_UPDATE = 0x11D9
-REPLIES = {SPELL_FAILURE, SPELL_DELAYED, CHANNEL_START, CHANNEL_UPDATE}
+RESUME_CAST_BAR = 0x01D2
+REPLIES = {SPELL_FAILURE, SPELL_DELAYED, CHANNEL_START, CHANNEL_UPDATE, RESUME_CAST_BAR}
 
 
 def encode_request(spell_id, sequence):
@@ -28,6 +29,39 @@ def _finish_decode(reader, guid, *values):
     if reader.remaining():
         raise ValueError("unexpected spell activity trailer")
     return (guid.value(), *values)
+
+
+def decode_resume(reader):
+    """Read Unit::SendResumeCastBar for a caster entering view mid-spell."""
+    caster, target = PacketGuid(), PacketGuid()
+    caster.masks(reader, (3,))
+    target.masks(reader, (5, 6))
+    caster.masks(reader, (0,))
+    target.masks(reader, (2,))
+    caster.masks(reader, (1, 4, 5))
+    target.masks(reader, (0,))
+    extended = reader.read_bit()
+    caster.masks(reader, (7, 6))
+    target.masks(reader, (4, 3, 1))
+    caster.masks(reader, (2,))
+    target.masks(reader, (7,))
+    if extended:
+        reader.skip(8)
+    caster.seqs(reader, (6,))
+    target.seqs(reader, (5, 7, 4))
+    spell = reader.read_u32()
+    target.seqs(reader, (0,))
+    caster.seqs(reader, (0, 1))
+    remaining = reader.read_u32()
+    caster.seqs(reader, (2,))
+    target.seqs(reader, (2,))
+    caster.seqs(reader, (7,))
+    target.seqs(reader, (6,))
+    caster.seqs(reader, (4,))
+    duration = reader.read_u32()
+    caster.seqs(reader, (3, 5))
+    target.seqs(reader, (3, 1))
+    return _finish_decode(reader, caster, target.value(), spell, remaining, duration)
 
 
 def decode_failure(reader):
@@ -82,6 +116,7 @@ class SpellActivity:
     ends_at: float
     outcome: Optional[str] = None
     target_guid: Optional[str] = None
+    resumed: bool = False
 
     def remaining_ms(self):
         return max(0, round((self.ends_at - time.monotonic()) * 1000))
@@ -139,9 +174,21 @@ class CastControl:
             return True
         return False
 
-    def receive(self, world, opcode, reader):
+    def receive(self, world, opcode, reader, *, channel_field=None):
         own = world.char_guid
-        if opcode == CHANNEL_START:
+        if opcode == RESUME_CAST_BAR:
+            guid, target, spell_id, remaining, duration = decode_resume(reader)
+            unit = world.play.objs.get(guid)
+            if not unit or guid == own or not spell_id or not remaining:
+                return
+            # The resume message has no cast sequence or channel bit. The
+            # unit's public channel field arrives in the initial object update.
+            channel = channel_field is not None and unit.u32(channel_field) == spell_id
+            self.units[guid] = SpellActivity(
+                "channel" if channel else "cast", spell_id, None, duration,
+                time.monotonic() + remaining / 1000,
+                target_guid=str(target) if target else None, resumed=True)
+        elif opcode == CHANNEL_START:
             guid, spell_id, duration = decode_channel_start(reader)
             if guid == own and duration:
                 self._start("channel", spell_id, None, duration)

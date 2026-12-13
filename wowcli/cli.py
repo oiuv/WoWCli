@@ -7579,7 +7579,7 @@ class PlayState:
         elif op in cast_control.REPLIES:
             if op == cast_control.SPELL_FAILURE and w.map_id == unsok.MAP_ID:
                 w.unsok_observations.observe_failure(ByteReader(body))
-            self.cast_control.receive(w, op, ByteReader(body))
+            self.cast_control.receive(w, op, ByteReader(body), channel_field=UF_UNIT_CHANNEL_SPELL)
         elif op == SMSG_QUESTGIVER_QUEST_LIST:
             self.quest_window_t = time.time()     # a quest-giver answer to a hello (talk on a quest-only NPC)
         elif op == auto_repeat.CANCEL:

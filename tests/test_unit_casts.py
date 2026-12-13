@@ -58,6 +58,44 @@ class VisibleCastTests(unittest.TestCase):
         self.world.auto(cast_control.SPELL_FAILURE, bytes.fromhex("8a06000300f221000001"))
         self.assertEqual(self.read("cast-state Ally")["status"], "no_cast_observed")
 
+    @staticmethod
+    def resume(spell=HEARTHSTONE, remaining=6350, total=10000):
+        # OTHER is casting on NPC. Both GUIDs are interleaved with the timers.
+        return (bytes.fromhex("34 a4 80 f0") + struct.pack("<I", spell) + bytes.fromhex("06 00 03")
+                + struct.pack("<I", remaining) + bytes.fromhex("06 31") + struct.pack("<I", total) + b"\0")
+
+    def test_resume_preserves_original_duration_but_uses_only_remaining_time(self):
+        self.world.auto(cast_control.RESUME_CAST_BAR, self.resume())
+        self.clock.return_value += .25
+        row = self.read("cast-state @target")
+        self.assertEqual((row["source"], row["status"], row["spell_id"], row["target_guid"]),
+                         ("resume_cast_bar", "casting", HEARTHSTONE, str(NPC)))
+        self.assertEqual((row["remaining_ms"], row["duration_ms"]), (6100, 10000))
+        self.assertIsNone(row["cast_sequence"])
+        self.assertEqual(self.read("cast-state")["status"], "idle")
+        self.assertEqual(self.read("nearby-casts")["casts"], [row])
+        self.clock.return_value += 6.1
+        self.assertEqual(self.read("cast-state Ally")["status"], "no_cast_observed")
+
+    def test_resumed_channel_obeys_unit_field_and_subsequent_channel_updates(self):
+        fields = self.world.play.objs[OTHER].fields
+        fields[cli.UF_UNIT_CHANNEL_SPELL] = CHANNEL
+        self.world.auto(cast_control.RESUME_CAST_BAR, self.resume(CHANNEL, 15000, 17000))
+        self.world.auto(cast_control.CHANNEL_UPDATE, bytes.fromhex("9106038813000000"))
+        row = self.read("cast-state Ally")
+        self.assertEqual((row["status"], row["remaining_ms"], row["duration_ms"]), ("channeling", 5000, 17000))
+        self.assertEqual(row["target_guid"], str(NPC))
+        fields.clear()
+        self.assertFalse(self.read("nearby-casts")["casts"])
+
+    def test_bad_or_invisible_resume_does_not_create_activity(self):
+        with self.assertRaises(ValueError):
+            cast_control.decode_resume(cli.ByteReader(self.resume() + b"x"))
+        self.world.auto(cast_control.RESUME_CAST_BAR, self.resume(remaining=0))
+        self.world.play.objs.pop(OTHER)
+        self.world.auto(cast_control.RESUME_CAST_BAR, self.resume())
+        self.assertFalse(self.control.units)
+
     def test_nearby_sorts_and_filters_and_does_not_keep_completed_casts(self):
         self.begin(duration=0)
         self.begin(flags=1)
