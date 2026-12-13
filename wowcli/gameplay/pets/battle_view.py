@@ -69,6 +69,7 @@ def snapshot(world):
             "must_replace": bool(game.flags & battle_moves.REPLACE_FRONT),
             "swap_locked": bool(game.flags & battle_moves.LOCK_SWAP),
             "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),
+            "trap_chance": capture.trap_chance(game, world.client_catalog),
             "trap_code": game.trap, "trap_status": TRAP_STATUS.get(game.trap, "unknown"),
             "trap_ready": game.trap == battle_moves.TRAP_READY, "trap_health": capture.trap_health(game),
             "pets": pets, "commands": battle_moves.commands(game, world)}

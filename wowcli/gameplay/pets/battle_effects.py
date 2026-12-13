@@ -14,7 +14,9 @@ def apply(pets, row):
         pet = pets.get(target["slot"] - 1)
         if pet is None:
             continue
-        if kind in ("max_health", "speed", "power") and "value" in target:
+        if kind == "trap" and target.get("caught") is False and pet["team"] == 1:
+            pet["failed_traps"] = pet.get("failed_traps", 0) + 1
+        elif kind in ("max_health", "speed", "power") and "value" in target:
             pet[kind] = target["value"]
         elif kind == "state" and target.get("state_id") in MODIFIERS:
             name = MODIFIERS[target["state_id"]]

@@ -53,6 +53,26 @@ and [round log](../wild-pet-battle.md#read-the-battle-log) before acting.
 for a disabled trap or a full collection. Use `trap_ready` and the
 available commands to decide whether the realm permits a throw.
 
+## Estimate the next throw
+
+When `trap_ready` is true, check `trap_chance` in `pet-battle-state`.
+The estimate uses your trap's base chance and the increase for each
+failed attempt against this particular pet during the battle. Check
+`failed_attempts` and `estimated_pct` after each round. The estimate is
+capped at 100%. Other opponents have their own failure counts.
+
+The client reads effect 25 from `BattlePetAbilityEffect.db2` using
+`BattlePetAbilityTurn.db2`. Missing data or an unavailable trap leaves
+the estimate null. Always use the server's catch result and the journal
+to verify ownership.
+
+On an isolated realm, Trap (427) started at 20% against a rare Chicken.
+Two failed throws raised the estimates to 40% and 60%. The third caught
+the pet. The journal still showed the rare Chicken after login. A Rabbit
+in the next encounter started at 20% and was caught on the second
+attempt. These checks verify the failure counter and the estimates.
+A few throws cannot establish the long-run success rate.
+
 ## Confirm the catch
 
 ```text

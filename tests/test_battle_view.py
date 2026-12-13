@@ -54,6 +54,32 @@ class PetBattleViewTests(unittest.TestCase):
     def observe(self, code, payload):
         self.game.receive(self.world, ByteReader, code, payload)
 
+    def test_trap_chance_tracks_only_failed_throws_at_this_opponent(self):
+        self.world.client_catalog.battle_pet_trap_parameters = {427: (20, 20)}
+        self.game.trap_ability = 427
+
+        def chance():
+            return battle_view.snapshot(self.world)["trap_chance"]
+
+        self.assertIsNone(chance())
+        self.game.trap = 1
+        self.assertEqual(chance(), {"slot": 4, "base_pct": 20, "failed_attempts": 0,
+                                    "increase_per_failure_pct": 20, "estimated_pct": 20})
+        self.game.pets[4] = dict(self.game.pets[3], index=4)
+        self.game.log.record(self.world, self.game, 1, [(5, 0, 698, 0, [(0, 3, [0])])])
+        self.assertEqual(chance()["estimated_pct"], 40)
+        self.game.fronts[1] = 4
+        self.assertEqual(chance()["estimated_pct"], 20)
+        self.game.fronts[1] = 3
+        for i in range(2, 7):
+            self.game.log.record(self.world, self.game, i, [(5, 0, 698, 0, [(0, 3, [0])])])
+        self.assertEqual(chance()["estimated_pct"], 100)
+        self.game.log.record(self.world, self.game, 7, [(5, 0, 698, 2, [(0, 3, [1])])])
+        self.assertEqual(chance()["failed_attempts"], 6)
+        self.game.trap_ability = 77
+        self.assertIsNone(chance())
+        self.world.send_packet.assert_not_called()
+
     def test_forfeit_estimates_and_trap_ability_are_separate_from_trap_readiness(self):
         self.assertIsNone(battle_view.snapshot(self.world)["forfeit"])
         self.game.pets[1] = dict(self.game.pets[0], index=1, health=9, pet_id=17)

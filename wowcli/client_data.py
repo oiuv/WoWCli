@@ -1484,6 +1484,19 @@ class ClientCatalog:
         return result
 
     @cached_property
+    def battle_pet_trap_parameters(self):
+        """Base percent and increment for effect 25 (BattlePetAbilityEffect::HandleCatch)."""
+        effects, _ = self._table("pet-ability-effect")
+        result = {}
+        for effect, ability in self.battle_pet_effect_abilities.items():
+            row = effects.records[effect]
+            if effects.number(row, 4) == 25:
+                base, increase = effects.number(row, 6), effects.number(row, 7)
+                if base <= 100 and increase <= 100:
+                    result[ability] = (base, increase)
+        return result
+
+    @cached_property
     def battle_pet_damage_modifiers(self):
         table, _ = self._table("pet-damage-mod")
         if table.fields != 2 or table.count != 100:

@@ -30,6 +30,12 @@ class PetFamiliesTest(unittest.TestCase):
         multipliers = {47: 1.5, 27: 0.66}
         cat.tables["pet-damage-mod"] = table(2, *(struct.pack("<If", i, multipliers.get(i, 1)) for i in range(100)))
 
+    def test_trap_parameters_are_keyed_by_ability_not_effect(self):
+        self.catalog.tables["pet-ability-effect"] = table(
+            12, struct.pack("<12I", 698, 491, 0, 0, 25, 1, 20, 20, 0, 0, 0, 0),
+            struct.pack("<12I", 704, 118, 0, 0, 24, 1, 20, 20, 0, 0, 0, 0))
+        self.assertEqual(self.catalog.battle_pet_trap_parameters, {492: (20, 20)})
+
     def test_uses_attack_family_and_defending_front_in_both_directions(self):
         # Deliberately use a critter ability on a beast.
         attacker = side(44, "player", 1, 492, 119, 123)
