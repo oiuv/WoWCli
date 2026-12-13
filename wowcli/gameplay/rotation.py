@@ -6,10 +6,13 @@ import time
 
 # A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
 # kind: m = melee (5 yd), r = ranged (30 yd), dot = ranged, re-applied after `cooldown` on the same target,
-# auto = start once per target (Auto Shot). Only spells the character knows (SMSG_INITIAL_SPELLS /
+# heal = self-heal at low health, auto = start once per target (Auto Shot).
+# Only spells the character knows (SMSG_INITIAL_SPELLS /
 # SMSG_LEARNED_SPELL) are used; a failed cast (SMSG_CAST_FAILED) backs the spell off for a few seconds.
 # rage costs (5.4.8) of the warrior rotation spells that spend rage; UF_UNIT_POWER holds rage x10
 WARRIOR_RAGE_COST = {78: 30, 1464: 25, 5308: 30, 6343: 20}
+
+MONK_CHI_COST = {107428: 2, 100784: 2, 100787: 1}
 
 CLASS_ROTATIONS = {
     1: [(12294, "m", 0, 6), (23881, "m", 0, 4.5), (23922, "m", 0, 6), (34428, "m", 0, 2), (6572, "m", 0, 9),
@@ -28,7 +31,8 @@ CLASS_ROTATIONS = {
     8: [(2136, "r", 0, 8), (30455, "r", 0, 1.5), (44614, "r", 2.75, 1.5), (133, "r", 2.25, 1.5), (116, "r", 2.0, 1.5),
         (30451, "r", 2.25, 1.5)],
     9: [(172, "dot", 0, 18), (348, "dot", 1.5, 15), (29722, "r", 2.0, 1.5), (686, "r", 2.0, 1.5), (77799, "r", 0, 1.5)],
-    10: [(107428, "m", 0, 8), (100784, "m", 0, 1.5), (100787, "m", 0, 1.5), (100780, "m", 0, 1.5)],
+    10: [(115072, "heal", 0, 15), (107428, "m", 0, 8), (100784, "m", 0, 1.5),
+         (100787, "m", 0, 1.5), (100780, "m", 0, 1.5)],
     11: [(8921, "dot", 0, 15), (2912, "r", 2.7, 1.5), (5176, "r", 2.0, 1.5)],
 }
 
@@ -90,14 +94,20 @@ def power_ready(world, spell, unit_start):
         cost = estimate.get("cost", WARRIOR_RAGE_COST[spell] * 10)
         player = play.me()
         return player is None or player.u32(unit_start + 0x01A) >= cost
-    if play.char_class not in (2, 3, 5, 6, 7, 8, 9, 11):
+    if play.char_class not in (2, 3, 5, 6, 7, 8, 9, 10, 11):
         return True
     estimate = play.combat.spell_costs.estimate(world, spell, unit_start)
+    if play.char_class == 10 and spell in MONK_CHI_COST:
+        # Slot 4 holds actual Chi even when the stance changes the primary resource.
+        # An initial zero may be absent. Keep the base costs without client data.
+        player = play.me()
+        chi = player.u32(unit_start + 0x01A + 4) if player else 0
+        return chi >= estimate.get("cost", MONK_CHI_COST[spell])
     if estimate.get("power_type") == 9 and "cost" in estimate:
         # An initial zero balance may be omitted until the first generator.
         return (estimate["current"] or 0) >= estimate["cost"]
     # Keep unknown costs eligible, including runes before the first full report.
-    return estimate.get("power_type") not in (0, 2, 5, 6) or estimate.get("sufficient") is not False
+    return estimate.get("power_type") not in (0, 2, 3, 5, 6) or estimate.get("sufficient") is not False
 
 
 def caster_ready(spell, caster_state):

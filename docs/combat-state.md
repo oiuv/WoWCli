@@ -231,6 +231,18 @@ opened with Plague Strike, used Icy Touch after a frost rune returned
 and landed Frost Strike later in the fight. The realm confirmed the kill
 without a resource rejection.
 
+Monks use the observed Chi balance in slot 4 for Rising Sun Kick,
+Blackout Kick and Tiger Palm. Missing initial Chi counts as zero.
+The current stance determines whether Jab and Expel Harm need energy
+or mana. The client skips unaffordable spells when it has a cost estimate.
+Below 55% health it prioritizes Expel Harm on the player, honoring its
+15-second recovery and any longer observed cooldown.
+
+On a local level 90 monk, a Fierce Tiger Jab was followed by a
+two-Chi Blackout Kick. In Wise Serpent the monk spent one Chi on Tiger
+Palm. Against a Windroc in Nagrand, the realm recorded two successful
+Expel Harm casts on the monk 16.349 seconds apart and confirmed the kill.
+
 Warriors check rage before Thunder Clap and the other rage spenders.
 The rotation uses the current modifiers when available and keeps the
 base rage thresholds as a fallback. Retribution paladins wait for the

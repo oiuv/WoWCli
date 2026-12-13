@@ -236,6 +236,59 @@ class RotationTests(unittest.TestCase):
         self.play.combat.spell_costs.multipliers[77] = 0.
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 85256))
 
+    def test_monk_uses_current_chi_and_energy_instead_of_counting_jabs(self):
+        self.play.char_class = 10
+        self.play.known_spells = {100780, 100784, 100787}
+        self.world.client_catalog.spell_power.side_effect = lambda spell, cls: {
+            100780: (1, 3, 40, 0., (2,)), 100784: (4, 12, 2, 0., (4,)), 100787: (4, 12, 1, 0., (10,))
+        }[spell]
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_POWER + 1] = 100
+        fields[cli.UF_UNIT_MAX_POWER + 4] = 4
+        fields[cli.UF_UNIT_POWER + 1] = 39
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.assertFalse(self.play.spell_cd)
+        fields[cli.UF_UNIT_POWER + 1] = 40
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 100780))
+        fields[cli.UF_UNIT_POWER + 1] = 0
+        for chi, expected in ((2, 100784), (1, 100787), (0, None)):
+            self.play.gcd_until = 0.
+            self.play.spell_cd.clear()
+            fields[cli.UF_UNIT_POWER + 4] = chi
+            result = self.play.rotation_step(self.target, 3.)
+            self.assertEqual(result, ("cast", expected) if expected else None)
+        self.play.combat.spell_costs.multipliers[4] = 0.
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 100784))
+
+    def test_monk_chi_threshold_without_tables(self):
+        self.play.char_class = 10
+        self.play.known_spells = {100780, 100784, 100787}
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 100780))
+        self.play.gcd_until = 0.
+        self.play.me().fields[cli.UF_UNIT_POWER + 4] = 2
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 100784))
+
+    def test_expel_harm_uses_own_guid_health_power_and_recovery(self):
+        self.play.char_class = 10
+        self.play.known_spells = {115072}
+        self.world.client_catalog.spell_power.side_effect = lambda *_: (0, 0, 7500, 0., ())
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_HEALTH] = 100
+        fields[cli.UF_UNIT_HEALTH] = 50
+        fields[cli.UF_UNIT_MAX_POWER] = 300000
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        fields[cli.UF_UNIT_POWER] = 7500
+        fields[cli.UF_UNIT_HEALTH] = 55
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        fields[cli.UF_UNIT_HEALTH] = 54
+        self.play.combat.blocking_cooldown = Mock(return_value={"remaining_ms": 500})
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.play.combat.blocking_cooldown.return_value = None
+        before = time.time()
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 115072))
+        self.world.cast.assert_called_once_with(115072, 12)
+        self.assertGreaterEqual(self.play.spell_cd[115072], before + 15)
+
     def thunder_clap(self):
         self.play.char_class = 1
         self.play.known_spells = {6343}

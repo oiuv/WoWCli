@@ -8493,33 +8493,6 @@ class PlayState:
             if res is None:
                 self.gcd_until = t0 + 1.5
                 return ("cast", 6343)
-        if self.char_class == 10:
-            # monk (class-gated): Jab (100780, energy) builds Chi; Tiger Palm (100787, 1 chi), Blackout Kick (100784, 2 chi) and
-            # Rising Sun Kick (107428, 2 chi) spend it. Without the chi estimate Tiger Palm was tried first and only earned
-            # SPELL_FAILED_NO_POWER back-offs. The estimate is local (jab +1, spend on success, 0 on a NO_POWER failure).
-            me_ = self.me()
-            if (me_ is not None and me_.max_health and me_.health < 0.55 * me_.max_health and 115072 in self.known_spells
-                    and self.spell_cd.get(115072, 0) <= now):
-                # Expel Harm (115072): the monk's self heal, used like a player would when hurt in a fight
-                t0 = time.time()
-                self.w.cast(115072, self.w.char_guid)
-                res = self._cast_result(115072, t0, 0.7)
-                self.spell_cd[115072] = t0 + (3.0 if res is None else 6.0)
-                if res is None:
-                    self.gcd_until = t0 + 1.5
-                    return ("cast", 115072)
-            chi = getattr(self, "_monk_chi", 0)
-            if me_ is not None and (UF_UNIT_POWER + 4) in me_.fields:
-                chi = me_.fields[UF_UNIT_POWER + 4]     # the server's Chi (power slot 4, seen live: 0-4); energy is slot 1
-            by_spell = {sp: (sp, k, c, d) for sp, k, c, d in rot_list}
-            pref = []
-            if chi >= 2:
-                pref += [by_spell[x] for x in (107428, 100784) if x in by_spell]
-            if chi >= 1:
-                pref += [by_spell[x] for x in (100787,) if x in by_spell]
-            if 100780 in by_spell:
-                pref.append(by_spell[100780])
-            rot_list = pref or rot_list
         player = self.me()
         caster_state = player.u32(UF_UNIT_AURA_STATE) if player else 0
         for spell, kind, cast_s, cd_s in rot_list:
@@ -8529,8 +8502,12 @@ class PlayState:
                 continue
             if not target_ready(spell, tgt.u32(UF_UNIT_AURA_STATE), self.combat.auras.get(self.w.char_guid, {})):
                 continue
-            rng = MELEE_RANGE if kind == "m" else SPELL_RANGE
-            if dist > rng + 0.5:
+            if kind == "heal":
+                if not player or not player.max_health or 100 * player.health >= 55 * player.max_health:
+                    continue
+                if self.combat.blocking_cooldown(self.w.char_guid, spell_id=spell):
+                    continue
+            elif dist > (MELEE_RANGE if kind == "m" else SPELL_RANGE) + 0.5:
                 continue
             if kind == "auto" and tgt.guid in self.auto_shot:
                 continue
@@ -8539,22 +8516,17 @@ class PlayState:
             if kind != "auto" and not power_ready(self.w, spell, UF_OBJECT_END):
                 continue
             t0 = time.time()
-            self.w.cast(spell, tgt.guid)
+            self.w.cast(spell, self.w.char_guid if kind == "heal" else tgt.guid)
             if kind == "auto":
                 # Own the repeat before waiting. A command timeout can interrupt the wait.
                 self.auto_shot.add(tgt.guid)
             res = self._cast_result(spell, t0, max(0.35, cast_s + 0.35))
             if res is None:
-                if self.char_class == 10:
-                    self._monk_chi = (min(4, getattr(self, "_monk_chi", 0) + 1) if spell == 100780
-                                      else max(0, getattr(self, "_monk_chi", 0) - {100787: 1, 100784: 2, 107428: 2}.get(spell, 0)))
                 start_cooldown(self, spell, t0, cd_s)
                 self.gcd_until = t0 + (0.2 if kind == "auto" else 1.5)
                 if kind == "dot":
                     self.dot_until[(spell, tgt.guid)] = t0 + cd_s
                 return ("cast", spell)
-            if self.char_class == 10 and res == 88:
-                self._monk_chi = 0 if spell != 100780 else getattr(self, "_monk_chi", 0)   # NO_POWER on a chi spell: no chi; on Jab: wait for energy
             backoff = {70: 1.5, 88: 2.5, 100: 1.0, 50: 1.0, 138: 0.5}.get(res, 5.0)
             self.spell_cd[spell] = time.time() + backoff
             if kind == "auto":
@@ -8579,7 +8551,7 @@ class PlayState:
         class rotation. Returns dead | gone | died | tapped | evade."""
         w = self.w
         ranged = self.char_class in RANGED_CLASSES and any(
-            s in self.known_spells for s, k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if k != "m")
+            s in self.known_spells for s, k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if k not in ("m", "heal"))
         engage = 24.0 if ranged else 2.5
         swing_sent = False
         swing_t = time.time()
