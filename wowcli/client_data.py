@@ -65,6 +65,7 @@ LINKED_TABLES = {
     "glyph": "GlyphProperties.dbc",
     "glyph-slot": "GlyphSlot.dbc",
     "specialization": "ChrSpecialization.dbc",
+    "specialization-spells": "SpecializationSpells.dbc",
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
@@ -958,6 +959,21 @@ class ClientCatalog:
             if index < 32 and mask:
                 result.setdefault(effects.number(row, 27), []).append((index, mask))
         return result
+
+    @cached_property
+    def learned_replacements(self):
+        """Build 18414 specialization entries precede talent entries in OverrideSpellList."""
+        choices = {}
+        for kind, fields, old, new, source in (("specialization-spells", 5, 3, 2, "specialization"),
+                                               ("talent", 11, 9, 4, "talent")):
+            rows, _ = self._table(kind)
+            if rows.fields != fields:
+                raise ValueError(f"invalid {kind} replacement layout")
+            for _, row in sorted(rows.records.items()):
+                base, spell = rows.number(row, old), rows.number(row, new)
+                if base and spell and base != spell:
+                    choices.setdefault(base, []).append((spell, source))
+        return choices
 
     def has_spell(self, spell_id):
         spells, _ = self._table("spell")

@@ -4,6 +4,7 @@ import math
 import struct
 
 from wowcli.gameplay import targeting
+from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
 
@@ -68,4 +69,14 @@ def execute(world, args, unit_start):
     if result["known"]:
         result["cost"] = play.combat.spell_costs.estimate(world, spell, unit_start)
         result["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=spell)
+        override = spell_override(world, spell)
+        if override:
+            replacement = override["spell_id"]
+            try:
+                description = world.client_catalog.spell_details(replacement)
+            except (OSError, ValueError, struct.error):
+                description = None
+            override["name"] = description["name"] if description else None
+            override["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=replacement)
+            result["override"] = override
     emit_data(world, "spell_info", result)

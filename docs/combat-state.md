@@ -45,6 +45,13 @@ A duration of -1 is indefinite. `known` is null until the spellbook
 arrives. Learned spells also include the [cost estimate](#check-a-spells-resource-cost)
 and [cooldown snapshot](#check-spell-and-item-cooldowns).
 
+When `override` is present, read its spell ID, name and cooldowns for the
+action currently expected from this spell. `override_source` identifies a
+learned specialization, talent or class replacement. `override_aura_id`
+identifies a further action-bar change. The base description stays visible.
+The preview needs the character's current spellbook, local
+`SpecializationSpells.dbc`, `Talent.dbc` and the linked spell tables.
+
 Pass a teammate's name, visible unit GUID or [unit reference](#use-a-unit-reference)
 for a distance estimate in yards. `range` shows the base limits from
 `SpellRange.dbc`. The `target` section compares 3D distance with the
@@ -646,6 +653,21 @@ The `spell_start` event reports the spell ID, caster, target, and cast time in
 milliseconds. The client matches the spell and request sequence, and verifies the caster on a
 success packet. A spell can execute and still miss its target. The result exposes
 both hit GUIDs and miss reasons when supplied by the realm.
+
+For learned replacements, both `cast-confirm` and `action-cast` send the
+original action. The client checks the effective spell's reported cooldown
+before sending and matches the original or replacement ID on the reply.
+A replacement result includes `requested_spell_id` and `override_source`.
+The realm checks specialization entries first, then talents and explicit
+class or glyph replacements, then any applicable action-bar aura.
+
+On a local Destruction warlock, slot 1 held Shadow Bolt (686) and executed
+Incinerate (29722). Corruption (172) executed Immolate (348). After
+learning Grimoire of Supremacy, Summon Imp (688) summoned a Fel Imp
+(112866). After relogging with 78 seconds left on Dark Soul: Instability
+(113858), retrying 77801 returned `cooldown` without sending a cast.
+A paladin learned Fist of Justice (105593), cast it through 853, and
+received `NOT_READY` on an immediate retry.
 
 When an active aura replaces an action, send the learned spell ID as usual.
 The client snapshots the active effect amount and checks its spell family

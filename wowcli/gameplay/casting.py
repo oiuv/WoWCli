@@ -4,7 +4,7 @@ import math
 import struct
 from contextlib import contextmanager
 
-from wowcli.gameplay.spell_overrides import action_bar_override
+from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.gameplay.spell_results import failure_details, miss_details
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -319,8 +319,8 @@ class CastConfirmation:
         requested, _ = self.pending
         if self.item_guid is not None or requested == spell:
             return {}
-        if self.override and self.override[0] == spell:
-            return {"requested_spell_id": requested, "override_aura_id": self.override[1]}
+        if self.override and self.override["spell_id"] == spell:
+            return dict(self.override, requested_spell_id=requested)
         return None
 
     def receive_failure(self, body, *, pet=False):
@@ -368,9 +368,16 @@ class CastConfirmation:
             self.caster_guid = None
             self.override = None
 
-    def run(self, world, spell, target, timeout, *, destination=None):
+    def run(self, world, spell, target, timeout, *, destination=None, check_cooldown=False):
+        override = spell_override(world, spell)
+        if check_cooldown:
+            effective = override["spell_id"] if override else spell
+            cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=effective)
+            if cooldown is not None:
+                ids = dict(override, requested_spell_id=spell) if override else {"spell_id": spell}
+                return dict(ids, status="cooldown", cast_sequence=None, cooldown=cooldown)
         with self.expect(spell=spell) as sequence:
-            self.override = action_bar_override(world, spell)
+            self.override = override
             if destination is None:
                 world.cast(spell, target, sequence=sequence)
             else:
@@ -396,9 +403,5 @@ class CastConfirmation:
             target = world.resolve_target(argument)
             if target is None:
                 raise ValueError("could not resolve target")
-        cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=spell)
-        if cooldown is None:
-            result = self.run(world, spell, target, timeout, destination=destination)
-        else:
-            result = {"status": "cooldown", "spell_id": spell, "cast_sequence": None, "cooldown": cooldown}
+        result = self.run(world, spell, target, timeout, destination=destination, check_cooldown=True)
         emit_data(world, "cast_result", result)

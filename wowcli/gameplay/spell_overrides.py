@@ -4,6 +4,48 @@ import struct
 import time
 
 
+# SpellMgr::LoadSpellInfoStore appends these class and glyph replacements
+# after SpecializationSpells.dbc and Talent.dbc. Only learned IDs qualify.
+_CLASS_SPELLS = {
+    688: 112866, 697: 112867, 691: 112869, 712: 112868, 30146: 112870,
+    18540: 112927, 1122: 112921, 26573: 116467, 105174: 123194,
+    105361: 31801, 686: 112092,
+}
+
+
+def _learned_override(world, spell_id):
+    known = getattr(world.play, "known_spells", ())
+    catalog = getattr(world, "client_catalog", None)
+    if spell_id not in known or catalog is None:
+        return None
+    try:
+        choices = getattr(catalog, "learned_replacements", {}).get(spell_id, ())
+        for replacement, source in choices:
+            if replacement in known:
+                return (replacement, source) if catalog.has_spell(replacement) else None
+        extra = _CLASS_SPELLS.get(spell_id)
+        if extra and extra in known and catalog.has_spell(extra):
+            return extra, "class"
+    except (OSError, ValueError, struct.error):
+        return None
+    return None
+
+
+def spell_override(world, spell_id):
+    """Resolve in the same two stages as the realm's HandleCastSpellOpcode."""
+    learned = _learned_override(world, spell_id)
+    effective = learned[0] if learned else spell_id
+    swap = action_bar_override(world, effective)
+    if swap and swap[0] != effective:
+        result = {"spell_id": swap[0], "override_aura_id": swap[1]}
+        if learned:
+            result.update(learned_spell_id=effective, override_source=learned[1])
+        return result
+    if learned:
+        return {"spell_id": effective, "override_source": learned[1]}
+    return None
+
+
 def action_bar_override(world, spell_id):
     """Return one unambiguous (replacement, aura) pair for the local player."""
     catalog = getattr(world, "client_catalog", None)
