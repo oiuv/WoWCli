@@ -71,6 +71,40 @@ ordered a passive boar to attack training dummy 31146, then ran `pet-stop`.
 The reply identified the boar and the living dummy. A second call returned
 `idle`. A warrior without a pet received `no_pet`.
 
+## Confirm a combat pet cast
+
+```text
+pet-bar
+pet-spells
+pet-cast-confirm 7 @target
+pet-cast-confirm 17253 @focus timeout=4
+pet-cast-confirm 1742
+```
+
+Check the current bar first. In this example a hunter's boar has Bite
+(17253) in slot 7 and Cower (1742) in its spellbook. You can also use a
+visible unit name or GUID, `target=ENTRY` for the nearest living creature
+of that entry, or `at=X,Y,Z` for a ground spell. The command does not
+move the pet into range. Use `pet-attack` or `pet-follow` to position it.
+
+Read `pet_cast_result`. With `status=executed`, inspect `hits` and
+`misses` for the actual outcome. A rejection includes the realm's
+`reason` and `reason_name`. A timeout or loss of control leaves the
+outcome unconfirmed. The client compares the spell, sequence and caster
+on success. The pet failure packet contains the spell and sequence.
+
+Check `request_sent` before retrying. A missing pet, stale bar,
+non-spell slot, unknown spell or known passive returns without casting.
+Use `pet-spells` to request a fresh bar. The original `pet-cast` command
+continues to send a control button without waiting for a matching result.
+
+On a local realm, a boar's Bite returned `OUT_OF_RANGE` (100) while the
+boar was by the hunter, 16 yards from the training dummy. After
+`pet-attack`, Bite hit that same dummy and an immediate repeat returned
+`NOT_READY` (70). Slot 5 then applied Cower for six seconds, confirmed
+with `pet-auras`. Slot 1 (attack), an unlearned ID and a known passive
+did not send casts.
+
 ## Inspect pet spells
 
 ```text

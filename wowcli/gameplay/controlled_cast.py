@@ -1,4 +1,4 @@
-"""The build 18414 possessed-creature spell request used by Karazhan chess."""
+"""The 18414 counted spell request shared by combat pets and Karazhan chess."""
 
 import struct
 

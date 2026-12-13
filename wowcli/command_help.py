@@ -264,6 +264,7 @@ COMMAND_HELP = {
                     "hunter-abandon PET_ID confirm=1", "stable-list NPC_ENTRY",
                     "stable-move NPC_ENTRY PET_ID active:N|stable:N",
                     "pet-auras", "pet-aura-cancel SPELL_ID_OR_NAME",
+                    "pet-cast-confirm SLOT|SPELL [NAME_OR_GUID|target=ENTRY|at=X,Y,Z] [timeout=SECONDS]",
                     "pet-attack [target=ENTRY]", "pet-stop", "pet-cast SLOT|SPELL [target=ENTRY|at=X,Y,Z]", "pet-follow",
                     "pet-stay", "pet-passive", "pet-defensive", "pet-assist"],
     "Battle pets": ["pet-lineup", "pet-changes [limit=N]", "pet-equip SLOT PET_ID", "pet-training", "pet-train NPC_ENTRY",

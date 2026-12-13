@@ -75,6 +75,7 @@ from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
+from wowcli.gameplay.pets import casting as pet_casting
 from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import changes as pet_changes
 from wowcli.gameplay.pets import companion as pet_companion
@@ -4627,6 +4628,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise SystemExit(str(exc)) from None
         return
 
+    if verb == "pet-cast-confirm":
+        session.emit_data(w, "pet_cast_result", pet_casting.execute(w, rest, UF_UNIT_SUMMON))
+        return
     if verb == "pet-stop":
         session.emit_data(w, "pet_stop", pet_actions.stop_attack(w, packed_guid, UF_UNIT_TARGET, rest))
         return

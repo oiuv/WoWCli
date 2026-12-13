@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import chess_packets
+from wowcli.gameplay import controlled_cast
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -238,9 +238,9 @@ def _cast(world, piece, spell, deadline, writer, byte_seq, *, target=None, desti
     if remaining <= 0:
         return {"status": "timed_out"}
     with world.casts.expect(spell=spell, caster_guid=piece.guid) as sequence:
-        payload = chess_packets.pet_cast(writer, byte_seq, piece.guid, spell, sequence,
+        payload = controlled_cast.pet_cast(writer, byte_seq, piece.guid, spell, sequence,
                                          target=target, destination=destination)
-        world.send_packet(chess_packets.PET_CAST_SPELL, payload)
+        world.send_packet(controlled_cast.PET_CAST_SPELL, payload)
         world.play._wait(lambda: world.casts.result is not None or world.play.controlled_guid() != piece.guid,
                          min(8, remaining))
         return world.casts.result or {"status": "cast_unconfirmed", "spell_id": spell}

@@ -314,6 +314,7 @@ class CastConfirmation:
         self.caster_guid = None
         self.result = None
         self.override = None
+        self.pet_only = False
 
     def _match_spell(self, spell):
         requested, _ = self.pending
@@ -324,7 +325,7 @@ class CastConfirmation:
         return None
 
     def receive_failure(self, body, *, pet=False):
-        if self.pending is None or self.result is not None or len(body) < 9:
+        if self.pending is None or self.result is not None or len(body) < 9 or (self.pet_only and not pet):
             return
         spell, reason, sequence = struct.unpack_from("<IIB", body)
         if pet:
@@ -354,11 +355,12 @@ class CastConfirmation:
             self.result = dict(reply, status="executed", **details)
 
     @contextmanager
-    def expect(self, spell=None, item_guid=None, *, caster_guid=None):
+    def expect(self, spell=None, item_guid=None, *, caster_guid=None, pet_only=False):
         self.sequence = 2 if self.sequence == 255 else self.sequence + 1
         self.pending = (spell, self.sequence)
         self.item_guid = item_guid
         self.caster_guid = caster_guid
+        self.pet_only = pet_only
         self.result = None
         try:
             yield self.sequence
@@ -367,6 +369,7 @@ class CastConfirmation:
             self.item_guid = None
             self.caster_guid = None
             self.override = None
+            self.pet_only = False
 
     def run(self, world, spell, target, timeout, *, destination=None, check_cooldown=False):
         override = spell_override(world, spell)

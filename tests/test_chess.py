@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import unittest
 
 from wowcli.cli import BitWriter, ByteReader, guid_byte_seq
-from wowcli.gameplay import chess, chess_packets
+from wowcli.gameplay import chess, controlled_cast
 
 
 class ChessTest(unittest.TestCase):
@@ -26,10 +26,10 @@ class ChessTest(unittest.TestCase):
         caster = 0xF130433B00000015
         spell = 37146
         x, y, z = (-11085.4, -1883.67, 220.75)
-        payload = chess_packets.pet_cast(BitWriter, guid_byte_seq, caster, spell, 9, destination=(x, y, z))
+        payload = controlled_cast.pet_cast(BitWriter, guid_byte_seq, caster, spell, 9, destination=(x, y, z))
         self.assertTrue(payload[0] & 0x80)
         self.assertEqual(payload[-17:], struct.pack("<fffBI", z, y, x, 9, spell))
-        self.assertFalse(chess_packets.pet_cast(BitWriter, guid_byte_seq, caster, spell, 9)[0] & 0x80)
+        self.assertFalse(controlled_cast.pet_cast(BitWriter, guid_byte_seq, caster, spell, 9)[0] & 0x80)
 
     def test_settlement_requires_a_complete_packet_from_medivh_in_karazhan(self):
         events = []

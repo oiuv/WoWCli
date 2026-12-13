@@ -1,0 +1,96 @@
+import json
+import struct
+import unittest
+from unittest.mock import Mock, patch
+
+from wowcli import cli
+from wowcli.gameplay import controlled_cast
+from wowcli.gameplay.control_bar import ControlBar
+
+
+class PetCastTests(unittest.TestCase):
+    def setUp(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            self.world = w = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        w.emit, w.send_packet = Mock(), Mock()
+        w.char_guid, w.pos = cli.player_guid(4), (0., 0., 0.)
+        me = cli.TrackedObject(w.char_guid, 4)
+        self.pet = pet = cli.TrackedObject(0xF1400000000011AB, 3)
+        self.enemy = enemy = cli.TrackedObject(0xF130000000001234, 3)
+        w.play.objs = {o.guid: o for o in (me, pet, enemy)}
+        for index, obj in ((cli.UF_UNIT_SUMMON, pet), (cli.UF_UNIT_TARGET, enemy)):
+            me.fields[index], me.fields[index + 1] = obj.guid & 0xFFFFFFFF, obj.guid >> 32
+            obj.fields[cli.UF_UNIT_HEALTH] = 100
+        enemy.pos = (1., 1., 1.)
+        enemy.fields[cli.UF_ENTRY] = 31146
+        buttons = ((2, 7), (1, 7), (0, 7), (17253, 129), (0, 1)) + ((0, 0),) * 5
+        w.play.control_bar = ControlBar(pet.guid, buttons, 0, 0, ((17253, 129), (1742, 1), (8875, 1)))
+        w.client_catalog = Mock()
+        w.client_catalog.lookup.return_value = {"name": "test"}
+        w.client_catalog.spell_passive.side_effect = lambda spell: spell == 8875
+        w.play._wait = lambda done, _timeout: done()
+
+    def cast(self, args):
+        cli.run_verb(self.world, None, "pet-cast-confirm " + args, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("pet_cast_result",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_slot_and_sequence_distinguish_other_casts(self):
+        w = self.world
+
+        def observe(opcode, body):
+            self.assertEqual(opcode, controlled_cast.PET_CAST_SPELL)
+            sequence, spell = struct.unpack("<BI", body[-5:])
+            self.assertEqual((sequence, spell), (2, 17253))
+            reply = {"spell_id": spell, "cast_sequence": sequence, "caster_guid": str(self.pet.guid),
+                     "target_guid": str(self.enemy.guid), "hits": [str(self.enemy.guid)]}
+            for other in ({"caster_guid": str(w.char_guid)}, {"cast_sequence": 0}, {"spell_id": 1742}):
+                w.casts.match_success(w.char_guid, dict(reply, **other))
+            w.casts.receive_failure(struct.pack("<IIB", spell, 100, sequence))
+            self.assertIsNone(w.casts.result)
+            w.casts.match_success(w.char_guid, reply)
+
+        w.send_packet.side_effect = observe
+        row = self.cast("4 @target")
+        self.assertEqual((row["status"], row["slot"], row["spell_id"]), ("executed", 4, 17253))
+        self.assertEqual(row["caster_guid"], row["pet_guid"])
+        self.assertEqual(row["target_guid"], row["requested_target_guid"])
+        self.assertFalse(w.casts.pet_only)
+        self.assertIsNone(w.casts.pending)
+
+    def test_pet_failure_field_order_and_stale_event(self):
+        def fail(op, body):
+            for count in (1, 2):
+                self.world.casts.receive_failure(struct.pack("<IIB", 100, 17253, count), pet=True)
+        self.world.send_packet.side_effect = fail
+        row = self.cast("17253 target=31146 timeout=1")
+        self.assertEqual((row["status"], row["reason_name"]), ("rejected", "OUT_OF_RANGE"))
+        self.assertEqual(row["cast_sequence"], 2)
+        self.assertEqual(row["requested_target_guid"], str(self.enemy.guid))
+
+    def test_validation_and_non_spell_buttons_never_send(self):
+        for args in ("", "0", "16777216", "-4", "4 at=1,nan,3", "4 timeout=inf", "4 @pet @target",
+                     "4 target=0", "4 target=456"):
+            with self.assertRaises(ValueError):
+                self.cast(args)
+        for args, why in (("1", "not_spell_slot"), ("5", "not_spell_slot"), ("8875", "passive"),
+                          ("29999", "not_known")):
+            row = self.cast(args)
+            self.assertFalse(row["request_sent"])
+            self.assertEqual(row["status"], why)
+        self.world.play.control_bar = self.world.play.control_bar._replace(owner=1)
+        self.assertEqual(self.cast("4")["status"], "no_pet_bar")
+        self.pet.fields[cli.UF_UNIT_HEALTH] = 0
+        self.assertEqual(self.cast("4")["status"], "not_active")
+        self.world.play.me().fields.clear()
+        self.assertEqual(self.cast("4")["status"], "no_pet")
+        self.world.send_packet.assert_not_called()
+
+    def test_off_bar_spell_timeout_and_loss_of_control(self):
+        result = self.cast("1742")
+        self.assertEqual(result["status"], "timed_out")
+        self.assertTrue(result["request_sent"])
+        self.world.send_packet.side_effect = lambda *_: self.world.play.me().fields.clear()
+        result = self.cast("4 at=3,4,5")
+        self.assertEqual((result["status"], result["destination"]), ("control_lost", [3, 4, 5]))
+        self.assertIsNone(self.world.casts.pending)
