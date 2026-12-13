@@ -58,6 +58,8 @@ class CombatTimeoutTests(unittest.TestCase):
         for verb, arguments, dead, player_class, expected_operation in cases:
             with self.subTest(verb=verb, recovering=dead, player_class=player_class):
                 world = cli.WorldClient.__new__(cli.WorldClient)
+                world.map_id = 0
+                world.combat_log = cli.combat_log.CombatLog()
                 world._action_deadline = None
                 world.s = object()
                 world.cast = Mock()
@@ -81,11 +83,11 @@ class CombatTimeoutTests(unittest.TestCase):
                 low = SimpleNamespace(health=59, max_health=100)
                 play.rest_s = 45
                 play.me = Mock(return_value=low if expected_operation in ("rest", "search") else None)
-                play.nearest = Mock(return_value=SimpleNamespace(guid=17, short=lambda: "target"))
+                play.nearest = Mock(return_value=SimpleNamespace(guid=17, entry=42, short=lambda: "target"))
                 if expected_operation == "search":
                     play.nearest.return_value = None
                     play.objects_of = Mock(return_value=[object()])
-                play.fight = Mock(side_effect=lambda *_: world.pump(30))
+                play.fight = Mock(side_effect=lambda *_, **kw: world.pump(30))
                 play.corpse_run = Mock(side_effect=lambda *_: world.pump(30))
                 play.stuck = Mock(side_effect=SystemExit(3))
                 world.play = play

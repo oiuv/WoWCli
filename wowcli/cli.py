@@ -8895,7 +8895,7 @@ class PlayState:
                     outcome = focused_combat.engage(self, args, entry, target_guid, stuck_s, quest)
                     if outcome == "dead":
                         kills = 1
-                        if loot:
+                        if loot and target_guid in self.objs:
                             self.loot_unit(verb, args, target_guid)
                     return focused_combat.report(w, entry, target_guid, outcome, kills, since=since)
                 while not done_fn(kills):
@@ -8992,7 +8992,7 @@ class PlayState:
                     rested = False
                     log("%s: engaging %s" % (verb, tgt.short()))
                     qsum0 = self._quest_count_sum(quest)
-                    res = self.fight(verb, args, tgt.guid, stuck_s, quest)
+                    res = focused_combat.observe_fight(self, verb, args, tgt, stuck_s, quest)
                     if res in ("yielded", "gone") and quest:
                         # sparring/duel NPCs give credit and despawn instead of dying: give the quest update a moment
                         self._wait(lambda: self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"), 3.0)
@@ -9008,18 +9008,17 @@ class PlayState:
                         black[tgt.guid] = time.time() + 120
                         continue
                     if res == "dead":
-                        o = self.objs.get(tgt.guid)
-                        if o is not None and o.entry == int(entry):
+                        if tgt.entry == int(entry):
                             kills += 1
                             last_prog = time.time()
-                            log("[KILL] entry=%d guid=%d kills=%d" % (o.entry, o.guid, kills))
-                        elif o is not None:
-                            log("[KILL] entry=%d guid=%d (attacker, not counted)" % (o.entry, o.guid))
+                            log("[KILL] entry=%d guid=%d kills=%d" % (tgt.entry, tgt.guid, kills))
+                        else:
+                            log("[KILL] entry=%d guid=%d (attacker, not counted)" % (tgt.entry, tgt.guid))
                         try:
                             w.attack_stop()
                         except OSError:
                             pass
-                        if loot:
+                        if loot and self.objs.get(tgt.guid) is tgt:
                             self.loot_unit(verb, args, tgt.guid)
                     elif res in ("evade", "tapped"):
                         log("%s: giving up on guid=%d (%s)" % (verb, tgt.guid, res))

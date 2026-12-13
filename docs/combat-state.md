@@ -1621,6 +1621,16 @@ can observe the same death. `killer_guid` comes from a new party kill record
 for this target, or is null when no matching record was observed. Check
 quest objectives separately for credit.
 
+Temporary creatures may disappear immediately after death. Both automatic
+and GUID-targeted combat count the death if a fresh kill event identifies
+that GUID during the fight on the same map. The client skips looting a
+vanished body. Loss of visibility alone gives no credit.
+
+On the local realm, two temporary Bonepicker Felfeeders (5983) vanished
+before a final health check. A targeted attempt returned `dead` with the
+monk's GUID, and automatic selection stopped at one kill on the other.
+Retrying either GUID returned `gone` with zero kills.
+
 In a local Ruby Sanctum group, two characters targeted the same Charscale
 Invoker among several with entry `40417`. Both reported `dead` with the
 same `killer_guid`. The approaching player stopped over 100 yards away

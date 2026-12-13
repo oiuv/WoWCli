@@ -94,6 +94,57 @@ class FocusedCombatTests(unittest.TestCase):
         self.play.fight.assert_called_once()
         self.world.attack_stop.assert_called_once()
 
+    def test_immediate_despawn_is_counted_only_with_a_fresh_kill(self):
+        def vanish(*args, abort_fn):
+            self.world.combat_log.record(self.world, 83, self.guid, {"type": "kill"})
+            del self.play.objs[self.guid]
+            self.assertTrue(abort_fn())
+            return "abort"
+
+        self.play.fight.side_effect = vanish
+        r = self.run_command(str(self.guid) + " loot=1")
+        self.assertEqual((r["status"], r["kills"], r["killer_guid"]), ("dead", 1, "83"))
+        self.play.loot_unit.assert_not_called()
+        retry = self.run_command(str(self.guid))
+        self.assertEqual((retry["status"], retry["kills"], retry["killer_guid"]), ("gone", 0, None))
+
+    def test_old_kill_damage_and_another_kill_do_not_prove_death(self):
+        def vanish(*args, **kwargs):
+            self.world.combat_log.record(self.world, 8, self.guid, {"type": "damage"})
+            self.world.combat_log.record(self.world, 8, 31, {"type": "kill"})
+            del self.play.objs[self.guid]
+            return "abort"
+
+        self.world.combat_log.record(self.world, 8, self.guid, {"type": "kill"})
+        self.play.fight.side_effect = vanish
+        r = self.run_command(str(self.guid))
+        self.assertEqual((r["status"], r["kills"], r["killer_guid"]), ("gone", 0, None))
+
+    def test_map_transfer_and_replacement_still_abort(self):
+        def change_map(*args, **kwargs):
+            self.world.combat_log.record(self.world, 83, self.guid, {"type": "kill"})
+            del self.play.objs[self.guid]
+            self.world.map_id = 1
+            return "abort"
+
+        self.play.fight.side_effect = change_map
+        self.assertEqual(self.run_command(str(self.guid))["status"], "gone")
+
+    def test_automatic_selection_finishes_without_looting_a_vanished_target(self):
+        def vanish(*args, **kwargs):
+            del self.play.objs[self.guid]
+            self.world.combat_log.record(self.world, 83, self.guid, {"type": "kill"})
+            return "gone"
+
+        self.unit.short = lambda: "summon"
+        self.play.fight.side_effect = vanish
+        self.play.attackers = Mock(return_value=[])
+        self.play.nearest = Mock(side_effect=[self.unit])
+        kills = self.play.kill_loop("kill", [], 40417, lambda n: n >= 1, True, 3, 3, rest_limit=0)
+        self.assertEqual(kills, 1)
+        self.play.nearest.assert_called_once()
+        self.play.loot_unit.assert_not_called()
+
     def test_timeout_identifies_the_unit_and_restores_the_action_budget(self):
         self.play.fight.side_effect = cli._ActionDeadlineExceeded
         self.play.stuck = Mock(side_effect=SystemExit(3))

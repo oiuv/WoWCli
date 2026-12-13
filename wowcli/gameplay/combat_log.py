@@ -364,6 +364,16 @@ class CombatLog:
             emit_data(world, "combat_event", row)
         return row
 
+    def kill_since(self, entry, guid, since):
+        """Find a fresh party-kill event for exactly this target, including a vanished summon."""
+        for event in reversed(self.events):
+            if event["sequence"] <= since:
+                break
+            if (event["type"] == "kill" and event["target_guid"] == str(guid)
+                    and event["target_entry"] in (None, entry)):
+                return event
+        return None
+
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
             raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]")
