@@ -56,6 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
+from wowcli.gameplay import vignettes
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -362,6 +363,7 @@ OPCODE_NAMES = {
     environment.DAMAGE: "SMSG_ENVIRONMENTALDAMAGELOG",
     environment.START: "SMSG_START_MIRROR_TIMER", environment.STOP: "SMSG_STOP_MIRROR_TIMER",
     location.PHASE_SHIFT: "SMSG_SET_PHASE_SHIFT",
+    vignettes.UPDATE: "SMSG_VIGNETTE_UPDATE",
     area_triggers.DENIED: "SMSG_AREA_TRIGGER_DENIED",
     game_error.OPCODE: "SMSG_DISPLAY_GAME_ERROR",
     0x0433: "SMSG_BATTLEFIELD_STATUS", 0x122E: "SMSG_BATTLEFIELD_STATUS_QUEUED",
@@ -1010,6 +1012,7 @@ class WorldClient:
         self.zone_id = None
         self.phase_shift = None
         self.environment = environment.Environment()
+        self.vignettes = {}
         self.pos = None
         self.orientation = 0.0
         self.in_bg_map = False
@@ -1934,6 +1937,7 @@ class WorldClient:
             self.zone_id = None
             self.phase_shift = None
             self.environment.leave_map()
+            self.vignettes.clear()
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -3983,6 +3987,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "environment":
         session.emit_data(w, "environment", w.environment.query(rest))
+        return
+    if verb == "vignettes":
+        session.emit_data(w, "vignettes", vignettes.query(w, rest))
         return
     if verb in location.COMMANDS:
         location.execute(w, verb, rest)
@@ -7518,6 +7525,8 @@ class PlayState:
             w.environment.receive_damage(w, ByteReader(body))
         elif op in (environment.START, environment.STOP):
             w.environment.receive(w, op, ByteReader(body))
+        elif op == vignettes.UPDATE:
+            vignettes.receive(w, ByteReader(body))
         elif op == location.PHASE_SHIFT:
             location.receive_phase_shift(w, ByteReader(body))
         elif op == area_triggers.DENIED:

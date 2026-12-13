@@ -10,6 +10,33 @@ map-zones Elwynn Forest
 map-point 12 42.9,65.6
 ```
 
+## Minimap vignettes
+
+Run `vignettes` to list the realm's current markers for rare creatures,
+objects and events, nearest first. Filter by name or vignette ID.
+
+```text
+vignettes
+vignettes Bufo
+vignettes 81
+```
+
+Each marker has a world `position` in yards. Its `guid` belongs to the
+marker. Use `nearby` to identify a creature or object before interacting.
+The realm sends `vignette_update` when markers appear, move or disappear.
+Changing maps clears old markers. An empty list only describes the hints
+the realm has sent to your character.
+
+Names come from `Vignette.db2`. Without that file you can still list and
+filter by ID. To look up a name offline run
+`python -m wowcli data lookup vignette 81`.
+
+On a local 18414 realm, Bufo and Emerald Gander matched the names
+and positions of moving creatures on the Timeless Isle. Despawning
+a test creature removed its marker. A long teleport on the same map
+left the previous marker over 1,000 yards away without a removal
+notice. Treat the position as a hint and check `nearby` on arrival.
+
 ## Read your position
 
 `location` returns the physical `map_id`, your world `position` in yards,

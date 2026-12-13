@@ -27,6 +27,7 @@ TABLES = {
     "lfg-dungeon": "LfgDungeons.dbc",
     "achievement": "Achievement.dbc",
     "title": "CharTitles.dbc",
+    "vignette": "Vignette.db2",
     "currency": "CurrencyTypes.dbc",
     "faction": "Faction.dbc",
     "battleground": "BattlemasterList.dbc",
@@ -1449,6 +1450,11 @@ class ClientCatalog:
             if table.fields != 12:
                 raise ValueError("expected the 12-column Difficulty.dbc from build 18414")
             result.update(name=table.text(row, 11))
+        elif kind == "vignette":
+            if table.fields != 6:
+                raise ValueError("expected the six-column Vignette.db2 from build 18414")
+            result.update(name=table.text(row, 1), quest_feedback_effect_id=table.number(row, 2),
+                          flags=table.number(row, 3))
         elif kind == "title":
             if table.fields != 6:
                 raise ValueError("expected the six-column CharTitles.dbc from build 18414")
