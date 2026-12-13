@@ -1235,6 +1235,19 @@ down from a 15-second base and expired. Divine Shield (642) first showed
 a 300-second individual estimate. After relogging the server supplied
 the remaining time and an early recast returned `cooldown`.
 
+Equipping an item with a usable effect can produce `item_equip_cooldown`.
+Run `cooldowns item=55814` or filter by the reported spell ID.
+The realm sends the item's GUID and spell ID. The 30-second estimate comes
+from `Player::ApplyEquipCooldown` on this build. Look for `source=equip`
+in `estimated_items`. The estimate never blocks item use. A server timer
+takes priority, and a successful use replaces the equip estimate.
+
+On an isolated 5.4.8 realm, equipping Magnetite Mirror (55814) showed about
+29 seconds remaining in both `cooldowns item=55814` and `cooldowns spell=91351`.
+An immediate use returned `NOT_READY`. Once the estimate expired, the item
+worked and the report switched to its 90-second use cooldown and 15-second
+category cooldown.
+
 After a confirmed item cast, `estimated_items` tracks the base duration
 from the extracted client data. `use-item-confirm` may include that estimate
 if the ensuing request times out. When a cooldown for the requested spell

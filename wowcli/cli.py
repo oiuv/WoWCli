@@ -7359,6 +7359,11 @@ class PlayState:
             self.combat.receive_history(w.char_guid, ByteReader(body))
         elif op in threat_packets.OPCODES:
             self.threat.receive(w, op, ByteReader(body))
+        elif op == combat_state.ITEM_COOLDOWN:
+            item, spell = struct.unpack("<QI", body)
+            obj = self.objs.get(item)
+            event = self.combat.observe_equip(w.char_guid, item, obj.entry if obj else 0, spell)
+            session.emit_data(w, "item_equip_cooldown", event)
         elif op in combat_state.OPCODES:
             self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
         elif op == SMSG_DESTROY_OBJECT:

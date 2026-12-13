@@ -11,6 +11,8 @@ from wowcli.packet import PacketGuid
 POWER_UPDATE = 0x109F
 AURA_UPDATE = 0x0072
 SPELL_COOLDOWN = 0x0452
+ITEM_COOLDOWN = 0x1904
+EQUIP_DELAY_MS = 30_000  # Player::ApplyEquipCooldown sends the item and spell but no duration.
 SPELL_HISTORY, MODIFY_COOLDOWN, COOLDOWN_EVENT = 0x0050, 0x1E2E, 0x1163
 CLEAR_COOLDOWN = 0x162A
 CLEAR_COOLDOWNS = 0x1458
@@ -145,6 +147,7 @@ class Cooldown(NamedTuple):
     spell_end: float
     category_end: float
     on_hold: bool = False
+    equipped_guid: int = 0
 
 
 def decode_spell_history(reader):
@@ -243,7 +246,20 @@ class CombatState:
         self.spell_estimates.setdefault(guid, {})[spell] = Cooldown(
             0, category, now + spell_ms / 1000, now + category_ms / 1000)
 
+    def observe_equip(self, guid, item_guid, item_id, spell_id):
+        if not item_guid or not spell_id:
+            raise ValueError("missing item or spell in equip cooldown")
+        # The realm has indicated a delay. Only a separate timer can confirm its duration.
+        estimate = None
+        if not self.blocking_cooldown(guid, spell_id=spell_id):
+            estimate = EQUIP_DELAY_MS
+            self.item_estimates.setdefault(guid, {})[spell_id] = Cooldown(
+                item_id, 0, time.monotonic() + estimate / 1000, 0, equipped_guid=item_guid)
+        return {"item_guid": str(item_guid), "item_id": item_id or None,
+                "spell_id": spell_id, "estimated_ms": estimate}
+
     def observe_item_cast(self, guid, item_id, spell_id, catalog):
+        self.item_estimates.get(guid, {}).pop(spell_id, None)
         try:
             data = catalog.item_use_cooldown(item_id, spell_id)
         except (OSError, ValueError, struct.error):
@@ -263,18 +279,19 @@ class CombatState:
 
     def _modify_cooldown(self, guid, spell, delta):
         now = time.monotonic()
-        estimates = self.spell_estimates.get(guid, {})
-        estimate = estimates.get(spell)
-        if estimate:
-            direct, shared = estimate.spell_end, estimate.category_end
-            if direct > now:
-                direct += delta / 1000
-            if shared > now:
-                shared += delta / 1000
-            if max(direct, shared) > now:
-                estimates[spell] = estimate._replace(spell_end=direct, category_end=shared)
-            else:
-                del estimates[spell]
+        for table in (self.spell_estimates, self.item_estimates):
+            estimates = table.get(guid, {})
+            estimate = estimates.get(spell)
+            if estimate:
+                direct, shared = estimate.spell_end, estimate.category_end
+                if direct > now:
+                    direct += delta / 1000
+                if shared > now:
+                    shared += delta / 1000
+                if max(direct, shared) > now:
+                    estimates[spell] = estimate._replace(spell_end=direct, category_end=shared)
+                else:
+                    del estimates[spell]
         history = self.history.get(guid, {})
         entry = history.get(spell)
         explicit = self.cooldowns.get(guid, {})
@@ -341,6 +358,8 @@ class CombatState:
                                    "remaining_ms": None if row.on_hold else max(direct, category),
                                    "spell_remaining_ms": None if row.on_hold else direct,
                                    "category_remaining_ms": None if row.on_hold else category})
+                    if row.equipped_guid:
+                        active[-1].update(source="equip", item_guid=str(row.equipped_guid))
             return active
 
         return {"history_received": guid in self.history, "observed": rows(history),
@@ -416,6 +435,9 @@ class CombatState:
                         end = now + delay / 1000
                         observed[spell] = end
                         self.spell_estimates.get(guid, {}).pop(spell, None)
+                        items = self.item_estimates.get(guid, {})
+                        if spell in items and items[spell].equipped_guid:
+                            del items[spell]
                         history = self.history.get(guid, {})
                         if spell in history:
                             history[spell] = history[spell]._replace(spell_end=end, on_hold=False)

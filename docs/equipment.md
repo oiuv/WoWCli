@@ -16,6 +16,9 @@ For an unequip, it includes the item's destination bag and slot. If the realm
 explicitly refuses the move, the result includes `rejected` and its `reason_code`.
 A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 
+Some newly equipped items require a short wait before use. Check
+[`cooldowns`](combat-state.md#check-spell-and-item-cooldowns) with the item entry or spell ID.
+
 ## Equip a specific copy
 
 Use `equip-from ITEM_GUID to=SLOT` when two items share the same name or

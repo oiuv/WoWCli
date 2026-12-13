@@ -78,6 +78,50 @@ class SpellCooldownTests(unittest.TestCase):
         self.state.forget(2)
         self.assertFalse(self.current())
 
+    def test_item_equip_reports_instance_and_estimates_without_blocking(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            w = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        w.emit, w.char_guid, w.play.combat = Mock(), 2, self.state
+        guid = 0x4000000000000023
+        w.play.objs[guid] = Mock(entry=55814)
+        w.auto(0x1904, struct.pack("<QI", guid, 91351))
+        self.assertEqual(w.emit.call_args.args, ("item_equip_cooldown",))
+        self.assertEqual(json.loads(w.emit.call_args.kwargs["data"]),
+                         {"item_guid": str(guid), "item_id": 55814, "spell_id": 91351, "estimated_ms": 30000})
+        self.clock.return_value = 105
+        cli.run_verb(w, None, "cooldowns item=55814", strict=True)
+        row, = json.loads(w.emit.call_args.kwargs["data"])["estimated_items"]
+        self.assertEqual((row["remaining_ms"], row["source"], row["item_guid"]), (25000, "equip", str(guid)))
+        self.assertIsNone(self.state.blocking_cooldown(2, item_id=55814))
+        self.receive(combat_state.MODIFY_COOLDOWN, struct.pack("<BiBI", 0x20, -5000, 3, 91351))
+        row, = self.state.cooldown_snapshot(2, spell_id=91351)["estimated_items"]
+        self.assertEqual(row["remaining_ms"], 20000)
+        self.clock.return_value = 125
+        self.assertFalse(self.state.cooldown_snapshot(2)["estimated_items"])
+
+    def test_equip_estimate_yields_to_real_timer_and_item_cast(self):
+        packet = bytes.fromhex("a0000010") + struct.pack("<IIB", 91351, 60000, 3)
+        self.state.observe_equip(2, 23, 55814, 91351)
+        self.receive(combat_state.SPELL_COOLDOWN, packet)
+        event = self.state.observe_equip(2, 23, 55814, 91351)
+        self.assertIsNone(event["estimated_ms"])
+        self.assertFalse(self.state.cooldown_snapshot(2)["estimated_items"])
+        self.assertEqual(self.state.blocking_cooldown(2, spell_id=91351)["remaining_ms"], 60000)
+        self.receive(combat_state.CLEAR_COOLDOWN, b"\x14\x00\x03" + struct.pack("<I", 91351))
+        self.state.observe_equip(2, 23, 55814, 91351)
+        self.catalog.item_use_cooldown.return_value = (0, 90000, 0)
+        self.state.observe_item_cast(2, 55814, 91351, self.catalog)
+        row, = self.state.cooldown_snapshot(2, item_id=55814)["estimated_items"]
+        self.assertNotIn("source", row)
+        self.assertEqual(row["remaining_ms"], 90000)
+
+    def test_unresolved_item_and_invalid_equip_notices(self):
+        self.assertIsNone(self.state.observe_equip(2, 23, 0, 91351)["item_id"])
+        self.assertTrue(self.state.cooldown_snapshot(2, spell_id=91351)["estimated_items"])
+        for item, spell in ((0, 91351), (23, 0)):
+            with self.assertRaises(ValueError):
+                self.state.observe_equip(2, item, 0, spell)
+
     def test_realm_timer_has_priority_before_or_after_release(self):
         self.state.observe_spell_cast(2, self.cast, self.catalog)
         self.assertTrue(self.current())
