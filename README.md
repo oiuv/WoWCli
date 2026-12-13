@@ -258,8 +258,12 @@ the same words. For example, `help docs jump forward` finds the jump
 examples. `help docs Dalaran well` points to the well in the travel guide.
 
 The search uses the Markdown files in this checkout. It matches a phrase
-on a single line, ignoring case. Results give priority to titles and command
-examples. `sections` includes up to ten hits with a repository-relative
+on a single line, ignoring case. Exact titles and title phrases come first.
+With two or more words made of letters, it also finds headings containing
+all those words in any order. For example, `help docs stance stealth show=1`
+opens “Check stance and stealth”. Body text, commands with punctuation
+and numeric IDs still use phrase matching. Command examples come before
+other body text. `sections` includes up to ten hits with a repository-relative
 `guide`, `anchor`, heading `line` and an `excerpt` for body matches.
 Use `help docs cast page=2` for the second page of a broad search.
 The default is page 1. For scripts, read `page`, `page_size`,

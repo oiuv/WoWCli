@@ -40,19 +40,21 @@ def sections(lines):
         yield title, slug, start, lines[start:]
 
 
-def _match(pattern, title, body):
+def _match(pattern, title, body, keywords):
     if pattern.fullmatch(title):
         return 0, title
     if pattern.search(title):
         return 1, title
+    if keywords and keywords.issubset(re.findall(r"\w+", title.casefold())):
+        return 2, title
     first = None
     for line in body:
         line = LINK.sub(r"\1", line).strip()
         if match := pattern.search(line):
             # Prefer a direct example over a passing reference in prose.
             if not line[:match.start()].strip(" |-*`"):
-                return 2, line
-            rank = 3 if line[:match.start()].endswith("`") else 4
+                return 3, line
+            rank = 4 if line[:match.start()].endswith("`") else 5
             if first is None or rank < first[0]:
                 first = rank, line
     return first or (None, None)
@@ -92,7 +94,12 @@ def search(words):
     index = docs / "README.md"
     paths = [index]
     pattern = None
+    keywords = set()
     if words:
+        # Match literal commands, IDs and punctuation as before. Only relax plain heading searches.
+        parts = words.casefold().split()
+        if len(set(parts)) > 1 and all(part.isalpha() for part in parts):
+            keywords = set(parts)
         phrase = r"[\s-]+".join(re.escape(part) for part in words.split())
         pattern = re.compile(r"(?<!\w)" + phrase + r"(?!\w)", re.I)
         paths = [p for p in sorted(docs.rglob("*.md")) if p != index]
@@ -109,7 +116,7 @@ def search(words):
         guide = path.relative_to(ROOT).as_posix()
         for title, anchor, number, body in sections(lines):
             if pattern:
-                rank, match = _match(pattern, title, body)
+                rank, match = _match(pattern, title, body, keywords)
                 if rank is None:
                     continue
             elif lines[number - 1].startswith("## "):
@@ -117,7 +124,7 @@ def search(words):
             else:
                 continue
             row = {"title": title, "guide": guide, "anchor": anchor, "line": number}
-            if rank >= 2:
+            if rank >= 3:
                 row["excerpt"] = _excerpt(pattern, match)
             results.append((rank, row, lines[number - 1], body))
 

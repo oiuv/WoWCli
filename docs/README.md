@@ -11,6 +11,8 @@ known realm issues.
 Find a section by name, command or ID with `help docs Dalaran well`,
 `help docs jump forward` or `help docs 5273`. Add `python -m wowcli`
 before the command to [search offline](../README.md#find-a-guide-section).
+Search a heading by keywords in either order. For example,
+`help docs stance stealth show=1` opens [Check stance and stealth](gameplay/spell-info.md#check-stance-and-stealth).
 For more than ten results, add a page number as in `help docs cast page=2`.
 Read a result with `help docs Dalaran well show=1` or browse a category
 with `help docs show=1`. Numbers start at 1 on each page.

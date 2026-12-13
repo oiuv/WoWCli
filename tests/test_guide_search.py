@@ -22,6 +22,26 @@ class GuideSearchTests(unittest.TestCase):
         self.assertEqual(page.splitlines()[first["line"] - 1], "## Dalaran well")
         self.assertTrue(any(s["anchor"] == "dalaran-well" for s in self.ask("5273")["sections"]))
 
+    def test_find_a_heading_by_words_with_gaps_or_in_reverse_order(self):
+        for tokens in (("stance", "stealth"), ("STEALTH", "stance")):
+            row, = self.ask(*tokens, "show=1")["sections"]
+            self.assertEqual(row["guide"], "docs/gameplay/spell-info.md")
+            self.assertEqual(row["anchor"], "check-stance-and-stealth")
+            self.assertNotIn("excerpt", row)
+            self.assertIn("cast-confirm 1784", row["markdown"])
+        self.assertEqual(self.ask("steal", "stance")["sections"], [])
+
+    def test_heading_keywords_rank_after_literal_titles_and_before_prose(self):
+        lines = ["# Cast a spell", "# Cast spell safely", "# Cast spell", "# Notes",
+                 "cast spell", "# Other", "Cast a different spell", "# ID 1 or 2"]
+        with patch.object(guide_search.Path, "rglob", return_value=[]), \
+                patch.object(guide_search.Path, "read_text", side_effect=["\n".join(lines), "", ""] * 2):
+            matches = self.ask("cast", "spell")["sections"]
+            self.assertEqual([row["title"] for row in matches],
+                             ["Cast spell", "Cast spell safely", "Cast a spell", "Notes"])
+            self.assertEqual(matches[3]["excerpt"], "cast spell")
+            self.assertEqual(self.ask("1", "2")["sections"], [])
+
     def test_commands_and_bounded_results(self):
         row = self.ask("jump", "forward")["sections"][0]
         self.assertEqual(row["guide"], "docs/travel/movement-forces.md")
