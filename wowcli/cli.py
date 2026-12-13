@@ -69,7 +69,8 @@ from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
-from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
+from wowcli.gameplay.rotation import (CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, rotation_actions,
+                                      start_cooldown, target_ready)
 from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
@@ -8444,11 +8445,11 @@ class PlayState:
         return self.objs.get(guid)
 
     # ------------------------------------------------------------------ combat
-    def _cast_result(self, spell, t0, wait):
+    def _cast_result(self, spell, t0, wait, requested=None):
         end = time.time() + wait
         while True:
             for t, s, res in self.cast_fail:
-                if t >= t0 and s == spell:
+                if t >= t0 and s in (spell, requested):
                     return res
             if time.time() >= end:
                 return None
@@ -8482,9 +8483,9 @@ class PlayState:
 
     def rotation_step(self, tgt, dist):
         now = time.time()
-        if now < self.gcd_until:
+        active = self.cast_control.active
+        if now < self.gcd_until or (active and active.remaining_ms() > 0):
             return None
-        rot_list = CLASS_ROTATIONS.get(self.char_class or 0, [])
         if (self.char_class == 1 and 6343 in self.known_spells and self.spell_cd.get(6343, 0) <= now and self.w.pos
                 and sum(1 for a in self.attackers() if a.position() and _d3(a.position(), self.w.pos) <= 8.0) >= 2
                 and power_ready(self.w, 6343, UF_OBJECT_END)):
@@ -8498,8 +8499,8 @@ class PlayState:
                 return ("cast", 6343)
         player = self.me()
         caster_state = player.u32(UF_UNIT_AURA_STATE) if player else 0
-        for spell, kind, cast_s, cd_s in rot_list:
-            if spell not in self.known_spells or self.spell_cd.get(spell, 0) > now:
+        for requested, spell, kind, cast_s, cd_s in rotation_actions(self):
+            if self.spell_cd.get(spell, 0) > now:
                 continue
             if not caster_ready(spell, caster_state):
                 continue
@@ -8516,14 +8517,14 @@ class PlayState:
                 continue
             if kind == "dot" and self.dot_until.get((spell, tgt.guid), 0) > now:
                 continue
-            if kind != "auto" and not power_ready(self.w, spell, UF_OBJECT_END):
+            if kind != "auto" and not power_ready(self.w, requested, UF_OBJECT_END):
                 continue
             t0 = time.time()
-            self.w.cast(spell, self.w.char_guid if kind == "heal" else tgt.guid)
+            self.w.cast(requested, self.w.char_guid if kind == "heal" else tgt.guid)
             if kind == "auto":
                 # Own the repeat before waiting. A command timeout can interrupt the wait.
                 self.auto_shot.add(tgt.guid)
-            res = self._cast_result(spell, t0, max(0.35, cast_s + 0.35))
+            res = self._cast_result(spell, t0, max(0.35, cast_s + 0.35), requested)
             if res is None:
                 start_cooldown(self, spell, t0, cd_s)
                 self.gcd_until = t0 + (0.2 if kind == "auto" else 1.5)

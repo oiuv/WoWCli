@@ -342,6 +342,41 @@ class RotationTests(unittest.TestCase):
         self.play.spell_cd[53595] = time.time() - 1
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 53595))
 
+    def test_replaced_dot_uses_one_timer_and_the_replacement_cast_time(self):
+        self.play.char_class = 9
+        self.play.known_spells = {172, 348, 29722, 686}
+        self.world.client_catalog.learned_replacements = {
+            172: [(348, "specialization")], 686: [(29722, "specialization")]}
+        self.world.client_catalog.has_spell = lambda _: True
+        self.assertEqual(list(rotation.rotation_actions(self.play)),
+                         [(172, 348, "dot", 1.5, 15), (29722, 29722, "r", 2.0, 1.5)])
+        self.assertEqual(self.play.rotation_step(self.target, 8.), ("cast", 348))
+        self.world.cast.assert_called_once_with(172, self.target.guid)
+        self.assertEqual(self.play._cast_result.call_args.args[2:], (1.85, 172))
+        self.assertIn((348, self.target.guid), self.play.dot_until)
+        self.play.gcd_until = 0.
+        self.assertEqual(self.play.rotation_step(self.target, 8.), ("cast", 29722))
+        self.play.gcd_until = 0.
+        self.assertIsNone(self.play.rotation_step(self.target, 8.))
+        self.play.known_spells.remove(348)
+        self.assertEqual(self.play.rotation_step(self.target, 8.), ("cast", 172))
+
+    def test_rotation_defers_during_both_casts_and_channels_without_a_permanent_lock(self):
+        self.play.char_class = 9
+        self.play.known_spells = {686}
+        for kind in ("cast", "channel"):
+            self.play.cast_control._start(kind, 172, 1, 2000)
+            self.assertIsNone(self.play.rotation_step(self.target, 8.))
+            self.assertFalse(self.play.spell_cd)
+            self.world.cast.assert_not_called()
+        self.play.cast_control.active.ends_at = time.monotonic() - .1
+        self.assertEqual(self.play.rotation_step(self.target, 8.), ("cast", 686))
+
+    def test_rotation_reports_the_failure_of_either_requested_or_replacement_spell(self):
+        for failed in (172, 348):
+            self.play.cast_fail = [(15., 172, 50), (21., 788, 88), (22., failed, 70)]
+            self.assertEqual(cli.PlayState._cast_result(self.play, 348, 20., 0., 172), 70)
+
     def test_shocks_share_six_seconds_without_copying_the_dot_delay(self):
         self.play.char_class = 7
         self.play.known_spells = {8050, 8042}

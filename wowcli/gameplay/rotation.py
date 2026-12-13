@@ -3,6 +3,8 @@
 import struct
 import time
 
+from wowcli.gameplay.spell_overrides import spell_override
+
 
 # A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
 # kind: m = melee (5 yd), r = ranged (30 yd), dot = ranged, re-applied after `cooldown` on the same target,
@@ -47,6 +49,24 @@ _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2)}  # Death Sentence, Avenging 
 
 # SpellAuraRestrictions.dbc: states 5 (Judgment) and 10 (Victory Rush).
 _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
+
+
+def rotation_actions(play):
+    """Use each effective action once, keeping the earliest learned button's priority."""
+    entries = CLASS_ROTATIONS.get(play.char_class, ())
+    by_id = {row[0]: row for row in entries}
+    seen = set()
+    for row in entries:
+        requested = row[0]
+        if requested not in play.known_spells:
+            continue
+        override = spell_override(play.w, requested)
+        actual = override["spell_id"] if override else requested
+        if actual in seen:
+            continue
+        seen.add(actual)
+        # For example, Corruption is instant, but Immolate has its own cast and refresh times.
+        yield requested, actual, *by_id.get(actual, row)[1:]
 
 
 def finish_cast(play, spell, completed):

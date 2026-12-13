@@ -250,6 +250,16 @@ opened with Plague Strike, used Icy Touch after a frost rune returned
 and landed Frost Strike later in the fight. The realm confirmed the kill
 without a resource rejection.
 
+The rotation considers each effective spell once. If two learned buttons
+both cast Immolate, the first keeps its priority and both use Immolate's
+cast time, cooldown and refresh interval. The client waits while a local
+cast or channel has time remaining, including any reported pushback.
+
+A Destruction warlock fighting a Young Crocolisk initially cast Immolate
+twice in 1.761 seconds. Repeating the fight at 13 yards after the fix
+produced four casts spaced 15.176, 15.165 and 15.320 seconds apart.
+The realm confirmed the kill with no cast failures during the second fight.
+
 Monks use the observed Chi balance in slot 4 for Rising Sun Kick,
 Blackout Kick and Tiger Palm. Missing initial Chi counts as zero.
 The current stance determines whether Jab and Expel Harm need energy
