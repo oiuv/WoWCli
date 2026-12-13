@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
+from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
@@ -4052,6 +4052,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise ValueError("wait duration must be finite and non-negative")
         w.pump(duration)
         return
+    if verb == "movement-force":
+        session.emit_data(w, "movement_force", w.play.movement_force.query(w, rest))
+        return
     if verb == "state":
         if rest:
             raise SystemExit("state does not take arguments")
@@ -4067,6 +4070,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "money_copper": w.play.money_copper(),
             **posture.describe(w.play.posture.current(w)),
             "rooted": w.play.rooted, "in_combat": w.play.in_combat(),
+            "movement_force": w.play.movement_force.active,
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
             "swim_speed_yards_per_second": round(w.play.swim_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
@@ -7032,6 +7036,7 @@ class PlayState:
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
         self.knockback = knockback.Knockback(self)
+        self.movement_force = movement_force.MovementForce()
         self.cast_fail = []             # (t, spell, result)
         self.death = death_recovery.DeathRecovery()
         self.death_gate = death_gate.DeathGate()
@@ -7467,6 +7472,8 @@ class PlayState:
             self._update_object(body)
         elif op == SMSG_COMPRESSED_UPDATE_OBJECT:
             self._update_object(zlib.decompress(body[4:]))
+        elif op in movement_force.UPDATES:
+            self.movement_force.receive(w, op, ByteReader(body))
         elif op == knockback.START and w.map_id == pvp_sewers.MAP_ID:
             self.knockback.receive(ByteReader(body), nav_module(), build_movement_body)
         elif op == posture.UPDATE:
@@ -7550,6 +7557,7 @@ class PlayState:
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
             self.melee.reset()
+            self.movement_force = movement_force.MovementForce()
             self.auto_repeat.latest.clear()
             self.threat.tables.clear()
             self.vehicle_flight.reset()

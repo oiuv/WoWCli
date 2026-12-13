@@ -63,6 +63,7 @@ COMMAND_HELP = {
                    "taxi-status NPC_ENTRY", "taxi-learn NPC_ENTRY", "taxi-list NPC_ENTRY", "taxi-route NPC_ENTRY NODE_ID_OR_NAME",
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME", "home-location", "bind-home NPC_ENTRY",
                    "hearthstone [timeout=SECONDS]", "death-gate [timeout=SECONDS]",
+                   "movement-force [wait=SECONDS|wait-gone=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
                    "fly-state", "fly-takeoff [HEIGHT] [timeout=SECONDS]", "fly-to X,Y,Z [timeout=SECONDS]",
                    "fly-land [timeout=SECONDS]", "fly-route [MAP_ID] X,Y",
@@ -308,6 +309,7 @@ _COMMAND_GUIDES = {
     "combat-state": ("nearby-casts", "halion", "kalecgos", "tortos", "pavalak", "baine", "murozond", "immerseus", "feng",
                      "garajal", "spirit-kings", "elegon", "emperor", "garalon", "meljarak", "unsok",
                      "tayak", "shekzeer", "vojak"),
+    "travel/movement-forces": ("movement-force",),
     "travel/death-gate": ("death-gate",),
     "travel/locations": ("location", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }

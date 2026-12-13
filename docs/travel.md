@@ -112,6 +112,8 @@ entered Well of Eternity successfully.
 ## Face a direction or wait for travel
 
 - `face RADIANS` turns the character to an absolute orientation.
+- [`movement-force`](travel/movement-forces.md) reports a sustained push or pull.
+  Use `movement-force wait-gone=5` to wait for a removal.
 - `wait-map MAP_ID [timeout=SECONDS]` waits for the expected map after
   a crossing or teleport. It starts no movement and defaults to 120 seconds.
 - `hold X,Y,Z seconds=S [fight=1] [entries=A,B] [radius=R] [until=COND]`
