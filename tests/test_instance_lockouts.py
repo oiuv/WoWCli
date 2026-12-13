@@ -19,6 +19,46 @@ LOCKOUT_REPLY = (
 
 
 class InstanceLockoutTests(unittest.TestCase):
+    def test_transfer_and_save_notices_are_observations_without_a_lockout_query(self):
+        tracker = instance_lockouts.InstanceLockouts()
+        world = SimpleNamespace(map_id=543, instance_lockouts=tracker, emit=Mock(), send_packet=Mock())
+
+        def notices():
+            run_verb(world, None, "instance-lockouts notices", strict=True)
+            self.assertEqual(world.emit.call_args.args, ("instance_save_notices",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        def observe(op, value):
+            self.assertIn(op, instance_lockouts.REPLIES)
+            tracker.handle_packet(world, op, ByteReader(struct.pack("<I", value)))
+
+        self.assertEqual(notices(), {"last_created": None, "on_transfer": None})
+        observe(0x189B, 42)
+        self.assertIsNone(notices()["on_transfer"])
+        observe(0x10E0, 0)
+        self.assertFalse(notices()["on_transfer"]["has_saves"])
+        with patch.object(instance_lockouts.time, "monotonic", return_value=40) as clock:
+            tracker.handle_packet(world, 0x1EAE, ByteReader(b"\0"))
+            self.assertEqual(world.emit.call_args.args, ("instance_save_created",))
+            self.assertFalse(notices()["on_transfer"]["has_saves"])
+            tracker.leave_map()
+            world.map_id = 0
+            clock.return_value = 43.5
+            self.assertIsNone(notices()["on_transfer"])
+            self.assertEqual(notices()["last_created"], {"observed_map_id": 543, "flag": False, "age_ms": 3500})
+        observe(0x10E0, 1)
+        observe(0x189B, 543)
+        observe(0x189B, 1008)
+        self.assertEqual(notices()["on_transfer"], {"has_saves": True, "reported_map_ids": [543, 1008]})
+        for op, body in ((0x1EAE, b""), (0x1EAE, bytes(2)), (0x10E0, b"\x02\x00\x00\x00"), (0x189B, bytes(5))):
+            with self.assertRaises((ValueError, struct.error, IndexError)):
+                tracker.handle_packet(world, op, ByteReader(body))
+        self.assertEqual(notices()["on_transfer"]["reported_map_ids"], [543, 1008])
+        observe(0x10E0, 0)
+        self.assertEqual(notices()["on_transfer"], {"has_saves": False, "reported_map_ids": []})
+        self.assertIsNone(tracker.rows)
+        world.send_packet.assert_not_called()
+
     @patch("wowcli.gameplay.instance_lockouts.time.monotonic", return_value=40.0)
     def test_exit_warning_requires_a_realm_clear_or_a_new_map(self, clock):
         tracker = instance_lockouts.InstanceLockouts()
@@ -148,6 +188,7 @@ class InstanceLockoutTests(unittest.TestCase):
         self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "no_pending_warning")
         world.send_packet.assert_not_called()
 
+        tracker.handle_packet(world, 0x10E0, ByteReader(bytes(4)))
         tracker.receive_warning(world, ByteReader(struct.pack("<IIBB", 60000, 0x12, 0, 0)))
         args = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual(args["status"], "pending")
@@ -173,6 +214,7 @@ class InstanceLockoutTests(unittest.TestCase):
         self.assertEqual(data["status"], "accepted")
         self.assertEqual(data["lockout"]["completed_encounters"][0]["name"], "The Stone Guard")
         self.assertIsNone(tracker.warning)
+        self.assertFalse(tracker.ownership["has_saves"])
 
     def test_reset_reports_all_replies_before_the_following_lockout_reply(self):
         tracker = instance_lockouts.InstanceLockouts()

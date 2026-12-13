@@ -129,7 +129,7 @@ COMMAND_HELP = {
               "follow-member NAME_OR_GUID [range=YARDS] [seconds=N]",
               "group-role tank|healer|dps|none", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "raid [raid|group]", "raid-assistant NAME_OR_GUID|@all on|off", "raid-subgroup NAME_OR_GUID 1..8",
-              "minimap-ping [here|X,Y|wait=SECONDS]", "random-roll [MAX | MIN MAX]", "role-poll", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID]",
+              "minimap-ping [here|X,Y|wait=SECONDS]", "random-roll [MAX | MIN MAX]", "role-poll", "ready-check", "ready [yes|no]", "leave", "instance-lockouts [MAP_ID|notices]",
               "raid-difficulty [10-normal|25-normal|10-heroic|25-heroic]",
               "instance-exit-warning", "instance-lock-warning", "instance-lock-response accept|decline confirm=1",
               "instance-reset-time", "instance-reset confirm=1",

@@ -591,6 +591,35 @@ includes the new permanent lockout read back from the realm. A `declined`
 result confirms arrival on a different map. Check your lockouts and location
 after an `unconfirmed` result.
 
+## Read instance save notices
+
+```text
+instance-lockouts notices
+instance-lockouts 543
+instance-reset-time
+```
+
+Use `instance-lockouts notices` to read the current session without
+requesting a refresh. Check two observations in `instance_save_notices`.
+
+- `last_created` records the last `instance_save_created` event with its
+  age, the map observed at receipt and the realm's single flag. The packet
+  carries no instance ID. This field starts at null on each login.
+- `on_transfer` starts at null. The realm sends `instance_ownership` when
+  transferring, then one `instance_saved_map` per reported permanent bind.
+  Check `has_saves` and `reported_map_ids`. The list can still be arriving.
+  A new save during a visit leaves this earlier observation intact.
+
+To verify the current bind, check the instance GUID and difficulty with
+`instance-lockouts MAP_ID`. Accepting a lock warning preserves the visit's
+[reset schedule](#check-the-scheduled-reset).
+
+On an isolated build 18414 realm, defeating Watchkeeper Gargolmar in heroic
+Hellfire Ramparts triggered a save notice. Another player joined, accepted
+the warning and confirmed the same instance GUID. Both saw map 543 on
+leaving. After relogging, both still had the lockout and neither had a
+creation notice in the new session.
+
 ## Check the scheduled reset
 
 Use `instance-reset-time` inside a dungeon or raid. It reads the last

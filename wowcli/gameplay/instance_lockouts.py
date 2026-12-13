@@ -13,12 +13,14 @@ COMMANDS = {"instance-lockouts", "instance-reset", "instance-reset-time", "insta
             "instance-lock-response", "instance-exit-warning"}
 REQUEST, REPLY = 0x0A87, 0x16BF
 RESET_SCHEDULE = 0x0CAF
+SAVE_CREATED, OWNERSHIP, SAVED_MAP = 0x1EAE, 0x10E0, 0x189B
+SAVE_NOTICES = {SAVE_CREATED, OWNERSHIP, SAVED_MAP}
 RESET_MESSAGES = {1: "hours", 2: "minutes", 3: "soon", 4: "welcome"}
 WARNING, RESPOND = 0x00A7, 0x12C0
 EXIT_WARNING = 0x0D82
 RESET, RESET_DONE, RESET_FAILED, RESET_OCCUPIED = 0x0C69, 0x160F, 0x0026, 0x10AE
 RESET_REPLIES = {RESET_DONE, RESET_FAILED, RESET_OCCUPIED}
-REPLIES = {REPLY, WARNING, EXIT_WARNING, RESET_SCHEDULE, *RESET_REPLIES}
+REPLIES = {REPLY, WARNING, EXIT_WARNING, RESET_SCHEDULE, *RESET_REPLIES, *SAVE_NOTICES}
 RESET_REASONS = {0: "players_inside", 1: "players_offline", 2: "players_entering"}
 
 
@@ -72,9 +74,11 @@ class InstanceLockouts:
     def __init__(self):
         self.rows = None
         self.reset_results = None
+        self.last_created = None
         self.leave_map()
 
     def leave_map(self):
+        self.ownership = None
         self.warning = None
         self.deadline = None
         self.exit_warning = None
@@ -87,10 +91,45 @@ class InstanceLockouts:
             self.receive_warning(world, reader)
         elif opcode == EXIT_WARNING:
             self._receive_exit(world, reader)
+        elif opcode in SAVE_NOTICES:
+            self._receive_save_notice(world, opcode, reader)
         elif opcode == RESET_SCHEDULE:
             self._receive_schedule(world, reader)
         elif opcode in RESET_REPLIES:
             self.receive_reset(world, opcode, reader)
+
+    def _receive_save_notice(self, world, opcode, reader):
+        # Player::BindToInstance and InstanceMap::PermBindAllPlayers send
+        # one flag. Only a fresh lockout query identifies the save itself.
+        if opcode == SAVE_CREATED:
+            flag = bool(reader.read_bit())
+            if reader.remaining():
+                raise ValueError("unexpected instance save notice trailer")
+            row = {"observed_map_id": world.map_id, "flag": flag}
+            self.last_created = row, time.monotonic()
+            emit_data(world, "instance_save_created", row)
+            return
+
+        # Player::SendSavedInstances starts a new list at each far transfer.
+        # It sends one map ID per permanent bind, without a count or terminator.
+        value = reader.read_u32()
+        if reader.remaining():
+            raise ValueError("unexpected instance ownership trailer")
+        if opcode == OWNERSHIP:
+            if value not in (0, 1):
+                raise ValueError("invalid instance ownership flag")
+            self.ownership = {"has_saves": bool(value), "reported_map_ids": []}
+            emit_data(world, "instance_ownership", self.ownership)
+        elif self.ownership and self.ownership["has_saves"]:
+            self.ownership["reported_map_ids"].append(value)
+            emit_data(world, "instance_saved_map", {"map_id": value})
+
+    def _save_snapshot(self):
+        created = None
+        if self.last_created is not None:
+            row, received = self.last_created
+            created = dict(row, age_ms=int((time.monotonic() - received) * 1000))
+        return {"last_created": created, "on_transfer": self.ownership}
 
     def _receive_schedule(self, world, reader):
         # SendInstanceResetWarning always writes both flag bits, even for
@@ -207,7 +246,8 @@ class InstanceLockouts:
         if self.warning is not warning or self._warning_snapshot(world)["status"] != "pending":
             return dict(result, status="no_pending_warning")
 
-        self.leave_map()
+        # Answering a bind warning does not end this visit.
+        self.warning = self.deadline = None
         world.send_packet(RESPOND, bytes([0x80 if accept else 0]))
         if accept:
             previous = {row["instance_guid"] for row in before}
@@ -260,8 +300,11 @@ class InstanceLockouts:
         })
 
     def execute(self, world, args):
+        if args == ["notices"]:
+            emit_data(world, "instance_save_notices", self._save_snapshot())
+            return
         if len(args) > 1 or (args and not args[0].isdecimal()):
-            raise ValueError("usage: instance-lockouts [MAP_ID]")
+            raise ValueError("usage: instance-lockouts [MAP_ID|notices]")
         map_id = int(args[0]) if args else None
         rows = self._request(world)
         lockouts = None if rows is None else [
