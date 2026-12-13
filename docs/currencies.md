@@ -14,6 +14,21 @@ The client receives `currency_changed` with the new balance and the difference
 from the last observed balance. The difference is null when the prior balance
 was unavailable. The `currency_week_limit` event reports a weekly cap change.
 
+## Watch for a weekly reset
+
+When the realm sends `currency_week_reset`, run `currencies 396` to check
+the new week. The event's `cleared_ids` lists currencies whose observed
+weekly totals were positive. An empty list still confirms the reset.
+A reset clears `week_earned` even for currencies without a cap. It leaves
+balances, weekly limits, season totals and tracking flags unchanged.
+A reset cannot confirm an exchange. Check the credit and payment separately.
+
+On the isolated realm, a warrior stayed online through a scheduled reset.
+The weekly Valor Points counter fell from 300 to zero. The balance stayed
+at 875, the weekly limit at 1,000 and the season total at 1,137. The
+backpack tracker remained enabled. Epicurean's Awards went from two earned
+to zero with nine still held. Both results persisted after login.
+
 Names are optional and come from extracted build 18414 client data. Look up
 static currency metadata offline with `python -m wowcli data lookup currency 81`.
 Balances and cap changes come from the live realm.

@@ -116,6 +116,36 @@ class CurrencyWalletTests(unittest.TestCase):
         cap = self.wallet.query(self.world, ["390"])["currencies"][0]
         self.assertEqual((cap["balance"], cap["week_limit"]), (None, 1000))
 
+    def test_weekly_reset_clears_earned_preserving_wallet_and_pending_actions(self):
+        self.assertIn(0x023E, currencies.REPLIES)
+        self.wallet.receive(self.world, currencies.INITIAL, ByteReader(initial_packet()))
+        self.wallet.pending_flags[390] = 7
+        packet = struct.pack("<3IB2I", 390, 0, 55, 0xA0, 40, 145)
+        self.wallet.receive(self.world, currencies.UPDATE, ByteReader(packet))
+        self.wallet.currencies[81] = self.wallet.currencies[81]._replace(week_earned=1)
+        before = self.wallet.observation(390)
+        self.wallet.receive(self.world, 0x023E, ByteReader(b""))
+        self.assertEqual(self.world.emit.call_args.args, ("currency_week_reset",))
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"cleared_ids": [81, 390]})
+        self.assertEqual(self.wallet.observation(390), before)
+        self.assertEqual(self.wallet.currencies[390], currencies.Currency(55, 0, 100, 145, 3))
+        self.assertEqual(self.wallet.currencies[81], currencies.Currency(2, 0, 0, None, 2))
+        self.assertEqual(self.wallet.pending_flags, {390: 7})
+        self.wallet.receive(self.world, 0x023E, ByteReader(b""))
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"cleared_ids": []})
+
+    def test_weekly_reset_needs_empty_body_and_does_not_invent_balances(self):
+        self.wallet.currencies[390] = currencies.Currency(week_limit=100)
+        self.wallet.currencies[81] = currencies.Currency(5, 1)
+        with self.assertRaises(ValueError):
+            self.wallet.receive(self.world, 0x023E, ByteReader(b"\x01"))
+        self.world.emit.assert_not_called()
+        self.assertEqual(self.wallet.currencies[81].week_earned, 1)
+        self.wallet.receive(self.world, 0x023E, ByteReader(b""))
+        self.assertFalse(self.wallet.received)
+        self.assertEqual(self.wallet.currencies[390], currencies.Currency(None, 0, 100))
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"cleared_ids": [81]})
+
     def test_a_malformed_packet_cannot_partially_replace_state(self):
         self.wallet.receive(self.world, currencies.INITIAL, ByteReader(initial_packet()))
         with self.assertRaises((ValueError, struct.error)):

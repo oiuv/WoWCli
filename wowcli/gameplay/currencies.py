@@ -7,7 +7,8 @@ from wowcli.session import emit_data
 
 
 INITIAL, UPDATE, WEEK_LIMIT = 0x1A8B, 0x129E, 0x0E2A
-REPLIES = {INITIAL, UPDATE, WEEK_LIMIT}
+WEEKLY_RESET = 0x023E
+REPLIES = {INITIAL, UPDATE, WEEK_LIMIT, WEEKLY_RESET}
 SET_FLAGS = 0x03E4
 FLAGS = {"backpack": 0x04, "inactive": 0x08}
 BACKPACK_LIMIT = 3
@@ -92,6 +93,17 @@ class CurrencyWallet:
             for currency_id in rows:
                 self.pending_flags.pop(currency_id, None)
             self.received = True
+        elif opcode == WEEKLY_RESET:
+            if reader.remaining():
+                raise ValueError("unexpected weekly currency reset payload")
+            # The realm resets every weekly counter, including uncapped ones.
+            # A reset says nothing about a pending purchase or a flag change.
+            cleared = []
+            for currency_id, row in self.currencies.items():
+                if row.week_earned:
+                    cleared.append(currency_id)
+                self.currencies[currency_id] = row._replace(week_earned=0)
+            emit_data(world, "currency_week_reset", {"cleared_ids": sorted(cleared)})
         elif opcode == WEEK_LIMIT:
             if reader.remaining() != 8:
                 raise ValueError("unexpected currency limit packet length")
