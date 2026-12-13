@@ -11,6 +11,36 @@ research and enchanting recipes. The list reports skill requirements, current
 bag materials, fixed or variable products, possible recipe discovery, and
 cooldowns observed from the realm. Recipe data comes from the extracted 18414 tables.
 
+## Check a teammate's recipes
+
+```text
+profession-inspect Neryth 129
+profession-inspect @target 129 spell=3275
+profession-inspect @self 129
+```
+
+Use the first form to see a group member's First Aid rank and linked
+recipes. The second checks for Linen Bandage on the selected player.
+You can also supply the GUID of a visible player.
+
+In `profession_inspection`, check for `status=observed` before using
+`rank`, `max_rank` or the filtered `listed` flag. `spell_count` covers
+the whole reply. `spell_ids` applies the optional filter. `recipes`
+adds locally available names, item IDs and material requirements.
+If a recipe table is missing, the result keeps the IDs and reports
+`recipe_data_error`. Only your own `profession-recipes` command
+can report bag counts and cooldowns.
+
+The client uses the link flag in `SkillLine.dbc` and a matching ability
+in `SkillLineAbility.dbc`. The realm can ignore the request when the player
+is offline or lacks the profession. This produces `unconfirmed`.
+A profession such as Mining without link support is rejected locally.
+
+On an isolated build 18414 realm, a group member queried First Aid at
+rank 1/75 and saw Linen Bandage (3275). The result matched across maps.
+A separate Alchemy check returned the same three recipes to the owner
+and teammate. Filtering by 2330 listed Minor Healing Potion.
+
 ## Unlearn a primary profession
 
 Use `professions` to find the skill ID. Run `profession-unlearn 171` to

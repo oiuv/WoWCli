@@ -923,6 +923,28 @@ class ClientCatalog:
             result.append({"spell_id": spell_id, "name": spell["name"] if spell else None})
         return result
 
+    def profession_link(self, skill_id):
+        """Choose an ability belonging to a linkable skill for HandleShowTradeSkill."""
+        skills, _ = self._table("skill")
+        abilities, _ = self._table("skill-abilities")
+        if skills.fields != 9 or abilities.fields != 13:
+            raise ValueError("expected build 18414 SkillLine and SkillLineAbility tables")
+        skill = skills.records.get(skill_id)
+        if not skill or not skills.number(skill, 6):
+            raise ValueError("this skill cannot be linked")
+        name = skills.text(skill, 2)
+        # Any ability on this skill line identifies it to the server. Prefer
+        # the base spell when its localized name matches the profession.
+        spells = sorted({abilities.number(row, 2) for row in abilities.records.values()
+                         if abilities.number(row, 1) == skill_id and abilities.number(row, 2)})
+        if not spells:
+            raise ValueError("no abilities for this skill line")
+        for spell in spells:
+            record = self.lookup("spell", spell)
+            if record and record["name"] == name:
+                return name, spell
+        return name, spells[0]
+
     def profession_recipes(self, skill_id, known_spells):
         abilities, _ = self._table("skill-abilities")
         minimum_ranks = {}

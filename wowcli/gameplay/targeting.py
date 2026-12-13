@@ -8,7 +8,7 @@ from wowcli.session import emit_data
 COMMANDS = {"target", "target-state", "assist", "focus"}
 
 
-def _resolve(world, token):
+def resolve(world, token):
     key = token.casefold()
     if key == "self":
         return world.char_guid
@@ -96,7 +96,7 @@ def _focus(world, field, args):
         world.unit_focus_guid = None
         status = "cleared"
     else:
-        guid = _resolve(world, args[0])
+        guid = resolve(world, args[0])
         if guid is None:
             status = "unknown_target"
         elif guid not in world.play.objs:
@@ -118,11 +118,11 @@ def execute(world, field, command, args):
     if len(args) > 1 or (command == "target" and not args):
         raise ValueError("usage: target NAME_OR_GUID|self|clear | target-state [NAME_OR_GUID] | assist [NAME_OR_GUID]")
     if command == "target-state":
-        source = _resolve(world, args[0]) if args else world.char_guid
+        source = resolve(world, args[0]) if args else world.char_guid
         emit_data(world, "target_state", _snapshot(world, field, source))
         return
     if command == "assist":
-        source = _resolve(world, args[0]) if args else _selection(world, field, world.char_guid)
+        source = resolve(world, args[0]) if args else _selection(world, field, world.char_guid)
         view = _snapshot(world, field, source)
         if view["status"] != "observed":
             result = {"status": view["status"], "request_sent": False, "requested_guid": None}
@@ -130,7 +130,7 @@ def execute(world, field, command, args):
             result = _select(world, field, int(view["target"]["guid"]))
         result["source_guid"] = view["source_guid"]
     else:
-        guid = 0 if args[0].casefold() in ("clear", "0") else _resolve(world, args[0])
+        guid = 0 if args[0].casefold() in ("clear", "0") else resolve(world, args[0])
         result = _select(world, field, guid)
     current = _selection(world, field, world.char_guid)
     emit_data(world, "target_result", dict(result, command=command, target=_describe(world, field, current)))

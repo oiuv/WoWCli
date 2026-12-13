@@ -56,6 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
+from wowcli.gameplay import profession_inspection
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1236,6 +1237,7 @@ class WorldClient:
         self.quest_progress = quest_progress.QuestProgress(self.client_catalog)
         self.escort = None
         self.quest_sharing = quest_sharing.QuestSharing()
+        self.profession_inspection = profession_inspection.ProfessionInspection()
         self.quest_choice = quest_choice.QuestChoice()
         self.reputation = reputation.Reputation()
         self.currency_wallet = currencies.CurrencyWallet()
@@ -1626,6 +1628,11 @@ class WorldClient:
                 self.quest_progress.receive(op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest progress decode failed for 0x%04X: %s" % (op, exc))
+        elif op == profession_inspection.RESPONSE:
+            try:
+                self.profession_inspection.receive(ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("profession inspection decode failed: %s" % exc)
         elif op == quest_choice.DISPLAY:
             try:
                 self.quest_choice.receive(self, ByteReader(body))
@@ -4357,6 +4364,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in archaeology.COMMANDS:
         w.archaeology.execute(w, BitWriter, UF_OBJECT_END, UF_PLAYER_RESEARCHING, UF_PLAYER_COINAGE, verb, rest)
+        return
+    if verb in profession_inspection.COMMANDS:
+        w.profession_inspection.execute(w, rest)
         return
     if verb in professions.COMMANDS:
         professions.execute(w, UF_PLAYER_SKILLS, verb, rest)

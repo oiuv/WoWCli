@@ -27,6 +27,7 @@ COMMAND_HELP = {
                   "talent-unlearn TALENT_ID [confirm=1]", "glyphs", "glyph-learn ITEM_ID",
                   "glyph-apply SPELL_ID [SLOT]", "glyph-clear SLOT [confirm=1]", "professions", "profession-unlearn SKILL_ID [confirm=1]",
                   "profession-specializations [SKILL_ID]", "profession-spec-unlearn SPELL_ID [confirm=1]",
+                  "profession-inspect NAME_OR_GUID SKILL_ID [spell=RECIPE_ID]",
                   "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]",
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]",
                   "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",
