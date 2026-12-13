@@ -22,6 +22,16 @@ class GuideSearchTests(unittest.TestCase):
         self.assertEqual(page.splitlines()[first["line"] - 1], "## Dalaran well")
         self.assertTrue(any(s["anchor"] == "dalaran-well" for s in self.ask("5273")["sections"]))
 
+    def test_boss_search_opens_the_mechanic_instead_of_the_link_table(self):
+        for query, guide in (("Tortos shell kicks", "raid-bosses"),
+                             ("Echo of Baine", "dungeon-bosses"),
+                             ("Spirit Kings party rescues", "mogushan-vaults"),
+                             ("Garalon's Pheromones", "heart-of-fear")):
+            with self.subTest(query=query):
+                row, = self.ask(query, "show=1")["sections"]
+                self.assertEqual(row["guide"], f"docs/instances/{guide}.md")
+                self.assertIn("```text", row["markdown"])
+
     def test_travel_topics_open_the_full_route_and_keep_links_out_of_excerpts(self):
         for title, guide in (("Molten Core window", "instances/raid-travel"),
                              ("Raigonn artillery", "instances/dungeon-travel"),

@@ -552,13 +552,13 @@ unattuned character was in combat when the realm refused logout.
 
 ## Ruby Sanctum
 
-Use [Halion's Twilight Portals](combat-state.md#halion-in-the-ruby-sanctum)
+Use [Halion's Twilight Portals](instances/raid-bosses.md#halion-in-the-ruby-sanctum)
 to change realms during the encounter. Check the available direction with
 `halion status`.
 
 ## Sunwell Plateau
 
-Kalecgos's [Spectral Rifts](combat-state.md#kalecgoss-spectral-rift)
+Kalecgos's [Spectral Rifts](instances/raid-bosses.md#kalecgoss-spectral-rift)
 appear temporarily during combat. Use `kalecgos status` and
 `kalecgos enter` in the arena.
 

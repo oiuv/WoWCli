@@ -24,17 +24,17 @@ For other modes see [scenarios](../scenarios.md), [Proving Grounds](../scenarios
 | Instance | Routes and encounters |
 | --- | --- |
 | Gate of the Setting Sun | [Signal fire](dungeon-travel.md#gate-of-the-setting-sun-signal) · [Wall and ropes](dungeon-travel.md#gate-of-the-setting-sun-wall-routes) · [Raigonn artillery](dungeon-travel.md#raigonn-artillery) |
-| Siege of Niuzao Temple | [Commander Vo'jak](../combat-state.md#commander-vojaks-defense) · [General Pa'valak](../combat-state.md#general-pavalaks-siege-explosives) |
-| Mogu'shan Vaults | [Feng](../combat-state.md#feng-the-accurseds-spirit-crystals) · [Gara'jal](../combat-state.md#garajals-spirit-realm) · [Spirit Kings](../combat-state.md#spirit-kings-party-rescues) · [Elegon](../combat-state.md#elegons-platform-and-energy-lanes) · [Will of the Emperor](../combat-state.md#will-of-the-emperors-devastating-combo) |
-| Heart of Fear | [Ta'yak](../combat-state.md#blade-lord-tayaks-spread-shared-strike-and-storm) · [Garalon](../combat-state.md#garalons-pheromones-and-legs) · [Mel'jarak](../combat-state.md#wind-lord-meljaraks-spears-prisons-and-resin) · [Un'sok](../combat-state.md#amber-shaper-unsoks-mutated-construct) · [Shek'zeer](../combat-state.md#grand-empress-shekzeers-fields-and-resin-traps) |
-| Throne of Thunder | [Tortos](../combat-state.md#tortos-shell-kicks) · [Ji-Kun flight](raid-travel.md#ji-kun-feather-flight) · [Chamber exit](raid-travel.md#throne-of-thunder-ji-kun-chamber-exit) |
-| Siege of Orgrimmar | [Immerseus](../combat-state.md#immerseuss-split-phase) · [Return portal](raid-travel.md#siege-of-orgrimmar) |
+| Siege of Niuzao Temple | [Commander Vo'jak](dungeon-bosses.md#commander-vojaks-defense) · [General Pa'valak](dungeon-bosses.md#general-pavalaks-siege-explosives) |
+| Mogu'shan Vaults | [Feng](mogushan-vaults.md#feng-the-accurseds-spirit-crystals) · [Gara'jal](mogushan-vaults.md#garajals-spirit-realm) · [Spirit Kings](mogushan-vaults.md#spirit-kings-party-rescues) · [Elegon](mogushan-vaults.md#elegons-platform-and-energy-lanes) · [Will of the Emperor](mogushan-vaults.md#will-of-the-emperors-devastating-combo) |
+| Heart of Fear | [Ta'yak](heart-of-fear.md#blade-lord-tayaks-spread-shared-strike-and-storm) · [Garalon](heart-of-fear.md#garalons-pheromones-and-legs) · [Mel'jarak](heart-of-fear.md#wind-lord-meljaraks-spears-prisons-and-resin) · [Un'sok](heart-of-fear.md#amber-shaper-unsoks-mutated-construct) · [Shek'zeer](heart-of-fear.md#grand-empress-shekzeers-fields-and-resin-traps) |
+| Throne of Thunder | [Tortos](raid-bosses.md#tortos-shell-kicks) · [Ji-Kun flight](raid-travel.md#ji-kun-feather-flight) · [Chamber exit](raid-travel.md#throne-of-thunder-ji-kun-chamber-exit) |
+| Siege of Orgrimmar | [Immerseus](raid-bosses.md#immerseuss-split-phase) · [Return portal](raid-travel.md#siege-of-orgrimmar) |
 
 ## Cataclysm
 
 | Instance | Routes and encounters |
 | --- | --- |
-| End Time | [Checkpoints](dungeon-travel.md#end-time-checkpoints) · [Echo of Baine](../combat-state.md#echo-of-baines-totems) · [Murozond](../combat-state.md#murozonds-hourglass-of-time) |
+| End Time | [Checkpoints](dungeon-travel.md#end-time-checkpoints) · [Echo of Baine](dungeon-bosses.md#echo-of-baines-totems) · [Murozond](dungeon-bosses.md#murozonds-hourglass-of-time) |
 | Halls of Origination | [Transit devices](dungeon-travel.md#halls-of-origination-transit-devices) |
 | The Stonecore | [Teleporters](dungeon-travel.md#the-stonecore-teleporters) |
 | Throne of the Tides | [Teleporters](dungeon-travel.md#throne-of-the-tides-teleporters) |
@@ -54,7 +54,7 @@ For other modes see [scenarios](../scenarios.md), [Proving Grounds](../scenarios
 | Naxxramas | [Wing portals and orbs](raid-travel.md#naxxramas-return-portals-and-orbs) |
 | Ulduar | [Checkpoints](raid-travel.md#ulduar-checkpoints) |
 | Icecrown Citadel | [Checkpoints](raid-travel.md#icecrown-citadel-checkpoints) · [Spire passage](raid-travel.md#icecrown-citadel-spire-passage) · [The Frozen Throne](raid-travel.md#the-frozen-throne) |
-| The Ruby Sanctum | [Halion and the Twilight Realm](../combat-state.md#halion-in-the-ruby-sanctum) |
+| The Ruby Sanctum | [Halion and the Twilight Realm](raid-bosses.md#halion-in-the-ruby-sanctum) |
 
 ## Classic and The Burning Crusade
 
@@ -66,4 +66,4 @@ For other modes see [scenarios](../scenarios.md), [Proving Grounds](../scenarios
 | Blackwing Lair | [Orb of Command](../travel.md#blackwing-lair) |
 | Karazhan | [Library shortcut](raid-travel.md#karazhan-shortcut-to-the-guardians-library) · [Chess](../dungeon-finder.md#karazhan-chess) |
 | Black Temple | [Checkpoint](raid-travel.md#black-temple-checkpoint) |
-| Sunwell Plateau | [Kalecgos and the Spectral Rift](../combat-state.md#kalecgoss-spectral-rift) |
+| Sunwell Plateau | [Kalecgos and the Spectral Rift](raid-bosses.md#kalecgoss-spectral-rift) |

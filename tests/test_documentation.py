@@ -42,13 +42,15 @@ def _anchors(lines):
 
 
 class DocumentationTests(unittest.TestCase):
-    def test_moved_travel_links_preserve_the_original_fragment(self):
-        page = INDEX.parent / "travel.md"
-        routes = re.findall(r'<a name="([\w-]+)"></a>\[[^\]]+\]\(([^)]+)\)', "\n".join(_prose(page)))
-        self.assertGreaterEqual(len(routes), 59)
-        for old, link in routes:
-            with self.subTest(old=old):
-                self.assertEqual(urlsplit(link).fragment, old)
+    def test_moved_sections_preserve_the_original_fragment(self):
+        for filename, count in (("travel.md", 59), ("combat-state.md", 18)):
+            page = INDEX.parent / filename
+            prose = "\n".join(_prose(page))
+            routes = re.findall(r'<a name="([\w-]+)"></a>\[[^\]]+\]\(([^)]+)\)', prose)
+            self.assertGreaterEqual(len({old for old, _ in routes}), count, filename)
+            for old, link in routes:
+                with self.subTest(page=filename, old=old):
+                    self.assertEqual(urlsplit(link).fragment, old)
 
     def test_local_links_anchors_and_guide_index(self):
         guides = set(INDEX.parent.rglob("*.md"))

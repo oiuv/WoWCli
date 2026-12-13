@@ -72,6 +72,18 @@ class CommandHelpTests(unittest.TestCase):
             self.assertEqual(self.ask(verb)["guides"], ["docs/instances/dungeon-travel.md"])
         self.assertEqual(self.ask("jikun-wings")["guides"], ["docs/instances/raid-travel.md"])
 
+    def test_boss_commands_open_their_encounter_guides(self):
+        bosses = {
+            "dungeon-bosses": "vojak pavalak baine murozond",
+            "mogushan-vaults": "feng garajal spirit-kings elegon emperor",
+            "heart-of-fear": "tayak garalon meljarak unsok shekzeer",
+            "raid-bosses": "tortos immerseus halion kalecgos",
+        }
+        for guide, verbs in bosses.items():
+            for verb in verbs.split():
+                with self.subTest(verb=verb):
+                    self.assertEqual(self.ask(verb)["guides"], [f"docs/instances/{guide}.md"])
+
     def test_all_command_guides_mention_the_verb(self):
         root = Path(__file__).resolve().parents[1]
         words = {}
