@@ -42,7 +42,8 @@ class InterruptTests(unittest.TestCase):
         catalog = ClientCatalog()
         catalog.tables["spell-effects"] = ClientTable(data), "mock"
         self.assertEqual(catalog.direct_interrupt_spells, {6552})
-        self.assertEqual(self.read("interrupts")["spells"], [{"spell_id": 6552, "name": "Pummel", "cooldown": None}])
+        self.assertEqual(self.read("interrupts")["spells"], [
+            {"spell_id": 6552, "name": "Pummel", "cooldown": None, "estimated_cooldown": None}])
         self.world.play.spellbook_seen = False
         with self.assertRaisesRegex(ValueError, "spellbook"):
             self.read("interrupts")

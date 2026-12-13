@@ -1938,6 +1938,7 @@ class WorldClient:
                 if self.casts.pending is not None:
                     log("spell result decode failed: %s" % exc)
             else:
+                self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
                 if self.play.cast_control.observe_success(self.char_guid, reply):
                     finish_cast(self.play, reply["spell_id"], time.time())
                 if watches_cast:

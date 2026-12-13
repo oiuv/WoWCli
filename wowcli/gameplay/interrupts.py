@@ -48,7 +48,10 @@ def _describe(world, ability):
         spell = world.client_catalog.lookup("spell", ability)
     except (OSError, ValueError, struct.error):
         spell = None
-    return {"spell_id": ability, "name": spell["name"] if spell else None, "cooldown": _cooldown(world, ability)}
+    timers = world.play.combat.cooldown_snapshot(world.char_guid, spell_id=ability)
+    return {"spell_id": ability, "name": spell["name"] if spell else None,
+            "cooldown": next(iter(timers["observed"]), None),
+            "estimated_cooldown": next(iter(timers["estimated_spells"]), None)}
 
 
 class Interrupts:

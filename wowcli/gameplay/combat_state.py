@@ -197,6 +197,7 @@ class CombatState:
         self.cooldowns = {}
         self.history = {}
         self.item_estimates = {}
+        self.spell_estimates = {}
         self.last_cast_failure = None
         self.global_cooldowns = {}
         self.category_modifiers = None
@@ -209,6 +210,7 @@ class CombatState:
         self.cooldowns.pop(guid, None)
         self.history.pop(guid, None)
         self.item_estimates.pop(guid, None)
+        self.spell_estimates.pop(guid, None)
         self.global_cooldowns.pop(guid, None)
 
     def receive_history(self, guid, reader):
@@ -220,6 +222,26 @@ class CombatState:
         }
         self.cooldowns.pop(guid, None)
         self.item_estimates.pop(guid, None)
+        self.spell_estimates.pop(guid, None)
+
+    def observe_spell_cast(self, guid, cast, catalog):
+        """Estimate ordinary spell recovery from the player's own release packet."""
+        if (cast["caster_guid"] != str(guid) or cast.get("cast_source_guid") != str(guid)
+                or not cast["cast_sequence"] or cast["flags"] & 1):
+            return
+        spell = cast["spell_id"]
+        try:
+            if catalog.spell_charge_category(spell):
+                return
+            spell_ms = catalog.spell_recovery_ms(spell) or 0
+            category, category_ms = catalog.spell_category_recovery(spell) or (0, 0)
+        except (OSError, ValueError, struct.error):
+            return
+        if not (spell_ms or category_ms) or self.blocking_cooldown(guid, spell_id=spell):
+            return
+        now = time.monotonic()
+        self.spell_estimates.setdefault(guid, {})[spell] = Cooldown(
+            0, category, now + spell_ms / 1000, now + category_ms / 1000)
 
     def observe_item_cast(self, guid, item_id, spell_id, catalog):
         try:
@@ -237,9 +259,22 @@ class CombatState:
         self.cooldowns.get(guid, {}).pop(spell, None)
         self.history.get(guid, {}).pop(spell, None)
         self.item_estimates.get(guid, {}).pop(spell, None)
+        self.spell_estimates.get(guid, {}).pop(spell, None)
 
     def _modify_cooldown(self, guid, spell, delta):
         now = time.monotonic()
+        estimates = self.spell_estimates.get(guid, {})
+        estimate = estimates.get(spell)
+        if estimate:
+            direct, shared = estimate.spell_end, estimate.category_end
+            if direct > now:
+                direct += delta / 1000
+            if shared > now:
+                shared += delta / 1000
+            if max(direct, shared) > now:
+                estimates[spell] = estimate._replace(spell_end=direct, category_end=shared)
+            else:
+                del estimates[spell]
         history = self.history.get(guid, {})
         entry = history.get(spell)
         explicit = self.cooldowns.get(guid, {})
@@ -309,6 +344,7 @@ class CombatState:
             return active
 
         return {"history_received": guid in self.history, "observed": rows(history),
+                "estimated_spells": rows(self.spell_estimates.get(guid, {})),
                 "estimated_items": rows(self.item_estimates.get(guid, {}))}
 
     def blocking_cooldown(self, guid, **filters):
@@ -379,6 +415,7 @@ class CombatState:
                     if delay > 0:
                         end = now + delay / 1000
                         observed[spell] = end
+                        self.spell_estimates.get(guid, {}).pop(spell, None)
                         history = self.history.get(guid, {})
                         if spell in history:
                             history[spell] = history[spell]._replace(spell_end=end, on_hold=False)

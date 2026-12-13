@@ -379,6 +379,7 @@ interrupt 6552 @focus if-spell=19750 wait=4
 `interrupts` lists learned spells with a direct interrupt effect in the
 base rows of build 18414 `SpellEffect.dbc`. Scripted and indirect interrupts
 may be absent. A null `cooldown` means no blocking timer was reported.
+See `estimated_cooldown` for the separate local estimate.
 The realm can still reject the ability.
 
 Choose a spell from this list and a visible caster. Use a GUID, a teammate's
@@ -1104,6 +1105,20 @@ Use `cooldowns` to see active cooldowns for the current character. Use
 `observed` includes the spell and shared category timers, in milliseconds,
 along with the item ID when reported. The `on_hold` field identifies a
 cooldown that is waiting for a server event.
+
+After your character releases a spell, `estimated_spells` shows the
+individual and category timers for that spell from the extracted tables.
+For example, `cooldowns spell=6552` tracks Pummel through category 88.
+These estimates skip charge-based abilities, item casts and triggered
+spells with no sequence. Look up [spell charges](#check-skill-charges)
+separately. A talent, aura or encounter rule can change the true duration.
+An estimate alone never blocks a request. Explicit timer updates, clears
+and login history take priority.
+
+On an isolated 18414 realm, Pummel's estimated category timer counted
+down from a 15-second base and expired. Divine Shield (642) first showed
+a 300-second individual estimate. After relogging the server supplied
+the remaining time and an early recast returned `cooldown`.
 
 After a confirmed item cast, `estimated_items` tracks the base duration
 from the extracted client data. `use-item-confirm` may include that estimate
