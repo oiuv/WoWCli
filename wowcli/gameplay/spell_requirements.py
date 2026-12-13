@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import location
+from wowcli.gameplay import control, location
 
 
 _STATES = {
@@ -44,6 +44,45 @@ def _observed(combat, obj, kind, key):
     if _active(combat.auras.get(obj.guid, {}), key):
         return True
     return False if obj.guid in combat.complete_auras else None
+
+
+def control_requirements(world, spell):
+    """Estimate CheckCasterAuras from the caster flags and build 18414 tables."""
+    try:
+        limits = world.client_catalog.spell_control_limits(spell)
+    except (OSError, ValueError, struct.error):
+        return {"status": "unavailable"}
+    mask = limits.prevention
+    usable = [name for name, allowed in (("stunned", limits.usable_stunned),
+                                         ("confused", limits.usable_confused),
+                                         ("fleeing", limits.usable_feared)) if allowed]
+    result = {"prevention_mask": mask, "usable_while": usable,
+              "sensitive_to": [name for bit, name in ((1, "silence"), (2, "pacify"), (4, "polymorph"))
+                               if mask & bit],
+              "ignores_control": limits.ignores_control, "dispel_on_immunity": limits.dispel_on_immunity}
+    player = world.play.me()
+    if player is None:
+        return dict(result, status="unknown")
+    flags = player.unit_flags
+    active = [name for flag, name in control.CASTER_FLAGS if flags & flag]
+    # Some transformations also confuse. Only a matching aura proves polymorph.
+    slots = world.play.combat.auras.get(world.char_guid, {})
+    if any(effect.get("mechanic") == "polymorph" for _, aura in slots.values()
+           for effect in aura.get("control_effects", ())):
+        active.append("polymorph")
+    result["active"] = active
+    if limits.ignores_control:
+        return dict(result, status="met")
+    reasons = (("silenced", mask & 1), ("pacified", mask & 2), ("polymorph", mask & 4),
+               ("stunned", not limits.usable_stunned), ("confused", not limits.usable_confused),
+               ("fleeing", not limits.usable_feared))
+    reason = next((name for name, blocks in reasons if blocks and name in active), None)
+    if reason:
+        # Immunity-granting spells can remove a control aura during this check.
+        uncertain = limits.dispel_on_immunity or spell in (8143, 108482)
+        return dict(result, status="unknown" if uncertain else "unmet",
+                    reason="PREVENTED_BY_MECHANIC" if reason == "polymorph" else reason.upper())
+    return dict(result, status="met")
 
 
 def area_requirements(world, spell):

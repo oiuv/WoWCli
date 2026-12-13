@@ -7,6 +7,14 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data, recent_events
 
 
+UNIT_FLAG_SILENCED = 0x2000
+UNIT_FLAG_PACIFIED = 0x20000
+UNIT_FLAG_STUNNED = 0x40000
+UNIT_FLAG_CONFUSED = 0x400000
+UNIT_FLAG_FLEEING = 0x800000
+CASTER_FLAGS = ((UNIT_FLAG_SILENCED, "silenced"), (UNIT_FLAG_PACIFIED, "pacified"),
+                (UNIT_FLAG_STUNNED, "stunned"), (UNIT_FLAG_CONFUSED, "confused"), (UNIT_FLAG_FLEEING, "fleeing"))
+
 AURA, ADD, REMOVE = 0x049A, 0x0C13, 0x1E13
 CLIENT_CONTROL, ACTIVE_MOVER = 0x1043, 0x0C6D
 OPCODES = (AURA, ADD, REMOVE, ACTIVE_MOVER)

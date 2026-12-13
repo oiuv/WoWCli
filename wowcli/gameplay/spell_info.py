@@ -5,7 +5,7 @@ import struct
 
 from wowcli.gameplay import spell_supplies, targeting
 from wowcli.gameplay.spell_overrides import spell_override
-from wowcli.gameplay.spell_requirements import (area_requirements, aura_requirements,
+from wowcli.gameplay.spell_requirements import (area_requirements, aura_requirements, control_requirements,
                                                facing_requirements, form_requirements)
 from wowcli.session import emit_data
 
@@ -50,6 +50,17 @@ def target_range(world, spell, target, limits):
     return result
 
 
+def _requirements(world, spell, target):
+    return {
+        "equipment": world.play.spell_equipment(spell),
+        "item_requirements": spell_supplies.requirements(world, spell),
+        "area_requirements": area_requirements(world, spell),
+        "form_requirements": form_requirements(world, spell),
+        "aura_requirements": aura_requirements(world, spell, target),
+        "control_requirements": control_requirements(world, spell),
+    }
+
+
 def execute(world, args, unit_start):
     if not 1 <= len(args) <= 2 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
         raise ValueError("usage: spell-info SPELL_ID [NAME_OR_GUID]")
@@ -64,13 +75,10 @@ def execute(world, args, unit_start):
     if data is None:
         emit_data(world, "spell_info", dict(result, status="not_found"))
         return
-    result.update(data, status="found", equipment=play.spell_equipment(spell))
+    result.update(data, status="found")
     result["schools"] = [name for bit, name in enumerate(SCHOOLS) if data["school_mask"] & (1 << bit)]
     target = targeting.visible_unit(world, args[1]) if len(args) == 2 else None
-    result["item_requirements"] = spell_supplies.requirements(world, spell)
-    result["area_requirements"] = area_requirements(world, spell)
-    result["form_requirements"] = form_requirements(world, spell)
-    result["aura_requirements"] = aura_requirements(world, spell, target)
+    result.update(_requirements(world, spell, target))
     if target is not None:
         result["target"] = target_range(world, spell, target, data["range"])
     if result["known"]:
@@ -84,11 +92,7 @@ def execute(world, args, unit_start):
             except (OSError, ValueError, struct.error):
                 description = None
             override["name"] = description["name"] if description else None
-            override["equipment"] = play.spell_equipment(replacement)
-            override["item_requirements"] = spell_supplies.requirements(world, replacement)
-            override["area_requirements"] = area_requirements(world, replacement)
-            override["form_requirements"] = form_requirements(world, replacement)
-            override["aura_requirements"] = aura_requirements(world, replacement, target)
+            override.update(_requirements(world, replacement, target))
             if description:
                 for key in ("passive", "base_cast_ms", "base_duration_ms", "range"):
                     override[key] = description[key]

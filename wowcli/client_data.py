@@ -176,6 +176,15 @@ class ClientTable:
         return self.data[start:end].decode("utf-8", errors="replace")
 
 
+class SpellControlLimits(NamedTuple):
+    prevention: int
+    usable_stunned: bool
+    usable_confused: bool
+    usable_feared: bool
+    ignores_control: bool
+    dispel_on_immunity: bool
+
+
 class SpellFormLimits(NamedTuple):
     allowed: int
     excluded: int
@@ -1375,7 +1384,7 @@ class ClientCatalog:
                 return False, 138106
         return needs_facing, None
 
-    def spell_form_limits(self, spell_id):
+    def _spell_flags(self, spell_id):
         spells, _ = self._table("spell")
         misc, _ = self._table("spell-misc")
         row = spells.records.get(spell_id)
@@ -1384,6 +1393,27 @@ class ClientCatalog:
         flags = misc.records.get(spells.number(row, 24))
         if flags is None:
             raise ValueError("missing SpellMisc row")
+        return spells, row, misc, flags
+
+    def spell_control_limits(self, spell_id):
+        spells, row, misc, flags = self._spell_flags(spell_id)
+        category = spells.number(row, 13)
+        prevention = 0
+        if category:
+            categories, _ = self._table("spell-categories")
+            entry = categories.records.get(category)
+            if categories.fields != 10 or entry is None:
+                raise ValueError("missing build 18414 SpellCategories row")
+            prevention = categories.number(entry, 7)
+        attr5 = misc.number(flags, 8)
+        return SpellControlLimits(
+            prevention, bool(attr5 & 8 or misc.number(flags, 14) & 0x04000000),
+            bool(attr5 & 0x40000), bool(attr5 & 0x20000),
+            bool(misc.number(flags, 9) & 4 and attr5 & 0x60008), bool(misc.number(flags, 4) & 0x8000),
+        )
+
+    def spell_form_limits(self, spell_id):
+        spells, row, misc, flags = self._spell_flags(spell_id)
         key = spells.number(row, 20)
         allowed = excluded = 0
         if key:

@@ -63,6 +63,49 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(self.read()["target"]["status"], "unknown")
         self.world.send_packet.assert_not_called()
 
+    def control_data(self, mask, **attributes):
+        self.data["spell"] = table(25, {0: 19750, 1: 1, 13: 45, 24: 101}, b"\0Heal\0"), "Spell.dbc"
+        self.data["spell-categories"] = table(10, {0: 45, 1: 19750, 7: mask}), "SpellCategories.dbc"
+        flags = {int(k.removeprefix("attr")) + 3: v for k, v in attributes.items()}
+        self.data["spell-misc"] = table(26, {0: 101, **flags}), "SpellMisc.dbc"
+
+    def test_control_prevention_is_per_spell_and_prefers_silence_over_pacify(self):
+        w = self.world
+        w.play.me().fields[cli.UF_UNIT_FLAGS] = 0x22000
+        for mask, expected in ((1, "SILENCED"), (2, "PACIFIED"), (3, "SILENCED"), (0, None)):
+            self.control_data(mask)
+            row = self.read()["control_requirements"]
+            self.assertEqual(row["status"], "unmet" if expected else "met")
+            self.assertEqual(row.get("reason"), expected)
+            self.assertEqual(row["active"], ["silenced", "pacified"])
+        self.control_data(3, attr1=0x8000)
+        self.assertEqual(self.read()["control_requirements"]["status"], "unknown")
+        self.control_data(3, attr5=0x20000, attr6=4)
+        self.assertEqual(self.read()["control_requirements"]["status"], "met")
+        del self.data["spell-categories"]
+        self.assertEqual(self.read()["control_requirements"]["status"], "unavailable")
+        w.send_packet.assert_not_called()
+
+    def test_control_exceptions_and_polymorph_require_their_own_evidence(self):
+        w = self.world
+        w.play.me().fields[cli.UF_UNIT_FLAGS] = 0xC40000
+        self.control_data(4, attr5=0x60000, attr11=0x04000000)
+        row = self.read()["control_requirements"]
+        self.assertEqual(row["usable_while"], ["stunned", "confused", "fleeing"])
+        self.assertEqual(row["status"], "met")
+        w.play.combat.auras[w.char_guid] = {
+            1: (0, {"spell_id": 118, "effect_mask": 1, "control_effects": [{"mechanic": "polymorph"}]})}
+        row = self.read()["control_requirements"]
+        self.assertEqual(row["active"][-1], "polymorph")
+        self.assertEqual(row["reason"], "PREVENTED_BY_MECHANIC")
+        self.control_data(0, attr5=8)
+        self.assertEqual(self.read()["control_requirements"]["reason"], "CONFUSED")
+        w.play.me().fields[cli.UF_UNIT_FLAGS] = 0x800000
+        self.assertEqual(self.read()["control_requirements"]["reason"], "FLEEING")
+        w.play.me().fields[cli.UF_UNIT_FLAGS] = 0x40000
+        self.control_data(0)
+        self.assertEqual(self.read()["control_requirements"]["reason"], "STUNNED")
+
     def test_override_has_its_own_cast_time_and_target_range(self):
         base = self.world.client_catalog.spell_details(19750)
         replacement = dict(base, name="Fast Heal", base_cast_ms=0, range=None)
@@ -72,6 +115,7 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["base_cast_ms"], 1500)
         self.assertEqual(row["override"]["base_cast_ms"], 0)
         self.assertEqual(row["override"]["aura_requirements"]["status"], "unavailable")
+        self.assertEqual(row["override"]["control_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["area_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["item_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["target"]["status"], "unknown")

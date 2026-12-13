@@ -163,6 +163,43 @@ anvils, six fires and one forge. At 29.455 yards Smelt Copper reported
 the same forge was 4.614 yards away, inside its 10-yard radius.
 `craft 2657` added one Copper Bar (2840) to the bags.
 
+## Check control effects before casting
+
+```text
+control-state limit=0
+spell-info 6673
+spell-info 6552
+spell-info 59752
+```
+
+Read `control_requirements` for the requested spell and, when present,
+`override.control_requirements` for its replacement. `active` shows the
+caster's observed flags and any Polymorph identified from an aura.
+`sensitive_to` decodes the spell's `prevention_mask`. A spell can be
+sensitive to silence, pacification, Polymorph or a combination. Check
+`usable_while` for exceptions during stun, confusion or fear.
+
+| Status | Interpretation |
+| --- | --- |
+| `met` | The observed control checks pass. Also check resources, cooldowns and other requirements. |
+| `unmet` | A control effect is expected to prevent the cast. Read `reason`. |
+| `unknown` | The character state is missing or immunity may remove the effect. |
+| `unavailable` | The necessary client data could not be read. |
+
+The fields use build 18414 Spell, SpellMisc and SpellCategories data.
+`ignores_control` indicates a spell exception. `dispel_on_immunity`
+indicates that granting immunity can remove an aura. The realm can
+apply additional rules for the underlying aura. Use `cast-confirm`
+to verify an actual attempt. An [active mover](auras.md#wait-for-movement-control)
+can still be silenced.
+
+On an isolated realm, Silence (15487) prevented Battle Shout (6673)
+until the effect ended. With Hand of Protection (1022), the realm
+rejected Recklessness (1719) with `PACIFIED`. Hammer of Justice (853),
+Fear (5782) and Polymorph (118) blocked the same spell with `STUNNED`,
+`FLEEING` and `CONFUSED` respectively. Every Man for Himself (59752)
+passed the control check during Fear and restored movement early.
+
 ## Check aura requirements
 
 Use `spell-info 111240 @target` to check Dispatch. Read

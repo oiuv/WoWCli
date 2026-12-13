@@ -5,15 +5,13 @@ import struct
 import time
 
 from wowcli.gameplay import targeting
+from wowcli.gameplay.control import UNIT_FLAG_CONFUSED, UNIT_FLAG_FLEEING, UNIT_FLAG_STUNNED
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.gameplay.spell_requirements import state_override
 
 
 MELEE_RANGE = 4.5
 SPELL_RANGE = 29.0
-UNIT_FLAG_STUNNED = 0x40000
-UNIT_FLAG_CONFUSED = 0x400000
-UNIT_FLAG_FLEEING = 0x800000
 
 
 # A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
