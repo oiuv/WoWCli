@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader, PlayState
-from wowcli.gameplay import quest_sharing
+from wowcli.gameplay import quest_dialog, quest_sharing
 
 
 class QuestSharingTests(unittest.TestCase):
@@ -35,8 +35,16 @@ class QuestSharingTests(unittest.TestCase):
         bits.bits(1, 20)
         bits.bits(0, 12)
         wire = struct.pack("<71I", *header) + bits.flush() + b"\x10Test" + bytes(13 + 8) + b"\x21"
-        invite = quest_sharing.decode_invitation(ByteReader(wire))
-        self.assertEqual(invite, {"quest": 333, "title": "Test", "sender_guid": "17", "giver_guid": "8192"})
+        sharing = quest_sharing.QuestSharing()
+        world = SimpleNamespace(char_guid=8192, quest_sharing=sharing, party=SimpleNamespace(group=None), emit=Mock())
+        play = SimpleNamespace(w=world, quest_details=None)
+        quest_dialog.receive(play, ByteReader(wire))
+        self.assertIsNone(play.quest_details)
+        invite = sharing.invitation
+        self.assertEqual((invite["quest"], invite["title"], invite["sender_guid"], invite["giver_guid"]),
+                         (333, "Test", "17", "8192"))
+        world.emit.assert_called_once()
+        self.assertEqual(world.emit.call_args.args, ("quest_share_invitation",))
 
     def test_automatic_party_invitation_uses_quest_confirmation_and_log(self):
         title = "Caravan \u5546\u961f".encode()

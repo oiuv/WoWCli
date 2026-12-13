@@ -62,7 +62,8 @@ def _accept_from_item(world, item, quest):
         return play.quest_invalid is not None or play.quest_status(quest) in quest_acceptance.IN_LOG
 
     def offered():
-        return play.quest_details == quest or (play.request_items and play.request_items["quest"] == quest)
+        return (quest_acceptance.matches(play.quest_details, item[2], quest)
+                or quest_acceptance.matches(play.request_items, item[2], quest))
 
     play.quest_invalid = play.quest_details = play.request_items = None
     stage = "query"

@@ -19,6 +19,10 @@ Marshal McBride showed `quest_request_items` before the six worgs and
 Lions for Lambs (28774). A rider hovering next to Patch also saw
 `can_complete=false` for Off The Wall (28591).
 
+Use [`quest-dialog`](gameplay/quest-dialog.md) to select a quest at
+a giver and read the actual window. The realm can auto-accept a quest
+during selection.
+
 Use `quest-info QUEST_ID` to read the quest text, objective IDs and current counts, and
 rewards. NPC and world object names come from server template replies. Item objective names
 come from local `Item-sparse.db2` when it is available. `creature-info ENTRY` and

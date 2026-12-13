@@ -70,7 +70,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
@@ -4563,6 +4563,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in quest_sharing.COMMANDS:
         w.quest_sharing.execute(w, verb, rest)
         return
+    if verb == "quest-dialog":
+        quest_dialog.execute(w, rest)
+        return
     if verb in quest_rewards.COMMANDS:
         quest_rewards.execute(w, verb, rest, UF_PLAYER_COINAGE)
         return
@@ -6993,7 +6996,8 @@ class PlayState:
         self.quest_reward_error = None
         self.quest_completed_pkt = set()
         self.quest_failed = set()
-        self.quest_details = None       # last SMSG_QUESTGIVER_QUEST_DETAILS quest id
+        self.quest_details = None
+        self.quest_window_guid = None
         self.offer = None               # last SMSG_QUESTGIVER_OFFER_REWARD {quest, choices}
         self.request_items = None       # last SMSG_QUESTGIVER_REQUEST_ITEMS {quest, can_complete}
         self.quest_invalid = None
@@ -7622,17 +7626,14 @@ class PlayState:
                 w.unsok_observations.observe_failure(ByteReader(body))
             self.cast_control.receive(w, op, ByteReader(body), channel_field=UF_UNIT_CHANNEL_SPELL)
         elif op == SMSG_QUESTGIVER_QUEST_LIST:
-            self.quest_window_t = time.time()     # a quest-giver answer to a hello (talk on a quest-only NPC)
+            self.quest_window_t = time.time()
+            self.quest_window_guid = str((w.quest_discovery.menu or {}).get("guid"))
         elif op == auto_repeat.CANCEL:
             self.auto_repeat.cancelled(w, ByteReader(body))
         elif op in melee.OPCODES:
             self.melee.receive(w, op, ByteReader(body))
-        elif op == quest_sharing.DETAILS and len(body) >= 92:
-            if self.w.quest_sharing.receive_details(self.w, ByteReader(body)):
-                return
-            self.quest_window_t = time.time()
-            self.quest_details = struct.unpack_from("<I", body, 88)[0]
-            log("[QUEST] id=%d event=details" % self.quest_details)
+        elif op == quest_dialog.DETAILS:
+            quest_dialog.receive(self, ByteReader(body))
         elif op in quest_rewards.REPLIES:
             quest_rewards.receive(self, op, ByteReader(body))
         elif op == SMSG_QUEST_UPDATE_COMPLETE and len(body) >= 4:
@@ -9833,7 +9834,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
         else:
             w.gossip_hello(npc.guid)
         if not ps._wait(lambda: (w.gossip is not None and w.gossip["guid"] == npc.guid)
-                        or getattr(ps, "quest_window_t", 0) >= t_hello, 8.0):
+                        or (getattr(ps, "quest_window_t", 0) >= t_hello and ps.quest_window_guid == str(npc.guid)), 8.0):
             if kv.get("optional", "0") == "1":      # e.g. an event NPC that is busy (no gossip) on a resumed run
                 ps.ok(verb, args, "no-gossip-menu (optional)")
                 return True

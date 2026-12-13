@@ -17,7 +17,7 @@ class QuestFromItemTests(unittest.TestCase):
         self.state = "none"
         self.play = SimpleNamespace(inventory=lambda: self.bags, quest_status=lambda q: self.state, is_dead=lambda: False,
                                     questgiver_query=Mock(), _wait=lambda check, timeout: check(),
-                                    quest_details=QUEST, request_items=None, quest_invalid=(1, 7))
+                                    quest_details={"quest": QUEST, "giver_guid": str(GUID)}, request_items=None, quest_invalid=(1, 7))
         templates = item_templates.ItemTemplates()
         templates.fetch = Mock()
         templates.records[1357] = item_templates.ItemTemplate("Map", (0, 0, 0), 0, 0, start_quest=QUEST)
@@ -45,7 +45,8 @@ class QuestFromItemTests(unittest.TestCase):
             self.assertEqual((quest, guid), (QUEST, GUID))
             self.bags.clear()
             self.state = "incomplete"
-        self.play.questgiver_query.side_effect = lambda guid, quest: setattr(self.play, "quest_details", quest)
+        self.play.questgiver_query.side_effect = lambda guid, quest: setattr(
+            self.play, "quest_details", {"quest": quest, "giver_guid": str(guid)})
         self.world.quest_accept.side_effect = accept
         result = self.send("255 23 accept=26353")
         self.play.questgiver_query.assert_called_once_with(GUID, QUEST)
@@ -64,7 +65,11 @@ class QuestFromItemTests(unittest.TestCase):
 
     def test_stale_details_mismatched_offer_and_rejection_are_not_success(self):
         self.assertEqual(self.send("1357 accept=26353")["status"], "unconfirmed")
-        self.play.questgiver_query.side_effect = lambda *a: setattr(self.play, "quest_details", QUEST + 1)
+        self.play.questgiver_query.side_effect = lambda *a: setattr(
+            self.play, "quest_details", {"quest": QUEST, "giver_guid": str(GUID + 1)})
+        self.assertEqual(self.send("1357 accept=26353")["status"], "unconfirmed")
+        self.play.questgiver_query.side_effect = lambda *a: setattr(
+            self.play, "quest_details", {"quest": QUEST + 1, "giver_guid": str(GUID)})
         self.assertEqual(self.send("1357 accept=26353")["status"], "unconfirmed")
         self.play.questgiver_query.side_effect = lambda *a: setattr(self.play, "quest_invalid", (5, 6))
         result = self.send("1357 accept=26353")
@@ -73,7 +78,7 @@ class QuestFromItemTests(unittest.TestCase):
 
     def test_item_removed_while_waiting_for_offer_cancels_the_accept_packet(self):
         def query(*args):
-            self.play.quest_details = QUEST
+            self.play.quest_details = {"quest": QUEST, "giver_guid": str(GUID)}
             self.bags.clear()
         self.play.questgiver_query.side_effect = query
         self.assertEqual(self.send("1357 accept=26353")["status"], "inventory_changed")

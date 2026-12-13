@@ -6,7 +6,7 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
-DETAILS, PUSH_RESULT = 0x134C, 0x074D
+PUSH_RESULT = 0x074D
 SEND_PUSH_RESULT = 0x1370
 PARTY_INVITE, CONFIRM_ACCEPT = 0x13C7, 0x124B
 COMMANDS = {"quest-share", "quest-share-state", "quest-share-accept", "quest-share-decline"}
@@ -17,57 +17,6 @@ RESULTS = {
     4: "busy", 5: "log_full", 6: "already_has_quest", 7: "already_completed",
     8: "cannot_share_today", 9: "expired", 10: "not_in_party", 11: "ineligible_today",
 }
-
-
-def decode_invitation(reader):
-    # The quest ID is word 22 of the 71-word details header.
-    reader.skip(22 * 4)
-    quest = reader.read_u32()
-    reader.skip(48 * 4)
-    sender, giver = PacketGuid(), PacketGuid()
-    sender.masks(reader, (7,))
-    giver.masks(reader, (1,))
-    turnin_name = reader.read_bits(8)
-    giver.masks(reader, (2,))
-    giver_text = reader.read_bits(10)
-    from_area = reader.read_bit()
-    sender.masks(reader, (2,))
-    title_length, emotes = reader.read_bits(9), reader.read_bits(21)
-    sender.masks(reader, (0,))
-    giver.masks(reader, (6, 5))
-    giver_name = reader.read_bits(8)
-    giver.masks(reader, (3,))
-    sender.masks(reader, (1,))
-    giver.masks(reader, (0,))
-    reader.read_bit()  # startQuestCheat
-    giver.masks(reader, (4,))
-    sender.masks(reader, (3, 5, 4))
-    turnin_text = reader.read_bits(10)
-    auto_launched = reader.read_bit()
-    sender.masks(reader, (6,))
-    giver.masks(reader, (7,))
-    if not any(sender.parts) or from_area or not auto_launched:
-        return None
-    description, learned = reader.read_bits(12), reader.read_bits(22)
-    objectives, log_text = reader.read_bits(20), reader.read_bits(12)
-
-    sender.seqs(reader, (0,))
-    reader.skip(giver_name + turnin_text)
-    title = reader.read_string(title_length).decode("utf-8", errors="replace")
-    giver.seqs(reader, (6,))
-    reader.skip(log_text)
-    sender.seqs(reader, (2,))
-    reader.skip(giver_text + 13 * objectives + turnin_name + description)
-    sender.seqs(reader, (5, 7))
-    giver.seqs(reader, (7, 3, 0))
-    reader.skip(8 * emotes)
-    sender.seqs(reader, (4, 3))
-    giver.seqs(reader, (5, 1, 2))
-    sender.seqs(reader, (1, 6))
-    giver.seqs(reader, (4,))
-    if learned or reader.remaining():
-        raise ValueError("invalid shared quest details length")
-    return {"quest": quest, "title": title, "sender_guid": str(sender.value()), "giver_guid": str(giver.value())}
 
 
 def decode_party_invitation(reader):
@@ -120,11 +69,12 @@ class QuestSharing:
         self.invitation = None
         self.responses = {}
 
-    def receive_details(self, world, reader):
-        invite = decode_invitation(reader)
-        # An explicit party share uses the receiving player's GUID as the nominal giver.
-        if not invite or invite["giver_guid"] != str(world.char_guid):
+    def receive_details(self, world, details):
+        # A manual share uses the receiving player's GUID as the nominal giver.
+        if (not details["sender_guid"] or details["from_area_trigger"] or not details["auto_launched"]
+                or details["giver_guid"] != str(world.char_guid)):
             return False
+        invite = {key: details[key] for key in ("quest", "title", "sender_guid", "giver_guid")}
         self._offer(world, invite, "manual")
         return True
 

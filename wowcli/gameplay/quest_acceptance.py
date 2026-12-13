@@ -18,6 +18,11 @@ def rejection(code):
             "reason_code": None if code == -1 else code}
 
 
+def matches(record, guid, quest=None):
+    return (record is not None and record["giver_guid"] == str(guid)
+            and (quest is None or record["quest"] == quest))
+
+
 def request(play, giver, quest, is_go):
     """Stop at the first definitive reply, including scripted auto-acceptance."""
     world = play.w
@@ -26,7 +31,7 @@ def request(play, giver, quest, is_go):
         return play.quest_invalid is not None or play.quest_status(quest) in IN_LOG
 
     def opened():
-        return (settled() or play.quest_details is not None
+        return (settled() or matches(play.quest_details, giver.guid)
                 or any(menu is not None and menu["guid"] == giver.guid
                        for menu in (world.gossip, world.quest_discovery.menu)))
 
@@ -42,10 +47,10 @@ def request(play, giver, quest, is_go):
             play.questgiver_hello(giver.guid)
         play._wait(opened, 3.0)
 
-        if not settled() and play.quest_details != quest:
+        if not settled() and not matches(play.quest_details, giver.guid, quest):
             stage = "query"
             play.questgiver_query(giver.guid, quest)
-            play._wait(lambda: settled() or play.quest_details == quest, 5.0)
+            play._wait(lambda: settled() or matches(play.quest_details, giver.guid, quest), 5.0)
         if not settled():
             stage = "accept"
             world.quest_accept(quest, giver.guid)

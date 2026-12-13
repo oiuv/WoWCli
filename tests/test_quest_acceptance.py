@@ -11,7 +11,7 @@ class QuestAcceptanceTests(unittest.TestCase):
         self.giver = SimpleNamespace(guid=19, position=lambda: (2, 1, 3))
         self.world = SimpleNamespace(emit=Mock(), quest_discovery=SimpleNamespace(menu={"guid": 19}),
                                      gossip={"guid": 19}, gameobject_use=Mock(), quest_accept=Mock())
-        self.play = SimpleNamespace(w=self.world, quest_details=27003, quest_invalid=(10, 1),
+        self.play = SimpleNamespace(w=self.world, quest_details=None, quest_invalid=(10, 1),
                                     goto_object=Mock(return_value=self.giver), face=Mock(),
                                     questgiver_hello=Mock(), questgiver_query=Mock(), quest_status=Mock(return_value="none"),
                                     quest_state_str=Mock(return_value="27003:incomplete"),
@@ -64,7 +64,7 @@ class QuestAcceptanceTests(unittest.TestCase):
         self.world.quest_accept.assert_not_called()
 
     def test_full_log_stops_after_one_request(self):
-        self.replies = [lambda: setattr(self.play, "quest_details", 27003),
+        self.replies = [lambda: setattr(self.play, "quest_details", {"quest": 27003, "giver_guid": "19"}),
                         lambda: setattr(self.play, "quest_invalid", (11, -1))]
         result = self.accept(fails=True)
         self.assertEqual((result["stage"], result["reason"], result["reason_code"]), ("accept", "quest_log_full", None))
@@ -79,7 +79,7 @@ class QuestAcceptanceTests(unittest.TestCase):
 
     def test_gameobject_accepts_after_a_fresh_list_and_query(self):
         self.replies = [lambda: setattr(self.world.quest_discovery, "menu", {"guid": 19}),
-                        lambda: setattr(self.play, "quest_details", 27003),
+                        lambda: setattr(self.play, "quest_details", {"quest": 27003, "giver_guid": "19"}),
                         lambda: setattr(self.play.quest_status, "return_value", "incomplete")]
         self.assertEqual(self.accept(go=True)["status"], "accepted")
         self.play.questgiver_query.assert_called_once_with(19, 27003)

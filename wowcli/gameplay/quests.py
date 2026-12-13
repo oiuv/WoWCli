@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay import npc_approach, quest_turnins
+from wowcli.gameplay import npc_approach, quest_acceptance, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.session import emit_data
 
@@ -375,14 +375,13 @@ class QuestDiscovery:
             player.questgiver_hello(npc.guid)
         player._wait(lambda: (self.menu is not None and self.menu["guid"] == npc.guid)
                      or (world.gossip is not None and world.gossip["guid"] == npc.guid)
-                     or player.quest_details is not None or turnin_window() is not None, 5.0)
+                     or quest_acceptance.matches(player.quest_details, npc.guid) or turnin_window() is not None, 5.0)
         if self.menu is not None and self.menu["guid"] == npc.guid:
             return self.menu["quests"]
         if world.gossip is not None and world.gossip["guid"] == npc.guid:
             return [{**quest, "quest": quest["id"]} for quest in world.gossip["quests"]]
-        if player.quest_details is not None:
-            quest = self.quest(world, player.quest_details)
-            return [{"quest": player.quest_details, "title": quest.get("title") if quest else None}]
+        if quest_acceptance.matches(player.quest_details, npc.guid):
+            return [{"quest": player.quest_details["quest"], "title": player.quest_details["title"]}]
         if window := turnin_window():
             return [window]
         raise ValueError("no quest dialog received from this giver")
