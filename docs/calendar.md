@@ -4,6 +4,7 @@ Use the calendar from a normal logged-in character in an interactive session or 
 
 ```text
 calendar-list
+calendar-holidays [ID|TEXT] [limit=N]
 calendar-event EVENT_ID
 calendar-pending
 calendar-create "Raid practice" at=YYYY-MM-DDTHH:MM type=raid description="Meet at the entrance"
@@ -31,6 +32,34 @@ Choose `scope=guild` to publish an activity to your guild. Your guild rank needs
 Commands emit `calendar_result` with the server-confirmed outcome or a status explaining why confirmation was unavailable. Check `calendar-list` or `calendar-event` before retrying an `unconfirmed` change. Online sessions also receive `calendar_invitation`, `calendar_guild_event_published`, `calendar_event_updated`, `calendar_invitation_removed`, and `calendar_event_removed` notices.
 
 `calendar-list` includes visible personal and guild events and the character's invitations. It also includes the realm's holiday IDs and available lockout and reset data.
+
+## Look up a holiday
+
+```text
+calendar-holidays limit=5
+calendar-holidays 423
+calendar-holidays "Love is"
+calendar-holidays 301
+```
+
+Use a `holiday_id` from [item-info](equipment.md#check-an-items-map-zone-and-holiday)
+or a case-insensitive part of the localized holiday name. The command
+requests a fresh calendar and returns only the holiday records. It works
+by ID even without local names. By default it shows up to ten matches,
+ordered by the next listed start. `matched` counts all results.
+
+The dates use realm-local time. A search adds the description, the
+distinct `listed_starts`, the duration fields in hours and unrecognized
+packed values. The first stage length is `duration_hours`. A `weekly` row
+can give a weekday and time with no calendar date. `next_listed_start`
+stays null when no later date is listed. The realm can list past or
+expired schedules. Check event availability in game before using
+holiday items or travelling to an event.
+
+The local realm returned 42 records. Both searches for 423 returned
+11 dates and a 336-hour duration. Holiday 301 reported Sunday at 14:00.
+The realm spaced annual starts 360 days apart for holidays 141 and 423.
+WoWCli preserves those dates and makes no yearly projections.
 
 ## Match a dungeon or raid save
 

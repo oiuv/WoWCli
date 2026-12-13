@@ -182,7 +182,7 @@ COMMAND_HELP = {
             "bg-queue-leave [SLOT]", "bg-resurrect [timeout=SECONDS]", "arena-join SLOT",
             "pvp-flag [on|off]", "duel NAME_OR_GUID", "duel-state", "duel-accept [decline]",
             "duel-cancel", "duel-forfeit"],
-    "Calendar": ["calendar-list", "calendar-pending", "calendar-event EVENT_ID",
+    "Calendar": ["calendar-list", "calendar-holidays [ID|TEXT] [limit=N]", "calendar-pending", "calendar-event EVENT_ID",
                  'calendar-create "TITLE" at=YYYY-MM-DDTHH:MM [type=TYPE] [description="TEXT"] [dungeon=ID] [scope=personal|guild]',
                  'calendar-edit EVENT_ID [title="TITLE"] [at=YYYY-MM-DDTHH:MM] [type=TYPE] [description="TEXT"] [dungeon=ID]',
                  "calendar-invite EVENT_ID PLAYER", "calendar-rsvp EVENT_ID accept|tentative|decline",

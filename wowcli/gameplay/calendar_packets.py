@@ -149,12 +149,16 @@ def _lockout(reader, guid):
 
 
 def _holiday(reader, texture_size):
-    reader.skip(32 * 4)
-    holiday_id = reader.read_u32()
-    reader.skip(2 * 4)
+    # HandleCalendarGetCalendar interleaves dates, durations, flags and a
+    # variable-length texture name. The word indices below exclude the string.
+    words = [reader.read_u32() for _ in range(35)]
     texture = _text(reader, texture_size)
-    reader.skip(16 * 4)
-    return {"holiday_id": holiday_id, "texture": texture}
+    words.extend(reader.read_u32() for _ in range(16))
+    dates = (1, 35, 29, 38, 25, 43, 15, 0, 7, 21, 13, 48, 3, 11, 6, 39, 4, 44, 28, 18, 27, 5, 34, 16, 9, 30)
+    durations = (26, 22, 12, 41, 33, 50, 14, 10, 20, 37)
+    return {"holiday_id": words[32], "texture": texture, "looping": bool(words[49]),
+            "filter_type": words[8] if words[8] < 0x80000000 else words[8] - (1 << 32),
+            "packed_dates": [words[i] for i in dates], "durations": [words[i] for i in durations]}
 
 
 def _invite(reader, sender):

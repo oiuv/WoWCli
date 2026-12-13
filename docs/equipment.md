@@ -85,7 +85,8 @@ one differs. `unknown` means a required location is unavailable.
 zone. A zone test uses the character's zone, even in a smaller subarea.
 
 `holiday_id` is a separate use condition. A holiday name comes from the
-local client tables when available. The realm decides if that event is
+local client tables when available. Use [calendar-holidays 423](calendar.md#look-up-a-holiday)
+to check its listed dates. The realm decides if that event is
 active. Keep the ID if a local name is missing.
 
 On the local realm the key 11078 matched zone 1584 in Blackrock Depths

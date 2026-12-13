@@ -3,13 +3,14 @@
 import shlex
 import struct
 
-from wowcli.gameplay import calendar_packets as wire
+from wowcli.gameplay import calendar_packets as wire, holidays
 from wowcli.gameplay.guild import membership
 from wowcli.session import emit_data
 
 
 USAGE = {
     "calendar-list": "",
+    "calendar-holidays": "[ID|TEXT] [limit=N]",
     "calendar-pending": "",
     "calendar-event": "EVENT_ID",
     "calendar-create": '"TITLE" at=YYYY-MM-DDTHH:MM [type=TYPE] [description="TEXT"] [dungeon=ID] [scope=personal|guild]',
@@ -383,6 +384,8 @@ class Calendar:
         }
         if verb in required:
             valid = len(args) == required[verb]
+        elif verb == "calendar-holidays":
+            valid = len(args) <= 2
         elif verb == "calendar-signup":
             valid = len(args) in (1, 2)
         else:
@@ -394,6 +397,12 @@ class Calendar:
         try:
             if verb == "calendar-list":
                 result = dict(self._list(world, guild_fields[0]), status="ok")
+                result["holidays"] = [{"holiday_id": row["holiday_id"], "texture": row["texture"]}
+                                       for row in result["holidays"]]
+            elif verb == "calendar-holidays":
+                query, limit = holidays.parse(args)
+                data = self._request(world, wire.GET_CALENDAR, wire.CALENDAR)
+                result = holidays.search(world.client_catalog, data, query, limit)
             elif verb == "calendar-pending":
                 result = dict(self._request(world, wire.GET_PENDING, wire.PENDING), status="ok")
             elif verb == "calendar-create":
