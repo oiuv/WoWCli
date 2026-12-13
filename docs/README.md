@@ -42,7 +42,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 ## Travel
 
-- [Find your location](travel/locations.md) · [Scout with a spell](travel/locations.md#scout-with-a-spell)
+- [Find your location](travel/locations.md) · [Check your phase](travel/locations.md#check-your-phase) · [Scout with a spell](travel/locations.md#scout-with-a-spell)
 - [Exploration progress](travel/locations.md#check-exploration-progress) · [Convert a map pin](travel/locations.md#convert-a-guides-coordinates)
 - [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Wait for travel](travel.md#face-a-direction-or-wait-for-travel)
 - [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement) · [Check movement forces](travel/movement-forces.md) · [Knockbacks](travel/movement-forces.md#instant-knockbacks) · [Jump on foot](travel/movement-forces.md#jump-on-foot) · [Strafe or back up](travel/movement-forces.md#step-without-turning)

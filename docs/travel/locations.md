@@ -24,6 +24,19 @@ The `terrain_area` is the outdoor area at that horizontal position.
 Buildings, caves, different floors and phasing can override it in game.
 If no chart covers your position, `percent` is null.
 
+## Check your phase
+
+When a quest target seems to be missing, compare `location` before and
+after a quest step. Check `phase_shift.phase_ids` and repeat `nearby` at
+the same position. The realm can omit the default phase 169. An empty
+list only describes the IDs sent to this client.
+
+Each `phase_shift` event replaces the previous snapshot for this character.
+The value in `location` is null until the first update after login or
+a map transfer. `terrain_swaps`, `inactive_terrain_swaps` and
+`world_map_area_ids` report the terrain and map display overrides.
+Keep using `map_id` for the character's physical map.
+
 ## Identify nearby players
 
 Run `nearby 30 kind=player limit=5` to list the five closest visible
@@ -112,6 +125,13 @@ yet to arrive. Both return `matched: null`. Only `matched: 0` indicates
 a scan with no matches.
 
 ## Live check
+
+On an isolated 5.4.8 realm, the same character saw seven phase IDs in
+Western Plaguelands and an empty list on returning to Stormwind on map 0.
+A trip from Durotar to Stormwind, Pandaria and back to Durotar showed
+terrain swaps `[719]`, `[736]`, `[971, 972, 1076]` and `[719]` in order.
+At Stormwind Harbor the test fixture added quest 14482. Phase 192 appeared.
+The player used `abandon 14482` and the list cleared at the same position.
 
 A hunter and a shaman scouted each other's positions 579.02 yards apart.
 Each saw the other at the spell's center and stayed at the original

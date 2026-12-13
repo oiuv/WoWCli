@@ -5,12 +5,43 @@ import struct
 import time
 
 from navpath import water
+from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
+PHASE_SHIFT = 0x02A2
 COMMANDS = {"location", "map-zones", "map-point"}
 USAGE = "usage: map-point ZONE_ID X,Y [map=ID]"
 DATA_ERRORS = OSError, ValueError, struct.error
+
+
+def _phase_ids(reader):
+    size = reader.read_u32()
+    if size % 2 or size > reader.remaining():
+        raise ValueError("invalid phase shift array size")
+    return [reader.read_u16() for _ in range(size // 2)]
+
+
+def receive_phase_shift(world, reader):
+    """WorldSession::SendSetPhaseShift interleaves the GUID with array sizes in bytes."""
+    guid = PacketGuid()
+    guid.masks(reader, (0, 3, 1, 4, 6, 2, 7, 5))
+    guid.seqs(reader, (4, 3, 2))
+    phases = _phase_ids(reader)
+    guid.seqs(reader, (0, 6))
+    inactive = _phase_ids(reader)
+    guid.seqs(reader, (1, 7))
+    areas = _phase_ids(reader)
+    swaps = _phase_ids(reader)
+    guid.seqs(reader, (5,))
+    flags = reader.read_u32()
+    if reader.remaining():
+        raise ValueError("unexpected phase shift data")
+    if guid.value() == world.char_guid:
+        world.phase_shift = {"character_guid": str(guid.value()), "phase_ids": phases,
+                             "inactive_terrain_swaps": inactive, "world_map_area_ids": areas,
+                             "terrain_swaps": swaps, "flags": flags}
+        emit_data(world, "phase_shift", world.phase_shift)
 
 
 def _name(catalog, kind, key):
@@ -70,7 +101,7 @@ def current(world):
         source = "terrain"
     result = {"map_id": map_id, "map_name": _name(catalog, "map", map_id), "position": world.pos,
               "zone_id": zone, "zone_name": _name(catalog, "area", zone), "zone_source": source,
-              "terrain_area": area, "percent": None}
+              "terrain_area": area, "percent": None, "phase_shift": world.phase_shift}
     try:
         chart = catalog.zone_maps.get((zone, map_id))
     except DATA_ERRORS:

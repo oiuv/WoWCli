@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from navpath import water
 from wowcli import cli
 from wowcli.client_data import ClientCatalog, ClientTable
-from wowcli.gameplay import pvp
+from wowcli.gameplay import location, pvp
 
 
 def table(rows, strings=b"\0"):
@@ -54,6 +54,49 @@ class LocationTests(unittest.TestCase):
         cli.run_verb(self.world, None, line, strict=True)
         self.assertEqual(self.world.emit.call_args.args, (event,))
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_phase_shift_replaces_the_current_map_snapshot(self):
+        self.world.char_guid = 0x0807060504030201
+        self.assertIsNone(self.command("location", "location")["phase_shift"])
+
+        def ids(*values):
+            return struct.pack("<I" + "H" * len(values), 2 * len(values), *values)
+
+        def update(phases, inactive, areas, swaps):
+            return (bytes([255, 4, 5, 2]) + phases + bytes([0, 6]) + inactive + bytes([3, 9])
+                    + areas + swaps + bytes([7]) + struct.pack("<I", 31))
+
+        payload = update(ids(169, 1663), ids(655), ids(71), ids(719, 1074))
+        self.world.auto(location.PHASE_SHIFT, payload)
+        self.assertEqual(self.world.emit.call_args.args, ("phase_shift",))
+        observed = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(observed, {"character_guid": str(self.world.char_guid), "phase_ids": [169, 1663],
+                                    "inactive_terrain_swaps": [655], "world_map_area_ids": [71],
+                                    "terrain_swaps": [719, 1074], "flags": 31})
+        self.assertEqual(self.command("location", "location")["phase_shift"], observed)
+        self.world.auto(location.PHASE_SHIFT, update(ids(), ids(), ids(), ids()))
+        self.assertEqual(self.world.phase_shift["phase_ids"], [])
+        self.assertEqual(self.world.phase_shift["terrain_swaps"], [])
+        self.world.send_packet = Mock()
+        self.world.auto(cli.SMSG_NEW_WORLD, struct.pack("<fIfff", 0, 1, 1, 2, 3))
+        self.assertIsNone(self.world.phase_shift)
+        self.world.auto(location.PHASE_SHIFT, payload)
+        self.world.auto(cli.SMSG_LOGOUT_COMPLETE, b"")
+        self.assertIsNone(self.world.phase_shift)
+
+    def test_foreign_or_malformed_phase_updates_do_not_overwrite_state(self):
+        self.world.char_guid = 1
+        # Only the first GUID byte is present, between the first two arrays.
+        payload = bytes([128]) + struct.pack("<IB4I", 0, 0, 0, 0, 0, 31)
+        self.world.auto(location.PHASE_SHIFT, payload)
+        self.assertEqual(self.world.phase_shift["character_guid"], "1")
+        self.world.emit.reset_mock()
+        self.world.auto(location.PHASE_SHIFT, payload[:5] + bytes([3]) + payload[6:])
+        for bad in (payload[:1] + struct.pack("<I", 1) + payload[5:], payload[:-1], payload + b"x"):
+            with self.assertRaises((struct.error, ValueError)):
+                self.world.play._on_packet(location.PHASE_SHIFT, bad)
+        self.world.emit.assert_not_called()
+        self.assertEqual(self.world.phase_shift["character_guid"], "1")
 
     def test_server_zone_and_terrain_round_trip(self):
         location = self.command("location", "location")

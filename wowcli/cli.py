@@ -334,6 +334,7 @@ OPCODE_NAMES = {
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    location.PHASE_SHIFT: "SMSG_SET_PHASE_SHIFT",
     area_triggers.DENIED: "SMSG_AREA_TRIGGER_DENIED",
     game_error.OPCODE: "SMSG_DISPLAY_GAME_ERROR",
     0x0433: "SMSG_BATTLEFIELD_STATUS", 0x122E: "SMSG_BATTLEFIELD_STATUS_QUEUED",
@@ -980,6 +981,7 @@ class WorldClient:
             self.instance_progress.flush_history(self)
         self.map_id = None
         self.zone_id = None
+        self.phase_shift = None
         self.pos = None
         self.orientation = 0.0
         self.in_bg_map = False
@@ -1876,6 +1878,7 @@ class WorldClient:
             self.play.battleground_revive.reset()
             self.quest_choice.offer = None
             self.zone_id = None
+            self.phase_shift = None
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -7392,6 +7395,8 @@ class PlayState:
                 self.entry_error = record
             w.challenge_mode.observe_game_error(code)
             session.emit_data(w, "game_error", record)
+        elif op == location.PHASE_SHIFT:
+            location.receive_phase_shift(w, ByteReader(body))
         elif op == area_triggers.DENIED:
             record = area_triggers.decode_denial(ByteReader(body))
             self.trigger_denials[record["trigger_id"]] = record
