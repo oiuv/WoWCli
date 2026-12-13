@@ -83,6 +83,50 @@ class AutoRepeatTests(unittest.TestCase):
         w.auto(cli.SMSG_NEW_WORLD, struct.pack("<fIfff", 10, 1, 20, 50, 0))
         self.assertEqual(self.run_line()["status"], "unobserved")
 
+    def test_first_failure_cancels_immediately_and_retry_does_not_inherit_it(self):
+        w = self.world
+        repeat = w.play.auto_repeat
+        repeat.start_rotation(w.play, 75, DUMMY)
+        for _ in range(4):
+            w.auto(cli.SMSG_CAST_FAILED, struct.pack("<IIB", 75, 50, 1))
+        w.send_packet.assert_called_once_with(cli.CMSG_CANCEL_AUTO_REPEAT_SPELL, b"")
+        records = [json.loads(call.kwargs["data"]) for call in w.emit.call_args_list
+                   if call.args == ("auto_repeat_interrupted",)]
+        self.assertEqual(records, [{"spell_id": 75, "target_guid": str(DUMMY), "reason": 50,
+                                    "reason_name": "LINE_OF_SIGHT", "cast_sequence": 1, "stop_requested": True}])
+        self.assertEqual(repeat.failure_for(DUMMY), 50)
+        self.assertIsNone(repeat.failure_for(OBSERVER))
+        w.play._stop_repeat(DUMMY)
+        w.send_packet.assert_called_once()
+        self.assertFalse(w.play.auto_shot)
+        repeat.start_rotation(w.play, 75, DUMMY)
+        self.assertIsNone(repeat.failure_for(DUMMY))
+        self.assertTrue(w.play.cast_fail)
+        w.play._stop_repeat(DUMMY)
+        self.assertEqual(w.send_packet.call_count, 2)
+
+    def test_manual_shots_other_spells_and_late_failures_do_not_stop_a_rotation(self):
+        w = self.world
+        repeat = w.play.auto_repeat
+        fail = struct.pack("<IIB", 75, 100, 1)
+        w.auto(cli.SMSG_CAST_FAILED, fail)
+        repeat.start_rotation(w.play, 75, DUMMY)
+        for spell in (5019, 3044):
+            w.auto(cli.SMSG_CAST_FAILED, struct.pack("<IIB", spell, 50, 1))
+        self.assertIsNone(repeat.failure_for(DUMMY))
+        repeat.forced_stop(w)
+        w.auto(cli.SMSG_CAST_FAILED, fail)
+        w.send_packet.assert_not_called()
+
+    def test_wand_failure_and_world_change_release_rotation_ownership(self):
+        w = self.world
+        w.play.auto_repeat.start_rotation(w.play, 5019, DUMMY)
+        w.auto(cli.SMSG_CAST_FAILED, struct.pack("<IIB", 5019, 100, 1))
+        self.assertEqual(w.play.auto_repeat.failure_for(DUMMY), 100)
+        w.auto(cli.SMSG_NEW_WORLD, struct.pack("<fIfff", 10, 1, 20, 50, 0))
+        self.assertIsNone(w.play.auto_repeat.failure_for(DUMMY))
+        self.assertFalse(w.play.auto_shot)
+
     def test_malformed_cancel_and_options(self):
         for wire in (CANCEL[:-1], CANCEL + b"!", b"\x00"):
             with self.subTest(wire=wire), self.assertRaises((ValueError, IndexError, struct.error)):

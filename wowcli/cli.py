@@ -7564,7 +7564,8 @@ class PlayState:
             self.melee.reset()
             self.movement_force = movement_force.MovementForce()
             self.movement_effects = movement_effects.MovementEffects()
-            self.auto_repeat.latest.clear()
+            self.auto_repeat = auto_repeat.AutoRepeat()
+            self.auto_shot.clear()
             self.threat.tables.clear()
             self.vehicle_flight.reset()
             self.passenger_offset = None
@@ -7622,6 +7623,7 @@ class PlayState:
                                              **cast_failure_details(res, body[9:])}
             self.cast_fail.append((time.time(), spell, res))
             del self.cast_fail[:-50]
+            self.auto_repeat.on_failure(w, self.combat.last_cast_failure)
         elif op in cast_control.REPLIES:
             if op == cast_control.SPELL_FAILURE and w.map_id == unsok.MAP_ID:
                 w.unsok_observations.observe_failure(ByteReader(body))
@@ -8516,9 +8518,7 @@ class PlayState:
         return rotation.step(self, tgt, dist, UF_OBJECT_END)
 
     def _stop_repeat(self, guid):
-        if guid in self.auto_shot:
-            self.auto_shot.remove(guid)
-            self.w.cancel_auto_repeat()
+        self.auto_repeat.finish_rotation(self.w, guid)
 
     def fight(self, verb, args, guid, stuck_s, quest=None, *, abort_fn=None):
         """Stop this fight's automatic repeat even if the unit disappears or the action times out."""
@@ -8538,7 +8538,6 @@ class PlayState:
         swing_t = time.time()
         last_hp, last_dmg = None, time.time()
         fails = 0
-        t_fight = time.time()
         t0_obj = self.objs.get(guid)
         fac0 = t0_obj.fields.get(UF_UNIT_FACTION) if t0_obj is not None else None
         was_attackable = t0_obj.attackable() if t0_obj is not None else True
@@ -8589,15 +8588,13 @@ class PlayState:
                 except OSError:
                     pass
                 return "yielded"
-            # an Auto Shot that started fine but then fails on every tick (LOS, range): cancel it and re-cast later
-            if guid in self.auto_shot:
-                bad = [r for t, s_, r in self.cast_fail if t >= t_fight and s_ in auto_repeat.SPELLS]
-                if bad:
-                    self._stop_repeat(guid)
-                    t_fight = time.time()
-                    if bad[-1] in (SPELL_FAILED_OUT_OF_RANGE, SPELL_FAILED_LINE_OF_SIGHT) and engage > 5:
-                        engage = max(5.0, engage - 8.0)
-                        log("%s: auto-repeat failed (%s) - closing in to %.0f yd" % (verb, SPELL_FAILED_NAMES.get(bad[-1]), engage))
+            # A delayed rejection belongs only to the current repeat, never to a later retry.
+            error = self.auto_repeat.failure_for(guid)
+            if error is not None and guid in self.auto_shot:
+                self._stop_repeat(guid)
+                if error in (SPELL_FAILED_OUT_OF_RANGE, SPELL_FAILED_LINE_OF_SIGHT) and engage > 5:
+                    engage = max(5.0, engage - 8.0)
+                    log("%s: auto-repeat failed (%s) - closing in to %.0f yd" % (verb, SPELL_FAILED_NAMES.get(error), engage))
             if tgt.tapped_by_other() and last_hp is not None and tgt.health == tgt.max_health:
                 return "tapped"
             hp = tgt.health

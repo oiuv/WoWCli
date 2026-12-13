@@ -317,7 +317,7 @@ def step(play, target, distance, unit_start):
         play.w.cast(requested, play.w.char_guid if kind == "heal" else target.guid)
         if kind == "auto":
             # Own the repeat before waiting. A command timeout can interrupt the wait.
-            play.auto_shot.add(target.guid)
+            play.auto_repeat.start_rotation(play, spell, target.guid)
         result = play._cast_result(spell, started, max(0.35, cast_s + 0.35), requested)
         if result is None:
             start_cooldown(play, spell, started, cd_s)

@@ -364,6 +364,21 @@ next event, returning `timed_out` or `left_view` if appropriate. Check
 A previous release cannot tell you whether the unit is still firing.
 Movement and automatic combat can request cancellation too.
 
+When the starter rotation owns an automatic shot, the first failure
+for that shot immediately sends a stop request. Check
+`auto_repeat_interrupted` for `target_guid`, `spell_id`, `cast_sequence`,
+`reason`, `reason_name` and `stop_requested`. A repeated failure for
+the same attempt does not send another stop. Manual casts remain
+under the player's control. For range and line-of-sight failures,
+the fighter can move closer and try again.
+
+In the Valley of Trials a hunter facing a target 21.92 yards away
+behind terrain saw 46 repeated line-of-sight failures before the
+change. The same test recorded one repeat after the change.
+In a second fight without pet assistance, the hunter approached
+from 24 to 16 to 8 yards of intended range, then successfully fired.
+The number of replies already in transit can vary.
+
 On an isolated 18414 realm, a hunter and a mage took turns shooting and
 observing at an Orgrimmar training dummy. Each shooter fired twice and
 requested a stop. For both spells, the two clients agreed on the first
