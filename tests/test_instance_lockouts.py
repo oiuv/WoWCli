@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import ByteReader, run_verb
-from wowcli.gameplay import instance_lockouts
+from wowcli.gameplay import calendar_packets, instance_lockouts
 
 
 # Two ten-bit headers after the twenty-bit count, followed by the aligned rows.
@@ -19,6 +19,37 @@ LOCKOUT_REPLY = (
 
 
 class InstanceLockoutTests(unittest.TestCase):
+    def test_calendar_change_matches_the_instance_counter_and_is_independent_of_the_list(self):
+        tracker = instance_lockouts.InstanceLockouts()
+        world = SimpleNamespace(map_id=542, instance_lockouts=tracker, emit=Mock(), send_packet=Mock())
+        # ID 0x04030201, all four counter bytes present. Calendar masks differ by direction.
+        timestamp = calendar_packets.encode_time("2026-12-13T19:40")
+        added = struct.pack("<BI3BIBIi", 0xF0, 2, 0, 5, 2, 542, 3, timestamp, 902)
+        removed = struct.pack("<IIB4B", 2, 542, 0xC3, 3, 5, 0, 2)
+        tracker.receive(ByteReader(LOCKOUT_REPLY))
+        saved = tracker.rows[0]
+        self.assertEqual(saved["instance_id"], 0x04030201)
+        for opcode, raw, action in ((0x0CAB, added, "added"), (0x11E0, removed, "removed")):
+            self.assertIn(opcode, instance_lockouts.REPLIES)
+            tracker.handle_packet(world, opcode, ByteReader(raw))
+            self.assertEqual(world.emit.call_args.args, ("calendar_lockout_change",))
+            info = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual(info["action"], action)
+            self.assertEqual((info["instance_id"], info["difficulty_id"], info["map_id"]), (0x04030201, 2, 542))
+            if action == "added":
+                self.assertEqual(info["realm_time"], "2026-12-13T19:40")
+                self.assertEqual(info["reset_seconds"], 902)
+            else:
+                self.assertNotIn("reset_seconds", info)
+            for body in (raw[:-1], raw + b"x"):
+                with self.assertRaises((ValueError, IndexError, struct.error)):
+                    tracker.handle_packet(world, opcode, ByteReader(body))
+            tracker.leave_map()
+            run_verb(world, None, "instance-lockouts notices", strict=True)
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["last_calendar_change"], info)
+            self.assertIs(tracker.rows[0], saved)
+        world.send_packet.assert_not_called()
+
     def test_transfer_and_save_notices_are_observations_without_a_lockout_query(self):
         tracker = instance_lockouts.InstanceLockouts()
         world = SimpleNamespace(map_id=543, instance_lockouts=tracker, emit=Mock(), send_packet=Mock())
@@ -32,7 +63,7 @@ class InstanceLockoutTests(unittest.TestCase):
             self.assertIn(op, instance_lockouts.REPLIES)
             tracker.handle_packet(world, op, ByteReader(struct.pack("<I", value)))
 
-        self.assertEqual(notices(), {"last_created": None, "on_transfer": None})
+        self.assertEqual(notices(), {"last_created": None, "on_transfer": None, "last_calendar_change": None})
         observe(0x189B, 42)
         self.assertIsNone(notices()["on_transfer"])
         observe(0x10E0, 0)
@@ -140,9 +171,10 @@ class InstanceLockoutTests(unittest.TestCase):
 
     def test_decode_packed_guid_and_flags(self):
         raid, dungeon = instance_lockouts.decode_reply(ByteReader(LOCKOUT_REPLY))
-        self.assertEqual(raid, {"instance_guid": str(0x0807060504030201), "map_id": 1008, "difficulty_id": 5,
+        self.assertEqual(raid, {"instance_guid": str(0x0807060504030201), "instance_id": 0x04030201,
+                                "map_id": 1008, "difficulty_id": 5,
                                 "reset_seconds": 7200, "encounter_mask": 0x12, "extended": False, "expired": False})
-        self.assertEqual(dungeon, {"instance_guid": str(0x34), "map_id": 33, "difficulty_id": 2,
+        self.assertEqual(dungeon, {"instance_guid": str(0x34), "instance_id": 0x34, "map_id": 33, "difficulty_id": 2,
                                     "reset_seconds": 0, "encounter_mask": 0, "extended": True, "expired": True})
         with self.assertRaises(ValueError):
             instance_lockouts.decode_reply(ByteReader(LOCKOUT_REPLY + b"\0"))

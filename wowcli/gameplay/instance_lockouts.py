@@ -4,6 +4,7 @@ import math
 import struct
 import time
 
+from wowcli.gameplay import calendar_packets
 from wowcli.gameplay.instance_activity import describe_encounter_mask
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -20,7 +21,7 @@ WARNING, RESPOND = 0x00A7, 0x12C0
 EXIT_WARNING = 0x0D82
 RESET, RESET_DONE, RESET_FAILED, RESET_OCCUPIED = 0x0C69, 0x160F, 0x0026, 0x10AE
 RESET_REPLIES = {RESET_DONE, RESET_FAILED, RESET_OCCUPIED}
-REPLIES = {REPLY, WARNING, EXIT_WARNING, RESET_SCHEDULE, *RESET_REPLIES, *SAVE_NOTICES}
+REPLIES = {REPLY, WARNING, EXIT_WARNING, RESET_SCHEDULE, *RESET_REPLIES, *SAVE_NOTICES, *calendar_packets.LOCKOUT_CHANGES}
 RESET_REASONS = {0: "players_inside", 1: "players_offline", 2: "players_entering"}
 
 
@@ -48,7 +49,9 @@ def decode_reply(reader):
         guid.seqs(reader, (1,))
         map_id, difficulty_id = reader.read_u32(), reader.read_u32()
         guid.seqs(reader, (3, 5))
-        rows.append({"instance_guid": str(guid.value()), "map_id": map_id, "difficulty_id": difficulty_id,
+        # Player::SendRaidInfo adds HighGuid::Instance to the uint32 calendar ID.
+        rows.append({"instance_guid": str(guid.value()), "instance_id": guid.value() & 0xFFFFFFFF,
+                     "map_id": map_id, "difficulty_id": difficulty_id,
                      "reset_seconds": reset_seconds, "encounter_mask": encounter_mask,
                      "extended": extended, "expired": expired})
     if reader.remaining():
@@ -75,6 +78,7 @@ class InstanceLockouts:
         self.rows = None
         self.reset_results = None
         self.last_created = None
+        self.last_calendar_change = None
         self.leave_map()
 
     def leave_map(self):
@@ -91,6 +95,9 @@ class InstanceLockouts:
             self.receive_warning(world, reader)
         elif opcode == EXIT_WARNING:
             self._receive_exit(world, reader)
+        elif opcode in calendar_packets.LOCKOUT_CHANGES:
+            self.last_calendar_change = calendar_packets.decode_lockout_change(opcode, reader)
+            emit_data(world, "calendar_lockout_change", self.last_calendar_change)
         elif opcode in SAVE_NOTICES:
             self._receive_save_notice(world, opcode, reader)
         elif opcode == RESET_SCHEDULE:
@@ -129,7 +136,8 @@ class InstanceLockouts:
         if self.last_created is not None:
             row, received = self.last_created
             created = dict(row, age_ms=int((time.monotonic() - received) * 1000))
-        return {"last_created": created, "on_transfer": self.ownership}
+        return {"last_created": created, "on_transfer": self.ownership,
+                "last_calendar_change": self.last_calendar_change}
 
     def _receive_schedule(self, world, reader):
         # SendInstanceResetWarning always writes both flag bits, even for

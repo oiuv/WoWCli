@@ -600,7 +600,7 @@ instance-reset-time
 ```
 
 Use `instance-lockouts notices` to read the current session without
-requesting a refresh. Check two observations in `instance_save_notices`.
+requesting a refresh. Check these fields in `instance_save_notices`.
 
 - `last_created` records the last `instance_save_created` event with its
   age, the map observed at receipt and the realm's single flag. The packet
@@ -609,6 +609,9 @@ requesting a refresh. Check two observations in `instance_save_notices`.
   transferring, then one `instance_saved_map` per reported permanent bind.
   Check `has_saves` and `reported_map_ids`. The list can still be arriving.
   A new save during a visit leaves this earlier observation intact.
+- `last_calendar_change` contains the most recent add or removal.
+  Match its `instance_id` with [the calendar](calendar.md#match-a-dungeon-or-raid-save)
+  or a fresh `instance-lockouts` reply.
 
 To verify the current bind, check the instance GUID and difficulty with
 `instance-lockouts MAP_ID`. Accepting a lock warning preserves the visit's

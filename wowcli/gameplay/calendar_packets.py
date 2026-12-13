@@ -7,6 +7,9 @@ import struct
 from wowcli.packet import PacketGuid
 
 
+# InstanceLockouts handles these alerts alongside the other save notices.
+LOCKOUT_ADDED, LOCKOUT_REMOVED = 0x0CAB, 0x11E0
+LOCKOUT_CHANGES = {LOCKOUT_ADDED, LOCKOUT_REMOVED}
 GET_CALENDAR, CALENDAR = 0x1F9F, 0x1A0A
 GET_EVENT, EVENT = 0x030C, 0x12AE
 ADD_EVENT, UPDATE_EVENT, REMOVE_EVENT = 0x0A37, 0x1F8D, 0x0C61
@@ -98,6 +101,32 @@ def _event(reader, c, g, title_size):
     }
 
 
+def decode_lockout_change(opcode, reader):
+    # CalendarHandler.cpp uses the raw uint32 InstanceSave ID.
+    guid = PacketGuid()
+    if opcode == LOCKOUT_ADDED:
+        guid.masks(reader, (3, 1, 2, 0, 4, 7, 5, 6))
+        guid.seqs(reader, (6,))
+        difficulty = reader.read_u32()
+        guid.seqs(reader, (0, 4, 5, 3, 2))
+        map_id = reader.read_u32()
+        guid.seqs(reader, (1,))
+        timestamp = decode_time(reader.read_u32())
+        reset = max(0, reader.read_i32())
+        guid.seqs(reader, (7,))
+        row = {"action": "added", "realm_time": timestamp, "reset_seconds": reset}
+    elif opcode == LOCKOUT_REMOVED:
+        difficulty, map_id = reader.read_u32(), reader.read_u32()
+        guid.masks(reader, (2, 0, 4, 6, 5, 7, 3, 1))
+        guid.seqs(reader, (6, 1, 7, 3, 4, 5, 0, 2))
+        row = {"action": "removed"}
+    else:
+        raise ValueError("unknown calendar lockout change")
+    if reader.remaining() or not 0 < guid.value() <= 0xFFFFFFFF:
+        raise ValueError("invalid calendar lockout change")
+    return dict(row, instance_id=guid.value(), map_id=map_id, difficulty_id=difficulty)
+
+
 def _lockout(reader, guid):
     difficulty = reader.read_u32()
     guid.seqs(reader, (3, 0, 1, 5))
@@ -105,7 +134,7 @@ def _lockout(reader, guid):
     map_id = reader.read_u32()
     guid.seqs(reader, (2, 7, 6, 4))
     return {
-        "instance_guid": str(guid.value()), "map_id": map_id,
+        "instance_guid": str(guid.value()), "instance_id": guid.value(), "map_id": map_id,
         "difficulty": difficulty, "remaining_seconds": remaining,
     }
 

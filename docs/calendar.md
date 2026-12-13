@@ -25,3 +25,27 @@ Choose `scope=guild` to publish an activity to your guild. Your guild rank needs
 Commands emit `calendar_result` with the server-confirmed outcome or a status explaining why confirmation was unavailable. Check `calendar-list` or `calendar-event` before retrying an `unconfirmed` change. Online sessions also receive `calendar_invitation`, `calendar_guild_event_published`, `calendar_event_updated`, `calendar_invitation_removed`, and `calendar_event_removed` notices.
 
 `calendar-list` includes visible personal and guild events and the character's invitations. It also includes the realm's holiday IDs and available lockout and reset data.
+
+## Match a dungeon or raid save
+
+```text
+instance-lockouts notices
+calendar-list
+instance-lockouts 542
+```
+
+Match `instance_id` across these commands. The realm sends a numeric
+counter to the calendar and a typed GUID to the instance list. Each
+`instance_guid` field preserves the original value as a decimal string.
+
+The `calendar_lockout_change` event includes the action (`added` or
+`removed`), map, difficulty and instance ID. Additions also include the
+realm time and seconds to reset. The latest change is available in
+[save notices](group.md#read-instance-save-notices) until logout.
+Refresh either list to check current membership.
+
+On an isolated 5.4.8 realm, defeating The Maker in heroic Blood Furnace
+added instance 8. The calendar returned `8` and the instance list returned
+`1170935903116328968`. Both reported `instance_id=8`. The test fixture
+then unbound only this save. The removal event identified instance 8
+and both queries still showed heroic Hellfire Ramparts, instance 7.
