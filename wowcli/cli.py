@@ -3278,10 +3278,15 @@ class WorldClient:
         log("walk complete at (%.1f, %.1f, %.1f)" % (cx, cy, cz))
         self._observe_walk_area_triggers()
 
-    def _observe_walk_area_triggers(self, *, defer_enter=None):
+    def _observe_walk_area_triggers(self, *, defer_enter=None, ghost_entrance=None):
         if self.pos is None or self.map_id is None or self.move_guid not in (None, self.char_guid):
             return
-        if self.on_transport or self.play.on_taxi() or self.play.is_dead():
+        if self.on_transport or self.play.on_taxi():
+            return
+        if ghost_entrance is not None:
+            if not self.play.is_ghost():
+                return
+        elif self.play.is_dead():
             return
         if self._walk_trigger_tracker is None:
             try:
@@ -3293,7 +3298,7 @@ class WorldClient:
                     for trigger_id, info in KNOWN_AREATRIGGERS.items()
                 ]
             self._walk_trigger_tracker = AreaTriggerTracker(triggers)
-        events = self._walk_trigger_tracker.observe(self.map_id, self.pos, defer_enter=defer_enter)
+        events = self._walk_trigger_tracker.observe(self.map_id, self.pos, defer_enter=defer_enter, only=ghost_entrance)
         for trigger_id, entered in events:
             self.areatrigger(trigger_id, entered=entered)
         return bool(events)

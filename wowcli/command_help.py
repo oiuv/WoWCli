@@ -125,7 +125,7 @@ COMMAND_HELP = {
              "roll pass|need|greed|disenchant [LOOT_GUID SLOT]",
              "loot-method [status|freeforall|roundrobin|group|needbeforegreed|master NAME_OR_GUID] [threshold=QUALITY]"],
     "Death recovery": ["death-state", "self-res [SPELL_ID]", "release-spirit", "graveyard-return", "corpse-location",
-                       "corpse-return [via=water] [timeout=SECONDS]", "corpse-reclaim",
+                       "corpse-return [via=water|via=entrance [preview=1]] [timeout=SECONDS]", "corpse-reclaim",
                        "spirit-healer [ENTRY]", "res-accept [decline]"],
     "Gathering": ["gather-nearby [RADIUS]", "gather TARGET_GUID"],
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],

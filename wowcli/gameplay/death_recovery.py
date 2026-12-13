@@ -134,10 +134,10 @@ class DeathRecovery:
             self.reclaim_until = time.monotonic() + remaining_ms / 1000
             emit_data(world, "corpse_reclaim_delay", {"remaining_ms": remaining_ms})
 
-    def query(self, world):
+    def query(self, world, timeout=6.0):
         revision = self.query_revision
         world.play.corpse_query()
-        if not world.play._wait(lambda: self.query_revision != revision, 6.0):
+        if not world.play._wait(lambda: self.query_revision != revision, timeout):
             return "timed_out"
         return "found" if self.corpse is not None else "not_found"
 
@@ -232,6 +232,38 @@ class DeathRecovery:
             return "unconfirmed"
         return "resurrected" if self.state(world) == "alive" else "returned"
 
+    def return_via_entrance(self, world, timeout, preview):
+        from wowcli.gameplay import travel
+
+        state = self.state(world)
+        if state != "ghost":
+            return {"status": state}
+        if world.map_id is None or world.pos is None or world.play.pending_worldport is not None:
+            return {"status": "position_unavailable"}
+        budget = travel.TravelDeadline(timeout)
+        status = self.query(world, timeout=min(6.0, budget.remaining()))
+        if status != "found":
+            return {"status": status}
+        if self.state(world) != "ghost" or world.play.pending_worldport is not None:
+            return {"status": "context_changed"}
+        body = self.corpse
+        result = {"corpse_map_id": body.corpse_map_id, "marker_map_id": body.map_id,
+                  "marker_position": body.position}
+        if world.map_id == body.corpse_map_id:
+            return dict(result, status="already_on_map")
+        entrance = travel.corpse_entrance(world, body, budget.remaining, preview=preview)
+        result["entrance"] = entrance
+        status = entrance["status"]
+        if status == "arrived":
+            def recovered():
+                return (world.play.pending_worldport is None and world.map_id == body.corpse_map_id
+                        and self.state(world) == "alive")
+
+            if not recovered() and budget.remaining():
+                world.play._wait(recovered, min(5.0, budget.remaining()))
+            status = "resurrected" if recovered() else "resurrection_unconfirmed"
+        return dict(result, status=status)
+
     def return_or_reclaim(self, world, verb, timeout, *, via=None):
         state = self.state(world)
         if state != "ghost":
@@ -280,12 +312,23 @@ class DeathRecovery:
             emit_data(world, "self_res_result", dict(self.snapshot(world), status=status, requested_spell_id=requested))
             return
         is_return = verb == "corpse-return"
-        if (args or options.keys() - ({"timeout", "via"} if is_return else set())
-                or options.get("via") not in (None, "water")):
-            raise ValueError("usage: " + verb + (" [via=water] [timeout=SECONDS]" if is_return else ""))
+        entrance = is_return and options.get("via") == "entrance"
+        accepted = {"timeout", "via"} if is_return else set()
+        if entrance:
+            accepted.add("preview")
+        if (args or options.keys() - accepted or options.get("via") not in (None, "water", "entrance")
+                or "preview" in options and options["preview"] != "1"):
+            modes = " [via=water|via=entrance [preview=1]] [timeout=SECONDS]"
+            raise ValueError("usage: " + verb + (modes if is_return else ""))
         timeout = float(options.get("timeout", 300))
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("corpse-return timeout must be finite and positive")
+        if entrance:
+            preview = "preview" in options
+            result = self.return_via_entrance(world, timeout, preview)
+            emit_data(world, "corpse_return_result",
+                      dict(self.snapshot(world), via="entrance", preview=preview, **result))
+            return
         if verb == "death-state":
             emit_data(world, "death_state", self.snapshot(world))
             return

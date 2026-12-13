@@ -87,6 +87,23 @@ class TravelPlannerTests(unittest.TestCase):
         route = travel.plan_route(portals, 0, (0, 0, 0), 2, destination=(101, 0, 0))
         self.assertEqual(route, [portals[1]])
 
+    def test_box_door_checks_an_inside_face_when_the_center_is_off_mesh(self):
+        start = (-11217.1, 1618.95, 33.36)
+        door = AreaTrigger(78, 0, (-11207.3, 1684.24, 26.907), 1, 0, (14, 9.9, 9), 6.256)
+        landing = (-11207.407, 1680.281, 24.77)
+
+        def path(origin, goal, *, allow_partial):
+            self.assertFalse(allow_partial)
+            if abs(goal[0] - landing[0]) < 0.01 and abs(goal[1] - landing[1]) < 0.01:
+                self.assertTrue(door.contains(goal))
+                return [origin, landing], "ok"
+            return None, "nopath"
+
+        world = SimpleNamespace(play=SimpleNamespace(nav_path=path))
+        self.assertEqual(travel.reachable_trigger(world, door, start), landing)
+        world.play.nav_path = lambda *a, **kw: ([start], "ok")
+        self.assertIsNone(travel.reachable_trigger(world, door, start))
+
     def test_shallow_trigger_reuses_the_lower_lift_during_approach(self):
         start = (0, -10, 125.146)
         trigger = AreaTrigger(4560, 530, (0, 0, 125.240), 1, 0, (8.333, 9.583, 0.4444), 0)

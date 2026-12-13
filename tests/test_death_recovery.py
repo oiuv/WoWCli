@@ -1,11 +1,14 @@
 import json
 import struct
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import ByteReader, TrackedObject, UF_PLAYER_BYTES, UF_PLAYER_SELF_RES_SPELL
+from wowcli.cli import ByteReader, TrackedObject, UF_PLAYER_BYTES, UF_PLAYER_SELF_RES_SPELL, WorldClient
 from wowcli.gameplay import death_recovery
+from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
+from wowcli.portal_data import Portal
 
 
 def corpse_reply(map_id=0, corpse_map_id=0):
@@ -23,6 +26,104 @@ class DeathRecoveryTests(unittest.TestCase):
         )
         self.world = SimpleNamespace(play=self.play, char_guid=123, map_id=0, pos=(100.0, -24.0, 17.0),
                                      send_packet=Mock(), emit=Mock(), release_spirit=Mock(), reclaim_corpse=Mock())
+
+    def instance_gate(self):
+        play, world = self.play, self.world
+        play.corpse_query.side_effect = lambda: self.recovery.receive(
+            world, death_recovery.CORPSE_QUERY_REPLY, corpse_reply(corpse_map_id=34))
+        play.transfer_aborts, play.cross_map_arrival, play.rooted = {}, None, False
+        world._observe_walk_area_triggers = Mock()
+        world.char_race, world.pos = 1, (150., -24., 17.)
+        trigger = AreaTrigger(101, 0, (103., -24., 17.), 0, 4., (0, 0, 0), 0)
+        gate = Portal(trigger, "Stockade", 34, (49., .5, -16.))
+        world.client_catalog = SimpleNamespace(travel_portals=[replace(gate, target_map=36), gate])
+        play.nav_path = Mock(return_value=([trigger.center], "ok"))
+        return gate
+
+    def enter(self, **options):
+        self.recovery.execute(self.world, "corpse-return", [], dict(options, via="entrance"))
+        self.assertEqual(self.world.emit.call_args.args, ("corpse_return_result",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_entrance_preview_refreshes_the_marker_without_walking_or_reclaiming(self):
+        gate = self.instance_gate()
+        self.recovery.corpse = death_recovery.CorpseLocation(0, 36, (10, 20, 30))
+        row = self.enter(preview="1")
+        self.assertEqual((row["status"], row["corpse_map_id"]), ("route_available", 34))
+        self.assertEqual(row["entrance"]["trigger_id"], 101)
+        self.assertEqual(row["entrance"]["walk_to"], list(gate.entrance))
+        self.assertNotEqual(row["marker_position"], row["entrance"]["walk_to"])
+        self.play.walk_to.assert_not_called()
+        self.world._observe_walk_area_triggers.assert_not_called()
+        self.world.reclaim_corpse.assert_not_called()
+        self.world.send_packet.assert_not_called()
+
+    def test_only_the_requested_ghost_gate_fires_after_walking_inside(self):
+        gate = self.instance_gate()
+        world = self.world
+        world.move_guid, world.on_transport = None, False
+        world.areatrigger = Mock()
+        self.play.on_taxi = Mock(return_value=False)
+        world._walk_trigger_tracker = AreaTriggerTracker([gate.trigger, replace(gate.trigger, id=200)])
+        observe = WorldClient._observe_walk_area_triggers
+        self.assertFalse(observe(world, ghost_entrance=101))
+        world.pos = gate.entrance
+        self.assertFalse(observe(world))
+        self.play.is_ghost.return_value = False
+        self.assertFalse(observe(world, ghost_entrance=101))
+        self.play.is_ghost.return_value = True
+        world.areatrigger.assert_not_called()
+        self.assertTrue(observe(world, ghost_entrance=101))
+        self.assertFalse(observe(world, ghost_entrance=101))
+        world.areatrigger.assert_called_once_with(101, entered=True)
+        world.pos = (150, -24, 17)
+        self.assertTrue(observe(world, ghost_entrance=101))
+        world.areatrigger.assert_called_with(101, entered=False)
+
+    def test_entrance_needs_both_cross_map_arrival_and_a_living_character(self):
+        gate = self.instance_gate()
+        play, world = self.play, self.world
+
+        def walk(goal, radius, verb, args, **options):
+            self.assertFalse(options["abort_fn"]())
+            self.assertTrue(options["require_path"])
+            self.assertEqual(verb, "corpse-return")
+            world.pos = goal()
+            return "ok"
+
+        def arrive(*, ghost_entrance):
+            self.assertEqual(ghost_entrance, 101)
+            play.cross_map_arrival = {"map_id": 34, "position": gate.destination, "kind": "cross_map"}
+            world.map_id, world.pos = 34, gate.destination
+
+        play.walk_to.side_effect = walk
+        world._observe_walk_area_triggers.side_effect = arrive
+        self.assertEqual(self.enter()["status"], "resurrection_unconfirmed")
+        world.map_id, world.pos = 0, (150., -24., 17.)
+
+        def rez(**kwargs):
+            arrive(**kwargs)
+            play.is_dead.return_value = play.is_ghost.return_value = False
+
+        world._observe_walk_area_triggers.side_effect = rez
+        row = self.enter()
+        self.assertEqual((row["status"], row["state"]), ("resurrected", "alive"))
+        self.assertEqual(row["entrance"]["arrival"]["map_id"], 34)
+        self.assertEqual(self.enter()["status"], "alive")
+        self.world.reclaim_corpse.assert_not_called()
+
+    def test_entrance_refuses_other_destinations_partial_paths_and_unsafe_previews(self):
+        gate = self.instance_gate()
+        self.play.nav_path.return_value = (None, "no_path")
+        self.assertEqual(self.enter()["status"], "entrance_unreachable")
+        self.world.client_catalog.travel_portals = [replace(gate, target_map=36), replace(gate, spell_id=100)]
+        self.assertEqual(self.enter()["status"], "no_local_entrance")
+        self.world.client_catalog.travel_portals = []
+        self.assertEqual(self.enter()["status"], "portal_data_unavailable")
+        for options in ({"preview": "1"}, {"via": "water", "preview": "1"}, {"via": "entrance", "preview": "0"}):
+            with self.assertRaises(ValueError):
+                self.recovery.execute(self.world, "corpse-return", [], options)
+        self.play.walk_to.assert_not_called()
 
     def test_query_distinguishes_an_entrance_from_an_absent_corpse(self):
         self.play.corpse_query.side_effect = lambda: self.recovery.receive(

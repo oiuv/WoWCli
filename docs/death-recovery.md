@@ -10,6 +10,7 @@ Use these commands in an ordinary player session.
 | `graveyard-return` | As a ghost, return to the graveyard selected by the realm. The character normally remains a ghost. |
 | `corpse-location` | Queries the realm for the corpse. The reply includes coordinates and both map IDs. For an instance corpse, the displayed map can be the entrance map. |
 | `corpse-return [via=water] [timeout=SECONDS]` | As a ghost, uses normal path movement to reach reclaim range on the same map. A corpse on another map is reported with its location. |
+| `corpse-return via=entrance [preview=1] [timeout=SECONDS]` | [Preview a dungeon entrance or walk through it](#return-through-an-instance-entrance) and check for resurrection. |
 | `corpse-reclaim` | Requests resurrection in range after the reported delay has elapsed. It returns `resurrected` when the character is observed alive. |
 
 Use `nearby 60 kind=player` to check visible teammates. A released player
@@ -50,6 +51,40 @@ On a local Horde run of scenario `654`, one ghost went from 303.48 to
 21.82 yards from the body in 36.52 seconds. A second ghost timed out
 192.1 yards away. Repeating the same command resumed from the water.
 Both received `resurrected` after `corpse-reclaim`.
+
+## Return through an instance entrance
+
+If `corpse-return` reports `corpse_on_other_map`, compare the marker map
+with the actual corpse map. When a ghost is on the marker map, try a
+direct walk-in entrance.
+
+```text
+corpse-return via=entrance preview=1
+corpse-return via=entrance timeout=120
+death-state
+```
+
+Both calls query the corpse again. A preview with `route_available`
+shows the pin in `marker_position` and the selected doorway in
+`entrance.trigger_id`, `entrance.walk_to` and `entrance.to_map_id`.
+It leaves the character in place. The pin can be on the surface above
+an underground door. WoWCli checks for a complete walking path into
+the actual trigger on the current map. It skips spell portals, jumps
+and connections that require intermediate maps.
+
+The second call walks to the entrance. Wait for `resurrected` before
+resuming play. This requires both arrival on the corpse map and a living
+character. The realm handles revival there. A separate `corpse-reclaim`
+is unnecessary. If the door is absent, unreachable or refused, check
+`status` and `entrance`. An arrival with no observed revival returns
+`resurrection_unconfirmed`. Check `death-state` before planning a retry.
+
+On the local realm, a ghost rejoined at each outdoor graveyard and
+entered the Stockade (trigger 101, map 34) and the Deadmines (trigger
+78, map 36). Each preview left the ghost in place. The Deadmines marker
+was at Z 60.14. The mesh stopped before the center of the door but a
+complete route reached the inside edge at Z 24.77. Both runs ended with
+a living character and a fresh `corpse-location` reporting `not_found`.
 
 ## Track spirit release
 

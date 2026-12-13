@@ -414,15 +414,25 @@ def _trigger_pathfinder(world, trigger):
     return lambda start, end: play.nav_path(start, end, allow_partial=False, z_lift=lift)
 
 
-def reachable_trigger(world, trigger, position):
-    pathfinder = _trigger_pathfinder(world, trigger)
+def _trigger_goals(trigger, position):
     for x, y in dict.fromkeys((_near_side(trigger, position), trigger.center[:2])):
         for height in dict.fromkeys((position[2], trigger.center[2])):
-            goal = (x, y, height)
-            path, _ = (pathfinder(position, goal) if pathfinder else
-                       world.play.nav_path(position, goal, allow_partial=False))
-            if path and trigger.contains(path[-1]):
-                return path[-1]
+            yield x, y, height
+    if trigger.shape == 1:
+        # A doorway can extend past the mesh edge (Deadmines 78). Probe the
+        # middle of each face from inside the box, keeping its rotation.
+        inset = min(1.0, min(trigger.box[:2]) / 10)
+        points = trigger.exit_points(trigger.center, -inset)
+        yield from sorted(points, key=lambda point: math.dist(point, position))
+
+
+def reachable_trigger(world, trigger, position):
+    pathfinder = _trigger_pathfinder(world, trigger)
+    for goal in _trigger_goals(trigger, position):
+        path, _ = (pathfinder(position, goal) if pathfinder else
+                   world.play.nav_path(position, goal, allow_partial=False))
+        if path and trigger.contains(path[-1]):
+            return path[-1]
     return None
 
 
@@ -497,7 +507,44 @@ def _walk_failure(play, outcome, remaining, fallback="entrance_unreachable"):
     return fallback
 
 
-def _cross(world, portal, remaining):
+def corpse_entrance(world, corpse, remaining, *, preview=False):
+    """Resolve a displayed corpse marker to a direct walk-in gate on this map."""
+    target = corpse.corpse_map_id
+    if world.map_id != corpse.map_id or target == world.map_id:
+        return {"status": "no_local_entrance"}
+    try:
+        portals = world.client_catalog.travel_portals
+    except (OSError, ValueError, struct.error):
+        portals = ()
+    if not portals:
+        return {"status": "portal_data_unavailable"}
+    faction = FACTION_BY_RACE.get(world.char_race)
+    choices = [edge for edge in portals
+               if isinstance(edge, Portal) and edge.source_map == world.map_id and edge.target_map == target
+               and edge.required_faction in (None, faction) and edge.spell_id is None
+               and not portal_jump.required(edge)]
+    if not choices:
+        return {"status": "no_local_entrance"}
+    # Map.dbc supplies a map pin, sometimes hundreds of yards from a real trigger.
+    for gate in sorted(choices, key=lambda edge: math.dist(edge.entrance[:2], corpse.position[:2])):
+        if not remaining():
+            return {"status": "timed_out"}
+        inside = gate.trigger.contains(world.pos)
+        point = world.pos if inside else reachable_trigger(world, gate.trigger, world.pos)
+        if point is None:
+            continue
+        leg = dict(describe_leg(gate), walk_to=point)
+        if not remaining():
+            return dict(leg, status="timed_out")
+        if preview and gate.required_quest is not None and world.quest_progress.completed(gate.required_quest) is False:
+            return dict(leg, status="quest_required")
+        if preview:
+            return dict(leg, status="route_available")
+        return dict(leg, **_cross(world, gate, remaining, ghost=True, approach=None if inside else point))
+    return {"status": "entrance_unreachable"}
+
+
+def _cross(world, portal, remaining, *, ghost=False, approach=None):
     if portal.required_quest is not None and world.quest_progress.completed(portal.required_quest) is False:
         return {"status": "quest_required"}
     play = world.play
@@ -507,19 +554,26 @@ def _cross(world, portal, remaining):
     def resolved():
         return any(_portal_response(play, portal, previous))
 
+    def unavailable():
+        if ghost:
+            return not play.is_ghost() and play.pending_worldport is None and not resolved()
+        return play.is_dead()
+
     def leave_trigger():
         goal = _retry_exit(play, trigger, world.pos)
         if not remaining():
             return {"status": "timed_out"}
         if goal is None:
             return {"status": "trigger_exit_unreachable"}
-        outcome = play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
-                               abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
+        outcome = play.walk_to(lambda: goal, 0.2, "corpse-return" if ghost else "travel-to", [], timeout=remaining(),
+                               abort_fn=lambda: resolved() or unavailable() or play.pending_worldport is not None or not remaining(),
                                fail="return", require_path=True, allow_ground_links=False)
-        if play.is_dead():
+        if unavailable():
             return {"status": "character_unavailable"}
         if not resolved() and play.pending_worldport is None and trigger.contains(world.pos):
             return {"status": _walk_failure(play, outcome, remaining, "trigger_exit_unreachable")}
+        if ghost and world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
+            world._observe_walk_area_triggers(ghost_entrance=trigger.id)
         return None
 
     tracker = getattr(world, "_walk_trigger_tracker", None)
@@ -540,7 +594,7 @@ def _cross(world, portal, remaining):
             if failure and play.pending_worldport is None and not resolved():
                 return {"status": failure}
             return _wait_arrival(world, portal, previous, remaining)
-        goal = reachable_trigger(world, trigger, world.pos)
+        goal = approach or reachable_trigger(world, trigger, world.pos)
         if not remaining():
             return {"status": "timed_out"}
         if goal is None:
@@ -549,22 +603,25 @@ def _cross(world, portal, remaining):
         options = {"pathfinder": pathfinder, "allow_ground_links": False} if pathfinder else {}
         if portal.spell_id is not None:
             options["defer_area_trigger"] = trigger.id
-        outcome = play.walk_to(lambda: goal, 0.2, "travel-to", [], timeout=remaining(),
-                               abort_fn=lambda: resolved() or play.is_dead() or play.pending_worldport is not None or not remaining(),
+        outcome = play.walk_to(lambda: goal, 0.2, "corpse-return" if ghost else "travel-to", [], timeout=remaining(),
+                               abort_fn=lambda: resolved() or unavailable() or play.pending_worldport is not None or not remaining(),
                                fail="return", require_path=True, **options)
         if (outcome == "stuck" and not resolved() and play.pending_worldport is None
-                and not play.is_dead() and not trigger.contains(world.pos)):
+                and not unavailable() and not trigger.contains(world.pos)):
             return {"status": _walk_failure(play, outcome, remaining)}
         if portal.spell_id is not None and remaining() and world.map_id == trigger.map_id and trigger.contains(world.pos):
             # Movement and area triggers run on separate update queues. Let the stop reach the map thread first.
             world.pump(min(0.25, remaining()))
-    if play.is_dead():
+    if unavailable():
         return {"status": "character_unavailable"}
     if frozen_throne.is_entrance(portal) and world.map_id == trigger.map_id and not resolved() and remaining():
         if block := frozen_throne.blocked(world, portal):
             return block
     if remaining() and world.map_id == trigger.map_id and not resolved() and play.pending_worldport is None:
-        world._observe_walk_area_triggers()
+        if ghost:
+            world._observe_walk_area_triggers(ghost_entrance=trigger.id)
+        else:
+            world._observe_walk_area_triggers()
         if portal.transfer_on_exit and trigger.contains(world.pos):
             # Walk back out only if the entry script left the character inside.
             world.pump(min(0.25, remaining()))
