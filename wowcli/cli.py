@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import follow_member, object_opening, pvp_sewers, reading, targeting, totems, unit_references, vendor_refunds, vendor_sales
+from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
@@ -4671,6 +4671,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in targeting.COMMANDS:
         targeting.execute(w, UF_UNIT_TARGET, verb, rest)
+        return
+    if verb in group_combat.COMMANDS:
+        group_combat.execute(w, rest, UF_UNIT_TARGET, UNIT_FLAG_IN_COMBAT)
         return
     if verb in party.COMMANDS:
         party.execute(w, verb, rest)

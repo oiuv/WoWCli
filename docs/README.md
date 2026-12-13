@@ -30,7 +30,7 @@ known realm issues.
 
 ## Groups, instances and PvP
 
-- [Groups and raids](group.md) · [Assist a teammate](group.md#assist-a-teammate) · [Keep a focus](group.md#keep-a-focus) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
+- [Groups and raids](group.md) · [Group health and damage](group.md#check-the-group-in-combat) · [Assist a teammate](group.md#assist-a-teammate) · [Keep a focus](group.md#keep-a-focus) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
 - [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds) · [PvP](pvp.md) · [Player duels](gameplay/duels.md) · [Leave an outdoor battlefield](pvp.md#leave-an-outdoor-battlefield) · [Battleground and arena queues](instances/battlegrounds.md)
 
 ## Items and equipment

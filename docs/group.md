@@ -15,6 +15,35 @@ when the roster changes. Use `leader NAME_OR_GUID` to hand leadership to a
 current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
+## Check the group in combat
+
+```text
+group-combat
+group-combat injured range=40
+```
+
+The first command reads the active party or raid from the local roster.
+`group_combat.members` includes roles, subgroup, online state and visibility.
+Visible online members also show current health, missing health, distance
+in yards, combat state and selected target GUID. Use
+[`group-member`](#check-a-distant-member) to request details outside your view.
+
+The second command lists living, injured members within 40 yards, including
+your own character, starting with the lowest health percentage. Distance
+is measured in three dimensions. A nearby unit may still be behind an
+obstacle. Use [`cast-confirm`](combat-state.md#confirm-a-cast) to check
+the outcome of a heal.
+
+`recent` totals effective damage and healing in the last five seconds
+from the client's retained combat log. `damage_sources` lists the GUIDs
+that dealt that damage. A source might have changed targets since the
+hit. Use `combat-log GUID` for individual events.
+
+On an isolated build 18414 realm, two grouped duelists both saw 164 damage,
+82 effective healing and 82 missing health on the paladin. A separate
+6,559-point overheal contributed zero. The five-second totals expired
+and the group view cleared on leaving the party.
+
 ## Follow a teammate
 
 ```text
