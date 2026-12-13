@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.cli import ByteReader, TrackedObject, UF_PLAYER_SELF_RES_SPELL
+from wowcli.cli import ByteReader, TrackedObject, UF_PLAYER_BYTES, UF_PLAYER_SELF_RES_SPELL
 from wowcli.gameplay import death_recovery
 
 
@@ -194,6 +194,49 @@ class DeathRecoveryTests(unittest.TestCase):
                 self.assertEqual(self.recovery.remaining_ms(), 0)
                 self.assertEqual(self.world.emit.call_args.args, ("corpse_reclaim_delay",))
                 self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"remaining_ms": 0})
+
+    def test_observed_timer_pauses_and_never_guesses_a_login_death_time(self):
+        self.play.is_ghost.return_value = False
+
+        def update(active, died=False):
+            self.me.fields[UF_PLAYER_BYTES] = 8 if active else 0
+            self.recovery.observe_life(unreleased=True, timer_flag=self.me.release_timer_visible, died_now=died)
+            return self.recovery.snapshot(self.world)["auto_release"]
+
+        with patch.object(death_recovery.time, "monotonic", return_value=1) as clock:
+            self.assertEqual(update(True), {"timer_visible": True, "estimated_remaining_ms": None})
+            self.assertEqual(update(True, died=True)["estimated_remaining_ms"], 360000)
+            clock.return_value = 31
+            self.assertEqual(update(True)["estimated_remaining_ms"], 330000)
+            self.assertEqual(update(False), {"timer_visible": False, "estimated_remaining_ms": None})
+            clock.return_value = 101
+            self.assertEqual(update(True)["estimated_remaining_ms"], 330000)
+            clock.return_value = 440
+            self.assertEqual(update(True)["estimated_remaining_ms"], 0)
+            self.recovery.observe_life(unreleased=False, timer_flag=True, died_now=False)
+            self.play.is_ghost.return_value = True
+            self.assertIsNone(self.recovery.snapshot(self.world)["auto_release"])
+        self.world.release_spirit.assert_not_called()
+
+    def test_release_start_captures_source_position_without_confirming_a_ghost(self):
+        self.play.is_ghost.return_value = False
+        with patch.object(death_recovery.time, "monotonic", return_value=30) as clock:
+            self.recovery.requested_at = 29.75
+            self.recovery.receive(self.world, 0x19C0, ByteReader(b"\0"))
+            self.assertEqual(self.world.emit.call_args.args, ("spirit_release_started",))
+            data = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual(data["request_age_ms"], 250)
+            self.assertEqual(data["position"], list(self.world.pos))
+            self.world.pos = (1., 2., 3.)
+            clock.return_value = 33
+            with self.assertRaises(ValueError):
+                self.recovery.receive(self.world, 0x19C0, ByteReader(bytes(2)))
+            row = self.recovery.snapshot(self.world)
+            self.assertEqual(row["state"], "dead")
+            self.assertEqual(row["last_spirit_release"]["age_ms"], 3000)
+            self.assertEqual(list(row["last_spirit_release"]["position"]), data["position"])
+            self.recovery.receive(self.world, 0x19C0, ByteReader(bytes(1)))
+            self.assertIsNone(self.recovery.snapshot(self.world)["last_spirit_release"]["request_age_ms"])
 
     def test_release_reports_the_change_observed_on_the_character(self):
         self.play.is_ghost.return_value = False

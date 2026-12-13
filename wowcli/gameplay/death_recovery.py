@@ -15,7 +15,9 @@ RETURN_TO_GRAVEYARD = 0x12EA
 SELF_RES = 0x0360
 CORPSE_RECLAIM_DELAY = 0x022A
 DURABILITY_DAMAGE = 0x1E3E
-REPLIES = {CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY, DURABILITY_DAMAGE}
+PRE_RESURRECT = 0x19C0
+AUTO_RELEASE_SECONDS = 6 * 60
+REPLIES = {PRE_RESURRECT, CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY, DURABILITY_DAMAGE}
 COMMANDS = {"death-state", "self-res", "release-spirit", "graveyard-return",
             "corpse-location", "corpse-return", "corpse-reclaim"}
 WATER_WALKING = 0x04000000
@@ -56,6 +58,49 @@ class DeathRecovery:
         self.graveyard_revision = 0
         self.reclaim_until = None
         self.durability_notice = None
+        self.last_release = None
+        self.requested_at = None
+        self.release_remaining = None
+        self.release_started = None
+
+    def observe_life(self, *, unreleased, timer_flag, died_now):
+        """Track the realm's six-minute timer only across an observed alive-to-dead transition."""
+        if not unreleased:
+            self.release_remaining = self.release_started = self.requested_at = None
+            return
+        if died_now:
+            self.release_remaining = AUTO_RELEASE_SECONDS
+            self.release_started = None
+        if self.release_remaining is None:
+            return
+        if timer_flag and self.release_started is None:
+            self.release_started = time.monotonic()
+        elif not timer_flag and self.release_started is not None:
+            self.release_remaining = max(0, self.release_remaining - (time.monotonic() - self.release_started))
+            self.release_started = None
+
+    def auto_release(self, world):
+        if self.state(world) != "dead":
+            return None
+        estimate = None
+        if self.release_started is not None:
+            remaining = self.release_remaining - (time.monotonic() - self.release_started)
+            estimate = max(0, math.ceil(remaining * 1000))
+        return {"timer_visible": world.play.me().release_timer_visible, "estimated_remaining_ms": estimate}
+
+    def _pre_resurrect(self, world, reader):
+        guid = PacketGuid()
+        guid.masks(reader, (1, 7, 5, 2, 6, 0, 3, 4))
+        guid.seqs(reader, (5, 1, 7, 0, 6, 4, 2, 3))
+        if reader.remaining():
+            raise ValueError("unexpected spirit release trailer")
+        # BuildPlayerRepop sends a zero GUID before ghost state, corpse creation and the graveyard transfer.
+        now = time.monotonic()
+        row = {"map_id": world.map_id, "position": world.pos,
+               "request_age_ms": int((now - self.requested_at) * 1000) if self.requested_at is not None else None}
+        self.last_release = row, now
+        self.release_remaining = self.release_started = self.requested_at = None
+        emit_data(world, "spirit_release_started", row)
 
     def receive(self, world, opcode, reader):
         if opcode == CORPSE_QUERY_REPLY:
@@ -71,6 +116,8 @@ class DeathRecovery:
             if self.graveyard is None:
                 self.corpse = None
                 self.reclaim_until = None
+        elif opcode == PRE_RESURRECT:
+            self._pre_resurrect(world, reader)
         elif opcode == DURABILITY_DAMAGE:
             percent = reader.read_u32()
             if reader.remaining():
@@ -115,16 +162,19 @@ class DeathRecovery:
 
     def snapshot(self, world):
         distance = self.distance(world)
-        notice = None
-        if self.durability_notice is not None:
-            row, received = self.durability_notice
-            notice = dict(row, age_ms=int((time.monotonic() - received) * 1000))
+        def recent(event):
+            if event is not None:
+                row, received = event
+                return dict(row, age_ms=int((time.monotonic() - received) * 1000))
+            return None
+
         return {
             "state": self.state(world), "self_res_spell_id": self.self_res_spell(world),
             "corpse": asdict(self.corpse) if self.corpse else None,
             "graveyard": {"map_id": self.graveyard[0], "position": self.graveyard[1:]} if self.graveyard else None,
             "distance_yards": round(distance, 2) if distance is not None else None,
-            "reclaim_remaining_ms": self.remaining_ms(), "last_durability_notice": notice,
+            "auto_release": self.auto_release(world), "last_spirit_release": recent(self.last_release),
+            "reclaim_remaining_ms": self.remaining_ms(), "last_durability_notice": recent(self.durability_notice),
         }
 
     def self_res_spell(self, world):

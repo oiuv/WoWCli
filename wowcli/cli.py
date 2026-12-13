@@ -362,6 +362,7 @@ OPCODE_NAMES = {
     instance_lockouts.SAVE_CREATED: "SMSG_INSTANCE_SAVE_CREATED",
     instance_lockouts.OWNERSHIP: "SMSG_UPDATE_INSTANCE_OWNERSHIP",
     instance_lockouts.SAVED_MAP: "SMSG_UPDATE_LAST_INSTANCE",
+    death_recovery.PRE_RESURRECT: "SMSG_PRE_RESURRECT",
     death_recovery.DURABILITY_DAMAGE: "SMSG_DURABILITY_DAMAGE_DEATH",
     environment.WEATHER: "SMSG_WEATHER",
     environment.DAMAGE: "SMSG_ENVIRONMENTALDAMAGELOG",
@@ -3672,6 +3673,7 @@ class WorldClient:
     def release_spirit(self):
         """CMSG_REPOP_REQUEST (MiscHandler.cpp:69-99): u8 skip."""
         self.send_packet(CMSG_REPOP_REQUEST, b"\x00")
+        self.play.death.requested_at = time.monotonic()
         log("sent CMSG_REPOP_REQUEST")
         self.emit("release")
 
@@ -6675,6 +6677,7 @@ UF_PLAYER_TITLE = UF_UNIT_END + 0x31F
 UF_PLAYER_KNOWN_TITLES = UF_UNIT_END + 0x3D3
 UF_PLAYER_INV_SLOTS = UF_UNIT_END + 0x325           # 86 slot guids
 UF_PLAYER_COINAGE = UF_UNIT_END + 0x3DD
+UF_PLAYER_BYTES = UF_UNIT_END + 0x6A6
 UF_PLAYER_SELF_RES_SPELL = UF_UNIT_END + 0x6A7
 UF_PLAYER_BUYBACK_PRICE = UF_UNIT_END + 0x6A9
 UF_PLAYER_WATCHED_FACTION_INDEX = UF_UNIT_END + 0x6C3
@@ -6912,6 +6915,10 @@ class TrackedObject:
     @property
     def combat_reach(self):
         return struct.unpack("<f", struct.pack("<I", self.u32(UF_UNIT_COMBAT_REACH)))[0]
+
+    @property
+    def release_timer_visible(self):
+        return bool(self.u32(UF_PLAYER_BYTES) & 0x08)
 
     @property
     def self_res_spell_id(self):
@@ -7953,6 +7960,7 @@ class PlayState:
         me = o.guid == self.w.char_guid
         if me:
             was_dead = self.is_dead() if o.fields else False
+            was_alive = not created and not was_dead and o.health > 0
             old_lvl = o.u32(UF_UNIT_LEVEL)
             old_focus = o.u64(far_sight.FOCUS)
         o.fields.update(vals)
@@ -7978,6 +7986,9 @@ class PlayState:
             if old_lvl and lvl > old_lvl:
                 log("[SELF] level up %d -> %d" % (old_lvl, lvl))
             dead = self.is_dead()
+            if dead or was_dead:
+                self.death.observe_life(unreleased=dead and not self.is_ghost(),
+                                        timer_flag=o.release_timer_visible, died_now=was_alive and dead)
             if dead and not was_dead:
                 self.battleground_revive.observe_death()
                 log("[DEATH] this character died at %s (hp=%d ghost=%d)" % (self.pos_str(), o.health, int(self.is_ghost())))

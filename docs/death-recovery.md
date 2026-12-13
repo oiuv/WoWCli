@@ -51,6 +51,31 @@ On a local Horde run of scenario `654`, one ghost went from 303.48 to
 192.1 yards away. Repeating the same command resumed from the water.
 Both received `resurrected` after `corpse-reclaim`.
 
+## Track spirit release
+
+Use `death-state` before releasing. While dead, `auto_release.timer_visible`
+reports the realm's release timer flag. A client that saw the character die
+estimates `estimated_remaining_ms` from the six-minute outdoor timer, pausing
+while the flag is off. The estimate is null when timing is unavailable.
+`auto_release` itself is null for a living character or a ghost.
+`reclaim_remaining_ms` is the separate wait for recovering a corpse.
+
+`spirit_release_started` records the character's map and last position when
+the realm begins release. `request_age_ms` measures time since a local
+release request, or null when no request was observed. The event alone
+does not establish that a ghost was created. Check `state` and
+`graveyard` for the outcome and `corpse-location` for the body.
+`last_spirit_release` keeps that event with an `age_ms` across resurrections
+in the same character session.
+
+On the isolated realm, the client observed an outdoor death in Goldshire.
+The character became a ghost at about six minutes without a release request.
+The body was 172 yards from the graveyard. The realm sent a new 30-second
+reclaim delay at release, even though the earlier delay had reached zero.
+Another character released manually, walked back from 165 yards away
+and recovered. Inside the Stockade the timer flag was off and manual
+release recorded map 34 before the transfer to Stormwind on map 0.
+
 ## Check durability after death
 
 ```text
