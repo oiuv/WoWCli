@@ -59,6 +59,45 @@ class InstanceLockoutTests(unittest.TestCase):
         self.assertEqual(tracker._exit_snapshot(world)["status"], "active")
         world.emit.assert_called_once()
 
+    @patch("wowcli.gameplay.instance_lockouts.time.monotonic", return_value=80.0)
+    def test_schedule_tracks_the_latest_realm_warning_for_this_visit(self, clock):
+        tracker = instance_lockouts.InstanceLockouts()
+        catalog = SimpleNamespace(lookup=lambda kind, entry: {"name": {33: "Shadowfang Keep", 2: "Heroic"}[entry]})
+        world = SimpleNamespace(instance_lockouts=tracker, emit=Mock(), client_catalog=catalog, map_id=33)
+
+        def read():
+            run_verb(world, None, "instance-reset-time", strict=True)
+            self.assertEqual(world.emit.call_args.args, ("instance_reset_time",))
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        self.assertIn(0x0CAF, instance_lockouts.REPLIES)
+        self.assertEqual(read()["status"], "unobserved")
+        packet = struct.pack("<BIBII", 0, 33, 4, 7200, 2)
+        tracker.handle_packet(world, 0x0CAF, ByteReader(packet))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {
+            "status": "scheduled", "map_id": 33, "map_name": "Shadowfang Keep",
+            "difficulty_id": 2, "difficulty_name": "Heroic", "message": "welcome", "message_code": 4,
+            "reported_seconds": 7200, "estimated_remaining_seconds": 7200,
+            "reported_locked": False, "reported_extended": False,
+        })
+        clock.return_value += 10.25
+        self.assertEqual(read()["estimated_remaining_seconds"], 7190)
+        for code, kind, seconds in ((1, "hours", 3600), (2, "minutes", 900), (3, "soon", 300)):
+            tracker.handle_packet(world, 0x0CAF, ByteReader(struct.pack("<BIBII", 0xc0, 33, code, seconds, 2)))
+            row = read()
+            self.assertTrue(row["reported_locked"] and row["reported_extended"])
+            self.assertEqual((row["message"], row["estimated_remaining_seconds"]), (kind, seconds))
+        tracker.handle_packet(world, 0x0CAF, ByteReader(struct.pack("<BIBII", 0, 34, 4, 7000, 2)))
+        with self.assertRaises(ValueError):
+            tracker.handle_packet(world, 0x0CAF, ByteReader(packet + b"X"))
+        clock.return_value += 301
+        self.assertEqual(read()["status"], "elapsed")
+        self.assertIsNone(tracker.rows)
+        tracker.leave_map()
+        self.assertEqual(read()["status"], "unobserved")
+        with self.assertRaises(ValueError):
+            run_verb(world, None, "instance-reset-time confirm=1", strict=True)
+
     def test_decode_packed_guid_and_flags(self):
         raid, dungeon = instance_lockouts.decode_reply(ByteReader(LOCKOUT_REPLY))
         self.assertEqual(raid, {"instance_guid": str(0x0807060504030201), "map_id": 1008, "difficulty_id": 5,

@@ -8,7 +8,7 @@
 | Help a teammate | [Roles and party slots](#target-a-party-slot-or-role) · [Follow](#follow-a-teammate) · [Assist](#assist-a-teammate) · [Focus](#keep-a-focus) |
 | Check the party | [Combat state](#check-the-group-in-combat) · [Harmful effects](#find-harmful-effects-on-teammates) · [Distant members](#check-a-distant-member) |
 | Organize a raid | [Convert](#convert-a-party-or-raid) · [Roles](#choose-your-group-role) · [Assistants](#assign-a-raid-assistant) · [Subgroups](#move-a-raid-member-between-subgroups) |
-| Manage an instance | [Dungeon difficulty](#dungeon-difficulty) · [Raid difficulty](#raid-difficulty) · [Exit warning](#check-an-instance-exit-warning) · [Lockouts](#instance-lockouts) · [Reset](#reset-instances) |
+| Manage an instance | [Dungeon difficulty](#dungeon-difficulty) · [Raid difficulty](#raid-difficulty) · [Exit warning](#check-an-instance-exit-warning) · [Lockouts](#instance-lockouts) · [Reset schedule](#check-the-scheduled-reset) · [Manual reset](#reset-instances) |
 
 ## Invite a player and read the roster
 
@@ -573,6 +573,24 @@ Run `instance-lock-response accept confirm=1` to accept the pending lock or
 includes the new permanent lockout read back from the realm. A `declined`
 result confirms arrival on a different map. Check your lockouts and location
 after an `unconfirmed` result.
+
+## Check the scheduled reset
+
+Use `instance-reset-time` inside a dungeon or raid. It reads the last
+`instance_reset_time` message for this visit without requesting a reset.
+The realm can send a `welcome` on entry and follow it with `hours`,
+`minutes` or `soon` warnings. Each message replaces the previous estimate.
+
+Compare `reported_seconds` with `estimated_remaining_seconds`.
+`elapsed` means the estimate has reached zero. `unobserved` means no
+schedule was received during this visit. For a character's own saved
+progress use `instance-lockouts`. This realm writes both schedule flags
+as false even when a character has a save.
+
+An unsaved character entering heroic Shadowfang Keep on an isolated
+realm received a `welcome` for map 33 and difficulty 2. The countdown
+matched the realm's reset table within a few seconds. The personal
+lockout list stayed empty, and leaving the dungeon cleared the schedule.
 
 ## Reset instances
 

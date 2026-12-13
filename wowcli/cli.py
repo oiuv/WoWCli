@@ -4193,14 +4193,8 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in instance_history.COMMANDS:
         instance_history.execute(w, verb, rest)
         return
-    if verb == "instance-lockouts":
-        w.instance_lockouts.execute(w, rest)
-        return
-    if verb == "instance-reset":
-        w.instance_lockouts.execute_reset(w, rest)
-        return
-    if verb in {"instance-lock-warning", "instance-lock-response", "instance-exit-warning"}:
-        w.instance_lockouts.execute_warning(w, verb, rest)
+    if verb in instance_lockouts.COMMANDS:
+        w.instance_lockouts.command(w, verb, rest)
         return
     if verb in bonus_rolls.COMMANDS:
         w.bonus_rolls.execute(w, verb, rest)

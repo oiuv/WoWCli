@@ -380,7 +380,7 @@ verb in `wowcli/cli.py`.
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
 | Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID\|npc=ENTRY\|board\|depart [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport), [shipboard quests](docs/travel.md#visiting-captain-ellis-on-the-sister-mercy) and [airship decks](docs/travel.md#entering-the-admirals-cabin) |
 | Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Gilneas](docs/travel.md#gilneas-gunship), [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |
-| Saved instances | `instance-lockouts [MAP_ID]`, [`instance-exit-warning`](docs/group.md#check-an-instance-exit-warning), `instance-lock-warning`, `instance-lock-response`, `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
+| Saved instances | `instance-lockouts [MAP_ID]`, [`instance-exit-warning`](docs/group.md#check-an-instance-exit-warning), `instance-lock-warning`, `instance-lock-response`, [`instance-reset-time`](docs/group.md#check-the-scheduled-reset), `instance-reset confirm=1`. [Instance lockouts](docs/group.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
 | Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/contacts.md#guild) |
 | Guild charters | `guild-charter-buy`, `guild-charter-offer`, `guild-charter-sign`, `guild-charter-turn-in`. [Guild charter guide](docs/guild-charter.md) |

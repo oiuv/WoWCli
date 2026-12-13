@@ -1,5 +1,6 @@
 """Saved-instance progress, lock warnings and manual resets in build 18414."""
 
+import math
 import struct
 import time
 
@@ -8,12 +9,16 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
+COMMANDS = {"instance-lockouts", "instance-reset", "instance-reset-time", "instance-lock-warning",
+            "instance-lock-response", "instance-exit-warning"}
 REQUEST, REPLY = 0x0A87, 0x16BF
+RESET_SCHEDULE = 0x0CAF
+RESET_MESSAGES = {1: "hours", 2: "minutes", 3: "soon", 4: "welcome"}
 WARNING, RESPOND = 0x00A7, 0x12C0
 EXIT_WARNING = 0x0D82
 RESET, RESET_DONE, RESET_FAILED, RESET_OCCUPIED = 0x0C69, 0x160F, 0x0026, 0x10AE
 RESET_REPLIES = {RESET_DONE, RESET_FAILED, RESET_OCCUPIED}
-REPLIES = {REPLY, WARNING, EXIT_WARNING, *RESET_REPLIES}
+REPLIES = {REPLY, WARNING, EXIT_WARNING, RESET_SCHEDULE, *RESET_REPLIES}
 RESET_REASONS = {0: "players_inside", 1: "players_offline", 2: "players_entering"}
 
 
@@ -73,6 +78,7 @@ class InstanceLockouts:
         self.warning = None
         self.deadline = None
         self.exit_warning = None
+        self.reset_schedule = None
 
     def handle_packet(self, world, opcode, reader):
         if opcode == REPLY:
@@ -81,8 +87,35 @@ class InstanceLockouts:
             self.receive_warning(world, reader)
         elif opcode == EXIT_WARNING:
             self._receive_exit(world, reader)
+        elif opcode == RESET_SCHEDULE:
+            self._receive_schedule(world, reader)
         elif opcode in RESET_REPLIES:
             self.receive_reset(world, opcode, reader)
+
+    def _receive_schedule(self, world, reader):
+        # SendInstanceResetWarning always writes both flag bits, even for
+        # an unsaved visitor. Personal lockouts come from a separate reply.
+        locked, extended = bool(reader.read_bit()), bool(reader.read_bit())
+        map_id, kind = reader.read_u32(), reader.read_u8()
+        seconds, difficulty = reader.read_u32(), reader.read_u32()
+        if reader.remaining():
+            raise ValueError("unexpected instance schedule trailer")
+        if map_id != world.map_id:
+            return
+        catalog = world.client_catalog
+        record = {"map_id": map_id, "map_name": _record(catalog, "map", map_id).get("name"),
+                  "difficulty_id": difficulty, "difficulty_name": _record(catalog, "difficulty", difficulty).get("name"),
+                  "message": RESET_MESSAGES.get(kind, "unknown"), "message_code": kind,
+                  "reported_seconds": seconds, "reported_locked": locked, "reported_extended": extended}
+        self.reset_schedule = (record, time.monotonic() + seconds)
+        emit_data(world, "instance_reset_time", self._schedule_snapshot(world))
+
+    def _schedule_snapshot(self, world):
+        if self.reset_schedule is None or self.reset_schedule[0]["map_id"] != world.map_id:
+            return {"status": "unobserved", "map_id": world.map_id}
+        record, deadline = self.reset_schedule
+        remaining = max(0, math.ceil(deadline - time.monotonic()))
+        return dict(record, status="scheduled" if remaining else "elapsed", estimated_remaining_seconds=remaining)
 
     def _receive_exit(self, world, reader):
         # Player::UpdateHomebindTime sends a duration and a show/hide flag.
@@ -236,6 +269,18 @@ class InstanceLockouts:
         ]
         emit_data(world, "instance_lockouts", {"status": "confirmed" if rows is not None else "unconfirmed",
                                               "map_id": map_id, "lockouts": lockouts})
+
+    def command(self, world, verb, args):
+        if verb == "instance-lockouts":
+            self.execute(world, args)
+        elif verb == "instance-reset":
+            self.execute_reset(world, args)
+        elif verb == "instance-reset-time":
+            if args:
+                raise ValueError("usage: instance-reset-time")
+            emit_data(world, "instance_reset_time", self._schedule_snapshot(world))
+        else:
+            self.execute_warning(world, verb, args)
 
     def execute_warning(self, world, verb, args):
         if verb in {"instance-lock-warning", "instance-exit-warning"}:
