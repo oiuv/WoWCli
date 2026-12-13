@@ -90,6 +90,13 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(self.exchange()["reason"], "missing_currency_data")
         self.world.send_packet.assert_not_called()
 
+    def test_exchange_carries_the_selected_merchant_into_confirmation(self):
+        result = self.exchange("guid=213")
+        self.assertIn("guid=213", result["confirm_command"])
+        with self.assertRaisesRegex(ValueError, "different merchant"):
+            self.exchange("guid=214", "revision=8", "confirm=1")
+        self.world.send_packet.assert_not_called()
+
     def test_only_a_confirmed_matching_page_can_be_used(self):
         for line in ("confirm=1", "revision=7 confirm=1", "slot=5", "confirm=0", "bundles=0", "bundles=256",
                      "slot=13 slot=13", "revision=8 commit=1"):

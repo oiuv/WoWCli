@@ -32,6 +32,12 @@ class VendorPreviewTests(unittest.TestCase):
         self.assertFalse(result["request_sent"])
         return result
 
+    def test_preview_preserves_a_chosen_spawn_and_rejects_a_different_one(self):
+        self.assertIn("guid=66", self.preview("guid=66", "count=5")["buy_command"])
+        with self.assertRaisesRegex(ValueError, "different merchant"):
+            self.preview("guid=67")
+        self.estimate.assert_called_once()
+
     def test_preview_keeps_the_shop_open_and_quotes_only_the_observed_slot(self):
         row = self.preview("count=5")
         self.assertEqual((row["status"], row["estimated_copper"], row["balance_copper"]), ("preview", 23, 30))

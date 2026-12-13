@@ -249,10 +249,12 @@ class NpcServices:
     def clear_vendor(self):
         self.replies.pop(VENDOR_LIST, None)
 
-    def current_vendor(self, world, npc_flags):
+    def current_vendor(self, world, npc_flags, requested=None):
         page = self.replies.get(VENDOR_LIST)
         if not page:
             raise ValueError("no current vendor list. Open the vendor or choose a shop from gossip")
+        if requested is not None and int(page["guid"]) != requested:
+            raise ValueError("current shop belongs to a different merchant")
         npc = world.play.objs.get(int(page["guid"]))
         if not (npc and npc.kind == "unit" and npc.alive() and npc.u32(npc_flags) & merchant.VENDOR_FLAG):
             self.clear_vendor()
@@ -264,12 +266,12 @@ class NpcServices:
         return npc, page
 
     def vendor_list(self, world, encode, npc_flags, args):
+        args, requested = npc_approach.split_guid(args)
         entry, options = offer_query.vendor_args(args)
         if entry is None:
-            npc, page = self.current_vendor(world, npc_flags)
+            npc, page = self.current_vendor(world, npc_flags, requested)
         else:
-            npc = world.play.goto_object("vendor-list", args, entry, ("unit",), 3.5, 90.0, 15.0,
-                                         pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & merchant.VENDOR_FLAG))
+            npc = merchant.approach(world, npc_flags, "vendor-list", args, entry, requested)
             page = self.open_vendor(world, encode, npc)
         rows, summary = offer_query.vendor_offers(page["offers"], options, lambda row: merchant.offer_name(world, row))
         return dict(page, entry=npc.entry, source="requested" if entry is not None else "observed",

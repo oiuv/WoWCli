@@ -3,11 +3,11 @@
 from dataclasses import dataclass
 import math
 
-from wowcli.gameplay import bag_space, merchant
+from wowcli.gameplay import bag_space, merchant, npc_approach
 
 
-USAGE = "usage: buy VENDOR_ENTRY ITEM_ID [slot=N] [count=N] [revision=N] [preview=1]"
-OPTIONS = {"preview", "slot", "count", "revision", "wait", "near", "range", "deaths", "dry", "careful",
+USAGE = "usage: buy VENDOR_ENTRY ITEM_ID [guid=GUID] [slot=N] [count=N] [revision=N] [preview=1]"
+OPTIONS = {"guid", "preview", "slot", "count", "revision", "wait", "near", "range", "deaths", "dry", "careful",
            "crowd", "within", "onlyif", "stuck", "timeout", "quest"}
 
 
@@ -21,6 +21,7 @@ class Order:
     wait: float
     distance: float
     preview: bool = False
+    guid: int | None = None
 
 
 def parse(args, pos, options):
@@ -42,7 +43,8 @@ def parse(args, pos, options):
         raise ValueError("purchase range and wait must be finite and positive")
     if options.get("preview", "0") not in ("0", "1"):
         raise ValueError(USAGE)
-    return Order(entry, item, count, slot, revision, wait, distance, options.get("preview") == "1")
+    return Order(entry, item, count, slot, revision, wait, distance, options.get("preview") == "1",
+                 npc_approach.exact_guid(args, options))
 
 
 def select(page, order):
@@ -57,7 +59,7 @@ def select(page, order):
 
 
 def _current(world, order, npc_flags):
-    npc, page = world.npc_services.current_vendor(world, npc_flags)
+    npc, page = world.npc_services.current_vendor(world, npc_flags, order.guid)
     if npc.entry != order.entry or (order.revision is not None and page["revision"] != order.revision):
         raise ValueError("vendor or page changed. Read vendor-list before buying")
     return npc, page
@@ -110,6 +112,8 @@ def preview(world, writer, order, npc_flags, first_slot):
         return dict(result, status="blocked", reason=problems[0], problems=problems)
     command = (f"buy {order.entry} {order.item} slot={offer['slot']} count={count} "
                f"revision={page['revision']}")
+    if order.guid is not None:
+        command += f" guid={order.guid}"
     return dict(result, status="preview", buy_command=command)
 
 
@@ -121,8 +125,7 @@ def execute(world, writer, encode, order, args, npc_flags, money_field, timeout,
         # A new inventory request resets the realm's gossip-selected vendor.
         npc, page = _current(world, order, npc_flags)
     else:
-        npc = world.play.goto_object("buy", args, order.entry, ("unit",), order.distance, timeout, stuck,
-                                     pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & merchant.VENDOR_FLAG))
+        npc = merchant.approach(world, npc_flags, "buy", args, order.entry, order.guid, order.distance, timeout, stuck)
         world.play.face(npc.position())
         page = services.open_vendor(world, encode, npc)
     offer = select(page, order)

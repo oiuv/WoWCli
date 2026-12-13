@@ -1,7 +1,7 @@
 """Search a service window without changing the realm's slots or cached offers."""
 
 
-VENDOR_USAGE = "usage: vendor-list [NPC_ENTRY] [item=ID|currency=ID] [name=TEXT] [limit=N] [page=N]"
+VENDOR_USAGE = "usage: vendor-list [NPC_ENTRY] [guid=GUID] [item=ID|currency=ID] [name=TEXT] [limit=N] [page=N]"
 
 TRAINER_USAGE = ("usage: trainer-list NPC_ENTRY [guid=GUID] [state=available|known|unavailable] [affordable=0|1] "
                  "[spell=ID] [name=TEXT] [limit=N] [page=N]")

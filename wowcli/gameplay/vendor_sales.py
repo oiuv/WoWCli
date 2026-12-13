@@ -2,12 +2,12 @@
 
 from dataclasses import dataclass
 
-from wowcli.gameplay import merchant
+from wowcli.gameplay import merchant, npc_approach
 from wowcli.gameplay.inventory import REFUNDABLE
 from wowcli.session import emit_data
 
 
-USAGE = "usage: sell VENDOR_ENTRY junk|items=A,B|all [except=A,B] [preview=1]"
+USAGE = "usage: sell VENDOR_ENTRY junk|items=A,B|all [guid=GUID] [except=A,B] [preview=1]"
 WRAPPED = 0x8
 QUEST_CLASS = 12
 
@@ -19,6 +19,7 @@ class Selection:
     items: frozenset[int] = frozenset()
     keep: frozenset[int] = frozenset()
     preview: bool = False
+    guid: int | None = None
 
 
 def _entries(text):
@@ -29,7 +30,7 @@ def _entries(text):
 
 
 def parse(args, pos, options):
-    allowed = {"preview", "items", "except", "near", "range", "deaths", "dry", "careful", "crowd",
+    allowed = {"guid", "preview", "items", "except", "near", "range", "deaths", "dry", "careful", "crowd",
                "within", "onlyif", "stuck", "timeout", "quest"}
     if (not pos or not pos[0].isdecimal() or int(pos[0]) <= 0 or options.keys() - allowed
             or len(args) != len(pos) + len(options) or options.get("preview", "0") not in ("0", "1")):
@@ -42,7 +43,7 @@ def parse(args, pos, options):
         raise ValueError(USAGE)
     return Selection(int(pos[0]), mode, _entries(options["items"]) if "items" in options else frozenset(),
                      _entries(options["except"]) if "except" in options else frozenset(),
-                     options.get("preview") == "1")
+                     options.get("preview") == "1", npc_approach.exact_guid(args, options))
 
 
 def _quest_items(world):
@@ -89,14 +90,18 @@ def execute(world, writer, encode, selection, rows, approach, money_field, price
     result = {"vendor": selection.vendor, "mode": selection.mode, "items": rows,
               "estimated_copper": sum(row["price_copper"] for row in rows),
               "sold_stacks": 0, "sold_count": 0, "received_copper": 0, "sales": []}
+    if selection.guid is not None:
+        result["requested_guid"] = str(selection.guid)
     if selection.preview:
         result["status"] = "preview"
     elif not rows:
         result["status"] = "empty"
     else:
         npc = approach()
-        if npc is None or npc.entry != selection.vendor:
+        if (npc is None or npc.entry != selection.vendor
+                or (selection.guid is not None and npc.guid != selection.guid)):
             raise ValueError("selected merchant is no longer visible")
+        result["guid"] = str(npc.guid)
         world.npc_services.open_vendor(world, encode, npc)
         for row in rows:
             bag, slot, count = row["bag"], row["slot"], row["count"]

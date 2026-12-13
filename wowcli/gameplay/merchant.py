@@ -2,7 +2,7 @@
 
 import struct
 
-from wowcli.gameplay import inventory
+from wowcli.gameplay import inventory, npc_approach
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -327,11 +327,22 @@ def _buyback(world, encode, npc, item, money_field):
     return dict(result, status="rejected", **error) if error else dict(result, status="unconfirmed")
 
 
+def approach(world, npc_flags, command, args, entry, guid, distance=3.5, timeout=90.0, stuck=15.0):
+    """Apply the same vendor and spawn checks to each command that can walk to a shop."""
+    npc = world.play.goto_object(command, args, entry, ("unit",), distance, timeout, stuck,
+                                 pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & VENDOR_FLAG),
+                                 target_guid=guid)
+    if npc is None or npc.entry != entry or (guid is not None and npc.guid != guid):
+        raise ValueError("selected merchant is no longer visible")
+    return npc
+
+
 def execute(world, encode, writer_type, npc_flags, money_field, price_field, command, args):
+    args, requested = npc_approach.split_guid(args)
     forms = {"vendor-sell": "NPC_ENTRY BAG SLOT COUNT",
              "vendor-buyback-list": "NPC_ENTRY", "vendor-buyback": "NPC_ENTRY SLOT"}
     if len(args) != len(forms[command].split()):
-        raise ValueError(f"usage: {command} {forms[command]}")
+        raise ValueError(f"usage: {command} {forms[command]} [guid=GUID]")
     entry, *parameters = map(int, args)
     if not 0 < entry <= 0xFFFFFFFF:
         raise ValueError("vendor entry must be a positive template ID")
@@ -343,10 +354,7 @@ def execute(world, encode, writer_type, npc_flags, money_field, price_field, com
         raise ValueError("use a slot reported by vendor-buyback-list (74 to 85)")
     if world.play.is_dead():
         raise ValueError("the player must be alive")
-    npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
-                                pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & VENDOR_FLAG))
-    if npc is None:
-        raise ValueError("merchant is no longer visible")
+    npc = approach(world, npc_flags, command, args, entry, requested)
     world.npc_services.open_vendor(world, encode, npc)
     if command == "vendor-sell":
         result = sell_stack(world, writer_type, npc, *parameters, money_field, price_field)
@@ -359,4 +367,4 @@ def execute(world, encode, writer_type, npc_flags, money_field, price_field, com
             if item is None or not item["entry"] or not item["price_copper"]:
                 raise ValueError("the buyback slot has no priced item")
             result = _buyback(world, encode, npc, item, money_field)
-    emit_data(world, command.replace("-", "_"), result)
+    emit_data(world, command.replace("-", "_"), dict(result, guid=str(npc.guid)))

@@ -123,6 +123,36 @@ and the claws, then bought the two stacks back for the same amount.
 Separate entry and exclusion checks sold and recovered three claws and four
 pieces of cloth. Final counts and the copper balance matched the initial state.
 
+## Choose a specific merchant
+
+Use `npc-services 30 service=vendor` to find the entry and GUID of the
+merchant you want. Two nearby vendors can share the same entry. Replace
+the sample GUID below with the one in your chosen row.
+
+```text
+vendor-list 47858 guid=17379596510567808188 item=159
+buy 47858 159 count=5 guid=17379596510567808188 preview=1
+```
+
+With an entry, `vendor-list` walks to that spawn and opens its default
+shop. Without an entry, `guid=` checks the current shop without moving.
+`buy` and `vendor-exchange` preserve an explicit GUID in the suggested
+command. The GUID selects the merchant and `revision` selects the
+specific shop page. Keep both when confirming the purchase.
+
+`sell`, `vendor-sell`, `vendor-buyback-list` and `vendor-buyback` also
+accept `guid=`. The seller is checked before any transaction. The
+`sell` preview only checks your items. It echoes `requested_guid` without
+trying to contact that seller.
+
+On the isolated realm, two copies of Albert Garner (47858) were visible.
+Selecting the second rejected the first one's suggested purchase without
+a debit. A new preview at the second vendor led to five waters for 25
+copper. The hunter sold and bought back one water there and then a whole
+stack at the other vendor. The balance returned to 146 copper with all
+five waters present. On the Timeless Isle, a separate exchange kept
+the merchant GUID and credited one Mogu Rune of Fate.
+
 ## Find an offer
 
 ```text

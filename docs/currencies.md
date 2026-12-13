@@ -26,6 +26,8 @@ currencies 777
 vendor-exchange 752
 ```
 
+Add [`guid=GUID`](gameplay/merchants.md#choose-a-specific-merchant) to
+`vendor-exchange` to verify the merchant before confirming the exchange.
 Find a type 2 offer on the current [vendor page](gameplay/merchants.md#merchants).
 The Timeless Isle merchant 73305 offers one Mogu Rune of Fate (752)
 for 1,000 Timeless Coins (777). Use `bundles=N` to request multiple

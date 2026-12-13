@@ -106,6 +106,20 @@ class VendorPageTests(unittest.TestCase):
         self.world.play.goto_object.assert_not_called()
         self.world.send_packet.assert_not_called()
 
+    def test_matching_entry_at_a_different_spawn_does_not_replace_or_spend_a_quote(self):
+        page = self.receive()
+        with self.assertRaisesRegex(ValueError, "different merchant"):
+            self.shop.vendor_list(self.world, packed_guid, 1, ["guid=45"])
+        with self.assertRaisesRegex(ValueError, "different merchant"):
+            self.order("295", "2595", "revision=1", "guid=45")
+        self.world.play.goto_object.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "selected merchant"):
+            self.order("295", "2595", "guid=45")
+        self.assertEqual(self.world.play.goto_object.call_args.kwargs["target_guid"], 45)
+        self.assertIs(self.shop.replies[services.VENDOR_LIST], page)
+        self.world.send_packet.assert_not_called()
+        self.assertEqual(self.shop.vendor_list(self.world, packed_guid, 1, ["guid=44"])["revision"], 1)
+
     def test_invalid_filters_do_not_approach_or_replace_the_page(self):
         page = self.receive()
         for query in ("limit=0", "page=-1", "name=", 'name=""', "item=1 currency=2",

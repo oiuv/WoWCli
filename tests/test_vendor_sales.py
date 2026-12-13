@@ -15,7 +15,7 @@ class VendorSalesTests(unittest.TestCase):
         self.play = SimpleNamespace(char_class=1, inventory=lambda: self.carried, objs=self.objects, quest_log=lambda: {})
         self.world = SimpleNamespace(play=self.play, item_templates=self.templates, npc_services=Mock(),
                                      quest_discovery=SimpleNamespace(quests={}, prime_quests=Mock()), emit=Mock())
-        self.approach = Mock(return_value=SimpleNamespace(entry=123))
+        self.approach = Mock(return_value=SimpleNamespace(entry=123, guid=201))
         self.add(7073, 20)
         self.add(7073, 4)
         self.add(7074, 3)
@@ -46,6 +46,15 @@ class VendorSalesTests(unittest.TestCase):
                      "123 all previe=1", "123 junk preview=no", "123 all preview=1 preview=0", "123 items=0,-1"):
             with self.subTest(args=args), self.assertRaisesRegex(ValueError, "usage"):
                 self.selection(args)
+
+    def test_selected_spawn_must_match_before_selling_the_first_stack(self):
+        request = self.selection("123 junk guid=202")
+        with self.assertRaisesRegex(ValueError, "selected merchant"):
+            self.perform(request, self.plan(request))
+        self.world.npc_services.open_vendor.assert_not_called()
+        preview = self.selection("123 junk guid=202 preview=1")
+        self.assertEqual(self.perform(preview, self.plan(preview))["requested_guid"], "202")
+        self.approach.assert_called_once()
 
     def test_preview_including_dead_player_cannot_move_or_sell(self):
         self.play.is_dead = lambda: True

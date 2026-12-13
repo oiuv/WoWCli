@@ -9994,8 +9994,8 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
         rows = vendor_sales.plan(w, BitWriter, sale, fields)
 
         def approach():
-            return ps.goto_object(verb, args, sale.vendor, ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
-                                  pred=lambda obj: obj.alive() and bool(obj.u32(UF_UNIT_NPC_FLAGS) & merchant.VENDOR_FLAG))
+            return merchant.approach(w, UF_UNIT_NPC_FLAGS, verb, args, sale.vendor, sale.guid,
+                                     float(kv.get("range", 3.5)), timeout, stuck_s)
 
         result = vendor_sales.execute(w, BitWriter, packed_guid, sale, rows, approach,
                                       UF_PLAYER_COINAGE, UF_PLAYER_BUYBACK_PRICE)

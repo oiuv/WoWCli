@@ -1,11 +1,11 @@
 """Quote and confirm the currency rows of a build 18414 vendor page."""
 
-from wowcli.gameplay import merchant
+from wowcli.gameplay import merchant, npc_approach
 from wowcli.packet import BitWriter
 from wowcli.session import emit_data
 
 
-USAGE = "usage: vendor-exchange CURRENCY_ID [bundles=N] [slot=N] [revision=N confirm=1]"
+USAGE = "usage: vendor-exchange CURRENCY_ID [guid=GUID] [bundles=N] [slot=N] [revision=N confirm=1]"
 
 
 def _parse(args):
@@ -96,8 +96,9 @@ def _submit(world, npc, result):
 
 
 def exchange(world, npc_flags, args):
+    args, requested = npc_approach.split_guid(args)
     cid, options = _parse(args)
-    npc, page = world.npc_services.current_vendor(world, npc_flags)
+    npc, page = world.npc_services.current_vendor(world, npc_flags, requested)
     if options.get("revision", page["revision"]) != page["revision"]:
         raise ValueError("vendor page changed. Run vendor-exchange again without confirmation")
     candidates = [row for row in page["offers"] if row["type"] == 2 and row["entry"] == cid
@@ -112,6 +113,8 @@ def exchange(world, npc_flags, args):
     if "confirm" not in options:
         command = (f"vendor-exchange {cid} bundles={bundles} slot={quote['slot']} "
                    f"revision={page['revision']} confirm=1")
+        if requested is not None:
+            command += f" guid={requested}"
         return dict(quote, status="preview", confirm_command=command)
     return _submit(world, npc, quote)
 

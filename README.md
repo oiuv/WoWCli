@@ -590,8 +590,8 @@ its last position, so a later verb for the same entry walks back there.
 | `enchant-scroll SCROLL_GUID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a carried enhancement. [Equipment enchantments](docs/enchantments.md) |
 | `enchant-vellum SPELL_ID VELLUM_GUID` | Craft an enchantment scroll from a learned recipe. [Equipment enchantments](docs/enchantments.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
-| `vendor-list [VENDOR] [item=ID\|currency=ID] [name=TEXT] [limit=N] [page=N]` | [Search the current shop](docs/gameplay/merchants.md#find-an-offer) or open a vendor’s default list. |
-| `buy VENDOR ITEM [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/gameplay/merchants.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
+| `vendor-list [VENDOR] [guid=GUID] [item=ID\|currency=ID] [name=TEXT] [limit=N] [page=N]` | [Search the current shop](docs/gameplay/merchants.md#find-an-offer) or open a vendor’s default list. [Choose a specific merchant](docs/gameplay/merchants.md#choose-a-specific-merchant). |
+| `buy VENDOR ITEM [guid=GUID] [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/gameplay/merchants.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
 | `vendor-refund ITEM_GUID [confirm=1]` | Preview the refund window and original cost, then [return the purchase](docs/gameplay/merchants.md#return-an-extended-cost-purchase) and check the refund. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
 | `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/gameplay/merchants.md#merchants) |
