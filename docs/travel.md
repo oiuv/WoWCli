@@ -154,6 +154,23 @@ toward a point at the Borean Tundra tower. Walking into a portal can take you
 to a different floor, even on the same map. The client stops following the
 old path when the server transfers the character.
 
+Add `walk=1` to move at the character's walking speed for one ground
+route. A preview reports `mode=walk` and the initial `yards_per_second`.
+The default pace is running. Use this option on foot, separately from
+`swim=1`, flight or vehicle controls.
+
+```text
+goto-path 1191,-4302,21.4 map=1 range=0.5 walk=1 preview=1
+goto-path 1191,-4302,21.4 map=1 range=0.5 walk=1
+goto-path 1177,-4302,21.32 map=1 range=0.5
+```
+
+On the isolated 18414 realm a hunter followed the steps above from
+`1177,-4302,21.32` in Durotar. A warrior observed no movement during
+preview. On the outbound trip the warrior received the walking flag
+and measured 2.47 yards per second. The flag cleared at the stop and
+the return run measured 6.95 yards per second.
+
 Read `goto_result.status` before sending the next movement command.
 
 - `no_path` stops an ordinary ground walk before an unsupported segment.

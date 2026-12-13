@@ -107,7 +107,7 @@ def _cross(world, points, interrupted):
     correction = play.pos_corrected
     previous = world.pos
     heading = math.atan2(points[-1][1] - previous[1], points[-1][0] - previous[0]) % math.tau
-    speed = min(4.0, play.run_speed())
+    speed = min(4.0, play.ground_speed())
     if speed <= 0:
         return False
     world.move_forward(previous, heading, start=True)

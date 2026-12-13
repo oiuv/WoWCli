@@ -2,6 +2,8 @@
 
 import math
 
+from wowcli.gameplay import mounts, movement_speed
+
 
 SWIMMING = 0x100000
 FLYING = 0x1000000 | 0x800000  # FLYING | CAN_FLY for a controlled vehicle
@@ -32,9 +34,21 @@ def checked_route(play, start, goal, radius, info):
     return None, "no_path"
 
 
+def validate_walk(world, options):
+    mode = options.get("walk", "0")
+    if mode not in ("0", "1"):
+        raise ValueError("expected walk=0 or walk=1")
+    if mode == "1":
+        play, me = world.play, world.play.me()
+        if (any(options.get(key, "0") not in ("", "0") for key in ("swim", "fly"))
+                or play.vehicle or play.flight.airborne or world.on_transport or play.on_taxi()
+                or world._mguid() != world.char_guid or (me and me.unit_flags & mounts.UNIT_FLAG_MOUNT)):
+            raise ValueError("walk=1 requires an ordinary ground route on foot")
+
+
 def execute(world, args, positionals, options, timeout, stuck_s):
     if len(positionals) != 1:
-        raise ValueError("usage: goto-path X,Y,Z [map=ID] [range=R] [preview=1] [timeout=S] [stuck=S]")
+        raise ValueError("usage: goto-path X,Y,Z [map=ID] [range=R] [preview=1] [timeout=S] [stuck=S] [walk=1|swim=1]")
     goal = tuple(float(v) for v in positionals[0].split(","))
     if len(goal) != 3 or not all(map(math.isfinite, goal)):
         raise ValueError("goto-path requires three finite coordinates X,Y,Z")
@@ -54,13 +68,15 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     preview = options.get("preview", "0") == "1"
     if preview and (flags or play.vehicle):
         raise ValueError("preview requires an ordinary ground destination")
+    walking = options.get("walk") == "1"
+    pace = {"mode": "walk", "yards_per_second": play.walk_speed()} if walking else {}
     info = {}
 
     def checked(start, end):
         return checked_route(play, start, end, radius, info)
 
     if preview:
-        result = {"preview": True, "map_id": origin, "position": world.pos, "destination": goal}
+        result = {"preview": True, "map_id": origin, "position": world.pos, "destination": goal, **pace}
         if within_range(world.pos, goal, radius):
             return dict(result, status="in_range")
         points, _ = checked(world.pos, goal)
@@ -70,7 +86,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     # A partial path is sufficient if its last point meets the requested range.
     ground = not flags and not play.vehicle
     previous = play.extra_move_flags
-    play.extra_move_flags = flags
+    play.extra_move_flags = movement_speed.WALKING if walking else flags
     try:
         outcome = play.walk_to(lambda: goal, radius, "goto-path", args, timeout=timeout,
                                stuck_s=stuck_s, stop_on_transfer=True, require_path=ground,
@@ -78,7 +94,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     finally:
         play.extra_move_flags = previous
 
-    result = {"from_map_id": origin, "destination": goal, "map_id": world.map_id, "position": world.pos}
+    result = {"from_map_id": origin, "destination": goal, "map_id": world.map_id, "position": world.pos, **pace}
     if outcome == "ok":
         play.ok("goto-path", args, "pos=%s" % play.pos_str())
         result["status"] = "arrived"

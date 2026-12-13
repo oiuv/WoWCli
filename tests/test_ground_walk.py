@@ -143,6 +143,60 @@ class GroundWalkTests(unittest.TestCase):
         self.world.play.nav_path.assert_not_called()
         self.world.move_forward.assert_not_called()
 
+    def test_walking_preview_and_real_path_use_reported_speed_and_reset(self):
+        w = self.world
+        me = cli.TrackedObject(w.char_guid, 4)
+        me.speeds["walk"] = 2.0
+        w.play.objs[w.char_guid] = me
+        preview = self.walk("7,0,0 walk=1 preview=1")
+        self.assertEqual((preview["mode"], preview["yards_per_second"]), ("walk", 2))
+        w.move_forward.assert_not_called()
+        w.emit.reset_mock()
+        result = self.walk("7,0,0 walk=1 range=0.5")
+        self.assertEqual((result["status"], result["mode"]), ("arrived", "walk"))
+        self.assertEqual(w.move_forward.call_args_list[1].args[0], (1, 0, 0))
+        self.assertEqual(w.play.extra_move_flags, 0)
+        self.assertEqual(w.play.ground_speed(), 7)
+        w.emit.reset_mock()
+        w.move_forward.reset_mock()
+        self.walk("0,0,0 range=0.5")
+        self.assertAlmostEqual(w.move_forward.call_args_list[1].args[0][0], 3.5)
+
+    def test_real_walk_and_run_packets_bracket_movement(self):
+        w = self.world
+        del w.move_forward, w.move_stop
+        w.send_packet = Mock()
+        movement = cli.movement_speed
+        self.walk("5,0,0 range=0.5 walk=1")
+        packets = [c.args for c in w.send_packet.call_args_list]
+        self.assertEqual([op for op, _ in packets], [0x08D1, cli.MSG_MOVE_START_FORWARD,
+                         *([cli.MSG_MOVE_HEARTBEAT] * 4), cli.MSG_MOVE_STOP, 0x0979])
+        sequences = {0x08D1: movement.WALK_MODE_FIELDS, 0x0979: movement.RUN_MODE_FIELDS,
+                     cli.MSG_MOVE_START_FORWARD: cli.MSE_START_FORWARD, cli.MSG_MOVE_HEARTBEAT: cli.MSE_HEARTBEAT,
+                     cli.MSG_MOVE_STOP: cli.MSE_STOP}
+        decoded = [cli.mv_read_status(body, sequences[op]) for op, body in packets]
+        self.assertEqual([item["mflags"] for item in decoded], [0x100] + [0x101] * 5 + [0x100, 0])
+        self.assertEqual([item["x"] for item in decoded], [0, 0, 1.25, 2.5, 3.75, 5, 5, 5])
+        self.assertTrue(all(item["guid"] == w.char_guid for item in decoded))
+
+    def test_invalid_walk_modes_do_not_start_actions(self):
+        for args in ("walk=-1", "walk=slow", "walk=1 swim=1", "walk=1 fly=1"):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.walk("10,0,0 " + args)
+        self.world.on_transport = True
+        with self.assertRaises(ValueError):
+            self.walk("10,0,0 walk=1")
+        self.world.move_forward.assert_not_called()
+        self.world.cancel_auto_repeat.assert_not_called()
+
+    def test_teleport_clears_walking_without_stopping_on_the_old_floor(self):
+        w = self.world
+        w.pump.side_effect = lambda dt: self.teleport()
+        result = self.walk("12,0,0 walk=1")
+        self.assertEqual(result["status"], "teleported")
+        self.assertEqual(w.play.extra_move_flags, 0)
+        w.move_stop.assert_not_called()
+
     def test_bad_goals_cannot_start_movement(self):
         for arg in ("0,0", "0,0,nan", "1,2,3,4", "1,2,3 range=-1", "1,2,3 timeout=inf", "1,2,3 stuck=0"):
             with self.subTest(arg=arg), self.assertRaises(ValueError):

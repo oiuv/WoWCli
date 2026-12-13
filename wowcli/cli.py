@@ -3247,6 +3247,8 @@ class WorldClient:
     def move_forward(self, position, orientation, *, start=False, pitch=None):
         if start:
             self.play.posture.stand_for_movement(self)
+            if self.play.extra_move_flags & movement_speed.WALKING:
+                movement_speed.set_walk_mode(self, build_movement_body, True)
         self.pos, self.orientation = position, orientation
         opcode, fields = (MSG_MOVE_START_FORWARD, MSE_START_FORWARD) if start else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT)
         self.send_packet(opcode, build_movement_body(
@@ -3279,11 +3281,14 @@ class WorldClient:
 
     def move_stop(self):
         x, y, z = self.pos
-        flags = self._movement_flight_flags() | (self.play.extra_move_flags & (swimming.SWIMMING | death_recovery.WATER_WALKING))
+        persistent = swimming.SWIMMING | death_recovery.WATER_WALKING | movement_speed.WALKING
+        flags = self._movement_flight_flags() | (self.play.extra_move_flags & persistent)
         body = build_movement_body(MSE_STOP, self._mguid(), x, y, z, self.orientation,
                                     movement_flags=flags, timestamp_ms=self._move_ts(),
                                     transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_STOP, body)
+        if flags & movement_speed.WALKING:
+            movement_speed.set_walk_mode(self, build_movement_body, False)
 
     def move_face(self, orientation):
         """MSG_MOVE_SET_FACING: turn in place, no position change."""
@@ -6365,6 +6370,8 @@ class MoveLog:
         sp = self.speeds.get(guid, {})
         if mflags & 0x100000:
             return sp.get("swim", MV_SWIM_SPEED_BASE)
+        if mflags & movement_speed.WALKING:
+            return sp.get("walk", movement_speed.DEFAULT_WALK_SPEED)
         if "run" in sp:
             return sp["run"]
         s = self.spl.get(guid)
@@ -7078,7 +7085,7 @@ class PlayState:
         self.movie_complete_at = 0.0
         self.control_bar = None
         self.used_targets = {}          # (verb, entry) -> guids already used (distinct-target selection)
-        self.extra_move_flags = 0       # MOVEMENTFLAG_SWIMMING while a `swim=1` walk runs
+        self.extra_move_flags = 0       # Per-command ground, swim or flight flags.
         self.last_seen = {}             # (kind, entry) -> {guid: (map, pos)} of objects that left this client's view
         self.cur_near = None            # the running verb's near=x,y,z hint (goto_object uses it when no target is in view)
         self.spirit_confirm = None      # time of the last SMSG_SPIRIT_HEALER_CONFIRM
@@ -7114,6 +7121,12 @@ class PlayState:
 
     def run_speed(self):
         return self._movement_speed("run", 7.0)
+
+    def walk_speed(self):
+        return min(self.run_speed(), self._movement_speed("walk", movement_speed.DEFAULT_WALK_SPEED))
+
+    def ground_speed(self):
+        return self.walk_speed() if self.extra_move_flags & movement_speed.WALKING else self.run_speed()
 
     def swim_speed(self):
         return self._movement_speed("swim", movement_speed.DEFAULT_SWIM_SPEED)
@@ -8195,7 +8208,7 @@ class PlayState:
     def walk_to(self, goal_fn, stop_range, verb, args, timeout=300.0, stuck_s=30.0, abort_fn=None, quest=None,
                 repath=4.0, fail="stuck", require_path=False, allow_ground_links=True, pathfinder=None,
                 defer_area_trigger=None, stop_on_transfer=False):
-        """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the run speed,
+        """Walk with real movement packets (MSG_MOVE_START_FORWARD, a HEARTBEAT every 500 ms at the selected speed,
         MSG_MOVE_STOP) along the navmesh path to goal_fn() until within stop_range. Re-paths when the goal moves
         more than `repath` yd or the server moves this character. Fixed destinations can opt out of resuming
         after a teleport (return "transfer"). Otherwise returns ok | gone | abort. On no progress it
@@ -8363,7 +8376,7 @@ class PlayState:
                     w.pump(dt)
                     continue
                 # do not overshoot: the last step stops just inside stop_range (min ranges, e.g. Charge, matter)
-                remaining = min(self.run_speed() * dt, max(0.3, self._path_remaining(w.pos, path, idx) - stop_range + 0.5))
+                remaining = min(self.ground_speed() * dt, max(0.3, self._path_remaining(w.pos, path, idx) - stop_range + 0.5))
                 x, y, z = w.pos
                 while remaining > 1e-6 and idx < len(path):
                     tx, ty, tz = path[idx]
@@ -9519,6 +9532,8 @@ def run_play_verb(w, args_cli, verb, rest):
     if verb == "equip" and (len(pos) != 1 or not _is_int(pos[0]) or kv.get("gm") == "1"):
         return False
     args = list(rest)
+    if verb == "goto-path" and "walk" in kv:
+        ground_walk.validate_walk(w, kv)
     if verb == "goto-path" and "preview" in kv:
         if kv["preview"] not in ("0", "1"):
             raise ValueError("expected preview=0 or preview=1")
