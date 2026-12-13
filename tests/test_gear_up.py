@@ -45,6 +45,58 @@ class GearUpTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaisesRegex(ValueError, "usage"):
                 gear_up.parse(args.split(), cli._kv_split(args.split())[1])
 
+    def add_set(self, threshold=2):
+        def lookup(kind, key):
+            if kind == "item-set":
+                return {"id": key, "name": "Test", "required_skill_id": None, "required_skill_rank": 0,
+                        "bonuses": [{"spell_id": 29092, "pieces": threshold}]}
+
+        self.world.client_catalog = SimpleNamespace(lookup=lookup)
+        self.add(100, 11, 10, 10, item_set_id=2)
+        self.add(101, 5, 10, 4, item_set_id=2)
+
+    def test_set_guard_is_explicit_and_tries_another_ring_slot(self):
+        self.assertTrue(gear_up.parse(["keep-sets=1"], {"keep-sets": "1"}).keep_sets)
+        with self.assertRaises(ValueError):
+            gear_up.parse(["keep-sets=yes"], {"keep-sets": "yes"})
+        self.add_set()
+        self.add(102, 11, 15, 11)
+        self.add(103, 11, 35)
+        self.add(104, 5, 20)
+        default = self.run_gear(preview=True)
+        self.assertEqual(default["moves"][0]["slot"], 10)
+        self.assertEqual(default["moves"][0]["set_changes"][0]["lost_spell_ids"], [29092])
+        guarded = self.run_gear(keep_sets=True, preview=True)
+        self.assertTrue(guarded["keep_sets"])
+        self.assertEqual([(r["entry"], r["slot"]) for r in guarded["moves"]], [(103, 11)])
+        skipped, = guarded["skipped"]
+        self.assertEqual((skipped["entry"], skipped["reason"]), (104, "set_bonus"))
+        self.assertEqual(skipped["set_changes"][0]["lost_spell_ids"], [29092])
+
+    def test_guard_uses_projected_piece_count_and_keeps_unresolved_sets(self):
+        self.add_set()
+        self.add(102, 7, 5, 6, item_set_id=2)
+        self.add(103, 7, 35)
+        self.add(104, 5, 20)
+        moves, skipped = self.plan(keep_sets=True)
+        self.assertEqual([r["entry"] for r in moves], [103])
+        self.assertEqual(moves[0]["set_changes"][0]["after"], 2)
+        self.assertEqual(skipped[0]["reason"], "set_bonus")
+        self.world.client_catalog.lookup = Mock(return_value=None)
+        moves, skipped = self.plan(keep_sets=True)
+        self.assertEqual(moves, [])
+        self.assertEqual([r["reason"] for r in skipped], ["set_data_unavailable"] * 2)
+        self.assertEqual(len(self.plan()[0]), 2)
+
+    @patch.object(equipment, "equip_carried")
+    def test_set_guard_stops_if_a_different_slot_changed_after_planning(self, equip):
+        self.add_set()
+        self.add(103, 7, 35)
+        self.templates.fetch.side_effect = lambda *a, **kw: self.worn.pop(10)
+        result = self.run_gear(keep_sets=True)
+        self.assertEqual(result["status"], "inventory_changed")
+        equip.assert_not_called()
+
     def test_largest_general_purpose_bag_fills_last_free_slot(self):
         for slot in (19, 20, 21):
             self.add(slot, 18, 1, slot, kind=1, container_slots=6)

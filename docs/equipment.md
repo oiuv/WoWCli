@@ -119,6 +119,30 @@ the exact item GUID, current occupant and target slot. Check `skipped` for
 reasons such as `class`, `proficiency`, `no_upgrade` or `bind_on_equip`.
 Run `gear-up` to recompute and apply the changes.
 
+### Preserve eligible set bonuses
+
+```text
+gear-up preview=1 keep-sets=1
+gear-up keep-sets=1
+set-bonuses
+```
+
+Read each move's [`set_changes`](gameplay/item-sets.md#preview-a-single-replacement)
+in plan order. The default still ranks ordinary gear by item level.
+`keep-sets=1` tries each available slot before skipping an upgrade
+that would lose a bonus (`set_bonus`) or remove a piece from a set with
+an unknown definition (`set_data_unavailable`). The check includes
+earlier planned moves. A change to another equipped slot during
+execution stops the guarded plan with `inventory_changed`.
+
+On the isolated realm a warrior with four Valor pieces had level 77
+Chromatic Boots in the backpack. The default plan showed the loss of
+spell 30770. With `keep-sets=1`, the character kept the level 59 Boots of
+Valor and equipped different leggings, two rings and bracers. A second
+guarded run made no further changes.
+
+### How gear upgrades are chosen
+
 - Empty bag slots take the largest general-purpose bags first. Equipped
   bags stay in place.
 - Ordinary gear is ranked by item level. For rings and trinkets the weaker

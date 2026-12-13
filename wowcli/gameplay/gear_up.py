@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import math
 
-from wowcli.gameplay import equipment, inventory, item_info, merchant, professions, vendor_sales
+from wowcli.gameplay import equipment, inventory, item_info, item_sets, merchant, professions, vendor_sales
 from wowcli.session import emit_data
 
 
@@ -12,7 +12,7 @@ WEAPON_SKILLS = (44, 172, 45, 46, 54, 160, 229, 43, 55, 0, 136, 0, 0, 473, 0, 17
 ARMOR_SKILLS = (0, 415, 414, 413, 293, 0, 433)
 UNIQUE_EQUIPPED = 0x00080000
 MAIN_HAND, OFF_HAND = 15, 16
-USAGE = "usage: gear-up [preview=1] [bind=1] [junk-below=N]"
+USAGE = "usage: gear-up [preview=1] [keep-sets=1] [bind=1] [junk-below=N]"
 
 
 @dataclass(frozen=True)
@@ -20,15 +20,17 @@ class Options:
     preview: bool = False
     bind: bool = False
     junk_below: int = 0
+    keep_sets: bool = False
 
 
 def parse(args, options):
-    allowed = {"preview", "bind", "junk-below", "near", "deaths", "dry", "careful", "crowd",
+    allowed = {"preview", "keep-sets", "bind", "junk-below", "near", "deaths", "dry", "careful", "crowd",
                "within", "onlyif", "stuck", "timeout", "quest"}
     if (len(args) != len(options) or options.keys() - allowed or not options.get("junk-below", "0").isdecimal()
-            or any(options.get(key, "0") not in ("0", "1") for key in ("bind", "preview"))):
+            or any(options.get(key, "0") not in ("0", "1") for key in ("bind", "preview", "keep-sets"))):
         raise ValueError(USAGE)
-    return Options(options.get("preview") == "1", options.get("bind") == "1", int(options.get("junk-below", 0)))
+    return Options(preview=options.get("preview") == "1", bind=options.get("bind") == "1",
+                   junk_below=int(options.get("junk-below", 0)), keep_sets=options.get("keep-sets") == "1")
 
 
 def _restriction(world, template, base, skills, skills_field):
@@ -56,6 +58,16 @@ def _restriction(world, template, base, skills, skills_field):
         needed = proficiencies[base.subclass]
         if needed and needed not in skills:
             return "proficiency"
+    return None
+
+
+def _bonus_loss(changes):
+    for change in changes:
+        if change["before"] > change["after"]:
+            if change["lost_spell_ids"] is None:
+                return "set_data_unavailable"
+            if change["lost_spell_ids"]:
+                return "set_bonus"
     return None
 
 
@@ -133,8 +145,21 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
         if not choices:
             skipped.append(dict(row, reason="no_upgrade"))
             continue
-        old, slot = min(choices)
-        moves.append(dict(row, slot=slot, slot_name=inventory.SLOT_NAMES[slot],
+        # Plan in execution order. A different ring or trinket slot may keep the bonus.
+        blocked = []
+        for old, slot in sorted(choices):
+            changes = item_sets.changes(world, current, {**current, slot: entry}, skills_field)
+            if options.keep_sets:
+                reason = _bonus_loss(changes)
+                if reason:
+                    blocked.append(dict(row, reason=reason, slot=slot, slot_name=inventory.SLOT_NAMES[slot],
+                                        set_changes=changes))
+                    continue
+            break
+        else:
+            skipped.append(blocked[0])
+            continue
+        moves.append(dict(row, slot=slot, slot_name=inventory.SLOT_NAMES[slot], set_changes=changes,
                           current_guid=str(worn[slot]) if slot in worn else None,
                           current_entry=current.get(slot), current_level=old if old >= 0 else None))
         reserved.add(slot)
@@ -142,10 +167,14 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
     return moves, skipped
 
 
-def _apply(world, inventory_field, moves):
+def _apply(world, inventory_field, moves, expected=None):
     for row in moves:
         target, guid = row["slot"], int(row["guid"])
-        old = inventory.equipment_slots(world.play, inventory_field).get(target)
+        slots = inventory.equipment_slots(world.play, inventory_field)
+        if expected is not None and slots != expected:
+            row["status"] = "inventory_changed"
+            return row["status"]
+        old = slots.get(target)
         carried = (row["bag"], row["source_slot"], guid, row["entry"], 1)
         if (str(old) if old else None) != row["current_guid"] or carried not in world.play.inventory():
             row["status"] = "inventory_changed"
@@ -156,6 +185,8 @@ def _apply(world, inventory_field, moves):
                     row[key] = result[key]
         if row["status"] != "equipped":
             return row["status"]
+        if expected is not None:
+            expected[target] = guid
     return "equipped" if moves else "unchanged"
 
 
@@ -184,9 +215,10 @@ def _cleanup(world, writer, encode, args, limit, item_fields, merchant_fields):
 
 
 def execute(world, writer, encode, args, options, inventory_field, skills_field, item_fields, merchant_fields):
+    expected = inventory.equipment_slots(world.play, inventory_field) if options.keep_sets else None
     moves, skipped = plan(world, writer, options, inventory_field, skills_field, item_fields)
-    status = "preview" if options.preview else _apply(world, inventory_field, moves)
-    result = {"status": status, "moves": moves, "skipped": skipped,
+    status = "preview" if options.preview else _apply(world, inventory_field, moves, expected)
+    result = {"status": status, "moves": moves, "skipped": skipped, "keep_sets": options.keep_sets,
               "equipped": [row["entry"] for row in moves if row.get("status") == "equipped"],
               "junk_below": options.junk_below, "cleanup": None}
     if options.junk_below and status in ("equipped", "unchanged"):
