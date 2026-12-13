@@ -1,7 +1,8 @@
 # Battleground and arena queues
 
 Use `bg-queues` before accepting an invitation or leaving a queue.
-Inside a match, see [PvP objectives and scores](../pvp.md).
+Inside a match, see [PvP objectives and scores](../pvp.md). In Arathi Basin
+and Battle for Gilneas, [approach a distant point by name](../pvp.md#capture-point-battlegrounds).
 
 ## Choose a battleground
 

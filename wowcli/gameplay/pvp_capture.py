@@ -9,6 +9,9 @@ from wowcli.session import emit_data
 
 OPENING = 21651
 DEFAULT_TIMEOUT = 55
+APPROACH_TIMEOUT = 180
+APPROACH_RANGE = 20.0
+BATTLEGROUND_PREPARATION = 44521
 CAPTURE_RANGE = 3.0
 TARGET_APPEARANCE_WAIT = 3
 CAPTURE_CAST_TIMEOUT = 12
@@ -20,7 +23,9 @@ _BANNER_MAPS = {
 _BANNER_LOCKS = {pvp_conquest.MAP_ID: pvp_conquest.banner_locked, pvp_strand.MAP_ID: pvp_strand.banner_locked}
 
 
-def default_timeout(point):
+def default_timeout(point, approach=False):
+    if approach:
+        return APPROACH_TIMEOUT
     name = point.lower().replace("-", "_")
     if name in pvp_alterac.MINES:
         return pvp_alterac.DEFAULT_MINE_TIMEOUT
@@ -38,7 +43,7 @@ def _capture_target(world, point):
     return next((row for row in targets if row["point"] == point), None)
 
 
-def _capture(world, point, timeout):
+def _capture(world, point, timeout, approach=False):
     play = world.play
     match = world.pvp_match
     starting_map = world.map_id
@@ -60,6 +65,12 @@ def _capture(world, point, timeout):
         return {"status": error}
     if match.scoreboard and match.scoreboard["finished"]:
         return {"status": "match_finished"}
+
+    if approach:
+        timer = match.estimated_start_countdown(starting_map)
+        auras = play.combat.auras.get(world.char_guid, {})
+        if timer or any(aura["spell_id"] == BATTLEGROUND_PREPARATION for _, aura in auras.values()):
+            return {"status": "preparing", "remaining_ms": timer["remaining_ms"] if timer else None}
 
     deadline = time.monotonic() + timeout
 
@@ -89,6 +100,35 @@ def _capture(world, point, timeout):
     if banner_locked and banner_locked(point, match.objective_icons):
         return {"status": "banner_locked", "state": state, "team": team}
 
+    def claimed():
+        return match.objective_icons.get(point) in held_states
+
+    def stop_approach():
+        return availability_error() or claimed() or (match.scoreboard and match.scoreboard["finished"])
+
+    def after_approach():
+        if error := availability_error():
+            return {"status": error}
+        if match.scoreboard and match.scoreboard["finished"]:
+            return {"status": "match_finished"}
+        if claimed():
+            return {"status": "already_held", "state": match.objective_icons[point], "team": team}
+        if not remaining():
+            return {"status": "timed_out"}
+        return None
+
+    if approach and _capture_target(world, point) is None:
+        anchor = pvp_bases.BANNER_POSITIONS[starting_map][point]
+        if math.dist(world.pos, anchor) > APPROACH_RANGE:
+            emit_data(world, "pvp_capture_approach", {"map_id": starting_map, "point": point,
+                                                      "position": anchor, "team": team})
+            walked = play.walk_to(lambda: anchor, APPROACH_RANGE, "pvp-capture", [point],
+                                  timeout=remaining(), abort_fn=stop_approach, fail="return", require_path=True)
+            if result := after_approach():
+                return result
+            if walked != "ok":
+                return {"status": "banner_unreachable"}
+
     def await_target():
         # The realm can publish the icon before the new banner appears.
         play._wait(lambda: availability_error() or _capture_target(world, point) is not None,
@@ -100,16 +140,24 @@ def _capture(world, point, timeout):
     target = await_target()
     if error := availability_error():
         return {"status": error}
+    if approach and (result := after_approach()):
+        return result
     if target is None:
         return {"status": missing}
     if target["state"] in held_states:
         return {"status": "already_held", "state": target["state"], "team": team}
 
-    if play.walk_to(lambda: target["position"], CAPTURE_RANGE, "pvp-capture", [point],
-                    timeout=remaining(), abort_fn=availability_error, fail="return", require_path=True) != "ok":
+    walked = play.walk_to(lambda: target["position"], CAPTURE_RANGE, "pvp-capture", [point],
+                          timeout=remaining(), abort_fn=stop_approach if approach else availability_error,
+                          fail="return", require_path=True)
+    if approach and (result := after_approach()):
+        return result
+    if walked != "ok":
         return {"status": availability_error() or unreachable}
 
     target = await_target()
+    if approach and (result := after_approach()):
+        return result
     if error := availability_error():
         return {"status": error}
     if target is None:
@@ -162,10 +210,15 @@ def _capture(world, point, timeout):
 
 
 def execute(world, args):
-    if not 1 <= len(args) <= 2 or (len(args) == 2 and not args[1].startswith("timeout=")):
-        raise ValueError("usage: pvp-capture POINT [timeout=SECONDS]")
+    usage = "usage: pvp-capture POINT [approach=1] [timeout=SECONDS]"
+    if not 1 <= len(args) <= 3:
+        raise ValueError(usage)
     point = args[0].lower().replace("-", "_")
-    timeout = int(args[1].partition("=")[2]) if len(args) == 2 else default_timeout(point)
+    approach = "approach=1" in args[1:]
+    limits = [arg[8:] for arg in args[1:] if arg.startswith("timeout=")]
+    if len(limits) > 1 or len(args) != 1 + int(approach) + len(limits):
+        raise ValueError(usage)
+    timeout = int(limits[0]) if limits else default_timeout(point, approach)
     if timeout <= 0:
         raise ValueError("timeout must be a positive number of seconds")
     map_id = world.map_id
@@ -184,5 +237,7 @@ def execute(world, args):
     elif point not in points:
         raise ValueError(f"unknown capture point {point}. Available points: {', '.join(points)}")
     else:
-        result = _capture(world, point, timeout)
+        if approach and map_id not in pvp_bases.BANNER_POSITIONS:
+            raise ValueError("approach=1 requires Arathi Basin or Battle for Gilneas")
+        result = _capture(world, point, timeout, approach)
     emit_data(world, "pvp_capture_result", dict(result, point=point, map_id=map_id))

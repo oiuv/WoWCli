@@ -124,7 +124,7 @@ class PvpMatch:
         world.events.append(("pvp_start_countdown", observation))
         emit_data(world, "pvp_start_countdown", observation)
 
-    def _estimated_start_countdown(self, map_id):
+    def estimated_start_countdown(self, map_id):
         if self.start_countdown is None:
             return None
         observed_map, duration, deadline = self.start_countdown
@@ -429,7 +429,7 @@ class PvpMatch:
             "status": status, "map_id": world.map_id, "mode": mode,
             "objectives": objectives, "world_states": self.world_states,
             "scoreboard": self.scoreboard, "last_result": self.last_result,
-            "start_countdown": self._estimated_start_countdown(world.map_id),
+            "start_countdown": self.estimated_start_countdown(world.map_id),
         }
         if world.map_id in OUTDOOR_MAPS:
             result["zone_id"] = self.outdoor_zone
@@ -445,6 +445,7 @@ class PvpMatch:
                 result["arena_hazards"] = {"waterfall": self.sewers_waterfall}
         elif world.map_id in pvp_bases.BANNER_POSITIONS:
             result["capture_banners"] = pvp_bases.visible_banners(world, objectives)
+            result["capture_points"] = pvp_bases.known_points(world, objectives, result["capture_banners"])
         elif world.map_id == pvp_alterac.MAP_ID:
             result["capture_banners"] = pvp_alterac.visible_banners(world, objectives)
             result["alterac_mines"] = pvp_alterac.mines_snapshot(world, objectives)

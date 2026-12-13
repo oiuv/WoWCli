@@ -229,10 +229,34 @@ point as `neutral`, `alliance_contested`, `horde_contested`,
 `alliance_controlled`, or `horde_controlled`. Both maps also provide team
 resource totals, the number of controlled bases, and the resource limit.
 
-`capture_banners` lists the visible points by name, banner GUID, position and
-distance. Use `pvp-capture blacksmith` in Arathi Basin or
-`pvp-capture waterworks` in Battle for Gilneas while the banner is visible.
-The command walks into range and casts the realm's `Opening` spell.
+Use `pvp-status` to choose a destination before the banner is visible.
+`capture_points` lists map positions by distance, with the last observed
+`state` and a separate `banner_visible` flag. A missing state is unknown.
+`capture_banners` lists only visible game objects with live GUIDs.
+
+| Map | Point names |
+| --- | --- |
+| Arathi Basin | `stables`, `blacksmith`, `farm`, `lumber_mill`, `gold_mine` |
+| Battle for Gilneas | `lighthouse`, `waterworks`, `mine` |
+
+When a banner is visible, use `pvp-capture blacksmith` or
+`pvp-capture waterworks`. To start farther away, add `approach=1`.
+For example, in Arathi Basin run the following after the gates open.
+
+```text
+pvp-status
+pvp-capture blacksmith approach=1
+pvp-status refresh
+```
+
+In these two battlegrounds `approach=1` allows up to 180 seconds for
+the whole action. Set `timeout=SECONDS` to change the limit. The command
+reports `preparing` during the observed countdown or preparation aura.
+It uses the map position to approach within 20 yards, then looks for a
+live matching banner. It rechecks the banner after the final walk before
+casting `Opening`. If the team already holds or contests the point, the
+client stops with `already_held`. An absent banner gives `banner_unavailable`
+and a failed approach can give `banner_unreachable`.
 
 Read `pvp_capture_result` for the realm's outcome. `assaulted` means your
 team has started contesting the point. `defended` means your team regained
@@ -243,6 +267,14 @@ Individual point states come from the realm's active map icons. In Gilneas,
 an already occupied point can be absent from the initial list. The next
 announced state for that point appears in both `pvp-status` and
 `pvp_objective`.
+
+On an isolated 18414 realm, four ordinary characters joined two
+reduced-size test battles. During preparation each received `preparing`.
+After the gates opened, three targets were outside the character's view.
+The Alliance reached Farm from 671 yards and Mine from 511. The Horde
+reached Stables from 710 yards. The fourth character approached a visible
+Waterworks banner from 452 yards. Each character received one personal
+assault credit and `already_held` on a second attempt.
 
 ## Eye of the Storm
 

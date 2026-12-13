@@ -5326,8 +5326,8 @@ def _session_budget(args_cli, steps, catalog=None):
             t = {"wait": pvp_sight.WAIT_TIMEOUT, "take": pvp_sight.TAKE_TIMEOUT}.get(parts[1], t)
         if verb == "pvp-cart" and len(parts) > 1 and parts[1] in pvp_ctf.ACTIONS:
             t = pvp_ctf.CART_TIMEOUT
-        if verb == "pvp-capture" and len(parts) == 2:
-            t = pvp_capture.default_timeout(parts[1])
+        if verb == "pvp-capture" and len(parts) >= 2 and not any(p.startswith("timeout=") for p in parts[2:]):
+            t = pvp_capture.default_timeout(parts[1], "approach=1" in parts[2:])
         if verb in {"travel-to", "fly-travel", "transport-take", "quest-ride"}:
             explicit = next((arg.partition("=")[2] for arg in parts[1:] if arg.startswith("timeout=")), None)
             if explicit is not None:

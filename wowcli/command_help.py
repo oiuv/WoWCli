@@ -133,7 +133,7 @@ COMMAND_HELP = {
                        "shekzeer status | shelter [FIELD_GUID] | pickup [POOL_GUID] | merge ALLY | deposit [RESIN_GUID] | lure GUARD_GUID [TRAP_GUID]", "vojak status | start | pickup [GUID] | throw X,Y,Z|GUID", "lfg-join DUNGEON_ID roles=ROLE[,ROLE]", "lfg-roles ROLE[,ROLE]|none",
                        "lfg-accept PROPOSAL_ID|auto [decline]", "lfg-vote [yes|no] [NAME_OR_GUID]",
                        "lfg-vote start NAME_OR_GUID [REASON]", "lfg-teleport [in|out]", "lfg-leave [QUEUE_ID]"],
-    "PvP": ["pvp-status [refresh]", "pvp-record", "pvp-capture POINT [timeout=SECONDS]",
+    "PvP": ["pvp-status [refresh]", "pvp-record", "pvp-capture POINT [approach=1] [timeout=SECONDS]",
             "pvp-supplies MINE accept|collect|turn-in [timeout=SECONDS]",
             "pvp-halaa status|land [timeout=SECONDS]",
             "pvp-halaa repair|fly|sabotage north|south|east|west [timeout=SECONDS]",
