@@ -11,7 +11,7 @@ the account's existing Pet Journal loadout.
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
 | `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
 | `pet-battle-cast ABILITY_ID` | Submit a skill from the active pet's ability list. |
-| `pet-battle-pass` | Pass the turn. |
+| `pet-battle-pass` | Keep the active pet in front and skip its action. An opponent can still deal damage. |
 | `pet-battle-swap SLOT` | Swap to a living player-side pet. Use the one-based battle slot from the team event. |
 | `pet-battle-catch` | Attempt a capture while the server allows the trap. |
 | `pet-battle-forfeit` | Request an ordinary forfeit, which can carry the server's health penalty. |
@@ -66,6 +66,18 @@ Keep battle actions in the same login using `--step` or `--script`. The `pet_bat
 identify the pets and their abilities. `pet_battle_state` reports health, wild quality, whether
 the trap is enabled, and the next round number. The `pet_battle_finished` event records the
 server's winner and capture count.
+
+## Pass a turn
+
+Build 18414 uses the same move for passing and swapping. A pass explicitly
+selects the current slot, including slot zero on the wire. A forced
+replacement still requires `pet-battle-swap SLOT` with a living bench pet.
+Check the next `pet_battle_state` or the final result before sending a move.
+
+Two ordinary players on the isolated 18414 realm each passed the opening
+turn against a Rabbit. Both pets stayed in slot one. The Siamese lost
+30 health and the Bombay lost 32 while both Rabbits remained at full health.
+Both players then used ability 429 and won their respective battles.
 
 ## Protocol flow
 

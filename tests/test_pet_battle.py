@@ -1,11 +1,16 @@
 import struct
 import unittest
+from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay.pets.battle import (
+    BATTLE_INPUT,
+    FINAL_ROUND,
     MOVE_CAST,
     MOVE_CATCH,
     MOVE_SWAP_OR_PASS,
+    REPLACE_FRONT,
+    WildBattle,
     battle_input,
     decode_final,
     decode_round,
@@ -34,6 +39,35 @@ class WildPetBattleTests(unittest.TestCase):
             battle_input(BitWriter(), MOVE_SWAP_OR_PASS, 4, front=1),
             bytes.fromhex("a8020400000001"),
         )
+
+    def test_pass_resends_the_current_pet_including_zero(self):
+        for index in range(3):
+            session = WildBattle()
+            session.active = True
+            session.round = 4
+            session.fronts = [index, 3]
+            session.pets[index] = {"team": 0, "health": 50}
+            session.packets[FINAL_ROUND] = bytes(3)
+            world = Mock()
+            session.move(world, ByteReader, BitWriter, "pet-battle-pass", [])
+            world.send_packet.assert_called_once_with(BATTLE_INPUT, bytes.fromhex("a80204000000") + bytes([index]))
+
+    def test_pass_never_substitutes_for_forced_replacement(self):
+        session = WildBattle()
+        session.active = True
+        session.fronts = [0, 3]
+        session.pets[0] = {"team": 0, "health": 0}
+        world = Mock()
+        for flags in (REPLACE_FRONT, 0):
+            session.flags = flags
+            with self.assertRaises(ValueError):
+                session.move(world, ByteReader, BitWriter, "pet-battle-pass", [])
+        world.send_packet.assert_not_called()
+
+    def test_swap_or_pass_requires_a_valid_slot(self):
+        for front in (None, -1, 3):
+            with self.assertRaises(ValueError):
+                battle_input(BitWriter(), MOVE_SWAP_OR_PASS, 1, front=front)
 
     def test_round_health_and_trap_state(self):
         bits = BitWriter()

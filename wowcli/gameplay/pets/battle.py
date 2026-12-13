@@ -51,6 +51,8 @@ def wild_request(writer, guid, player_pos, target_pos):
 
 
 def battle_input(writer, move, round_number, ability=None, front=None):
+    if move == MOVE_SWAP_OR_PASS and front not in (0, 1, 2):
+        raise ValueError("a swap or pass needs a player pet slot")
     for bit in (ability is None, front is None, 1, 0, 1, 0, 0):
         writer.bit(bit)
     return (
@@ -370,6 +372,11 @@ class WildBattle:
         if self.flags & REPLACE_FRONT and front is None and verb != "pet-battle-forfeit":
             raise ValueError("the server requires a replacement pet")
 
+        if verb == "pet-battle-pass":
+            # Build 18414 models a pass as choosing the same living pet again.
+            front = self.fronts[0]
+            if not self.pets[front]["health"]:
+                raise ValueError("a defeated pet cannot pass")
         if front is not None and self.flags & REPLACE_FRONT:
             world.send_packet(SET_FRONT_PET, struct.pack("<B", front))
         else:
