@@ -3,6 +3,7 @@
 import math
 import struct
 from collections import Counter, deque
+from dataclasses import dataclass
 
 from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets, master_loot
 from wowcli.session import emit_data, recent_events
@@ -150,6 +151,11 @@ def _history_sources(world, windows):
     return world.instance_progress.visit_token, sources
 
 
+def _drop(window, item):
+    return {"loot_guid": str(window["loot_guid"]), "source_guid": str(window["source_guid"]),
+            "slot": item["slot"], "entry": item["entry"], "count": item["count"]}
+
+
 def _take(world, writer_type, selections):
     player = world.play
     visit_token, sources = _history_sources(world, [window for window, _ in selections])
@@ -177,8 +183,7 @@ def _take(world, writer_type, selections):
     outcome = []
     for window, item in selections:
         loot, slot = window["loot_guid"], item["slot"]
-        result = {"loot_guid": str(loot), "source_guid": str(window["source_guid"]), "slot": slot,
-                  "entry": item["entry"], "count": item["count"]}
+        result = _drop(window, item)
         if (loot, slot) in confirmed:
             result["status"] = "taken"
         elif error and error[0] and len(selections) == 1:
@@ -284,36 +289,56 @@ def _capacity_error(row):
     return row.get("inventory_reason") in ("inventory_full", "bag_full", "item_limit", "carried_category_limit")
 
 
+@dataclass(frozen=True)
+class CollectionLoot:
+    entry: int
+    policy: str = "all"
+
+    def __post_init__(self):
+        if self.policy not in ("all", "target"):
+            raise ValueError("collect loot must be all or target")
+
+
 class CollectionBlocked(Exception):
     def __init__(self, item):
         self.item = item
         super().__init__(item["inventory_reason"])
 
 
-def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False, priority_entry=None):
+def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False, collection=None):
     state = world.loot_state
     if not math.isfinite(wait) or wait < 0:
         raise ValueError("loot wait must be finite and non-negative")
     world.play._wait(lambda: bool(state.windows) and not state.pending_windows, wait)
     windows = list(state.windows.values())
-    selections = [(window, item) for window in windows for item in window["items"] if item["available"]]
-    items = _collect_items(world, writer_type, selections, priority_entry)
+    selections, skipped = [], []
+    for window in windows:
+        for item in window["items"]:
+            if not item["available"]:
+                continue
+            if collection and collection.policy == "target" and item["entry"] != collection.entry:
+                skipped.append(_drop(window, item))
+            else:
+                selections.append((window, item))
+    items = _collect_items(world, writer_type, selections, collection.entry if collection else None)
     money = _money(world, money_field)
     incomplete = any(row["status"] != "taken" for row in items) or money["status"] == "unconfirmed"
     status = "open" if keep_incomplete and incomplete else _close(
         world, {window["source_guid"] for window in state.windows.values()}
     )
     result = {"items": items, "money": money, "close_status": status}
+    if collection:
+        result.update(loot_policy=collection.policy, collection_entry=collection.entry, skipped_items=skipped)
     emit_data(world, "loot_all_result", result)
     count = sum(row["status"] == "taken" for row in items)
     world.emit("loot_all", windows=len(windows), items=count, gold=money["received_copper"])
     return result
 
 
-def take_all(world, writer_type, wait, money_field, *, priority_entry=None):
-    result = collect_all(world, writer_type, wait, money_field, priority_entry=priority_entry)
+def take_all(world, writer_type, wait, money_field, *, collection=None):
+    result = collect_all(world, writer_type, wait, money_field, collection=collection)
     for row in result["items"]:
-        if row["entry"] == priority_entry and _capacity_error(row):
+        if collection and row["entry"] == collection.entry and _capacity_error(row):
             raise CollectionBlocked(row)
     return sum(row["status"] == "taken" for row in result["items"])
 

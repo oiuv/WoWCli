@@ -57,8 +57,8 @@ class ItemCollectionTests(unittest.TestCase):
         self.assertEqual(self.world.play.stop_automatic_combat.call_count, 4)
 
     def test_result_counts_stacks_and_skips_actions_for_an_already_met_goal(self):
-        def take(wait, *, priority_entry):
-            self.assertEqual(priority_entry, 11583)
+        def take(wait, *, collection):
+            self.assertEqual(collection, loot.CollectionLoot(11583))
             self.count += 2
             return 1
 
@@ -85,7 +85,8 @@ class ItemCollectionTests(unittest.TestCase):
         self.world.play.kill_loop.side_effect = lambda *args, **kwargs: setattr(self, "count", 2)
         self.invoke(**{"from": "3098", "timeout": "3", "count": "2"})
         self.assertEqual(self.world.play.kill_loop.call_args.args[5], 3.)
-        self.assertEqual(self.world.play.kill_loop.call_args.kwargs["loot_entry"], 11583)
+        self.assertEqual(self.world.play.kill_loop.call_args.kwargs["collection"], loot.CollectionLoot(11583))
+        self.assertEqual(self.result()["loot_policy"], "all")
         self.assertEqual(self.result()["source_kind"], "unit")
         self.assertEqual(self.result()["count_delta"], 1)
 
@@ -134,10 +135,47 @@ class ItemCollectionTests(unittest.TestCase):
         self.assertEqual(self.result()["status"], "reached")
         self.assertIsNone(self.result()["rejected_drop"])
 
+    def last_loot(self):
+        call, = [c for c in self.world.emit.call_args_list if c.args == ("loot_all_result",)]
+        return json.loads(call.kwargs["data"])
+
+    def test_target_only_skips_incidental_object_drop_before_sending(self):
+        sent = self.active_window({})
+        self.invoke(go="171938", count="2", loot="target")
+        self.assertEqual(sent, [1])
+        self.assertEqual(self.result()["loot_policy"], "target")
+        result = self.last_loot()
+        self.assertEqual(result["collection_entry"], 11583)
+        self.assertEqual(result["skipped_items"], [
+            {"entry": 36, "slot": 0, "count": 1, "source_guid": "8", "loot_guid": "7"}])
+        self.world.loot_release.assert_called_once_with(8)
+
+    def test_target_only_skips_an_entire_creature_window_but_keeps_money(self):
+        sent = self.active_window({})
+        self.world.loot_state.windows[7]["items"][1]["available"] = False
+        self.world.play.kill_loop.side_effect = lambda *a, **kw: self.world.loot_all(
+            3., collection=kw["collection"])
+        money = {"status": "taken", "received_copper": 3}
+        with patch.object(loot, "_money", return_value=money), self.assertRaises(session.GameplayStopped):
+            self.invoke(**{"from": "3101", "count": "2", "loot": "target"})
+        self.assertFalse(sent)
+        row = self.last_loot()
+        self.assertEqual(row["money"], money)
+        self.assertEqual(row["items"], [])
+        self.assertEqual([v["entry"] for v in row["skipped_items"]], [36])
+        self.assertEqual(self.result()["remaining"], 1)
+        self.world.loot_release.assert_called_once_with(8)
+
+    def test_invalid_loot_choice_stops_before_hunting_or_already_met_goal(self):
+        for count in ("1", "3"):
+            with self.assertRaisesRegex(ValueError, "all or target"):
+                self.invoke(**{"from": "3101", "count": count, "loot": "anything"})
+        self.world.play.kill_loop.assert_not_called()
+
     def test_creature_with_item_limit_reports_partial_total(self):
         sent = self.active_window({1: 17})
         self.world.play.kill_loop.side_effect = lambda *a, **kw: self.world.loot_all(
-            3., priority_entry=kw["loot_entry"])
+            3., collection=kw["collection"])
         with self.assertRaises(session.GameplayStopped):
             self.invoke(**{"from": "3098", "count": "4"})
         self.assertEqual(sent, [1])
@@ -153,7 +191,7 @@ class ItemCollectionTests(unittest.TestCase):
         self.active_window({})
         self.world.loot_state.windows[7]["items"][1]["available"] = False
         with patch.object(loot, "_take", return_value=[]) as take:
-            self.world.loot_all(priority_entry=11583)
+            self.world.loot_all(collection=loot.CollectionLoot(11583))
             self.assertEqual([item["entry"] for _, item in take.call_args.args[2]], [36])
 
     def test_rejects_ambiguous_sources_and_invalid_goals_before_interaction(self):

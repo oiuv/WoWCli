@@ -56,8 +56,8 @@ class ObjectOpeningTests(unittest.TestCase):
             self.assertIs(obj, self.obj)
             world.loot_state.windows = {s: {"source_guid": s} for s in sources}
 
-        def collect(wait, *, priority_entry):
-            self.assertIsNone(priority_entry)
+        def collect(wait, *, collection):
+            self.assertIsNone(collection)
             counts[0] += 1
             return 1
 

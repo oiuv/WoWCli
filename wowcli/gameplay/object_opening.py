@@ -60,7 +60,7 @@ def execute(world, args, positional, options, timeout, stuck, quest):
                             f"changed={int(bool(deltas or changed))} status={status}")
 
 
-def collect_loot(world, obj, *, auto_loot, priority_entry=None):
+def collect_loot(world, obj, *, auto_loot, collection=None):
     """Only auto-loot a complete set of windows from this object."""
     state = world.loot_state
     if state.pending_windows:
@@ -72,7 +72,7 @@ def collect_loot(world, obj, *, auto_loot, priority_entry=None):
     elif sources and sources != {obj.guid}:
         status = "other_source"
     elif sources and auto_loot:
-        count = world.loot_all(0.0, priority_entry=priority_entry)
+        count = world.loot_all(0.0, collection=collection)
         status = "looted" if count else "loot_checked"
     elif sources:
         status = "loot_open"

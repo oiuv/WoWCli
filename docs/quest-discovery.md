@@ -326,8 +326,22 @@ and `remaining` with status `reached`, `stopped` or `timed_out`. For objects,
 `wait=S` limits each search within that budget. If a timeout interrupts
 looting, check `loot-state` and your bags before retrying.
 
-WoWCli tries the requested drop first, one slot per request, before
-taking the remaining loot. This lets an item use the last free slot
+Choose `loot=target` when bag space is tight. The client takes the
+specified item and collects money, even if a creature dropped only
+unrelated items. Other directly available items are listed in
+`loot_all_result.skipped_items` with source, loot GUID, slot, entry
+and count. The list describes what was skipped on this opening.
+Nearby corpses may appear again in later loot windows. Counts can exceed
+the goal because a loot slot gives its full stack.
+
+```text
+collect 11583 count=6 go=171938 quest=25136 loot=target
+collect 7098 count=3 from=3098 loot=target timeout=90
+```
+
+Check `collect_result.loot_policy` to see the choice in effect.
+With the default `loot=all`, the client tries the requested drop first,
+one slot per request, before taking the remaining loot. This lets an item use the last free slot
 or join an existing stack. A rejected incidental item cannot stop a
 collection. A full inventory alone does not establish that a drop
 will fail.
@@ -346,6 +360,11 @@ scorpid tail (quest 25127) and cactus apple (25136) with error 50.
 One free slot was enough to collect all eight tails in one stack.
 After freeing a slot again, the same object command collected two
 apples. Repeating the completed tail request took no more loot.
+
+With `loot=target`, a warrior collected four more apples in a full
+backpack, reaching six. A hunter collected five items (7098) from
+boars, leaving 1364 and 4865 behind. During a separate search for
+1364, the hunter received 21 copper and timed out without that item.
 
 On the isolated realm, a search for an absent object with `wait=4` and
 `timeout=0.4` stopped in about 0.51 seconds with four items and one still

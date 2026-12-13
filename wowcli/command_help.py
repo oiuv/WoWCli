@@ -26,7 +26,7 @@ COMMAND_HELP = {
                "accept-go ENTRY QUEST_ID [guid=GUID] [wait=S] [timeout=S]",
                "turnin ENTRY QUEST_ID [reward=INDEX] [go=1] [guid=GUID] [wait=S] [timeout=S]",
                "turnin-go ENTRY QUEST_ID [reward=INDEX] [guid=GUID] [wait=S] [timeout=S]", "choose-reward [INDEX]",
-               "collect ITEM_ENTRY count=N [from=ENTRY [rest=SECONDS]|go=ENTRY] [quest=ID] [timeout=SECONDS]", "quest-log",
+               "collect ITEM_ENTRY count=N from=ENTRY|go=ENTRY [rest=SECONDS] [quest=ID] [loot=all|target] [timeout=SECONDS]", "quest-log",
                "wait-quest QUEST_ID complete|rewarded|accepted [timeout=SECONDS]",
                "wait-quest QUEST_ID objective=ID [count=N] [timeout=SECONDS]"],
     "Character": ["character-stats", "played-time", "server-time",

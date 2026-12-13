@@ -3588,8 +3588,8 @@ class WorldClient:
         log("sent CMSG_LOOT_RELEASE guid=%d" % g)
         self.emit("release", guid=g)
 
-    def loot_all(self, wait=3.0, *, priority_entry=None):
-        return loot.take_all(self, BitWriter, wait, UF_PLAYER_COINAGE, priority_entry=priority_entry)
+    def loot_all(self, wait=3.0, *, collection=None):
+        return loot.take_all(self, BitWriter, wait, UF_PLAYER_COINAGE, collection=collection)
 
     # --- S1b: LFG / BG group queue -------------------------------------------
     def lfg_join(self, dungeon_id, roles=0, comment=""):
@@ -8675,7 +8675,7 @@ class PlayState:
                     w.orientation = (w.orientation + 1.0) % (2 * math.pi)
             w.pump(0.25)
 
-    def loot_unit(self, verb, args, guid, wait=2.0, *, priority_entry=None):
+    def loot_unit(self, verb, args, guid, wait=2.0, *, collection=None):
         t0 = time.time()
         while time.time() - t0 < wait:
             o = self.objs.get(guid)
@@ -8691,7 +8691,7 @@ class PlayState:
         self.w.loot_state.clear_windows()
         self.w.loot_open(guid)
         try:
-            return self.w.loot_all(3.0, priority_entry=priority_entry)
+            return self.w.loot_all(3.0, collection=collection)
         except _ActionDeadlineExceeded:
             try:
                 self.w.loot_release(guid)
@@ -8848,7 +8848,7 @@ class PlayState:
         self.auto_shot.clear()
 
     def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None,
-                  *, leave_vehicle=False, target_guid=None, rest_limit=None, on_counted=None, loot_entry=None):
+                  *, leave_vehicle=False, target_guid=None, rest_limit=None, on_counted=None, collection=None):
         """Kill units of `entry` until done_fn(). Fights back when attacked; runs back to the corpse after a death."""
         w = self.w
         kills = 0
@@ -9009,7 +9009,7 @@ class PlayState:
                         except OSError:
                             pass
                         if loot and self.objs.get(tgt.guid) is tgt:
-                            self.loot_unit(verb, args, tgt.guid, priority_entry=loot_entry)
+                            self.loot_unit(verb, args, tgt.guid, collection=collection)
                     elif res in ("evade", "tapped"):
                         log("%s: giving up on guid=%d (%s)" % (verb, tgt.guid, res))
                         black[tgt.guid] = time.time() + 120

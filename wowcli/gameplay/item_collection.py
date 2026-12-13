@@ -7,7 +7,8 @@ from wowcli.gameplay import loot, object_opening, world_view
 from wowcli.session import ActionDeadlineExceeded, GameplayStopped, emit_data
 
 
-def _objects(world, args, options, item, goal, entry, timeout, stuck, quest):
+def _objects(world, args, options, collection, goal, entry, timeout, stuck, quest):
+    item = collection.entry
     play = world.play
     radius = float(options.get("range", 3))
     wait = float(options.get("wait", 15))
@@ -47,7 +48,7 @@ def _objects(world, args, options, item, goal, entry, timeout, stuck, quest):
         world.check_action_budget()
         play.use_gameobject(obj, use_wait)
         try:
-            status, _, _ = object_opening.collect_loot(world, obj, auto_loot=True, priority_entry=item)
+            status, _, _ = object_opening.collect_loot(world, obj, auto_loot=True, collection=collection)
         except loot.CollectionBlocked:
             play.used_go.pop(obj.guid, None)
             raise
@@ -61,7 +62,7 @@ def _objects(world, args, options, item, goal, entry, timeout, stuck, quest):
 
 def execute(world, args, positional, options, stuck, quest, rest_limit):
     if len(positional) != 1 or ("from" in options) == ("go" in options):
-        raise ValueError("usage: collect ITEM_ENTRY count=N from=ENTRY|go=ENTRY [quest=ID] [timeout=S]")
+        raise ValueError("usage: collect ITEM_ENTRY count=N from=ENTRY|go=ENTRY [quest=ID] [loot=all|target] [timeout=S]")
     item = int(positional[0])
     goal = int(options.get("count", 1))
     source = "from" if "from" in options else "go"
@@ -72,6 +73,7 @@ def execute(world, args, positional, options, stuck, quest, rest_limit):
     if not math.isfinite(timeout) or timeout < 0:
         raise ValueError("collect timeout must be finite and non-negative")
     play = world.play
+    collection = loot.CollectionLoot(item, options.get("loot", "all"))
     initial = play.item_count(item)
 
     def report(status, reason=None, *, rejected=None):
@@ -79,6 +81,7 @@ def execute(world, args, positional, options, stuck, quest, rest_limit):
         emit_data(world, "collect_result", {
             "status": status, "reason": reason, "item_id": item, "quest": quest, "rejected_drop": rejected,
             "source_kind": "unit" if source == "from" else "go", "source_entry": entry,
+            "loot_policy": collection.policy,
             "initial_count": initial, "requested_count": goal, "count": count,
             "count_delta": count - initial, "remaining": max(0, goal - count),
         })
@@ -87,10 +90,10 @@ def execute(world, args, positional, options, stuck, quest, rest_limit):
         if initial < goal and source == "from":
             play.kill_loop("collect", args, entry, lambda _: play.item_count(item) >= goal, True,
                            timeout, stuck, quest, progress_fn=lambda: play.item_count(item), rest_limit=rest_limit,
-                           loot_entry=item)
+                           collection=collection)
         elif initial < goal:
             with world.action_budget(timeout):
-                _objects(world, args, options, item, goal, entry, timeout, stuck, quest)
+                _objects(world, args, options, collection, goal, entry, timeout, stuck, quest)
         if play.item_count(item) < goal:
             play.stuck("collect", args, f"have={play.item_count(item)} need={goal}", quest)
     except loot.CollectionBlocked as exc:
