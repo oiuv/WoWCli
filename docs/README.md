@@ -64,7 +64,8 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Instance exit warning](group.md#check-an-instance-exit-warning) · [Reset schedule](group.md#check-the-scheduled-reset) · [Instance lockouts](group.md#instance-lockouts) · [Save notices](group.md#read-instance-save-notices) · [Dungeon Finder](dungeon-finder.md) · [Replacement offers](dungeon-finder.md#check-for-a-replacement-offer) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
 - [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds)
 - [PvP](pvp.md) · [Player duels](gameplay/duels.md)
-- [Leave an outdoor battlefield](pvp.md#leave-an-outdoor-battlefield) · [Battleground and arena queues](instances/battlegrounds.md)
+- [Outdoor PvP](gameplay/outdoor-pvp.md) · [Leave an outdoor battlefield](gameplay/outdoor-pvp.md#leave-an-outdoor-battlefield)
+- [Battleground and arena queues](instances/battlegrounds.md) · [Battleground objectives](instances/battleground-objectives.md) · [Arenas](instances/arenas.md)
 
 ## Items and equipment
 
@@ -85,4 +86,5 @@ with `help docs show=1`. Numbers start at 1 on each page.
 ## Playtests
 
 - [Portals, scheduled travel and quest routes](playtests/travel.md)
+- [Battleground, arena and outdoor PvP checks](playtests/pvp.md)
 - [Aldric's player session](playtests/2026-12-08-aldric.md) · [Wild pet capture and relog](wild-pet-battle.md#live-check--2026-12-08)

@@ -72,6 +72,21 @@ class CommandHelpTests(unittest.TestCase):
             self.assertEqual(self.ask(verb)["guides"], ["docs/instances/dungeon-travel.md"])
         self.assertEqual(self.ask("jikun-wings")["guides"], ["docs/instances/raid-travel.md"])
 
+    def test_pvp_help_separates_queues_from_in_match_actions(self):
+        actions = {
+            "instances/battlegrounds": ("bg-join", "arena-join", "pvp-record"),
+            "pvp": ("pvp-status", "pvp-flag", "pvp-honor"),
+            "instances/battleground-objectives": ("pvp-capture", "pvp-ctf", "pvp-supplies",
+                                                "pvp-orb", "pvp-cart", "pvp-switch", "pvp-relic",
+                                                "pvp-gunship", "pvp-seaforium", "pvp-siege"),
+            "instances/arenas": ("pvp-sight",),
+            "gameplay/outdoor-pvp": ("pvp-halaa", "battlefield-leave"),
+        }
+        for guide, verbs in actions.items():
+            for verb in verbs:
+                with self.subTest(verb=verb):
+                    self.assertEqual(self.ask(verb)["guides"], [f"docs/{guide}.md"])
+
     def test_boss_commands_open_their_encounter_guides(self):
         bosses = {
             "dungeon-bosses": "vojak pavalak baine murozond",

@@ -2,7 +2,7 @@
 
 Use `bg-queues` before accepting an invitation or leaving a queue.
 Inside a match, see [PvP objectives and scores](../pvp.md). In Arathi Basin
-and Battle for Gilneas, [approach a distant point by name](../pvp.md#capture-point-battlegrounds).
+and Battle for Gilneas, [approach a distant point by name](battleground-objectives.md#capture-point-battlegrounds).
 
 ## Choose a battleground
 
@@ -147,7 +147,7 @@ Use the actual slot numbers returned for the character. If both slots
 qualify and you omit the number, `bg_queue_result` returns `choose_slot`
 and sends no request. `bg-queue-leave` drops a queued or invited slot.
 Use `bg-leave` to leave a running match. In Wintergrasp or Tol Barad,
-use [`battlefield-leave`](../pvp.md#leave-an-outdoor-battlefield).
+use [`battlefield-leave`](../gameplay/outdoor-pvp.md#leave-an-outdoor-battlefield).
 
 An accepted invitation reports `entered` on the realm's active status.
 Leaving a queue reports `left` when its slot clears. If the response is
