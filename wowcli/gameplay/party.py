@@ -12,7 +12,7 @@ DUTIES["none"] = 0
 COMMANDS = {"raid-marker", "icon", "random-roll", "minimap-ping",
             "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "leave", "disband", "raid", "ready-check", "ready"}
-REPLIES = {minimap_ping.UPDATE, packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
+REPLIES = {*packets.NOTICES, minimap_ping.UPDATE, packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
            party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, UNINVITE_OPERATION, LEAVE_OPERATION = 0, 1, 2
@@ -31,6 +31,7 @@ class Party:
         self.pings = minimap_ping.MinimapPings()
         self.invitation = None
         self.last_decline = None
+        self.last_notice = None
         self.results = {}
         self.checks = {}
         self.polls = {}
@@ -91,7 +92,8 @@ class Party:
             ]
         return {"group": self.group, "target_icons": self.target_icons(),
                 "invitation": self.invitation, "ready_check": ready,
-                "last_decline": self.last_decline, "role_poll": self.role_poll}
+                "last_decline": self.last_decline, "role_poll": self.role_poll,
+                "last_notice": self.last_notice}
 
     def _set_roster(self, world, slot, roster):
         previous = self.rosters.get(slot)
@@ -174,6 +176,10 @@ class Party:
     def receive(self, world, opcode, reader):
         if opcode == packets.ROSTER:
             self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode in packets.NOTICES:
+            # No group GUID on these packets. Only a roster can change membership.
+            self.last_notice = packets.decode_notice(opcode, reader)
+            emit_data(world, "group_notice", self.last_notice)
         elif opcode == minimap_ping.UPDATE:
             self.pings.receive(world, reader)
         elif opcode == packets.RANDOM_ROLL:

@@ -165,6 +165,40 @@ class PartyTests(unittest.TestCase):
         self.assertEqual(result, {"inviter": "Aldric", "invited_guid": "16",
                                   "can_accept": True, "cross_realm": False})
 
+    def test_group_notifications_are_independent_of_roster_updates(self):
+        world = SimpleNamespace(char_guid=20, emit=Mock())
+        state = party.Party()
+        home = {"guid": "31", "leader_guid": "20", "loot_method": 3,
+                "members": [{"guid": "20", "name": "Aldric"}]}
+        state._set_roster(world, 0, home)
+        self.assertIsNone(state.snapshot()["last_notice"])
+        name = "\u83f2\u96ea".encode("utf-8")
+        for opcode, payload, expected in (
+            (0x18BF, b"\x00\x18" + name, {"kind": "leader_changed", "leader_name": name.decode()}),
+            (0x1313, b"", {"kind": "removed"}),
+            (0x1B27, b"", {"kind": "disbanded"}),
+        ):
+            self.assertIn(opcode, party.REPLIES)
+            state.receive(world, opcode, ByteReader(payload))
+            self.assertEqual(state.snapshot()["last_notice"], expected)
+            self.assertEqual(world.emit.call_args.args, ("group_notice",))
+            self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), expected)
+            self.assertEqual(state.group, dict(home, slot=0))
+        state._set_roster(world, 0, None)
+        self.assertEqual(state.snapshot()["last_notice"], {"kind": "disbanded"})
+        self.assertIsNone(state.group)
+
+    def test_invalid_group_notice_preserves_the_last_valid_one(self):
+        state = party.Party()
+        world = SimpleNamespace(emit=Mock())
+        state.receive(world, packets.UNINVITE, ByteReader(b""))
+        for opcode, payload in ((packets.SET_LEADER, b"\x00\x00"), (packets.SET_LEADER, b"\x00\x18A"),
+                                (packets.UNINVITE, b"X"), (packets.DESTROYED, b"X")):
+            with self.assertRaises((ValueError, IndexError, struct.error)):
+                state.receive(world, opcode, ByteReader(payload))
+        self.assertEqual(state.last_notice, {"kind": "removed"})
+        world.emit.assert_called_once()
+
     def test_roster_removal_decodes_without_optional_difficulty_and_loot(self):
         payload = bytes(5) + struct.pack("<BBiIB", 0x10, 1, -1, 42, 0)
         self.assertEqual(packets.decode_roster(ByteReader(payload)), (1, None))

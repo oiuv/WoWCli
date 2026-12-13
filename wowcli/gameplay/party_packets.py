@@ -11,6 +11,8 @@ ROLE_BITS = {"leader": 1, "tank": 2, "healer": 4, "dps": 8}
 INVITE = 0x0A8F
 DECLINE = 0x17A3
 ROSTER = 0x0CBB
+SET_LEADER, UNINVITE, DESTROYED = 0x18BF, 0x1313, 0x1B27
+NOTICES = {SET_LEADER: "leader_changed", UNINVITE: "removed", DESTROYED: "disbanded"}
 PARTY_RESULT = 0x0F86
 READY_START, READY_REPLY, READY_END = 0x1C8E, 0x02AF, 0x15C2
 
@@ -66,6 +68,18 @@ def decode_decline(reader):
     member = reader.read_cstr().decode("utf-8", "replace")
     _finished(reader)
     return member
+
+
+def decode_notice(opcode, reader):
+    notice = {"kind": NOTICES[opcode]}
+    if opcode == SET_LEADER:
+        reader.skip(1)
+        name = reader.read_string(reader.read_bits(6)).decode("utf-8")
+        if not name:
+            raise ValueError("missing group leader name")
+        notice["leader_name"] = name
+    _finished(reader)
+    return notice
 
 
 def _member_header(reader):

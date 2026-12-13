@@ -33,6 +33,17 @@ Check the updated roster or, in a Dungeon Finder group, follow the
 command sends the same request as `leave`. The remaining members may
 still be grouped.
 
+The `group_notice` event reports a new leader (`kind=leader_changed` and
+`leader_name`), your own removal (`removed`) or group dissolution
+(`disbanded`). Read `group-state` for the session's `last_notice`, even
+after the roster disappears. Notices carry no group ID. Use `group` for
+current membership and leadership, especially when a character belongs
+to both a home party and an instance group.
+
+In a three-player test, all three clients saw the same new leader. Only
+the removed player saw `removed`. The two remaining players then saw
+`disbanded` when one left, and both rosters cleared.
+
 Use `summon-accept` to accept a pending summon or `summon-accept decline`
 to refuse it. Check `location` for your arrival after accepting.
 
