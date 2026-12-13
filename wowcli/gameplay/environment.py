@@ -1,4 +1,4 @@
-"""Realm updates for travel hazards, breath and fatigue."""
+"""Realm updates for weather, travel hazards, breath and fatigue."""
 
 from collections import deque
 import time
@@ -7,6 +7,13 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data, recent_events
 
 
+WEATHER = 0x06AB
+WEATHER_STATES = {
+    0: "fine", 1: "fog", 3: "light_rain", 4: "medium_rain", 5: "heavy_rain",
+    6: "light_snow", 7: "medium_snow", 8: "heavy_snow", 22: "light_sandstorm",
+    41: "medium_sandstorm", 42: "heavy_sandstorm", 86: "thunder", 87: "drizzle",
+    90: "black_rain", 106: "black_snow",
+}
 DAMAGE = 0x0DF1
 CAUSES = {0: "fatigue", 1: "drowning", 2: "fall", 3: "lava", 4: "slime", 5: "fire"}
 START, STOP = 0x0E12, 0x1026
@@ -73,6 +80,23 @@ class Environment:
         self.timers = {}
         self.history = deque(maxlen=50)
         self.damage = deque(maxlen=50)
+        self.weather = None
+        self.weather_history = deque(maxlen=50)
+
+    def leave_map(self):
+        self.timers.clear()
+        self.weather = None
+
+    def receive_weather(self, world, reader):
+        state, intensity, abrupt = reader.read_u32(), reader.read_f32(), reader.read_u8()
+        if reader.remaining() or abrupt > 1 or not 0 <= intensity <= 1:
+            raise ValueError("invalid weather update")
+        report = {"map_id": world.map_id, "state_id": state, "state": WEATHER_STATES.get(state, "unknown"),
+                  "intensity": intensity, "abrupt": bool(abrupt)}
+        if report != self.weather:
+            self.weather = report
+            self.weather_history.append(report)
+            emit_data(world, "weather_changed", report)
 
     def receive_damage(self, world, reader):
         target, detail = decode_damage(reader)
@@ -97,4 +121,5 @@ class Environment:
         recent = recent_events(self.history, "environment", args)
         now = time.monotonic()
         timers = [estimate(row, now - start) for row, start in self.timers.values()]
-        return {"timers": timers, "recent": recent, "recent_damage": recent_events(self.damage, "environment", args)}
+        return {"timers": timers, "recent": recent, "recent_damage": recent_events(self.damage, "environment", args),
+                "weather": self.weather, "recent_weather": recent_events(self.weather_history, "environment", args)}

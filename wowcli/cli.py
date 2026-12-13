@@ -357,6 +357,7 @@ OPCODE_NAMES = {
     instance_lockouts.OWNERSHIP: "SMSG_UPDATE_INSTANCE_OWNERSHIP",
     instance_lockouts.SAVED_MAP: "SMSG_UPDATE_LAST_INSTANCE",
     death_recovery.DURABILITY_DAMAGE: "SMSG_DURABILITY_DAMAGE_DEATH",
+    environment.WEATHER: "SMSG_WEATHER",
     environment.DAMAGE: "SMSG_ENVIRONMENTALDAMAGELOG",
     environment.START: "SMSG_START_MIRROR_TIMER", environment.STOP: "SMSG_STOP_MIRROR_TIMER",
     location.PHASE_SHIFT: "SMSG_SET_PHASE_SHIFT",
@@ -1930,7 +1931,7 @@ class WorldClient:
             self.quest_choice.offer = None
             self.zone_id = None
             self.phase_shift = None
-            self.environment.timers.clear()
+            self.environment.leave_map()
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -7507,6 +7508,8 @@ class PlayState:
                 self.entry_error = record
             w.challenge_mode.observe_game_error(code)
             session.emit_data(w, "game_error", record)
+        elif op == environment.WEATHER:
+            w.environment.receive_weather(w, ByteReader(body))
         elif op == environment.DAMAGE:
             w.environment.receive_damage(w, ByteReader(body))
         elif op in (environment.START, environment.STOP):

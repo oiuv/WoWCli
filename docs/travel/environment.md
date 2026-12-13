@@ -27,6 +27,23 @@ The `recent` list keeps the last ten updates by default, including
 50 events. Changing maps clears the displayed bars. Leaving the character
 clears the history.
 
+## Weather
+
+`environment limit=0` shows the latest `weather` on this map, even when
+no hazard bars are active. For example, a `heavy_rain` report can include
+`intensity` 0.85. `abrupt` is the realm's transition flag. Unknown weather
+states keep their numeric `state_id`. A null report means no observation
+since entering the map. Clear skies have the explicit state `fine`.
+
+Watch `weather_changed` or use `environment limit=5` for the last five
+changes in `recent_weather`, each tagged by map. The weather message has
+no zone ID. It can describe an encounter effect as well as outdoor weather.
+
+On a local test realm, an observer in Goldshire received heavy rain,
+medium snow, a light sandstorm and clear skies in sequence. A move
+to Northrend cleared the current observation and kept the past changes.
+Returning to Goldshire produced a fresh clear report.
+
 ## Check environmental damage
 
 Use `environment limit=5` for the last five timer updates and up to five

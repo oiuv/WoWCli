@@ -63,7 +63,36 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(self.query()["timers"], [])
         self.assertEqual(self.query()["recent"][0]["map_id"], 1)
         self.world.auto(cli.SMSG_LOGOUT_COMPLETE, b"")
-        self.assertEqual(self.query(), {"timers": [], "recent": [], "recent_damage": []})
+        self.assertEqual(self.query(), {"timers": [], "recent": [], "recent_damage": [],
+                                        "weather": None, "recent_weather": []})
+
+    def test_weather_is_local_to_the_map_but_history_is_local_to_the_character(self):
+        self.assertIsNone(self.query()["weather"])
+        packet = struct.pack("<IfB", 5, 0.75, 1)
+        self.world.auto(0x06AB, packet)
+        rain = self.last("weather_changed")
+        self.assertEqual(rain, {"state_id": 5, "state": "heavy_rain", "abrupt": True,
+                                "map_id": 1, "intensity": 0.75})
+        self.world.auto(0x06AB, packet)
+        self.assertEqual(self.query()["recent_weather"], [rain])
+        self.assertEqual(self.query("limit=0")["weather"], rain)
+        self.world.auto(cli.SMSG_NEW_WORLD, struct.pack("<fIfff", 0, 0, 1, 2, 3))
+        self.assertIsNone(self.query()["weather"])
+        self.world.auto(0x06AB, struct.pack("<IfB", 901, 0.5, 0))
+        unknown = self.last("weather_changed")
+        self.assertEqual((unknown["state"], unknown["state_id"], unknown["map_id"]), ("unknown", 901, 0))
+        self.assertEqual(self.query("limit=1")["recent_weather"], [unknown])
+        self.world.auto(0x06AB, bytes(9))
+        self.assertEqual(self.query()["weather"]["state"], "fine")
+        self.world.auto(cli.SMSG_LOGOUT_COMPLETE, b"")
+        self.assertEqual(self.query()["recent_weather"], [])
+
+    def test_invalid_weather_never_replaces_a_valid_report(self):
+        self.world.auto(0x06AB, bytes(9))
+        for data in (bytes(10), bytes(8) + bytes([2]), struct.pack("<IfB", 4, float("nan"), 0)):
+            with self.assertRaises(ValueError):
+                self.world.environment.receive_weather(self.world, cli.ByteReader(data))
+        self.assertEqual(self.query()["weather"]["state"], "fine")
 
     def test_damage_is_logged_for_the_observed_victim_only(self):
         self.world.char_guid = 0x0807060504030201
