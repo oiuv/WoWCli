@@ -222,6 +222,45 @@ requested health or mana aura was observed after use. Use `combat-state`
 to follow the aura duration. You can still use a known bag slot directly
 with `use-item-confirm`.
 
+## Check space for one item
+
+```text
+bag-space 7098
+bag-space 2447 count=25
+bag-space 2840 count=25
+```
+
+Use `bag-space ITEM_ENTRY [count=N]` before collecting, crafting or
+buying. The count means **additional copies** and defaults to one.
+The command reads the player's inventory and asks the realm for item
+templates. It never moves an item or opens the bank.
+
+- `carried_count` is the current total in carried bags.
+- `partial_stacks` lists positions and room in existing stacks.
+- `containers` identifies each bag's kind, empty slots and whether
+  it accepts the requested item. For example, an herb pouch accepts
+  Peacebloom (2447) and excludes Copper Bars (2840).
+- `slot_capacity` counts physical room from partial stacks and
+  compatible empty slots. `additional_capacity` also applies possession
+  limits across bags, equipment and the observed personal bank.
+  Equip-only limits do not restrict pickup.
+- `fits` compares the requested count to this estimate. Check `reason`
+  for `inventory_full`, `item_limit` or `carried_category_limit`.
+  Unknown space or limit data gives a null estimate and null `fits`.
+
+Confirm actual pickup with the loot result or `inventory-state`.
+An inventory change or a quest restriction can still affect a purchase
+or drop. See [collecting specific items](quest-discovery.md#collect-quest-objects) for
+`collect loot=target` when a bag is nearly full.
+
+On the isolated realm, a full backpack with five Splintered Tusks
+could hold 15 more. Equipping a 12-slot Herb Pouch (22250) let a
+second character move Peacebloom into slot 0. Moving Copper Bars
+there returned `wrong_bag_type` (15). Freeing the backpack slot
+increased room for bars from 255 to 275. With a Healthstone (5512)
+in inventory, the estimate showed no room for another type (5509).
+Depositing 5512 in the personal bank left that estimate at zero.
+
 ## Check available bag slots
 
 `inventory-state` includes `bag_space` with total capacity and slot counts.

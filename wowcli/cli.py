@@ -58,7 +58,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
-from wowcli.gameplay import auction_notices, item_sets, loot_method, vignettes
+from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
@@ -4362,6 +4362,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         durability = (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
         result = inventory.snapshot(w, UF_PLAYER_INV_SLOTS, durability, UF_ITEM_EXPIRATION, expiring=bool(rest))
         session.emit_data(w, "inventory_state", result)
+        return
+    if verb == "bag-space":
+        bag_space.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, rest)
         return
     if verb in bags.COMMANDS:
         bags.execute(w, verb, rest)

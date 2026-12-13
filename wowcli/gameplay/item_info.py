@@ -168,7 +168,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
         "requirements": requirements(world, template, skills_field),
         "restrictions": restrictions(world, template),
         "binding": BINDINGS.get(template.bonding), "stack_size": template.stack_size,
-        "max_count": template.max_count, "container_slots": template.container_slots,
+        "max_count": template.max_count, "container_slots": template.container_slots, "bag_family": template.bag_family,
         "unique_equipped": bool(template.flags & item_limits.UNIQUE_EQUIPPED),
         "limit_category": item_limits.definition(world.client_catalog, template.limit_category_id),
         "sell_price_copper": template.sell_price, "use_spell_ids": template.use_spells,

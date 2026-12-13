@@ -48,6 +48,7 @@ class ItemTemplate:
     holiday_id: int = 0
     item_set_id: int = 0
     limit_category_id: int = 0
+    bag_family: int = 0
 
     @property
     def has_stats(self):
@@ -116,7 +117,8 @@ def decode_template(reader):
     random_property, random_suffix = reader.read_i32(), reader.read_i32()
     item_set_id = reader.read_u32()
     zone_id, map_id = reader.read_u32(), reader.read_u32()
-    reader.skip(8)  # BagFamily and TotemCategory.
+    bag_family = reader.read_u32()
+    reader.skip(4)  # TotemCategory.
     colors = tuple(reader.read_u32() for _ in range(3))
     reader.skip(3 * 4)  # Socket content fields.
     bonus, gem_properties = reader.read_u32(), reader.read_u32()
@@ -136,7 +138,7 @@ def decode_template(reader):
                                description=strings[4].decode("utf-8", errors="replace"),
                                first_page=first_page, start_quest=start_quest,
                                zone_id=zone_id, map_id=map_id, holiday_id=holiday_id, item_set_id=item_set_id,
-                               limit_category_id=limit_category_id)
+                               limit_category_id=limit_category_id, bag_family=bag_family)
 
 
 class ItemTemplates:
