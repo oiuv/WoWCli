@@ -59,7 +59,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import auction_notices, item_sets, loot_method, vignettes
-from wowcli.gameplay import spell_click
+from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -8851,7 +8851,7 @@ class PlayState:
         self.auto_shot.clear()
 
     def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None,
-                  *, leave_vehicle=False, target_guid=None, rest_limit=None):
+                  *, leave_vehicle=False, target_guid=None, rest_limit=None, on_counted=None):
         """Kill units of `entry` until done_fn(). Fights back when attacked; runs back to the corpse after a death."""
         w = self.w
         kills = 0
@@ -8870,6 +8870,8 @@ class PlayState:
                     reason = "goal_met" if done_fn(0) else focused_combat.unavailable(self, entry, target_guid)
                     if reason:
                         return focused_combat.report(w, entry, target_guid, reason)
+                elif done_fn(0):
+                    return 0
                 if leave_vehicle and not self.is_dead() and self.vehicle and self.vehicle_guid:
                     log("%s: seated in vehicle %d - stepping out first" % (verb, self.vehicle_guid))
                     w.send_packet(CMSG_REQUEST_VEHICLE_EXIT, b"")
@@ -8978,12 +8980,15 @@ class PlayState:
                     rested = False
                     log("%s: engaging %s" % (verb, tgt.short()))
                     qsum0 = self._quest_count_sum(quest)
+                    started = w.combat_log.sequence
                     res = focused_combat.observe_fight(self, verb, args, tgt, stuck_s, quest)
-                    if res in ("yielded", "gone") and quest:
+                    if res in ("yielded", "gone") and quest and tgt.entry == entry:
                         # sparring/duel NPCs give credit and despawn instead of dying: give the quest update a moment
                         self._wait(lambda: self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"), 3.0)
                         if self._quest_count_sum(quest) > qsum0 or self.quest_status(quest) in ("complete", "rewarded"):
                             kills += 1
+                            if on_counted:
+                                on_counted(kills, tgt.guid, res, started)
                             last_prog = time.time()
                             log("[KILL] entry=%d guid=%d kills=%d (%s, quest credit)" % (tgt.entry, tgt.guid, kills, res))
                         else:
@@ -8996,6 +9001,8 @@ class PlayState:
                     if res == "dead":
                         if tgt.entry == int(entry):
                             kills += 1
+                            if on_counted:
+                                on_counted(kills, tgt.guid, res, started)
                             last_prog = time.time()
                             log("[KILL] entry=%d guid=%d kills=%d" % (tgt.entry, tgt.guid, kills))
                         else:
@@ -9521,43 +9528,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
     elif verb in ("goto-npc", "goto-go"):
         npc_approach.execute(w, verb, args, pos, kv, timeout, stuck_s)
     elif verb == "kill":
-        # kill ENTRY [guid=GUID] [count=N] [quest=Q] [loot=1] [timeout=S] [stuck=S]
-        entry = int(pos[0])
-        count = int(kv["count"]) if "count" in kv else (None if quest else 1)
-        loot = kv.get("loot", "0") not in ("0", "")
-
-        def done(kills):
-            if count is not None and kills >= count:
-                return True
-            # until=COND (e.g. obj:Q:i:N): ends the kill when that objective is already done (a resumed run)
-            if "until" in kv and ps.cond(kv["until"]):
-                return True
-            if quest:
-                st = ps.quest_status(quest)
-                if st in ("complete", "rewarded"):
-                    return True
-                c = ps.quest_credit.get((quest, entry))
-                if c and c[0] >= c[1] > 0:
-                    return True
-            return False
-        # nopet=1: do not send the pet in (fight alone while the pet stays back, e.g. after pet-stay)
-        ps.no_pet_attack = kv.get("nopet", "0") == "1"
-        ps.brave = kv.get("brave", "0") == "1"
-        try:
-            # The server ignores melee from a passenger. vehicle=1 opts into staying aboard.
-            n = ps.kill_loop(verb, args, entry, done, loot, float(kv.get("timeout", 900)), stuck_s, quest,
-                             leave_vehicle=kv.get("vehicle", "0") != "1", target_guid=target_guid,
-                             rest_limit=rest_limit)
-        except SystemExit as e_:
-            # optional=1: no target in reach / a STUCK is not fatal (e.g. clearing the tigers on a road: none may be left)
-            if kv.get("optional", "0") != "1" or e_.code != 3:
-                raise
-            n = 0
-            log("%s: optional - skipped" % verb)
-        finally:
-            ps.no_pet_attack = False
-            ps.brave = False
-        ps.ok(verb, args, "kills=%d quest=%s" % (n, ps.quest_state_str(quest)))
+        hunt.execute(ps, args, pos, kv, target_guid, quest, stuck_s, rest_limit)
     elif verb in ("accept", "accept-go"):
         if verb == "accept-go":
             kv["go"] = "1"

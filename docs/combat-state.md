@@ -1747,6 +1747,44 @@ same `killer_guid`. The approaching player stopped over 100 yards away
 while another Invoker remained alive. Retrying the dead GUID returned
 `already_dead` with zero kills and no killer.
 
+## Check the result of automatic combat
+
+```text
+kill 3098 count=2 quest=25126 loot=1 timeout=50
+quest-journal 25126
+kill 3098 quest=25126 until=obj:25126:0:2 timeout=10
+kill 3098 quest=25126 loot=1 timeout=70
+```
+
+Read `kill_result` at the end of a command. Automatic selection returns
+`goal_met`, `stopped` or `timed_out`. For `goal_met`, `reason` identifies
+the first satisfied rule in this order.
+
+| Reason | Meaning |
+| --- | --- |
+| `count` | This command reached `count=N`. With no quest, the default is one. |
+| `condition` | `until=` is true, including when the command started. |
+| `quest_complete` or `quest_rewarded` | The quest can be turned in or has already been rewarded. |
+| `quest_credit` | The objective for this creature entry reached its required count. |
+
+`kills` is local to this command. It includes `confirmed_deaths` and
+`quest_only_credits`. The latter covers a matching opponent that yielded
+or vanished while the quest advanced. Killing an unrelated attacker
+does not increase the count. The last counted target has a
+`last_target_guid` and `last_outcome`. Its `killer_guid` is present only
+when a fresh kill event identified the killer during that fight.
+
+On interruption, read the partial totals and `reason` before resuming.
+`optional=1` allows the script to continue after a stop. The result
+still identifies the interruption. For one selected GUID, see
+[the individual outcomes](#fight-one-specific-creature).
+
+In the Valley of Trials the first command advanced quest 25126 from
+0/6 to 2/6. The existing condition stopped the next attempt at zero
+kills. Four further kills completed the quest. A separate run with
+one target and a goal of two reported `timed_out`, one confirmed
+death and the correct killer after nine seconds.
+
 ## Bound an automatic fight
 
 Use `kill ENTRY count=1 timeout=SECONDS` to give the whole operation a time

@@ -40,7 +40,7 @@ COMMAND_HELP = {
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-info SPELL_ID [NAME_OR_GUID]", "spell-focus SPELL_ID",
                   "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]",
                   "rotation-preview [NAME_OR_GUID]",
-                  "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",
+                  "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [until=COND] [loot=1] [optional=1] [timeout=SECONDS]",
                   "threat [GUID] [wait=SECONDS] | threat all", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state [NAME_OR_GUID] [wait=SECONDS]",
                   "nearby-casts [range=YARDS]", "cast-stop [SPELL_ID]", "interrupts",
