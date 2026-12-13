@@ -6,6 +6,9 @@ name and slot come from the observed pet roster.
 
 | Command | Use |
 | --- | --- |
+| `combat-pet refresh` | Request the latest reaction and command states. |
+| `pet-cooldowns [SPELL_ID]` | Refresh the active spell and category timers. |
+| `pet-cast-confirm SLOT\|SPELL [NAME_OR_GUID]` | Check a specific spell request against the realm's reply. |
 | `pet-auras` | Show the controlled pet's observed effects, slots and remaining time. |
 | `pet-aura-cancel SPELL_ID_OR_NAME` | Request removal of a beneficial pet effect. |
 | `pet-stop` | Stop the pet's current attack without changing its reaction mode. |
@@ -70,6 +73,23 @@ use `pet-passive` and `pet-follow`. On an isolated 18414 realm a hunter
 ordered a passive boar to attack training dummy 31146, then ran `pet-stop`.
 The reply identified the boar and the living dummy. A second call returned
 `idle`. A warrior without a pet received `no_pet`.
+
+## Read pet orders
+
+`combat-pet` reads the last observed action bar. After a change, use
+`combat-pet refresh` and check `refresh_status=ok` for a new reply.
+`control.reaction` describes how the pet responds to combat, for
+example `passive`, `defensive` or `assist`. The separate
+`control.command` records the order, such as `follow` or `stay`.
+Both include their numeric IDs. A missing or stale reply leaves
+`control` null on a refresh. The pet's `status` still describes its
+presence, independent of the bar request.
+
+Use `target-state @pet` to see what the pet is actually targeting.
+In a local check, switching a boar from passive to defensive to assist
+preserved `stay`. After a recall and a switch back to passive, a direct
+attack on a training dummy left the bar at `passive` and `follow`.
+The pet's own target confirmed the attack.
 
 ## Check pet cooldowns
 

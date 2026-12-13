@@ -257,7 +257,7 @@ COMMAND_HELP = {
     "Bank": ["bank-list BANKER_ENTRY", "bank-buy-slot BANKER_ENTRY [SLOT PRICE_COPPER]",
              "bank-deposit BANKER_ENTRY BAG SLOT", "bank-withdraw BANKER_ENTRY BAG SLOT",
              "bank-move BANKER_ENTRY FROM_BAG FROM_SLOT TO_BAG TO_SLOT [bind=1]"],
-    "Combat pets": ["combat-pet", "pet-spells [SPELL_ID|NAME]", "pet-autocast SPELL_ID on|off",
+    "Combat pets": ["combat-pet [refresh]", "pet-spells [SPELL_ID|NAME]", "pet-autocast SPELL_ID on|off",
                     "pet-bar [SLOT SPELL_ID|clear]", "hunter-pets", "hunter-spec [ferocity|tenacity|cunning]",
                     "hunter-tame CREATURE_ENTRY", "hunter-call SLOT",
                     "hunter-dismiss", "hunter-rename NAME", "hunter-mend", "hunter-revive",

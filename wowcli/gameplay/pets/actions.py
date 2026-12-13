@@ -83,6 +83,17 @@ def stop_attack(world, pack, target_field, args):
             "target_guid": str(target), "target_dead": world.pet_attack_stop[2] if stopped else None}
 
 
+REACTIONS = {0: "passive", 1: "defensive", 2: "aggressive", 3: "assist"}
+ORDERS = {0: "stay", 1: "follow", 2: "attack", 3: "abandon", 4: "move_to"}
+
+
+def control_state(bar):
+    if bar is None or bar.reaction is None or bar.command is None:
+        return None
+    return {"reaction": REACTIONS.get(bar.reaction, "unknown"), "reaction_id": bar.reaction,
+            "command": ORDERS.get(bar.command, "unknown"), "command_id": bar.command}
+
+
 def refresh(world, fields):
     play = world.play
     pet = world.hunter_pets.active(world, fields)

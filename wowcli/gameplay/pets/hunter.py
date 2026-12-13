@@ -124,7 +124,7 @@ class HunterPets:
                 "slot": registered["slot"] if registered else None,
                 "level": pet.u32(level_field), "health": pet.health, "max_health": pet.max_health,
                 "specialization_id": spec, "specialization": SPEC_NAMES.get(spec),
-                "alive": pet.alive(), "buttons": buttons}
+                "alive": pet.alive(), "buttons": buttons, "control": actions.control_state(bar)}
 
     @staticmethod
     def _unlocked(world):
@@ -317,6 +317,16 @@ class HunterPets:
                     pet=self.active(world, fields))
 
     def execute(self, world, pack, fields, verb, args):
+        if verb == "combat-pet":
+            if args and args != ["refresh"]:
+                raise ValueError("usage: combat-pet [refresh]")
+            if args:
+                status, pet, bar = actions.refresh(world, fields)
+                result = dict(pet, refresh_status=status, control=actions.control_state(bar))
+            else:
+                result = dict(self.active(world, fields), refresh_status="not_requested")
+            emit_data(world, "combat_pet", result)
+            return
         if verb == "hunter-spec":
             emit_data(world, "hunter_spec", self._specialization(world, pack, fields, args))
             return
@@ -324,9 +334,6 @@ class HunterPets:
                  "stable-move": "NPC_ENTRY PET_ID active:N|stable:N"}.get(verb, "")
         if len(args) != len(usage.split()):
             raise ValueError(f"usage: {verb} {usage}".rstrip())
-        if verb == "combat-pet":
-            emit_data(world, "combat_pet", self.active(world, fields))
-            return
         if world.char_class != 3:
             raise ValueError("this command requires a hunter")
         if verb == "hunter-pets":

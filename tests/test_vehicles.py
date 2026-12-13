@@ -38,7 +38,7 @@ def bar_packet(guid, flags=0x800, spec=0):
     return (bits.flush() + struct.pack("<10I", 0, SPELL | 9 << 24, *([0] * 8))
             + struct.pack("<IIHI", 851, SPELL, 42, 300)
             + seq(2) + struct.pack("<I", 1234) + seq(7, 0, 3) + struct.pack("<HH", 5, spec)
-            + seq(1, 4, 6) + bytes(4) + seq(5) + struct.pack("<HH", 0, flags))
+            + seq(1, 4, 6) + bytes(4) + seq(5) + struct.pack("<BBH", 3, 1, flags))
 
 
 class VehicleTests(unittest.TestCase):
@@ -71,6 +71,7 @@ class VehicleTests(unittest.TestCase):
     def test_bar_identifies_owner_across_cooldown_and_spell_lists(self):
         bar = vehicles.decode_control_bar(ByteReader(bar_packet(GUID, spec=81)))
         self.assertEqual(bar.specialization_id, 81)
+        self.assertEqual((bar.reaction, bar.command), (3, 1))
         self.assertEqual(bar.cooldowns, ((851, SPELL, 42, 300),))
         self.assertEqual(bar.spells, ((1234, 0),))
         self.assertEqual((bar.owner, bar.buttons[1], bar.flags), (GUID, (SPELL, 9), 0x800))

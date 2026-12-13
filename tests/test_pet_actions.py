@@ -8,6 +8,7 @@ from wowcli import cli
 from wowcli.gameplay import combat_log
 from wowcli.gameplay.combat_state import CombatState
 from wowcli.gameplay.control_bar import ControlBar, ControlCooldown
+from wowcli.gameplay.pets import actions, hunter
 
 
 class PetActionTests(unittest.TestCase):
@@ -111,6 +112,34 @@ class PetActionTests(unittest.TestCase):
         self.play.objs[21].u64 = lambda field: 42
         self.assertEqual(self.command("pet-stop")["status"], "unconfirmed")
         self.world.send_packet.assert_called_once()
+
+    def test_combat_pet_refresh_separates_last_order_from_reaction(self):
+        self.world.hunter_pets = hunter.HunterPets()
+        self.bar = self.bar._replace(reaction=3, command=0)
+        self.play.me = lambda: SimpleNamespace(u64=lambda _: 21)
+        self.play.objs = {21: SimpleNamespace(entry=42719, u32=lambda _: 0, health=40, max_health=50,
+                                              alive=lambda: True)}
+        self.assertIsNone(self.command("combat-pet")["control"])
+        with self.assertRaises(ValueError):
+            self.command("combat-pet stale")
+        self.world.send_packet.assert_not_called()
+        row = self.command("combat-pet refresh")
+        self.assertEqual((row["status"], row["refresh_status"]), ("active", "ok"))
+        self.assertEqual(row["control"], {"reaction": "assist", "reaction_id": 3,
+                                          "command": "stay", "command_id": 0})
+        cached = self.command("combat-pet")
+        self.assertEqual(cached["control"], row["control"])
+        self.assertEqual(cached["refresh_status"], "not_requested")
+        self.world.send_packet.assert_called_once_with(actions.REQUEST_PET_INFO, b"")
+        self.world.send_packet.side_effect = None
+        missing = self.command("combat-pet refresh")
+        self.assertIsNone(missing["control"])
+        self.assertEqual(missing["refresh_status"], "unconfirmed")
+
+    def test_unknown_reaction_and_order_preserve_the_wire_ids(self):
+        unknown = actions.control_state(self.bar._replace(reaction=60, command=70))
+        self.assertEqual(unknown, {"reaction": "unknown", "reaction_id": 60, "command": "unknown", "command_id": 70})
+        self.assertIsNone(actions.control_state(self.bar))
 
     def test_cooldowns_read_a_new_bar_and_keep_longer_category_timers(self):
         self.bar = self.bar._replace(cooldowns=(ControlCooldown(1700, 35290, 51, 600),

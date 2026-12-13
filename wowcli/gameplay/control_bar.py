@@ -27,6 +27,8 @@ class ControlBar(NamedTuple):
     specialization_id: int = 0
     spells: tuple = ()
     cooldowns: tuple = ()
+    reaction: int | None = None
+    command: int | None = None
 
 
 def cooldown_filter(verb, args):
@@ -80,5 +82,5 @@ def decode_control_bar(reader):
     guid.seqs(reader, (1, 4, 6))
     reader.read_u32()  # Duration.
     guid.seqs(reader, (5,))
-    reader.read_u16()  # React and command states.
-    return ControlBar(guid.value(), buttons, reader.read_u16(), specialization_id, learned, timers)
+    reaction, command = reader.read_u8(), reader.read_u8()
+    return ControlBar(guid.value(), buttons, reader.read_u16(), specialization_id, learned, timers, reaction, command)
