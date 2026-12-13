@@ -1,9 +1,16 @@
 """Starter class rotations and their spell selection rules for build 18414."""
 
+import math
 import struct
 import time
 
+from wowcli.gameplay import targeting
 from wowcli.gameplay.spell_overrides import spell_override
+
+
+MELEE_RANGE = 4.5
+SPELL_RANGE = 29.0
+UNIT_FLAG_STUNNED = 0x40000
 
 
 # A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
@@ -51,8 +58,10 @@ _OVERRIDES = {5308: (144442, 0), 24275: (31884, 2), 111240: (121153, 0)}
 _CASTER_STATES = {20271: 1 << (5 - 1), 34428: 1 << (10 - 1)}
 
 
-def rotation_actions(play, target_guid=None):
+def rotation_actions(play):
     """Use each effective action once, keeping the earliest learned button's priority."""
+    if play.char_class == 1 and 6343 in play.known_spells:
+        yield 6343, 6343, "area", 0, 6
     entries = CLASS_ROTATIONS.get(play.char_class, ())
     by_id = {row[0]: row for row in entries}
     seen = set()
@@ -65,8 +74,6 @@ def rotation_actions(play, target_guid=None):
         if actual in seen:
             continue
         seen.add(actual)
-        if actual in (2098, 32645) and not play.combo_points.points_for(play.w.char_guid, target_guid):
-            continue
         # For example, Corruption is instant, but Immolate has its own cast and refresh times.
         yield requested, actual, *by_id.get(actual, row)[1:]
 
@@ -152,3 +159,140 @@ def target_ready(spell, target_state, caster_auras):
         if duration is None or (time.monotonic() - observed) * 1000 < duration:
             return True
     return False
+
+
+def _pause(play, now):
+    player = play.me()
+    if player is not None and player.unit_flags & UNIT_FLAG_STUNNED:
+        return "stunned", None
+    active = play.cast_control.active
+    if active:
+        remaining = active.remaining_ms()
+        if remaining > 0:
+            return "casting", remaining
+    if play.gcd_until > now:
+        return "rotation_delay", math.ceil((play.gcd_until - now) * 1000)
+    return None, None
+
+
+def _check(play, target, distance, unit_start, now, action):
+    requested, spell, kind, _, _ = action
+    actor = play.w.char_guid
+    player = play.me()
+    if spell in (2098, 32645) and not play.combo_points.points_for(actor, target.guid):
+        return "combo_points", None
+    until = play.spell_cd.get(spell, 0)
+    if until > now:
+        return "spell_delay", math.ceil((until - now) * 1000)
+    if kind == "area":
+        pos = play.w.pos
+        if not pos or sum(1 for a in play.attackers() if a.position() and math.dist(a.position(), pos) <= 8) < 2:
+            return "too_few_attackers", None
+    if not caster_ready(spell, player.aura_state if player else 0):
+        return "caster_state", None
+    if not target_ready(spell, target.aura_state, play.combat.auras.get(actor, {})):
+        return "target_state", None
+    if kind == "heal":
+        if not player or not player.max_health or 100 * player.health >= 55 * player.max_health:
+            return "health_threshold", None
+        cooldown = play.combat.blocking_cooldown(actor, spell_id=spell)
+        if cooldown:
+            return "cooldown", cooldown.get("remaining_ms")
+    elif kind != "area" and distance > (MELEE_RANGE if kind == "m" else SPELL_RANGE) + 0.5:
+        return "out_of_range", None
+    if kind == "auto" and target.guid in play.auto_shot:
+        return "already_repeating", None
+    if kind == "dot":
+        until = play.dot_until.get((spell, target.guid), 0)
+        if until > now:
+            return "refresh_delay", math.ceil((until - now) * 1000)
+    if kind != "auto" and not power_ready(play.w, requested, unit_start):
+        return "resource", None
+    if play.spell_equipment(spell)["status"] == "mismatch":
+        return "equipment", None
+    return None, None
+
+
+def decisions(play, target, distance, unit_start, now):
+    """Evaluate lazily so combat stops checking once the selected spell is sent."""
+    for action in rotation_actions(play):
+        reason, remaining = _check(play, target, distance, unit_start, now, action)
+        yield action, reason, remaining
+
+
+def step(play, target, distance, unit_start):
+    now = time.time()
+    if _pause(play, now)[0]:
+        return None
+    for action, reason, _ in decisions(play, target, distance, unit_start, now):
+        if reason:
+            continue
+        requested, spell, kind, cast_s, cd_s = action
+        started = time.time()
+        if kind == "area":
+            # Retain the warrior's fallback to a single-target spell after a failed Thunder Clap.
+            play.w.cast(requested)
+            result = play._cast_result(spell, started, 0.5)
+            play.spell_cd[spell] = started + (cd_s if result is None else 2.5)
+            if result is not None:
+                continue
+            play.gcd_until = started + 1.5
+            return "cast", spell
+        play.w.cast(requested, play.w.char_guid if kind == "heal" else target.guid)
+        if kind == "auto":
+            # Own the repeat before waiting. A command timeout can interrupt the wait.
+            play.auto_shot.add(target.guid)
+        result = play._cast_result(spell, started, max(0.35, cast_s + 0.35), requested)
+        if result is None:
+            start_cooldown(play, spell, started, cd_s)
+            play.gcd_until = started + (0.2 if kind == "auto" else 1.5)
+            if kind == "dot":
+                play.dot_until[(spell, target.guid)] = started + cd_s
+            return "cast", spell
+        backoff = {70: 1.5, 88: 2.5, 100: 1.0, 50: 1.0, 138: 0.5}.get(result, 5.0)
+        play.spell_cd[spell] = time.time() + backoff
+        if kind == "auto":
+            play._stop_repeat(target.guid)
+        return "fail", spell, result
+    return None
+
+
+def preview(world, args, unit_start):
+    """Read the same per-spell decisions as step(), without selecting, moving or casting."""
+    if len(args) != 1:
+        raise ValueError("usage: rotation-preview [NAME_OR_GUID]")
+    target = targeting.visible_unit(world, args[0])
+    if target.guid == world.char_guid:
+        raise ValueError("choose a different unit for rotation-preview")
+    play = world.play
+    now = time.time()
+    position = target.position()
+    result = {"class_id": play.char_class, "target_guid": str(target.guid), "distance": None,
+              "selected_spell_id": None, "actions": [], "request_sent": False}
+    if position and world.pos:
+        distance = math.dist(world.pos, position)
+        if math.isfinite(distance):
+            result["distance"] = round(distance, 3)
+    if play.me() is None or not play.spellbook_seen or not play.char_class:
+        return dict(result, status="unavailable", reason="player_state")
+    if play.is_dead():
+        return dict(result, status="unavailable", reason="dead")
+    if not target.alive() or not target.attackable():
+        return dict(result, status="unavailable", reason="invalid_target")
+    if result["distance"] is None:
+        return dict(result, status="unavailable", reason="position")
+    pause, wait = _pause(play, now)
+    if pause:
+        return dict(result, status="waiting", reason=pause, remaining_ms=wait)
+    for action, reason, remaining in decisions(play, target, distance, unit_start, now):
+        requested, spell, kind, _, _ = action
+        selected = reason is None and result["selected_spell_id"] is None
+        if selected:
+            result["selected_spell_id"] = spell
+        result["actions"].append({"spell_id": spell, "requested_spell_id": requested,
+                                   "kind": {"m": "melee", "r": "ranged"}.get(kind, kind),
+                                   "status": "selected" if selected else "skipped" if reason else "eligible",
+                                   "reason": reason, "remaining_ms": remaining})
+    if result["selected_spell_id"] is None:
+        return dict(result, status="none", reason="no_eligible_spell" if result["actions"] else "no_learned_spell")
+    return dict(result, status="selected")

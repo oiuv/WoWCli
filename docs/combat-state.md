@@ -223,6 +223,9 @@ base of 9,000. Seal of Righteousness and Flash of Light cost 9,840 and
 
 ## Automatic combat and spell requirements
 
+Use [`rotation-preview`](gameplay/rotations.md) to see which spell the
+starter rotation would choose at your current distance and why.
+
 In the built-in `kill` and `collect` rotations, the client waits for the
 target's low-health flag before using Execute (`5308`), Hammer of Wrath
 (`24275`) or Kill Shot (`53351`). Until then, it can choose another

@@ -31,7 +31,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
 - [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains)
 - [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
-- [Combat](combat-state.md) · [Misses and immunity](combat-state.md#check-for-a-miss-after-launch) · [Aim a spell](combat-state.md#select-a-unit-and-aim-a-spell) · [Auras](gameplay/auras.md) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal)
+- [Combat](combat-state.md) · [Preview the next spell](gameplay/rotations.md) · [Misses and immunity](combat-state.md#check-for-a-miss-after-launch) · [Aim a spell](combat-state.md#select-a-unit-and-aim-a-spell) · [Auras](gameplay/auras.md) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal)
 - [Melee auto-attacks](combat-state.md#check-melee-auto-attacks) · [Ranged auto-attacks](combat-state.md#stop-ranged-auto-attacks)
 - [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt)
 - [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spell equipment](combat-state.md#check-spell-equipment) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)

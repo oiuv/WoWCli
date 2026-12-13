@@ -1,0 +1,48 @@
+# Preview the starter rotation
+
+Use `rotation-preview [NAME_OR_GUID]` to inspect the next spell choice
+at the current distance. Omit the argument to read your current target.
+You can inspect a different visible unit without selecting it.
+
+```text
+rotation-preview
+rotation-preview @focus
+rotation-preview @target
+```
+
+The `rotation_preview` event contains the target GUID, distance in yards,
+class ID, `selected_spell_id` and an ordered `actions` list. Each entry
+shows the learned button (`requested_spell_id`), its effective `spell_id`
+and the action kind. A replacement appears once even if both buttons are
+learned. `request_sent` is always false. The command leaves movement,
+attacks, cooldowns and target selection alone.
+
+| Status | How to read it |
+| --- | --- |
+| `selected` | The first eligible spell has status `selected`. Later alternatives are `eligible`. |
+| `none` | No spell passed the checks or the character has no learned starter spell. Regular attacks may still work. |
+| `waiting` | A stun, an active cast or a delay between casts pauses the rotation. Read `remaining_ms` when known. |
+| `unavailable` | Check the player, target and position before retrying. |
+
+A skipped spell shows the first reason it failed the rotation's checks.
+For example, use `combo-points` for `combo_points`, `spell-cost` for
+`resource` and `spell-info` for `equipment`. The `caster_state` and
+`target_state` checks use the realm's latest aura states. Timed skips
+include a remaining duration when available.
+
+The [starter rotation](../combat-state.md#automatic-combat-and-spell-requirements)
+runs after approach, facing, warrior Charge and starting normal attacks.
+The preview covers spell selection only. Moving into range or generating
+a resource can change the choice. Check hostility and line of sight
+separately. Use [combat events](../combat-state.md) for actual outcomes.
+
+## Local checks
+
+A rogue and a monk each previewed a nearby Windroc by target, focus
+and GUID. The first spell in each fight matched the preview, Mutilate
+(1329) and the monk's replacement for Jab (100780 → 108557).
+During a duel the rogue kept the opponent selected at 2.5 yards while
+inspecting a separate focus 16 yards away. Mutilate showed
+`out_of_range` for the focus. After Mutilate generated combo points on
+the opponent, the preview selected Envenom (32645). Casting the learned
+button (2098) confirmed that replacement.
