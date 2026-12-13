@@ -15,6 +15,20 @@ def _identity(pet):
             "quality_name": capture.quality_name(pet["quality"])}
 
 
+def _initiative(game):
+    """Compare the front pets' last reported speeds as PetBattle::GetFirstAttackingTeam does."""
+    player, wild = (game.pets[slot] for slot in game.fronts)
+    own, enemy = player.get("speed"), wild.get("speed")
+    result = {"player_speed": own, "wild_speed": enemy, "first": None}
+    if game.flags & battle_moves.REPLACE_FRONT or not player["health"] or not wild["health"]:
+        return dict(result, status="replacement")
+    if own is None or enemy is None:
+        return dict(result, status="unknown")
+    if own == enemy:
+        return dict(result, status="tie")
+    return dict(result, status="speed", first="player" if own > enemy else "wild")
+
+
 def snapshot(world):
     game = world.wild_battle
     if not game.active:
@@ -33,6 +47,7 @@ def snapshot(world):
     families.enrich(world.client_catalog, pets)
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
             "location": game.location, "round": game.round, "input_flags": game.flags,
+            "initiative": _initiative(game),
             "must_replace": bool(game.flags & battle_moves.REPLACE_FRONT),
             "swap_locked": bool(game.flags & battle_moves.LOCK_SWAP),
             "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),

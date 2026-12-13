@@ -37,7 +37,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spell equipment](combat-state.md#check-spell-equipment) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)
 - [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md) · [Durability after death](death-recovery.md#check-durability-after-death)
 - [Battle Pet Journal](battle-pet-journal.md) · [Find a wild pet](wild-pet-battle.md#choose-a-wild-pet) · [Wild pet battles](wild-pet-battle.md) · [Resolve a refused start](wild-pet-battle.md#resolve-a-refused-start) · [Catch a rare pet](gameplay/pet-capture.md)
-- [Rounds and results](wild-pet-battle.md#check-a-round-or-result) · [Choose a move](wild-pet-battle.md#choose-a-move) · [Round log](wild-pet-battle.md#read-the-battle-log) · [Damage types](wild-pet-battle.md#check-damage-types) · [Active effects](wild-pet-battle.md#check-active-effects)
+- [Compare attacks](wild-pet-battle.md#compare-attacks-before-moving) · [Battlefield layout](wild-pet-battle.md#read-the-battlefield-layout) · [Rounds and results](wild-pet-battle.md#check-a-round-or-result) · [Initiative](wild-pet-battle.md#check-which-team-moves-first) · [Choose a move](wild-pet-battle.md#choose-a-move) · [Round log](wild-pet-battle.md#read-the-battle-log) · [Damage types](wild-pet-battle.md#check-damage-types) · [Active effects](wild-pet-battle.md#check-active-effects)
 - [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
 
 ## Travel

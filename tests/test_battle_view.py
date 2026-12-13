@@ -54,6 +54,25 @@ class PetBattleViewTests(unittest.TestCase):
     def observe(self, code, payload):
         self.game.receive(self.world, ByteReader, code, payload)
 
+    def test_initiative_uses_living_front_pets_and_observed_speed(self):
+        def order():
+            return battle_view.snapshot(self.world)["initiative"]
+
+        self.assertEqual(order()["status"], "unknown")
+        self.game.pets[0]["speed"], self.game.pets[3]["speed"] = 33, 22
+        self.assertEqual(order(), {"status": "speed", "first": "player", "player_speed": 33, "wild_speed": 22})
+        self.game.log.record(self.world, self.game, 1, [(8, None, None, 0, [(0, 3, [38])])])
+        self.assertEqual(order()["first"], "wild")
+        self.game.pets[1] = dict(self.game.pets[0], index=1, speed=38)
+        self.game.fronts[0] = 1
+        self.assertEqual((order()["first"], order()["status"]), (None, "tie"))
+        self.game.pets[1].update(speed=50, health=0)
+        self.assertEqual((order()["first"], order()["status"]), (None, "replacement"))
+        self.game.pets[1]["health"] = 50
+        self.game.flags = battle.REPLACE_FRONT
+        self.assertEqual(order()["status"], "replacement")
+        self.world.send_packet.assert_not_called()
+
     def test_observed_auras_across_rounds_and_remaining_duration(self):
         log = self.game.log
         self.world.client_catalog.battle_pet_ability_names[537] = "Attack Reduction"

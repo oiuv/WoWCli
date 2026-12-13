@@ -178,6 +178,23 @@ The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
 
+## Check which team moves first
+
+Read `initiative` in an active `pet-battle-state` before choosing a move.
+The snapshot compares `player_speed` and `wild_speed` for the current
+front pets. A speed change or swap can reverse the order next round.
+
+- `speed` predicts `first=player` or `first=wild` for ordinary casts.
+- `tie` leaves `first` null. The realm chooses randomly at equal speed.
+- `replacement` waits for living front pets. `unknown` means a speed is missing.
+
+Passing, swapping or a round-start effect can change the events you see.
+Check `pet-battle-log 1` for what each side actually did.
+
+On an isolated realm the Bombay Cat (speed 33) cast first in rounds
+1–3 against a Rabbit (23). The Rabbit sped up to 41 and cast first in
+rounds 4 and 5. All five predictions matched the recorded cast order.
+
 ## Check active effects
 
 Use `pet-battle-state` between moves. Each pet's `auras` lists active
