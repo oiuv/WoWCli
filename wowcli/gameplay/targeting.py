@@ -34,6 +34,19 @@ def visible_unit(world, token):
     return unit
 
 
+def watch_args(world, args, verb):
+    """Parse a visible unit and optional wait shared by combat observations."""
+    wait = None
+    if args and args[-1].startswith("wait="):
+        wait = float(args[-1].split("=", 1)[1])
+        if not math.isfinite(wait) or wait <= 0:
+            raise ValueError("wait must be finite and positive")
+        args = args[:-1]
+    if len(args) > 1 or (args and "=" in args[0]):
+        raise ValueError(f"usage: {verb} [NAME_OR_GUID] [wait=SECONDS]")
+    return visible_unit(world, args[0] if args else None), wait
+
+
 def _selection(world, field, source):
     obj = world.play.objs.get(source)
     if obj is None or obj.kind not in ("player", "unit"):

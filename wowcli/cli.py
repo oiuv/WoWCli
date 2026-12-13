@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import auras, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
+from wowcli.gameplay import auras, auto_repeat, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1946,6 +1946,7 @@ class WorldClient:
                 if self.casts.pending is not None:
                     log("spell result decode failed: %s" % exc)
             else:
+                self.play.auto_repeat.release(self, reply)
                 self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
                 if self.play.cast_control.observe_success(self.char_guid, reply):
                     finish_cast(self.play, reply["spell_id"], time.time())
@@ -2734,6 +2735,7 @@ class WorldClient:
     def cancel_auto_repeat(self):
         """CMSG_CANCEL_AUTO_REPEAT_SPELL (SpellHandler.cpp HandleCancelAutoRepeatSpellOpcode): empty body."""
         self.send_packet(CMSG_CANCEL_AUTO_REPEAT_SPELL, b"")
+        self.play.auto_repeat.requested(self.char_guid)
         log("sent CMSG_CANCEL_AUTO_REPEAT_SPELL")
 
     def attack_stop(self):
@@ -4475,6 +4477,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in death_recovery.COMMANDS:
         positional, options = _kv_split(rest)
         w.play.death.execute(w, verb, positional, options)
+        return
+    if verb in auto_repeat.COMMANDS:
+        w.play.auto_repeat.execute(w, verb, rest)
         return
     if verb == "attack-confirm":
         session.emit_data(w, "attack_result", w.play.melee.confirm(w, rest))
@@ -6674,7 +6679,6 @@ CHAR_CREATE_CODES = {
 }
 
 # SharedDefines.h SpellCastResult (the ones a fight loop reacts to)
-AUTO_REPEAT_SPELLS = (75, 5019)   # Auto Shot, Shoot (wand)
 SPELL_FAILED_OUT_OF_RANGE = 100
 SPELL_FAILED_LINE_OF_SIGHT = 50
 SPELL_FAILED_UNIT_NOT_INFRONT = 138
@@ -7027,6 +7031,7 @@ class PlayState:
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
         self.melee = melee.Melee()
+        self.auto_repeat = auto_repeat.AutoRepeat()
         self.threat = threat.Threat()
         self.totems = totems.Totems()
         self.cast_control = cast_control.CastControl()
@@ -7151,6 +7156,7 @@ class PlayState:
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
         self.combat.forget(guid)
         self.melee.forget(guid)
+        self.auto_repeat.latest.pop(guid, None)
         self.threat.tables.pop(guid, None)
         self.cast_control.units.pop(guid, None)
         self.totems.forget(guid)
@@ -7550,6 +7556,7 @@ class PlayState:
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
             self.melee.latest.clear()
+            self.auto_repeat.latest.clear()
             self.threat.tables.clear()
             self.vehicle_flight.reset()
             self.passenger_offset = None
@@ -7609,6 +7616,8 @@ class PlayState:
             self.cast_control.receive(w, op, ByteReader(body))
         elif op == SMSG_QUESTGIVER_QUEST_LIST:
             self.quest_window_t = time.time()     # a quest-giver answer to a hello (talk on a quest-only NPC)
+        elif op == auto_repeat.CANCEL:
+            self.auto_repeat.cancelled(w, ByteReader(body))
         elif op == SMSG_ATTACK_SWING_ERROR and body:
             self.swing_error = (time.time(), body[0] >> 6)
         elif op == quest_sharing.DETAILS and len(body) >= 92:
@@ -8663,7 +8672,7 @@ class PlayState:
                 return "yielded"
             # an Auto Shot that started fine but then fails on every tick (LOS, range): cancel it and re-cast later
             if guid in self.auto_shot:
-                bad = [r for t, s_, r in self.cast_fail if t >= t_fight and s_ in AUTO_REPEAT_SPELLS]
+                bad = [r for t, s_, r in self.cast_fail if t >= t_fight and s_ in auto_repeat.SPELLS]
                 if bad:
                     self._stop_repeat(guid)
                     t_fight = time.time()

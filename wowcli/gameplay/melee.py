@@ -90,15 +90,7 @@ class Melee:
         return self.latest.get(guid), incoming
 
     def snapshot(self, world, args):
-        wait = None
-        if args and args[-1].startswith("wait="):
-            wait = float(args[-1].split("=", 1)[1])
-            if not math.isfinite(wait) or wait <= 0:
-                raise ValueError("wait must be finite and positive")
-            args = args[:-1]
-        if len(args) > 1 or (args and "=" in args[0]):
-            raise ValueError("usage: attack-state [NAME_OR_GUID] [wait=SECONDS]")
-        unit = targeting.visible_unit(world, args[0] if args else None)
+        unit, wait = targeting.watch_args(world, args, "attack-state")
         guid = unit.guid
         before = self._view(guid)
         if wait:

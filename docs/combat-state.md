@@ -151,6 +151,41 @@ to another target without a separate cancellation command. On the local
 realm, two fights each recorded Auto Shot damage. Neither six-second
 wait after combat produced the previous stream of `BAD_TARGETS` errors.
 
+## Stop ranged auto-attacks
+
+Use `auto-repeat-stop` for a hunter's Auto Shot or a wand's Shoot.
+Use `attack-stop` for melee and `cast-stop` for a cast or channel.
+
+```text
+cast 75 @target
+auto-repeat-state wait=5
+auto-repeat-stop
+auto-repeat-state
+```
+
+`auto-repeat-state [NAME_OR_GUID] [wait=SECONDS]` returns the last
+observed event for you or a visible unit. With `wait`, it watches for the
+next event, returning `timed_out` or `left_view` if appropriate. Check
+`age_ms` before using an observation. The possible observations are
+
+- `fired` for a release of spell 75 or 5019, with the spell, target and
+  server timestamp. Check `combat-log` for damage.
+- `stop_requested` for a local cancellation request. The
+  `auto_repeat_stop` result confirms the client sent it.
+- `cancelled` for a cancellation broadcast. In this realm the server
+  sends it to nearby observers and excludes the shooter. A teammate can
+  watch with `auto-repeat-state @focus wait=5`.
+- `unobserved` when no such event has been seen.
+
+A previous release cannot tell you whether the unit is still firing.
+Movement and automatic combat can request cancellation too.
+
+On an isolated 18414 realm, a hunter and a mage took turns shooting and
+observing at an Orgrimmar training dummy. Each shooter fired twice and
+requested a stop. For both spells, the two clients agreed on the first
+release timestamp and only the observer received the cancellation. The
+hunter saw no further release for 4.4 seconds and the mage for 3.5 seconds.
+
 ## Cancel a beneficial aura
 
 Run `aura-cancel SPELL_ID_OR_NAME` to request removal of a beneficial aura

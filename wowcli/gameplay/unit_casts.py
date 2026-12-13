@@ -97,13 +97,7 @@ def execute(world, verb, args, channel_target, channel_spell):
     if verb == "nearby-casts":
         _nearby(world, args, channel_target, channel_spell)
         return
-    timeout = None
-    if args and args[-1].startswith("wait="):
-        timeout = _number(args[-1], "wait")
-        args = args[:-1]
-    if len(args) > 1 or (args and "=" in args[0]):
-        raise ValueError("usage: cast-state [NAME_OR_GUID] [wait=SECONDS]")
-    unit = targeting.visible_unit(world, args[0] if args else None)
+    unit, timeout = targeting.watch_args(world, args, "cast-state")
     active, status = watch(world, unit, channel_spell, timeout)
     if unit.guid == world.char_guid and status in (None, "no_cast_observed"):
         world.play.cast_control.execute(world, "cast-state", [])
