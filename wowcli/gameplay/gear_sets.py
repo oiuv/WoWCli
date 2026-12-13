@@ -3,7 +3,7 @@
 from dataclasses import replace
 import shlex
 
-from wowcli.gameplay import equipment, gear_set_packets as packets, inventory
+from wowcli.gameplay import equipment, gear_set_packets as packets, inventory, item_sets
 from wowcli.session import emit_data
 
 
@@ -76,6 +76,25 @@ def _plan(play, gear, worn):
                        "free_bag_slots": free, "extra_bag_slots_needed": needed}
 
 
+def _set_changes(world, writer, field, skills_field, worn, expected):
+    before = {i: guid for i, guid in worn.items() if i < len(SLOTS)}
+    after = {i: guid for i, guid in enumerate(expected) if guid}
+    entries = {}
+    for guid in dict.fromkeys((*before.values(), *after.values())):
+        obj = world.play.objs.get(guid)
+        if not obj or not obj.entry:
+            return None
+        entries[guid] = obj.entry
+    try:
+        world.item_templates.fetch(world, writer, entries.items())
+    except ValueError:
+        return None
+    if inventory.equipment_slots(world.play, field) != worn:
+        raise ValueError("equipment changed, repeat the equipment set preview")
+    return item_sets.changes(world, {i: entries[guid] for i, guid in before.items()},
+                             {i: entries[guid] for i, guid in after.items()}, skills_field)
+
+
 class EquipmentSets:
     def __init__(self):
         self.sets = None
@@ -144,7 +163,7 @@ class EquipmentSets:
             status = "saved" if saved else "unconfirmed"
         return dict(_summary(self.sets.get(index, gear), worn, self.pending.get(index)), status=status)
 
-    def _use(self, world, writer, field, gear, worn, flags):
+    def _use(self, world, writer, field, gear, worn, flags, skills_field):
         if flags and flags != {"preview": "1"}:
             raise ValueError("usage: gear-set-use NAME_OR_INDEX [preview=1]")
         result = _summary(gear, worn, self.pending.get(gear.index))
@@ -154,19 +173,19 @@ class EquipmentSets:
         locations, plan = _plan(play, gear, worn)
         result.update(plan, planned_slots=result["different_slots"])
         if result["matches"]:
-            return dict(result, status="already_equipped")
+            return dict(result, status="already_equipped", set_changes=[])
         if plan["missing_items"]:
             return dict(result, status="missing_items")
         if plan["blocked_slots"]:
             return dict(result, status="ignored_slot_conflict")
         if plan["free_bag_slots"] is not None and plan["extra_bag_slots_needed"] > plan["free_bag_slots"]:
             return dict(result, status="bag_full")
+        expected = tuple(worn.get(i, 0) if item == packets.IGNORE else item for i, item in enumerate(gear.items))
         if flags:
-            return dict(result, status="preview")
+            changes = _set_changes(world, writer, field, skills_field, worn, expected)
+            return dict(result, status="preview", set_changes=changes)
         if play.is_dead() or play.in_combat() or play.pending_worldport is not None or world.wild_battle.active:
             return dict(result, status="character_unavailable")
-
-        expected = tuple(worn.get(i, 0) if item == packets.IGNORE else item for i, item in enumerate(gear.items))
 
         def actual():
             slots = inventory.equipment_slots(play, field)
@@ -212,7 +231,7 @@ class EquipmentSets:
         self.pending[gear.index] = "delete"
         return dict(result, status="delete_sent", pending="delete")
 
-    def execute(self, world, writer, packed, field, verb, line):
+    def execute(self, world, writer, packed, field, verb, line, *, skills_field):
         if self.sets is None or world.play.me() is None:
             raise ValueError("wait for the character and equipment set list")
         args = shlex.split(line)[1:]
@@ -244,6 +263,6 @@ class EquipmentSets:
                                            "limit": packets.MAX_SETS})
             return
         if verb == "gear-set-use":
-            emit_data(world, "gear_set_use", self._use(world, writer, field, gear, worn, flags))
+            emit_data(world, "gear_set_use", self._use(world, writer, field, gear, worn, flags, skills_field))
             return
         emit_data(world, "gear_set_delete", self._delete(world, packed, gear, worn, flags))

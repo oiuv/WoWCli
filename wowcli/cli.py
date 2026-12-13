@@ -4401,7 +4401,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         item_info.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_DYNAMIC_FLAGS, UF_PLAYER_SKILLS, rest)
         return
     if verb in gear_sets.COMMANDS:
-        w.gear_sets.execute(w, BitWriter, packed_guid, UF_PLAYER_INV_SLOTS, verb, line)
+        w.gear_sets.execute(w, BitWriter, packed_guid, UF_PLAYER_INV_SLOTS, verb, line,
+                            skills_field=UF_PLAYER_SKILLS)
         return
     if verb in equipment.COMMANDS:
         positional, options = _kv_split(rest)

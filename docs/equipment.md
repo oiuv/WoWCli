@@ -265,6 +265,11 @@ item must be worn or carried. Retrieve banked items first. The client
 stops for missing items, a conflict with an ignored slot, or too little
 bag space. A slot saved empty will move the current item to a bag.
 
+Inspect `gear_set_use.set_changes` in the preview for the
+[net change in set bonuses](gameplay/item-sets.md#preview-a-saved-outfit).
+An empty list means no piece counts changed. A null value means
+a required item or template was unavailable.
+
 The `gear_set_use` event reports `equipped` once the server accepts the
 request and all 19 slots match, including any slots left untouched.
 For `partial` or `unconfirmed` results, inspect `changed_slots`,

@@ -75,3 +75,24 @@ With four Valor pieces equipped, `item-info 40` predicted the loss of
 to 16734 restored it. Switching a second character between 43 and 19684
 changed the Bloodvine count without gaining or losing a bonus, as the
 character lacked Tailoring.
+
+## Preview a saved outfit
+
+```text
+gear-set-use Valor preview=1
+gear-set-use Valor
+set-bonuses 189
+character-stats
+```
+
+Use the name or index of a [saved outfit](../equipment.md#gear-sets).
+Read `gear_set_use.set_changes` for the projected final counts. Ignored
+slots retain the current items. Slots saved empty remove their items.
+Moving pieces between slots without changing the count has no effect.
+The preview can query item templates without sending a swap request.
+
+On the isolated realm, a warrior switched between two saved outfits
+that differed only in the boots. The preview predicted the gain, loss
+and return of 30770 as Valor went from three pieces to four, back to
+three and up to four again. Strength was 372 with Chromatic Boots and
+380 with Boots of Valor. Each swap changed only the feet slot.

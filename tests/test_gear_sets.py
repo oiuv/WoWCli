@@ -45,7 +45,7 @@ class EquipmentSetTests(unittest.TestCase):
         )
 
     def command(self, line):
-        self.sets.execute(self.world, BitWriter, packed_guid, 0, line.split()[0], line)
+        self.sets.execute(self.world, BitWriter, packed_guid, 0, line.split()[0], line, skills_field=100)
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
     def load(self):
@@ -116,6 +116,36 @@ class EquipmentSetTests(unittest.TestCase):
         self.world.play.is_dead = self.world.play.in_combat = lambda: False
         self.world.play.pending_worldport = None
         self.world.wild_battle = SimpleNamespace(active=False)
+
+    def prepare_bonuses(self):
+        self.prepare_use()
+        # Head and the ignored necklace form a pair. The old chest will be removed.
+        self.world.play.objs = {ITEM + i: SimpleNamespace(entry=42 + i) for i in (0, 1, 3)}
+        records = {42: SimpleNamespace(item_set_id=8), 43: SimpleNamespace(item_set_id=8),
+                   45: SimpleNamespace(item_set_id=9)}
+        self.world.item_templates = SimpleNamespace(fetch=Mock(), records=records)
+        self.world.client_catalog.lookup = lambda kind, key: {
+            "id": key, "required_skill_id": None, "required_skill_rank": 0,
+            "bonuses": [{"spell_id": key * 10, "pieces": 2 if key == 8 else 1}],
+        } if kind == "item-set" else None
+
+    def test_set_preview_counts_ignored_pieces_and_clears_without_transient_losses(self):
+        self.prepare_bonuses()
+        gained, lost = self.command("gear-set-use 2 preview=1")["set_changes"]
+        self.assertEqual((gained["before"], gained["after"], gained["gained_spell_ids"]), (1, 2, [80]))
+        self.assertEqual((lost["before"], lost["after"], lost["lost_spell_ids"]), (1, 0, [90]))
+        self.world.item_templates.records[45].item_set_id = 8
+        self.assertEqual(self.command("gear-set-use 2 preview=1")["set_changes"], [])
+        self.world.send_packet.assert_not_called()
+
+    def test_preview_missing_templates_and_changed_equipment(self):
+        self.prepare_bonuses()
+        self.world.item_templates.fetch.side_effect = ValueError()
+        self.assertIsNone(self.command("gear-set-use 2 preview=1")["set_changes"])
+        self.world.item_templates.fetch.side_effect = lambda *_: self.worn.pop(4)
+        with self.assertRaisesRegex(ValueError, "equipment changed"):
+            self.command("gear-set-use 2 preview=1")
+        self.world.send_packet.assert_not_called()
 
     def test_use_packet_and_preview_keep_ignored_items_untouched(self):
         self.prepare_use()
