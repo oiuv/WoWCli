@@ -7505,7 +7505,9 @@ class PlayState:
         elif op in control.OPCODES:
             self.control.receive(w, op, ByteReader(body))
         elif op in combat_state.OPCODES:
-            self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
+            power = self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
+            if power and power[0] == w.char_guid:
+                combat_state.merge_player_power(self, power[1], UF_UNIT_POWER)
         elif op == SMSG_DESTROY_OBJECT:
             r = MvReader(body)
             g = MvGuid()

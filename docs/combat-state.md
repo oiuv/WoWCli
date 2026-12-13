@@ -135,6 +135,20 @@ Run `spell-cost 3044` for a known spell. This read-only command returns
 means 30 displayed rage). If the slot has not been observed, `current`
 and `sufficient` are null. Resource sufficiency alone cannot confirm a cast.
 
+The player's resource slots combine object fields and direct power
+updates in arrival order. This keeps `state`, `spell-cost`,
+`rotation-preview` and automatic combat on the same observations.
+`combat-state.power_by_type` shows the last direct update for each
+power type. Use `ChrClassesXPowerTypes.dbc` for the class mappings.
+Without this table the client can still place warrior rage and monk Chi.
+
+In an isolated test, a warrior's raw rage field stayed at 528 while a
+newer update reported 239. Heroic Strike needed 300 and the realm
+rejected it with `NO_POWER`. After merging updates, the rotation skipped
+the attack at 247. At 538 the spell hit and left 238 rage units.
+The next automatic test against a creature with 1,953 health used
+Heroic Strike followed by Execute, with no cast failures.
+
 If the action is replaced, `spell_id` in the cost report is the spell
 being priced and `requested_spell_id` is what you entered. Both
 `spell-info` and automatic combat use the replacement's resource row

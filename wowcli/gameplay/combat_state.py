@@ -31,6 +31,18 @@ def decode_power(reader):
     return guid.value(), values
 
 
+def merge_player_power(play, values, first_slot):
+    """Merge only the entries from this packet. Later object fields supersede them."""
+    player = play.me()
+    if player is None or not play.char_class:
+        return
+    slots = play.w.client_catalog.reported_power_slots.get(play.char_class, {})
+    for kind, amount in values.items():
+        slot = slots.get(kind)
+        if slot is not None and 0 <= slot < 5:
+            player.fields[first_slot + slot] = amount & 0xFFFFFFFF
+
+
 def decode_auras(reader):
     target = PacketGuid()
     target.masks(reader, (7,))
@@ -423,6 +435,7 @@ class CombatState:
         group[category] = (spell_id, time.monotonic() + duration / 1000)
 
     def handle(self, opcode, reader, is_visible):
+        """Update combat history and return fresh power deltas for a visible unit."""
         if opcode in (spell_costs.FLAT, spell_costs.PERCENT):
             self.spell_costs.receive(opcode, reader)
         elif opcode == CATEGORY_MODIFIERS:
@@ -432,6 +445,7 @@ class CombatState:
             if is_visible(guid):
                 self.power.setdefault(guid, {}).update(values)
                 self.power_seen_at.setdefault(guid, {}).update(dict.fromkeys(values, time.monotonic()))
+                return guid, values
         elif opcode == AURA_UPDATE:
             guid, full, slots = decode_auras(reader)
             if is_visible(guid):

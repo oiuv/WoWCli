@@ -2,7 +2,7 @@ import json
 import struct
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.client_data import ClientCatalog, ClientTable
@@ -43,6 +43,50 @@ class SpellCostTests(unittest.TestCase):
         for i, row in enumerate(rows):
             data += struct.pack(f"<{size}I", row[0] or i + 1, *row[1:])
         self.catalog.tables[key] = ClientTable(data), key
+
+    def power_packet(self, guid, power, amount):
+        # Only the low GUID byte is present, followed by one signed balance.
+        body = bytes([2, 0, 0, 8, guid ^ 1]) + struct.pack("<Bi", power, amount)
+        self.play._on_packet(cli.combat_state.POWER_UPDATE, body)
+
+    def test_latest_self_power_packet_changes_cost_and_rotation_until_next_field(self):
+        self.play.char_class = 1
+        self.play.known_spells = {78}
+        self.put("class-powers", [0, 1, 1])
+        self.put("spell", [78] + [0] * 13 + [42])
+        self.row[1], self.row[3], self.row[4], self.row[9] = 78, 1, 300, 0
+        self.put("spell-power", self.row)
+        self.me.fields.update({cli.UF_UNIT_POWER: 528, cli.UF_UNIT_MAX_POWER: 1000})
+
+        def ready():
+            return cli.rotation.power_ready(self.world, 78, cli.UF_OBJECT_END)
+
+        self.assertTrue(ready())
+        self.power_packet(1, 1, 239)
+        self.assertEqual(self.query(78)["current"], 239)
+        self.assertFalse(ready())
+        self.me.fields[cli.UF_UNIT_POWER] = 315
+        self.power_packet(1, 10, 0)  # Unrelated update must not reapply the older rage value.
+        self.assertTrue(ready())
+        self.assertEqual(self.query(78)["current"], 315)
+
+    def test_secondary_balance_does_not_clobber_mana_or_use_another_units_values(self):
+        self.play.objs[2] = cli.TrackedObject(2, 3)
+        self.power_packet(1, 9, 3)
+        self.power_packet(2, 9, 1)
+        self.power_packet(1, 23, 456)
+        self.assertEqual(self.me.u32(cli.UF_UNIT_POWER + 1), 3)
+        self.assertEqual(self.me.u32(cli.UF_UNIT_POWER), 3500)
+        self.assertEqual(self.play.combat.power[2], {9: 1})
+        self.power_packet(1, 9, 0)
+        self.assertEqual(self.me.u32(cli.UF_UNIT_POWER + 1), 0)
+
+    def test_rage_and_chi_still_update_without_client_tables(self):
+        with patch.object(self.catalog, "_table", side_effect=FileNotFoundError):
+            for cls, kind, slot in ((1, 1, 0), (10, 12, 4)):
+                self.play.char_class = cls
+                self.power_packet(1, kind, 2)
+                self.assertEqual(self.me.u32(cli.UF_UNIT_POWER + slot), 2)
 
     def query(self, spell=35395):
         cli.run_verb(self.world, None, f"spell-cost {spell}")

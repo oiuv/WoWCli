@@ -966,6 +966,14 @@ class ClientCatalog:
             types[table.number(row, 2)] = len(types)
         return slots
 
+    @cached_property
+    def reported_power_slots(self):
+        """Slots for live power packets, including the starter rotation's table-free resources."""
+        try:
+            return self._power_slots
+        except (OSError, ValueError, struct.error):
+            return {1: {1: 0}, 10: {12: 4}}  # Warrior rage and monk Chi.
+
     def spell_power(self, spell_id, class_id):
         """Direct resources, runes or stance-dependent choices with spell family bits."""
         choices = self._spell_power_rows.get(spell_id)
