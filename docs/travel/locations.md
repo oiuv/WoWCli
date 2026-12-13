@@ -24,6 +24,14 @@ The `terrain_area` is the outdoor area at that horizontal position.
 Buildings, caves, different floors and phasing can override it in game.
 If no chart covers your position, `percent` is null.
 
+## Identify nearby players
+
+Run `nearby 30 kind=player limit=5` to list the five closest visible
+players within 30 yards, even outside your group. The client requests
+missing player names only for the selected rows. A later `nearby` scan
+reuses cached names. When a name is unavailable, `name` stays null.
+Use the character's `guid` for commands that accept it.
+
 ## Convert a guide's coordinates
 
 - `map-zones` lists charted zones on the current physical map.

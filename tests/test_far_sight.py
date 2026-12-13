@@ -4,6 +4,7 @@ from unittest.mock import Mock, call
 
 from wowcli.cli import PlayState, TrackedObject
 from wowcli.gameplay import far_sight, world_view
+from wowcli.gameplay.social import Contacts
 
 
 class FarSightTests(unittest.TestCase):
@@ -16,7 +17,7 @@ class FarSightTests(unittest.TestCase):
         target.pos = (103, 0, 0)
         self.player.fields.update({0x471: 2, 0x472: 0xF1000000})
         self.world = SimpleNamespace(char_guid=self.player.guid, pos=(0, 0, 0), map_id=0, group_members={},
-                                     send_packet=Mock())
+                                     social=Contacts(), query_player_name=Mock(), send_packet=Mock())
         self.play = self.world.play = SimpleNamespace(
             w=self.world, objs={o.guid: o for o in (self.player, self.focus, target)},
             cast_control=SimpleNamespace(active=SimpleNamespace(kind="channel", spell_id=6197)),
@@ -46,6 +47,7 @@ class FarSightTests(unittest.TestCase):
         self.assertEqual(result["position"], self.focus.pos)
         row, = result["objects"]
         self.assertEqual((row["distance"], row["player_distance"]), (3, 103))
+        self.world.query_player_name.assert_called_once_with(3)
         self.assertEqual(self.world.pos, (0, 0, 0))
         with self.assertRaisesRegex(ValueError, "usage"):
             world_view.execute(self.world, fields, [], {"from": "target"})

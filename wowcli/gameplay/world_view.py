@@ -47,9 +47,15 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
             matches.append((distance, obj, position, projected))
 
     matches.sort(key=lambda match: (match[0], match[1].guid))
+    selected = matches[:limit]
     names = {guid: name for name, guid in world.group_members.items()}
+    if kind == "player":
+        # Only the explicit player view requests names. Keep repeated general scans cheap.
+        missing = [obj.guid for _, obj, _, _ in selected if obj.guid not in names]
+        if missing:
+            world.social.resolve_names(world, missing)
     rows = []
-    for distance, obj, position, projected in matches[:limit]:
+    for distance, obj, position, projected in selected:
         row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
                "distance": round(distance, 2), "position": position, **projected}
         if focus:
@@ -59,7 +65,7 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
         if obj.kind == AREA_KIND:
             row.update(spell_areas.describe(obj))
         elif obj.kind == "player":
-            row["name"] = names.get(obj.guid)
+            row["name"] = world.social.names.get(obj.guid) or names.get(obj.guid)
             row["ghost"] = obj.is_ghost()
         else:
             query = world.quest_discovery.creature if obj.kind == "unit" else world.quest_discovery.game_object

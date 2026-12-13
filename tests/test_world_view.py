@@ -7,6 +7,7 @@ from wowcli.cli import (BitWriter, MV_SEQ_PLAYER_MOVE, MvReader, PlayState, SMSG
                         PLAYER_FLAGS_GHOST, UF_ENTRY, UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_FLAGS, UF_UNIT_HEALTH,
                         build_movement_body, mv_read_create_movement)
 from wowcli.transport_data import Dock, PathNode, Route
+from wowcli.gameplay.social import Contacts
 from wowcli.gameplay.world_view import UnitFields, nearby
 
 
@@ -29,11 +30,39 @@ class WorldViewTests(unittest.TestCase):
         self.assertEqual(result["objects"][0]["vehicle_id"], 509)
         creature.assert_called_once_with(world, 300)
 
+    def test_player_names_are_resolved_only_for_visible_results_and_cached_across_scans(self):
+        objects = {}
+        for guid, distance in ((1, 0), (2, 3), (3, 2), (4, 9), (5, 18)):
+            objects[guid] = TrackedObject(guid, 4)
+            objects[guid].pos = (distance, 0, 0)
+        world = SimpleNamespace(play=SimpleNamespace(objs=objects, _wait=lambda cond, timeout: cond()),
+                                char_guid=1, pos=(0, 0, 0), map_id=1, group_members={"ally": 2},
+                                social=Contacts(), query_player_name=Mock())
+        world.query_player_name.side_effect = lambda guid: world.social.names.update({guid: "Liora"})
+        fields = UnitFields(1, 2, 3)
+        self.assertIsNone(nearby(world, fields, 10)["objects"][0]["name"])
+        world.query_player_name.assert_not_called()
+        for kind in ("player", "player", None):
+            result = nearby(world, fields, 10, kind=kind, limit=2)
+            self.assertEqual(result["matched"], 3)
+            self.assertEqual([row["name"] for row in result["objects"]], ["Liora", "ally"])
+        world.query_player_name.assert_called_once_with(3)
+
+    def test_missing_player_name_still_reports_the_guid(self):
+        player = TrackedObject(2, 4)
+        player.pos = (1, 0, 0)
+        world = SimpleNamespace(play=SimpleNamespace(objs={2: player}, _wait=lambda cond, timeout: False),
+                                char_guid=1, pos=(0, 0, 0), map_id=1, group_members={},
+                                social=Contacts(), query_player_name=Mock())
+        row = nearby(world, UnitFields(1, 2, 3), 10, kind="player")["objects"][0]
+        self.assertEqual(row["guid"], "2")
+        self.assertIsNone(row["name"])
+
     def test_nearby_player_distinguishes_a_ghost_from_a_survivor_at_one_health(self):
         player = TrackedObject(42, 4)
         player.pos = (2., 0., 0.)
         world = SimpleNamespace(play=SimpleNamespace(objs={42: player}), char_guid=99,
-                                pos=(0., 0., 0.), map_id=1050, group_members={"ally": 42})
+                                pos=(0., 0., 0.), map_id=1050, group_members={"ally": 42}, social=Contacts())
         for hp, flags, expected in ((0, 0, (False, False)), (1, PLAYER_FLAGS_GHOST | 1, (False, True)),
                                     (1, 1, (True, False)), (900, 0, (True, False))):
             with self.subTest(hp=hp, flags=flags):
@@ -143,6 +172,7 @@ class WorldViewTests(unittest.TestCase):
         sample = (1., 0., 80.)
         world = SimpleNamespace(on_transport=True, transport_local=(1., 0., -20., 0.),
                                 transport_guid=ship.guid, pos=sample, char_guid=99, map_id=571, group_members={},
+                                social=SimpleNamespace(names={2: "Passenger"}),
                                 client_catalog=SimpleNamespace(transport_routes=(route,)), quest_discovery=Mock(),
                                 play=SimpleNamespace(vehicle=False, objs={o.guid: o for o in (ship, passenger, ground, pier)}))
         world.quest_discovery.game_object.return_value = None
@@ -153,6 +183,7 @@ class WorldViewTests(unittest.TestCase):
         peer, hull, target = result["objects"]
         self.assertEqual((peer["guid"], peer["position"], peer["distance"]), ("2", (603., 0., 80.), 2))
         self.assertEqual(peer["transport_guid"], str(ship.guid))
+        self.assertEqual(peer["name"], "Passenger")
         self.assertEqual(hull["position"], (600., 0., 100.))
         self.assertEqual((target["entry"], target["distance"]), (23755, 80))
         self.assertNotIn("position_source", target)

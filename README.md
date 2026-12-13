@@ -252,9 +252,9 @@ Check `rooted` before treating an unchanged position as a navigation failure.
 
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
 request ID in `command_result`. A `dispatched` result means the client processed the command.
-Use `nearby` to find visible objects, sorted by distance, and use the resulting GUID
-in targeted commands. Use `face-target GUID` before a cast that requires facing. The output includes the number of matches and returns up to 20
-by default. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
+Use `nearby` to find visible objects, sorted by distance. It reports the total number
+of matches and returns up to 20 by default. Use [`nearby 30 kind=player`](docs/travel/locations.md#identify-nearby-players)
+to look up character names. Use `face-target GUID` before a cast that requires facing. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
 to scout around the spell. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 Check [`session_logout`](docs/session-recovery.md#exit-and-relog) for confirmation.
