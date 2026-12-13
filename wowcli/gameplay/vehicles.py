@@ -11,6 +11,7 @@ from wowcli.session import emit_data
 
 PET_CAST_FAILED = 0x149B
 PLAYER_VEHICLE_ENTER = 0x0277
+EJECT_PASSENGER = 0x06E7
 REQUEST_SWITCH_SEAT = 0x1143
 SET_VEHICLE_RECORD = 0x149F
 DISMOUNT = 0x0E3A
@@ -21,6 +22,7 @@ SEAT_ENTER_EXIT = 0x02000000
 SEAT_SWITCH = 0x04000000
 SEAT_OVERRIDE = 0x2000 | 0x20000
 SEAT_OVERRIDE_B = 0x02 | 0x40 | 0x100 | 0x02000000
+SEAT_EJECTABLE_B = 0x20
 BOARDING_RANGE = 3.0
 
 
@@ -138,6 +140,7 @@ def _seat_layout(world, guid, current):
                                         "can_control": None if flags is None else bool(flags & SEAT_CONTROL),
                                         "can_enter_exit": None if flags is None else bool(flags & SEAT_ENTER_EXIT),
                                         "can_switch_from": None if flags is None else bool(flags & SEAT_SWITCH),
+                                        "can_eject": None if flags_b is None else bool(flags_b & SEAT_EJECTABLE_B),
                                         "usable_by_override": override})
             status = "ok"
     return dict(result, status=status)
@@ -205,6 +208,47 @@ def board_player(world, pack_guid, combat_flag, args):
     status = _board_teammate(world, pack_guid, guid, timeout, combat_flag, args)
     emit_data(world, "vehicle_board_result", {"status": status, "target": args[0],
               "target_guid": str(guid) if guid else None, "vehicle": snapshot(world)})
+
+
+def _eject(world, pack_guid, guid, confirm):
+    play = world.play
+    host = play.objs.get(world.char_guid)
+    result = {"target_guid": str(guid) if guid else None, "request_sent": False}
+    if host is None or not host.vehicle_id:
+        return dict(result, status="not_host")
+    rider = play.objs.get(guid)
+    if (rider is None or rider is host or rider.kind not in {"unit", "player"}
+            or not rider.seated_transport or rider.seated_transport[0] != host.guid):
+        return dict(result, status="not_passenger")
+
+    layout = _seat_layout(world, host.guid, None)
+    index = rider.seated_transport[1]
+    seat = next((row for row in layout["seats"] if row["seat"] == index), None)
+    result.update(vehicle_id=host.vehicle_id, seat=index, kind=rider.kind, entry=rider.entry)
+    if seat is None or seat["can_eject"] is None:
+        return dict(result, status="layout_unavailable")
+    if not seat["can_eject"]:
+        return dict(result, status="not_ejectable")
+    if not confirm:
+        return dict(result, status="preview", command=f"vehicle-eject {guid} confirm=1")
+
+    # Disappearance alone is inconclusive. A vendor can despawn immediately
+    # after an exit spline, so keep the observed rider for the exit check.
+    def left():
+        return (play.objs.get(host.guid) is host and host.vehicle_id == result["vehicle_id"]
+                and rider.seated_transport is None)
+
+    payload = pack_guid(guid, (4, 2, 1, 6, 5, 0, 7, 3), (2, 7, 0, 6, 4, 3, 5, 1))
+    world.send_packet(EJECT_PASSENGER, payload)
+    return dict(result, request_sent=True, status="ejected" if play._wait(left, 4.0) else "unconfirmed")
+
+
+def eject_passenger(world, pack_guid, pos, options):
+    if len(pos) != 1 or options not in ({}, {"confirm": "1"}):
+        raise ValueError("usage: vehicle-eject NAME|GUID [confirm=1]")
+    guid = world.resolve_target(pos[0])
+    result = _eject(world, pack_guid, guid, bool(options))
+    emit_data(world, "vehicle_eject_result", dict(result, target=pos[0]))
 
 
 def _relative_seat(world, guid, previous, direction):

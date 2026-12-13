@@ -440,6 +440,7 @@ its last position, so a later verb for the same entry walks back there.
 | `vehicle-state` | Shows the vehicle, seat, movement control, and observed actions. |
 | `vehicle-seats [GUID]` | Shows defined seats and observed passengers for your vehicle or a visible one. |
 | `vehicle-board NAME\|GUID [timeout=SECONDS]` | Approaches and boards a teammate's multi-passenger mount with realm seat confirmation. |
+| [`vehicle-eject NAME\|GUID [confirm=1]`](docs/vehicles.md#free-a-passenger-seat) | Previews or confirms removing a passenger from your own mount. |
 | `vehicle-seat SEAT\|next\|prev [timeout=SECONDS]` | Requests a numbered seat or cycles through available seats and waits for realm confirmation. |
 | `vehicle-flight-state` | Shows flight permission, speed, altitude, and airborne state for the controlled vehicle. |
 | `vehicle-fly X,Y,Z [timeout=SECONDS]` | Flies a collision-checked straight segment using the observed vehicle speed. |

@@ -46,6 +46,29 @@ training mount's Charge. If `goto-path` starts during that movement, it
 waits for the realm's path to finish and plans from the resulting
 position.
 
+## Free a passenger seat
+
+On your own multi-passenger mount, check `vehicle-seats`. Match a
+passenger's `seat` to a seat with `can_eject` set to true. Use the
+passenger's GUID for a mounted vendor or a group member's name for a
+player. A rider who wants to get off can simply use `vehicle-exit`.
+
+```text
+vehicle-seats
+vehicle-eject PASSENGER_GUID
+vehicle-eject PASSENGER_GUID confirm=1
+```
+
+`vehicle_eject_result` previews the passenger type and seat. The returned
+confirmation command uses the passenger GUID. Each request checks that
+this specific passenger is still on your mount and the seat permits
+removal. Missing seat data, a non-passenger or another player's mount
+stops the operation locally.
+
+`ejected` requires an observed detachment while the same mount is active.
+If the result is `unconfirmed`, check the passengers again. Simply losing
+sight of a rider is insufficient.
+
 ## Change seats
 
 ```text
@@ -203,6 +226,12 @@ remained in seat 0. After the driver changed to seat 3, the passenger
 took seat 0, gained control and executed Ram. They then returned to their
 original seats, dismounted and logged out. Both characters were saved
 with no active transport.
+
+On a Traveler's Tundra Mammoth the owner removed vendor 32638. A
+teammate boarded seat 1 and could not change seats until the owner
+removed vendor 32639. The teammate switched to seat 2. After the owner
+requested the teammate's removal, the teammate saw `off` and the owner
+saw an empty mount. A passenger could not remove the host.
 
 On an isolated realm, a Grand Ice Mammoth passenger used `next` and
 `prev` to go from seat 0 to 1 and back. The mount owner saw both changes.

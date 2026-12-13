@@ -235,6 +235,66 @@ class VehicleTests(unittest.TestCase):
         self.play._sync_passenger_pose(13)
         self.assertEqual(self.world.pos, (0, 0, 0))
 
+    def _own_mount(self, ejectable=True):
+        self.world.send_packet = Mock()
+        self.world.resolve_target = Mock(return_value=TEAMMATE)
+        self.play._on_create(1, 4, {"vehicle_id": 315}, {})
+        self.play._on_create(TEAMMATE, 4, {"transport": 1, "transport_seat": 0}, {})
+        row = {"seat": 0, "seat_id": 2772, "flags": 0x06000000, "flags_b": 0x20 if ejectable else 0}
+        self.world.client_catalog.vehicle_seats = lambda _: ([row], [])
+        return self.play.objs[TEAMMATE]
+
+    def _eject(self, target="Sky", confirm=True):
+        vehicles.eject_passenger(self.world, packed_guid, [target], {"confirm": "1"} if confirm else {})
+        event = self.world.emit.call_args
+        self.assertEqual(event.args[0], "vehicle_eject_result")
+        return json.loads(event.kwargs["data"])
+
+    def test_host_can_preview_and_eject_a_confirmed_rider(self):
+        rider = self._own_mount()
+        preview = self._eject(confirm=False)
+        self.assertEqual((preview["status"], preview["seat"]), ("preview", 0))
+        self.assertEqual(preview["command"], f"vehicle-eject {TEAMMATE} confirm=1")
+        self.world.send_packet.assert_not_called()
+
+        def detach(done, timeout):
+            self.assertFalse(done())
+            rider.seated_transport = None
+            return done()
+
+        self.play._wait = detach
+        self.assertEqual(self._eject(str(TEAMMATE))["status"], "ejected")
+        self.assertEqual(self._eject()["status"], "not_passenger")
+        self.world.send_packet.assert_called_once_with(0x06E7, bytes.fromhex("06 06 50"))
+
+    def test_ejection_guards_host_seat_and_passenger(self):
+        rider = self._own_mount(ejectable=False)
+        self.assertEqual(self._eject()["status"], "not_ejectable")
+        self.world.client_catalog.vehicle_seats = lambda _: None
+        self.assertEqual(self._eject()["status"], "layout_unavailable")
+        rider.seated_transport = (2, 0)
+        self.assertEqual(self._eject()["status"], "not_passenger")
+        self.play.objs[1].vehicle_id = None
+        self.assertEqual(self._eject()["status"], "not_host")
+        with self.assertRaises(ValueError):
+            vehicles.eject_passenger(self.world, packed_guid, ["Sky"], {"confirm": "yes"})
+        self.world.send_packet.assert_not_called()
+
+    def test_visibility_loss_and_dismount_are_not_ejection_confirmation(self):
+        for dismount in (True, False):
+            rider = self._own_mount()
+
+            def lost(done, timeout):
+                if dismount:
+                    self.play.objs[1].vehicle_id = None
+                    rider.seated_transport = None
+                else:
+                    del self.play.objs[TEAMMATE]
+                return done()
+
+            self.play._wait = lost
+            self.assertEqual(self._eject()["status"], "unconfirmed")
+
     def test_switch_seat_confirms_the_requested_seat_on_the_same_vehicle(self):
         self.world.send_packet = Mock()
         start = {"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 0, "pts": []}
@@ -321,7 +381,7 @@ class VehicleTests(unittest.TestCase):
             dbc = Path(folder) / "dbc"
             dbc.mkdir()
             write_dbc(dbc, "Vehicle.dbc", (509, 0, 0, 0, 0, 0, 0, 5766, 0, 5767, 0, 0, 0, 0, 0))
-            write_dbc(dbc, "VehicleSeat.dbc", (5766, 0x06000800), (5767, 0x06000000))
+            write_dbc(dbc, "VehicleSeat.dbc", (5766, 0x06000800, *([0] * 42), 0), (5767, 0x06000000, *([0] * 42), 0x20))
             self.world.client_catalog = ClientCatalog(folder)
             self.play._on_create(GUID, 3, {"vehicle_id": 509}, {})
             self.play._on_create(2, 4, {"transport": GUID, "transport_seat": 2}, {})
@@ -332,6 +392,7 @@ class VehicleTests(unittest.TestCase):
 
             initial = inspect()
             self.assertEqual(initial["status"], "ok")
+            self.assertEqual([seat["can_eject"] for seat in initial["seats"]], [False, True])
             self.assertEqual(initial["layout_sources"], ["dbc/Vehicle.dbc", "dbc/VehicleSeat.dbc"])
             self.assertEqual([(seat["seat"], seat["can_control"]) for seat in initial["seats"]], [(0, True), (2, False)])
             self.assertEqual(initial["passengers"], [{"seat": 2, "guid": "2", "kind": "player", "is_self": False}])

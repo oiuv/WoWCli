@@ -69,6 +69,7 @@ COMMAND_HELP = {
                  "vehicle-seats [GUID]",
                  "vehicle-board NAME|GUID [timeout=SECONDS]",
                  "vehicle-seat SEAT|next|prev [timeout=SECONDS]",
+                 "vehicle-eject NAME|GUID [confirm=1]",
                  "vehicle-flight-state", "vehicle-fly X,Y,Z [timeout=SECONDS]",
                  "joust status|lance|mount [GUID]|defend", "joust challenge ENTRY_OR_GUID [timeout=SECONDS]",
                  "joust strike thrust|shield-breaker|charge [duel|charge]",
