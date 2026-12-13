@@ -12,6 +12,7 @@ from wowcli.session import emit_data
 HEAL, PERIODIC, PARTY_KILL = 0x09FB, 0x0CF2, 0x048A
 SPELL_EXECUTE = 0x00D8
 ATTACK_STOP = 0x12AF
+DAMAGE_SHIELD = 0x05F3
 IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
 TYPES = {"damage", "heal", "kill", "summon", "miss"}
 
@@ -42,6 +43,48 @@ def receive_attack_stop(world, reader):
     elif source == world.play.controlled_guid():
         world.pet_attack_stop = (source, victim.value(), dead)
     return source, victim.value(), dead
+
+
+def decode_damage_shield(reader):
+    # Unit::DealMeleeDamage calls the original attacker guid and the
+    # shield wearer victimGuid. For the return hit their roles reverse.
+    target, source = PacketGuid(), PacketGuid()
+    target.masks(reader, (1,))
+    source.masks(reader, (2,))
+    if reader.read_bit():
+        raise ValueError("unexpected damage shield fields")
+    source.masks(reader, (6,))
+    target.masks(reader, (3,))
+    source.masks(reader, (4,))
+    target.masks(reader, (2, 5, 6))
+    source.masks(reader, (3,))
+    target.masks(reader, (0,))
+    source.masks(reader, (5, 1, 0))
+    target.masks(reader, (7, 4))
+    source.masks(reader, (7,))
+    target.seqs(reader, (2,))
+    source.seqs(reader, (6,))
+    target.seqs(reader, (6, 4))
+    source.seqs(reader, (3,))
+    target.seqs(reader, (7,))
+    resisted = reader.read_i32()
+    source.seqs(reader, (4,))
+    target.seqs(reader, (1,))
+    amount = reader.read_u32()
+    source.seqs(reader, (7,))
+    spell = reader.read_u32()
+    overkill = max(0, reader.read_i32())  # -1 when the damage does not exceed health.
+    target.seqs(reader, (5,))
+    source.seqs(reader, (5,))
+    target.seqs(reader, (0,))
+    source.seqs(reader, (1, 0, 2))
+    school = reader.read_u32()
+    target.seqs(reader, (3,))
+    return source.value(), target.value(), {
+        "type": "damage", "method": "damage_shield", "spell_id": spell, "school_mask": school,
+        "amount": amount, "overkill": overkill, "effective_amount": max(0, amount - overkill),
+        "reported_resisted": resisted,  # This realm always writes zero here.
+    }
 
 
 def decode_immunity(reader):
@@ -226,7 +269,7 @@ def decode_spell_summons(reader):
 
 
 DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill,
-            IMMUNITY: decode_immunity, SPELL_MISS: decode_spell_miss}
+            IMMUNITY: decode_immunity, SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
 
 
 class CombatLog:

@@ -9,6 +9,24 @@ from wowcli.gameplay import combat_log
 
 
 class CombatLogTests(unittest.TestCase):
+    def test_shield_wearer_damages_attacker_and_overkill_has_a_signed_sentinel(self):
+        attacker, wearer = 0x0807060504030201, 0x1817161514131211
+        world = SimpleNamespace(char_guid=attacker, play=SimpleNamespace(objs={}), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Burning Spikes"}))
+        journal = combat_log.CombatLog()
+        for excess, effective in ((-1, 15), (4, 11)):
+            payload = (bytes.fromhex("df ff 80 02 16 06 04 15 09") + struct.pack("<iBBIBIi", 0, 20, 3, 15, 25, 33908, excess)
+                       + bytes([7, 23, 0, 19, 16, 18]) + struct.pack("<IB", 4, 5))
+            row = journal.receive(world, 0x05F3, ByteReader(payload))
+            self.assertEqual((row["source_guid"], row["target_guid"]), (str(wearer), str(attacker)))
+            self.assertEqual((row["method"], row["type"], row["spell_id"]), ("damage_shield", "damage", 33908))
+            self.assertEqual((row["school_mask"], row["reported_resisted"]), (4, 0))
+            self.assertEqual((row["amount"], row["overkill"], row["effective_amount"]), (15, max(0, excess), effective))
+        for bad in (payload + b"x", b"\xff" + payload[1:], payload[:-1]):
+            with self.assertRaises((ValueError, IndexError, struct.error)):
+                journal.receive(world, 0x05F3, ByteReader(bad))
+        self.assertEqual(len(journal.events), 2)
+
     def test_immunity_and_late_spell_miss_preserve_distinct_targets_and_reasons(self):
         caster, target = 0x0807060504030201, 0x1817161514131211
         world = SimpleNamespace(char_guid=target, play=SimpleNamespace(objs={}), emit=Mock(),

@@ -278,6 +278,14 @@ The original damage, heal, and kill data come from `SMSG_ATTACKERSTATEUPDATE`,
 `SMSG_SPELLNONMELEEDAMAGELOG`, `SMSG_SPELLHEALLOG`,
 `SMSG_SPELL_PERIODIC_AURA_LOG` and `SMSG_PARTYKILLLOG`.
 
+### Check damage returned by a shield
+
+On an isolated realm a warrior hit a Hulking Helboar (16880) for 135.
+`combat-log @target type=damage` showed the warrior as the source of the
+melee swing and the boar as the source of the 25 fire damage returned by
+Burning Spikes (33908, school 4). The shield hit has its own sequence
+number. Compare the GUIDs before adding up damage dealt or taken.
+
 ### Check for a miss after launch
 
 ```text
