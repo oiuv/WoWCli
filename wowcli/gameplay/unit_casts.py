@@ -75,6 +75,32 @@ def _nearby(world, args, channel_target, channel_spell):
     emit_data(world, "nearby_casts", {"casts": casts})
 
 
+def visible_unit(world, token):
+    guid = targeting.resolve(world, token) if token is not None else world.char_guid
+    unit = world.play.objs.get(guid)
+    if not unit or unit.kind not in ("unit", "player"):
+        raise ValueError("choose a visible player or unit")
+    return unit
+
+
+def watch(world, unit, channel_spell, timeout):
+    guid = unit.guid
+
+    def current():
+        if guid == world.char_guid:
+            return world.play.cast_control.active
+        return _activity(world, unit, channel_spell)
+
+    if timeout:
+        world.play._wait(lambda: world.play.objs.get(guid) is not unit or current() is not None, timeout, step=0.05)
+    if world.play.objs.get(guid) is not unit:
+        return None, "left_view"
+    active = current()
+    if active is None:
+        return None, "timed_out" if timeout else "no_cast_observed"
+    return active, None
+
+
 def execute(world, verb, args, channel_target, channel_spell):
     if verb == "nearby-casts":
         _nearby(world, args, channel_target, channel_spell)
@@ -85,30 +111,11 @@ def execute(world, verb, args, channel_target, channel_spell):
         args = args[:-1]
     if len(args) > 1 or (args and "=" in args[0]):
         raise ValueError("usage: cast-state [NAME_OR_GUID] [wait=SECONDS]")
-    guid = targeting.resolve(world, args[0]) if args else world.char_guid
-    unit = world.play.objs.get(guid)
-    if not unit or unit.kind not in ("unit", "player"):
-        raise ValueError("choose a visible player or unit")
-
-    def current():
-        if guid == world.char_guid:
-            return world.play.cast_control.active
-        return _activity(world, unit, channel_spell)
-
-    if timeout:
-        world.play._wait(lambda: world.play.objs.get(guid) is not unit or current() is not None, timeout, step=0.05)
-    result = {"caster_guid": str(guid)}
-    if world.play.objs.get(guid) is not unit:
-        result["status"] = "left_view"
-    elif timeout and current() is None:
-        result["status"] = "timed_out"
-    elif guid == world.char_guid:
+    unit = visible_unit(world, args[0] if args else None)
+    active, status = watch(world, unit, channel_spell, timeout)
+    if unit.guid == world.char_guid and status in (None, "no_cast_observed"):
         world.play.cast_control.execute(world, "cast-state", [])
         return
-    else:
-        active = current()
-        if active:
-            result = _view(world, unit, active, channel_target, channel_spell)
-        else:
-            result["status"] = "no_cast_observed"
+    result = ({"caster_guid": str(unit.guid), "status": status} if status
+              else _view(world, unit, active, channel_target, channel_spell))
     emit_data(world, "cast_state", result)

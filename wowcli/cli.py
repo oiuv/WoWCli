@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import profession_inspection
+from wowcli.gameplay import interrupts, profession_inspection
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1225,6 +1225,7 @@ class WorldClient:
         self.hunter_pets = hunter_pets.HunterPets()
         self.hunter_care = hunter_care.HunterPetCare()
         self.casts = casting.CastConfirmation()
+        self.interrupts = interrupts.Interrupts()
         self.emperor_observations = emperor.Observations()
         self.unsok_observations = unsok.Observations()
         self.played_time_reply = None
@@ -1918,6 +1919,7 @@ class WorldClient:
         elif op == casting.SPELL_INTERRUPT_LOG:
             try:
                 interrupt = casting.decode_interrupt_log(ByteReader(body))
+                self.interrupts.observe(interrupt)
                 self.tortos_observations.observe_interrupt(self, interrupt)
                 session.emit_data(self, "spell_interrupt", interrupt)
             except (IndexError, struct.error, ValueError) as exc:
@@ -4433,6 +4435,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in equipment.COMMANDS:
         positional, options = _kv_split(rest)
         equipment.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, verb, positional, options)
+        return
+    if verb in interrupts.COMMANDS:
+        w.interrupts.execute(w, verb, rest, UF_UNIT_CHANNEL_SPELL)
         return
     if verb == "nearby-casts" or (verb == "cast-state" and rest):
         unit_casts.execute(w, verb, rest, UF_UNIT_CHANNEL_OBJECT, UF_UNIT_CHANNEL_SPELL)

@@ -368,6 +368,39 @@ or cancellation and returned `left_view` during a transfer. In a duel,
 the warrior waited for Flash of Light, used Pummel, and received the
 matching interrupt log for spells 6552 and 19750.
 
+## Confirm an interrupt
+
+```text
+interrupts
+focus @target
+interrupt 6552 @focus if-spell=19750 wait=4
+```
+
+`interrupts` lists learned spells with a direct interrupt effect in the
+base rows of build 18414 `SpellEffect.dbc`. Scripted and indirect interrupts
+may be absent. A null `cooldown` means no blocking timer was reported.
+The realm can still reject the ability.
+
+Choose a spell from this list and a visible caster. Use a GUID, a teammate's
+name or a [unit reference](#use-a-unit-reference). Face the caster and move
+into range first. Without `wait`, the command checks once. With `wait=4`,
+it waits up to four seconds for a cast or channel on that unit. The optional
+`if-spell` checks the first activity it sees. A different spell immediately
+returns `different_spell`. The command makes at most one attempt.
+
+Check `request_sent` in `interrupt_result`. With no observed cast, an expired
+wait, a lost target, a mismatched spell or an observed cooldown, it stays
+false. For a sent request, `cast` contains the ordinary cast result. A matching
+`spell_interrupt` log confirms `interrupted` only when the observed spell ID
+also matches. A changed ID gives `interrupted_other_spell`. Other possible
+outcomes include `rejected`, `missed` and `unconfirmed`. To cancel your own
+spell, use [cast-stop](#stop-a-cast-or-channel).
+
+In a duel on an isolated 18414 realm, the warrior skipped an idle target,
+timed out on a second check and ignored Flash of Light with a different
+filter. With the commands above, the log confirmed Pummel (6552) interrupted
+Flash of Light (19750). The next check found no active cast.
+
 ## Stop a cast or channel
 
 Run `cast-state` to see the spell ID and estimated time remaining for the

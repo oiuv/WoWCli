@@ -17,7 +17,7 @@ known realm issues.
 
 - [Find and complete quests](quest-discovery.md) · [Find turn-ins](quest-discovery.md#find-quest-turn-ins) · [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
 - [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains) · [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
-- [Combat](combat-state.md) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar) · [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md)
+- [Combat](combat-state.md) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar) · [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md)
 - [Battle Pet Journal](battle-pet-journal.md) · [Wild pet battles and capture](wild-pet-battle.md)
 - [Professions](professions.md) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
 

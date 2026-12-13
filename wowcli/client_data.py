@@ -1072,6 +1072,15 @@ class ClientCatalog:
         except (OSError, ValueError, struct.error):
             return False
 
+    @cached_property
+    def direct_interrupt_spells(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected build 18414 SpellEffect.dbc")
+        # SPELL_EFFECT_INTERRUPT_CAST, base difficulty only.
+        return frozenset(effects.number(row, 27) for row in effects.records.values()
+                         if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
+
     def spell_passive(self, spell_id):
         spell, _ = self._table("spell")
         misc, _ = self._table("spell-misc")
