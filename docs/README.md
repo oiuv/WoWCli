@@ -22,7 +22,7 @@ known realm issues.
 - [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains)
 - [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
 - [Combat](combat-state.md) · [Aim a spell](combat-state.md#select-a-unit-and-aim-a-spell) · [Auras](gameplay/auras.md) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal)
-- [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt)
+- [Melee auto-attacks](combat-state.md#check-melee-auto-attacks) · [Creature threat](combat-state.md#read-creature-threat) · [Watch a cast](combat-state.md#watch-another-unit-cast) · [Interrupt a spell](combat-state.md#confirm-an-interrupt)
 - [Spell details and range](combat-state.md#inspect-a-spell-and-its-range) · [Spellbook and action bar](combat-state.md#spellbook-and-action-bar)
 - [Hunter pets](hunter-pets.md) · [Shaman totems](gameplay/totems.md) · [Death and recovery](death-recovery.md)
 - [Battle Pet Journal](battle-pet-journal.md) · [Wild pet battles and capture](wild-pet-battle.md)

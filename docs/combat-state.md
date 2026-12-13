@@ -1192,6 +1192,36 @@ if the ensuing request times out. When a cooldown for the requested spell
 or item is confirmed by the realm, `cast-confirm` and `use-item-confirm`
 return `cooldown` with the observed timer and an empty cast sequence.
 
+## Check melee auto-attacks
+
+`attack-state` reports your last observed melee auto-attack and the GUIDs
+of visible units attacking you. Inspect a teammate, creature or pet with
+`attack-state NAME_OR_GUID`. Unit references such as `@target`, `@focus`
+and `@pet` also work. The command sends no attack or selection request.
+
+```text
+attack-state
+attack-state @target
+attack-state @focus wait=5
+```
+
+Read `attack_state.status` for the inspected unit's outgoing attack.
+`attacking` gives the realm's last start target in `target_guid`.
+`stopped` includes `stopped_target_guid` and `target_dead` when available.
+`unobserved` means the client has no start or stop for this unit.
+Read `attacker_guids` separately for incoming attacks, even when the unit
+has no observed attack of its own.
+
+Use `wait=SECONDS` to wait for a change in either direction. The command
+returns `timed_out` if nothing changed or `left_view` if the unit went out
+of sight. A start can precede the first hit. Check the [combat log](#combat-log)
+for actual damage. Ranged Auto Shot and spell casts use different events.
+
+On an isolated 18414 realm, two ordinary characters attacked Stormwind
+Training Dummy 31144. Both saw the same two attackers. As they stopped,
+the list dropped to one and then zero. A teammate's map change ended the
+observer's wait with `left_view`. The traveler saw `unobserved` on arrival.
+
 ## Select a unit and aim a spell
 
 - `select-nearest ENTRY` selects the nearest visible matching creature

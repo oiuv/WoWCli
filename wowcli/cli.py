@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import auras, dispels, dispel_packets, interrupts, profession_inspection, spell_info, threat, threat_packets
+from wowcli.gameplay import auras, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -2166,11 +2166,11 @@ class WorldClient:
             self._parse_resurrect_request(body)
         elif op == SMSG_SUMMON_REQUEST:
             self._parse_summon_request(body)
-        elif op == combat_log.ATTACK_STOP and body:
+        elif op in melee.OPCODES and body:
             try:
-                combat_log.receive_attack_stop(self, ByteReader(body))
+                self.play.melee.receive(self, op, ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
-                log("attack stop decode failed: %s" % exc)
+                log("melee decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_SPELLNONMELEEDAMAGELOG:
             # a spell hit on (or by) this character - logged, and counted as a hit in melee_log so attackers() /
             # hit_by() see a caster whose target field never showed this character (four Smashes, no pull-back)
@@ -4475,6 +4475,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in death_recovery.COMMANDS:
         positional, options = _kv_split(rest)
         w.play.death.execute(w, verb, positional, options)
+        return
+    if verb == "attack-state":
+        w.play.melee.execute(w, rest)
         return
     if verb == "threat":
         w.play.threat.execute(w, rest, UF_UNIT_TARGET)
@@ -7020,6 +7023,7 @@ class PlayState:
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
+        self.melee = melee.Melee()
         self.threat = threat.Threat()
         self.totems = totems.Totems()
         self.cast_control = cast_control.CastControl()
@@ -7143,6 +7147,7 @@ class PlayState:
     def _forget(self, guid, *, out_of_range=False):
         """Drop an object, remembering where it was last seen (a player remembers where the quest giver stood)."""
         self.combat.forget(guid)
+        self.melee.forget(guid)
         self.threat.tables.pop(guid, None)
         self.cast_control.units.pop(guid, None)
         self.totems.forget(guid)
@@ -7541,6 +7546,7 @@ class PlayState:
             x, mapid, y, z, o = struct.unpack("<fIfff", body[:20])
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
+            self.melee.latest.clear()
             self.threat.tables.clear()
             self.vehicle_flight.reset()
             self.passenger_offset = None

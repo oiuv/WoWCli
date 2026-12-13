@@ -39,6 +39,7 @@ def receive_attack_stop(world, reader):
         world.attackstop_t = time.time()
     elif source == world.play.controlled_guid():
         world.pet_attack_stop = (source, victim.value(), dead)
+    return source, victim.value(), dead
 
 
 def decode_heal(reader):
