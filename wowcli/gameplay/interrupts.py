@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay import unit_casts
+from wowcli.gameplay import targeting, unit_casts
 from wowcli.session import emit_data
 
 
@@ -67,7 +67,7 @@ class Interrupts:
         ability, token, expected, timeout = _arguments(args)
         if ability not in _learned(world):
             raise ValueError("choose a learned direct interrupt from interrupts")
-        unit = unit_casts.visible_unit(world, token)
+        unit = targeting.visible_unit(world, token)
         if unit.guid == world.char_guid:
             raise ValueError("use cast-stop to stop your own spell")
         result = {"spell_id": ability, "target_guid": str(unit.guid), "request_sent": False}

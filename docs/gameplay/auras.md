@@ -1,0 +1,45 @@
+# Auras
+
+Use `auras` to inspect effects on your character. Give a visible unit's
+GUID, a teammate's name or a [unit reference](../combat-state.md#use-a-unit-reference)
+to inspect another unit. Filters can be combined.
+
+```text
+auras
+auras @focus helpful mine
+auras @target harmful dispel=magic
+auras @self harmful dispel=poison wait=5
+auras @self spell=1978 wait-gone=10
+```
+
+- `helpful` and `harmful` use the realm's positive and negative flags.
+  `mine` means the current character cast the aura.
+- `spell=ID` matches the applied aura. Its ID can differ from the spell
+  used to apply it.
+- `dispel=TYPE` matches a category in the local Spell and SpellCategories
+  tables. Common types include `magic`, `curse`, `disease`, `poison`,
+  `enrage` and `none`. Class skills, talents and immunity can affect
+  whether an aura can actually be removed.
+- `wait=5` waits up to five seconds for a match. `wait-gone=10` waits up
+  to ten seconds for all matches to be absent. Each wait uses the original
+  unit and reads server updates. A local timer reaching zero does not
+  remove the aura.
+
+The `auras` event includes slots, spell IDs, caster GUIDs, remaining
+milliseconds and stack or charge counts. `baseline_received` identifies
+a full snapshot. `observed` means at least one match is visible. An empty
+result is `absent` after a full snapshot or disappearance of a previously
+seen match during a wait. Otherwise it is `not_observed`. When filtering
+by dispel type, `unknown_dispel_count` counts effects skipped because
+their data was unavailable. If they prevent an absence check, the result
+is `data_unavailable`. A wait can also report `timed_out` or `left_view`.
+
+To drop one of your own benefits, see [combat observations](../combat-state.md)
+and use `aura-cancel SPELL_ID_OR_NAME`.
+
+## Live check
+
+On an isolated 18414 realm, a warrior and paladin both saw Blessing of
+Might (19740) on the warrior. Only the paladin matched `mine`. During
+a duel both players saw Hammer of Justice (853) as harmful magic. The
+warrior's wait for removal ended when the stun expired.

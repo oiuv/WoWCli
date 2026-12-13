@@ -75,14 +75,6 @@ def _nearby(world, args, channel_target, channel_spell):
     emit_data(world, "nearby_casts", {"casts": casts})
 
 
-def visible_unit(world, token):
-    guid = targeting.resolve(world, token) if token is not None else world.char_guid
-    unit = world.play.objs.get(guid)
-    if not unit or unit.kind not in ("unit", "player"):
-        raise ValueError("choose a visible player or unit")
-    return unit
-
-
 def watch(world, unit, channel_spell, timeout):
     guid = unit.guid
 
@@ -111,7 +103,7 @@ def execute(world, verb, args, channel_target, channel_spell):
         args = args[:-1]
     if len(args) > 1 or (args and "=" in args[0]):
         raise ValueError("usage: cast-state [NAME_OR_GUID] [wait=SECONDS]")
-    unit = visible_unit(world, args[0] if args else None)
+    unit = targeting.visible_unit(world, args[0] if args else None)
     active, status = watch(world, unit, channel_spell, timeout)
     if unit.guid == world.char_guid and status in (None, "no_cast_observed"):
         world.play.cast_control.execute(world, "cast-state", [])

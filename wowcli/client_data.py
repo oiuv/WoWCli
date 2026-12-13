@@ -778,6 +778,20 @@ class ClientCatalog:
     def spell_cooldown_category(self, spell_id):
         return self._spell_category(spell_id, 3)
 
+    def spell_dispel_type(self, spell_id):
+        spells, _ = self._table("spell")
+        categories, _ = self._table("spell-categories")
+        if spells.fields != 25 or categories.fields != 10:
+            raise ValueError("expected build 18414 Spell and SpellCategories tables")
+        row = spells.records.get(spell_id)
+        if row is None:
+            return None
+        key = spells.number(row, 13)
+        if not key:
+            return 0
+        entry = categories.records.get(key)
+        return categories.number(entry, 5) if entry is not None else None
+
     def spell_charge_category(self, spell_id):
         return self._spell_category(spell_id, 9)
 

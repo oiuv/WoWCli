@@ -12,7 +12,7 @@ REFERENCES = {
 # The value identifies the positional argument that accepts a unit GUID.
 COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state": 0, "face-target": 0, "combat-state": 0,
             "profession-inspect": 0, "attack": 0, "cast": 1, "cast-confirm": 1, "action-cast": 1,
-            "interrupt": 1, "spell-info": 1, "threat": 0, "combat-log": 0}
+            "interrupt": 1, "spell-info": 1, "threat": 0, "combat-log": 0, "auras": 0}
 
 
 def _resolve(world, target_field, summon_field, key):

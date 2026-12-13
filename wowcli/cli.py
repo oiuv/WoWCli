@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import interrupts, profession_inspection, spell_info, threat, threat_packets
+from wowcli.gameplay import auras, interrupts, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -4499,6 +4499,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in totems.COMMANDS:
         w.play.totems.execute(w, packed_guid, verb, rest)
+        return
+    if verb == "auras":
+        auras.execute(w, rest)
         return
     if verb == "aura-cancel":
         aura_cancel.execute(w, BitWriter, rest)

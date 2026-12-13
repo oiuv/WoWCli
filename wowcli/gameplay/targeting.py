@@ -26,6 +26,14 @@ def resolve(world, token):
     return guid
 
 
+def visible_unit(world, token):
+    guid = resolve(world, token) if token is not None else world.char_guid
+    unit = world.play.objs.get(guid)
+    if not unit or unit.kind not in ("unit", "player"):
+        raise ValueError("choose a visible player or unit")
+    return unit
+
+
 def _selection(world, field, source):
     obj = world.play.objs.get(source)
     if obj is None or obj.kind not in ("player", "unit"):

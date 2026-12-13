@@ -49,6 +49,8 @@ failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
 base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
+For a focused view of buffs and debuffs, see [aura filters and waits](gameplay/auras.md).
+
 ## Check a spell's resource cost
 
 Run `spell-cost 3044` for a known spell. This read-only command returns

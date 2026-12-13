@@ -27,10 +27,8 @@ def _bounds(distance, reach, kind, limits, entry):
 
 
 def target_range(world, token, limits):
-    guid = targeting.resolve(world, token)
-    target = world.play.objs.get(guid)
-    if not target or target.kind not in ("unit", "player"):
-        raise ValueError("choose a visible player or unit")
+    target = targeting.visible_unit(world, token)
+    guid = target.guid
     result = {"guid": str(guid)}
     if guid == world.char_guid or (limits and limits["id"] == 1):
         return dict(result, status="not_checked")
