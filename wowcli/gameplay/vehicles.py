@@ -19,6 +19,8 @@ VEHICLE_ACTION_BAR = 0x0800
 SEAT_CONTROL = 0x00000800
 SEAT_ENTER_EXIT = 0x02000000
 SEAT_SWITCH = 0x04000000
+SEAT_OVERRIDE = 0x2000 | 0x20000
+SEAT_OVERRIDE_B = 0x02 | 0x40 | 0x100 | 0x02000000
 BOARDING_RANGE = 3.0
 
 
@@ -98,6 +100,12 @@ def seat_layout(world, args):
     else:
         guid = None
 
+    emit_data(world, "vehicle_seats", _seat_layout(world, guid, current))
+
+
+def _seat_layout(world, guid, current):
+    play = world.play
+    self_guid = world.char_guid
     result = {"vehicle_guid": str(guid) if guid else None, "vehicle_id": None, "entry": None,
               "seats": [], "passengers": [], "layout_sources": []}
     unit = play.objs.get(guid)
@@ -123,13 +131,16 @@ def seat_layout(world, args):
         if layout is not None:
             rows, result["layout_sources"] = layout
             for row in rows:
-                flags = row["flags"]
+                flags, flags_b = row["flags"], row["flags_b"]
+                override = None if flags is None or flags_b is None else bool(
+                    flags & SEAT_OVERRIDE or flags_b & SEAT_OVERRIDE_B)
                 result["seats"].append({"seat": row["seat"], "seat_id": row["seat_id"],
                                         "can_control": None if flags is None else bool(flags & SEAT_CONTROL),
                                         "can_enter_exit": None if flags is None else bool(flags & SEAT_ENTER_EXIT),
-                                        "can_switch_from": None if flags is None else bool(flags & SEAT_SWITCH)})
+                                        "can_switch_from": None if flags is None else bool(flags & SEAT_SWITCH),
+                                        "usable_by_override": override})
             status = "ok"
-    emit_data(world, "vehicle_seats", dict(result, status=status))
+    return dict(result, status=status)
 
 
 def _board_teammate(world, pack_guid, guid, timeout, combat_flag, args):
@@ -196,16 +207,40 @@ def board_player(world, pack_guid, combat_flag, args):
               "target_guid": str(guid) if guid else None, "vehicle": snapshot(world)})
 
 
+def _relative_seat(world, guid, previous, direction):
+    layout = _seat_layout(world, guid, (guid, previous))
+    if layout["status"] != "ok":
+        return None, layout["status"]
+    seats = {row["seat"]: row for row in layout["seats"]}
+    if previous not in seats or seats[previous]["can_switch_from"] is None:
+        return None, "layout_unavailable"
+    if not seats[previous]["can_switch_from"]:
+        return None, "cannot_switch"
+
+    occupied = {row["seat"] for row in layout["passengers"]}
+    step = 1 if direction == "next" else -1
+    for offset in range(1, SEAT_COUNT):
+        index = (previous + step * offset) % SEAT_COUNT
+        if index not in seats or index in occupied:
+            continue
+        if seats[index]["can_enter_exit"] is None:
+            return None, "layout_unavailable"
+        if seats[index]["can_enter_exit"] or seats[index]["usable_by_override"]:
+            return index, None
+    return None, "no_open_seat"
+
+
 def switch_seat(world, pack_guid, args):
-    usage = "usage: vehicle-seat SEAT [timeout=SECONDS]"
+    usage = "usage: vehicle-seat SEAT|next|prev [timeout=SECONDS]"
     if not 1 <= len(args) <= 2 or len(args) == 2 and not args[1].startswith("timeout="):
         raise ValueError(usage)
+    direction = args[0] if args[0] in {"next", "prev"} else None
     try:
-        seat = int(args[0])
+        seat = None if direction else int(args[0])
         timeout = float(args[1].split("=", 1)[1]) if len(args) == 2 else 4.0
     except ValueError:
         raise ValueError(usage) from None
-    if not 0 <= seat < SEAT_COUNT:
+    if seat is not None and not 0 <= seat < SEAT_COUNT:
         raise ValueError("vehicle seat must be between 0 and 7")
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("vehicle seat timeout must be a positive finite number")
@@ -213,11 +248,15 @@ def switch_seat(world, pack_guid, args):
     play = world.play
     guid = play.vehicle_guid
     previous = play.vehicle_seat
+    status = None
     if not play.vehicle or guid is None or previous is None:
         status = "not_seated"
     elif previous == seat:
         status = "already_in_seat"
-    else:
+    elif direction:
+        # This realm handles an explicit seat index, but drops NEXT/PREV requests.
+        seat, status = _relative_seat(world, guid, previous, direction)
+    if status is None:
         body = bytes((seat,)) + pack_guid(guid, (7, 3, 0, 1, 6, 4, 5, 2), (5, 0, 2, 3, 7, 4, 6, 1))
         world.send_packet(REQUEST_SWITCH_SEAT, body)
         confirmed = play._wait(lambda: play.vehicle and play.vehicle_guid == guid and play.vehicle_seat == seat,
@@ -228,8 +267,10 @@ def switch_seat(world, pack_guid, args):
             status = "vehicle_changed"
         else:
             status = "timed_out"
-    emit_data(world, "vehicle_seat_result", {"status": status, "requested_seat": seat,
-              "previous_seat": previous, "vehicle": snapshot(world)})
+    result = {"status": status, "requested_seat": seat, "previous_seat": previous, "vehicle": snapshot(world)}
+    if direction:
+        result["direction"] = direction
+    emit_data(world, "vehicle_seat_result", result)
 
 
 def resolve_spell(play, token):

@@ -46,10 +46,26 @@ training mount's Charge. If `goto-path` starts during that movement, it
 waits for the realm's path to finish and plans from the resulting
 position.
 
-Use `vehicle-seat SEAT [timeout=SECONDS]` when seated to request another
-seat on the same vehicle. The seat index is zero-based and ranges from 0
-to 7. The realm decides whether the requested seat is available and
-whether the character can switch from the current seat.
+## Change seats
+
+```text
+vehicle-seats
+vehicle-seat next
+vehicle-seat prev
+vehicle-seat 2 timeout=3
+```
+
+Choose a seat from 0 to 7 or cycle in either direction. `next` and
+`prev` wrap around the layout, skipping missing indices, observed
+occupants and seats without entry or override permission. They send
+one numbered request. The realm makes the final decision.
+
+A directional request includes `direction` and the selected numeric
+`requested_seat`. If WoWCli cannot select a seat, the number is null
+and no switch request is sent. Check `vehicle-seats` for missing data
+(`layout_unavailable` or `not_visible`), restrictions on the current
+seat (`cannot_switch`) or a full vehicle (`no_open_seat`). Explicit
+seat numbers still work without local tables.
 
 `vehicle_seat_result` includes the previous seat, requested seat and
 current vehicle state. `switched` requires the realm to report the requested
@@ -59,6 +75,8 @@ four seconds by default, which can happen when it is occupied. If the
 character left or changed vehicles during the request, the result is
 `vehicle_changed`. Use `vehicle-state` or observe `vehicle_changed`
 events for the movement control and action bar sent by the realm.
+
+## Use a vehicle action
 
 Use `vehicle-cast SLOT` to activate a listed action. You can also supply its
 spell ID. For targeted actions, add `target=ENTRY` or `at=X,Y,Z`. Aimed vehicle
@@ -185,6 +203,13 @@ remained in seat 0. After the driver changed to seat 3, the passenger
 took seat 0, gained control and executed Ram. They then returned to their
 original seats, dismounted and logged out. Both characters were saved
 with no active transport.
+
+On an isolated realm, a Grand Ice Mammoth passenger used `next` and
+`prev` to go from seat 0 to 1 and back. The mount owner saw both changes.
+On a Demolisher (34775), `next` skipped missing seat 1 and occupied seat
+2 to reach seat 3. The other player took control with `prev`. Both
+directions wrapped around the layout. With all three seats occupied,
+each rider received `no_open_seat` and remained in place.
 
 Two ordinary characters inspected a stock Demolisher (34775), saw the
 driver on reentering visibility, and observed each other's seat changes

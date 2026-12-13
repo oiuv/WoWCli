@@ -243,7 +243,8 @@ class ClientCatalog:
                 continue
             seat_row = seats.records.get(seat_id)
             flags = seats.number(seat_row, 1) if seat_row is not None else None
-            layout.append({"seat": index, "seat_id": seat_id, "flags": flags})
+            flags_b = seats.number(seat_row, 44) if seat_row is not None and seats.fields > 44 else None
+            layout.append({"seat": index, "seat_id": seat_id, "flags": flags, "flags_b": flags_b})
         return layout, [vehicle_source, seat_source]
 
     @cached_property

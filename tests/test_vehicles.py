@@ -256,6 +256,46 @@ class VehicleTests(unittest.TestCase):
         self.assertIn('"status":"switched"', event.kwargs["data"])
         self.assertIn('"seat":2', event.kwargs["data"])
 
+    def test_relative_seats_skip_gaps_occupied_and_unusable_seats_and_wrap(self):
+        self.world.send_packet = Mock()
+        self.play._on_create(GUID, 3, {"vehicle_id": 509}, {})
+        self.play._on_create(2, 4, {"transport": GUID, "transport_seat": 2}, {})
+        start = {"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 0, "pts": []}
+        self.play._own_spline(start)
+        seats = [{"seat": seat, "seat_id": 100 + seat, "flags": flags, "flags_b": flags_b}
+                 for seat, flags, flags_b in [(0, 0x06000000, 0), (2, 0x06000000, 0), (3, 0, 0),
+                                              (4, 0x04000000, 2), (7, 0x06000000, 0)]]
+        self.world.client_catalog.vehicle_seats = lambda _: (seats, [])
+        for direction, expected in [("next", 4), ("next", 7), ("next", 0), ("prev", 7), ("prev", 4), ("prev", 0)]:
+            def confirm_switch(confirm, timeout):
+                self.assertFalse(confirm())
+                self.play._own_spline(dict(start, seat=expected))
+                return confirm()
+
+            self.play._wait = confirm_switch
+            self.world.send_packet.reset_mock()
+            vehicles.switch_seat(self.world, packed_guid, [direction])
+            data = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual((data["direction"], data["requested_seat"], data["status"]),
+                             (direction, expected, "switched"))
+            self.world.send_packet.assert_called_once_with(0x1143, bytes([expected]) + bytes.fromhex("fd130069f0713181"))
+
+    def test_relative_seats_require_layout_permission_and_an_open_seat(self):
+        self.world.send_packet = Mock()
+        self.play._on_create(GUID, 3, {"vehicle_id": 509}, {})
+        self.play._own_spline({"flags": SPLINEFLAG_TRANSPORT_ENTER, "transport": GUID, "seat": 0, "pts": []})
+        for flags, expected in [(None, "layout_unavailable"), (0, "cannot_switch"), (0x06000000, "no_open_seat")]:
+            row = {"seat": 0, "seat_id": 1, "flags": flags, "flags_b": 0}
+            self.world.client_catalog.vehicle_seats = lambda _: ([row], [])
+            vehicles.switch_seat(self.world, packed_guid, ["next"])
+            data = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual(data["status"], expected)
+            self.assertIsNone(data["requested_seat"])
+        for args in [["forward"], ["prev", "timeout=nan"], ["next", "2"]]:
+            with self.assertRaises(ValueError):
+                vehicles.switch_seat(self.world, packed_guid, args)
+        self.world.send_packet.assert_not_called()
+
     def test_switch_seat_does_not_assume_server_acceptance(self):
         self.world.send_packet = Mock()
         self.play._wait = lambda confirm, timeout: confirm()
