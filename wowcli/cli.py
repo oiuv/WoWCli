@@ -59,6 +59,7 @@ from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs
 from wowcli.gameplay import follow_member, object_opening, pvp_sewers, reading, targeting, totems, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
+from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
@@ -1889,8 +1890,6 @@ class WorldClient:
             self.casts.receive_failure(body, pet=True)
         elif op == SMSG_CAST_FAILED:
             self.casts.receive_failure(body)
-            # Spell.cpp:4401-: spellId(4) + result(4) + cast_count(1), diagnostic only - not decoding
-            # the result-specific trailing payload some failure codes append.
             try:
                 spell_id, result = struct.unpack("<II", body[0:8])
                 self.duels.cast_failed(spell_id, result)
@@ -1902,7 +1901,8 @@ class WorldClient:
                     self._cast_fail_last = (last_cf[0], last_cf[1], last_cf[2] + 1)
                 else:
                     rep_n = last_cf[2] if last_cf and last_cf[0] == (spell_id, result) else 0
-                    log("SMSG_CAST_FAILED spell=%d result=%d%s" % (spell_id, result,
+                    log("SMSG_CAST_FAILED spell=%d result=%d (%s)%s" % (
+                        spell_id, result, SPELL_FAILED_NAMES.get(result, "UNKNOWN"),
                         (" (+%d repeats)" % rep_n) if rep_n else ""))
                     self.events.append(("cast_failed", "%d:%d" % (spell_id, result)))
                     self._cast_fail_last = ((spell_id, result), now_cf, 0)
@@ -6627,16 +6627,6 @@ CHAR_CREATE_CODES = {
 
 # SharedDefines.h SpellCastResult (the ones a fight loop reacts to)
 AUTO_REPEAT_SPELLS = (75, 5019)   # Auto Shot, Shoot (wand)
-SPELL_FAILED_NAMES = {
-    1: "AFFECTING_COMBAT", 13: "BAD_TARGETS", 24: "CASTER_AURASTATE", 25: "CASTER_DEAD", 30: "EQUIPPED_ITEM",
-    34: "ERROR", 39: "HIGHLEVEL", 43: "INTERRUPTED", 47: "ITEM_NOT_FOUND", 48: "ITEM_NOT_READY",
-    50: "LINE_OF_SIGHT", 54: "MOVING", 58: "NEED_MORE_ITEMS", 60: "NOT_BEHIND", 67: "NOT_MOUNTED",
-    70: "NOT_READY", 71: "NOT_SHAPESHIFT", 78: "NO_AMMO", 81: "NO_COMBO_POINTS", 87: "NO_PET", 88: "NO_POWER",
-    89: "NOTHING_TO_DISPEL", 98: "ONLY_STEALTHED", 100: "OUT_OF_RANGE", 103: "REAGENTS",
-    105: "REQUIRES_SPELL_FOCUS", 108: "SPELL_IN_PROGRESS", 110: "SPELL_UNAVAILABLE", 112: "TARGETS_DEAD",
-    114: "TARGET_AURASTATE", 116: "TARGET_ENEMY", 118: "TARGET_FRIENDLY", 132: "TOO_CLOSE",
-    137: "UNIT_NOT_BEHIND", 138: "UNIT_NOT_INFRONT", 185: "CANT_DO_THAT_RIGHT_NOW",
-}
 SPELL_FAILED_OUT_OF_RANGE = 100
 SPELL_FAILED_LINE_OF_SIGHT = 50
 SPELL_FAILED_UNIT_NOT_INFRONT = 138
@@ -7550,7 +7540,8 @@ class PlayState:
             session.emit_data(self.w, "spellbook_changed", {"learned": [], "removed": gone})
         elif op == SMSG_CAST_FAILED and len(body) >= 9:
             spell, res, sequence = struct.unpack_from("<IIB", body)
-            self.combat.last_cast_failure = {"spell_id": spell, "result": res, "cast_sequence": sequence}
+            self.combat.last_cast_failure = {"spell_id": spell, "result": res, "cast_sequence": sequence,
+                                             **cast_failure_details(res, body[9:])}
             self.cast_fail.append((time.time(), spell, res))
             del self.cast_fail[:-50]
         elif op in cast_control.REPLIES:

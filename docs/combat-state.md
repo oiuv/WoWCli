@@ -308,11 +308,35 @@ a target change, use `focus @target` or its GUID.
 ## Confirm a cast
 
 Use `cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]` to wait for the realm's result.
-`cast_result` reports `executed`, `rejected` with a reason code, or `timed_out`.
+`cast_result` reports `executed`, `rejected`, `cooldown` or `timed_out`.
+`cooldown` means a known timer blocked the request locally.
 The `spell_start` event reports the spell ID, caster, target, and cast time in
 milliseconds. The client matches the spell and request sequence, and verifies the caster on a
 success packet. A spell can execute and still miss its target. The result exposes
 both hit GUIDs and miss reasons when supplied by the realm.
+
+On rejection, read `reason` and `reason_name`. The player's `combat-state`
+keeps the numeric code under `last_cast_failure.result` with the same name
+and cast sequence. Check the sequence before associating an earlier
+failure with your latest command.
+
+| Observed result | Next check |
+| --- | --- |
+| `LINE_OF_SIGHT` (50) | Find a clear sight line to the target. |
+| `NO_POWER` (88) | Use `spell-cost SPELL_ID` to compare the resource cost and available amount. |
+| `OUT_OF_RANGE` (100) | Check distance and move closer. |
+| `REAGENTS` (103) | Look up `missing_item_id` with `item-info` when the realm supplies it. |
+
+Optional `reason_args` holds the additional integers sent by the realm.
+Unknown codes keep their numeric value and the label `UNKNOWN`.
+For an executed spell, inspect `misses[].reason_name` separately.
+Reflected spells can include `reflected_result_name`.
+
+On an isolated build 18414 realm, casting Linen Bandage without cloth
+reported item 2589. Flash of Light failed behind an obstruction, out of
+range at 52 yards, and after the paladin exhausted her mana. In a duel,
+Heroic Throw executed against Divine Shield with no hits and one
+`IMMUNE` miss (7).
 
 ## Stop a cast or channel
 

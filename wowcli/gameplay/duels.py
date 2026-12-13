@@ -4,6 +4,7 @@ import json
 import math
 import time
 
+from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES
 from wowcli.session import emit_data
 
 
@@ -15,7 +16,6 @@ IN_BOUNDS = 0x163A
 OUT_OF_BOUNDS = 0x001A
 PACKETS = {REQUESTED, COMPLETE, COUNTDOWN, WINNER, IN_BOUNDS, OUT_OF_BOUNDS}
 _DUEL_SPELLS = (7266, 62875)
-_ERRORS = {13: "bad_targets", 82: "no_dueling", 100: "out_of_range", 115: "target_dueling"}
 
 
 def _request(reader):
@@ -143,7 +143,8 @@ class Duel:
 
     def cast_failed(self, spell, reason):
         if self.proposed is not None and spell in _DUEL_SPELLS:
-            self.failure = {"spell_id": spell, "reason_code": reason, "reason": _ERRORS.get(reason, "unknown")}
+            self.failure = {"spell_id": spell, "reason_code": reason,
+                            "reason": SPELL_FAILED_NAMES.get(reason, "UNKNOWN").lower()}
             self.proposed = None
 
     def challenge(self, world, target):

@@ -4,6 +4,7 @@ import math
 import struct
 from contextlib import contextmanager
 
+from wowcli.gameplay.spell_results import failure_details, miss_details
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -246,7 +247,7 @@ def decode_spell_go(reader):
         "target_guid": str(target.value()), "spell_id": spell, "cast_sequence": sequence,
         "server_time_ms": timestamp, "flags": flags, "power_after": power,
         "hits": [str(hit.value()) for hit in hits],
-        "misses": [{"guid": str(miss.value()), "reason": reason, "reflected_result": reflected}
+        "misses": [miss_details(miss.value(), reason, reflected)
                    for miss, (reason, reflected) in zip(misses, miss_codes)],
     }
 
@@ -322,7 +323,7 @@ class CastConfirmation:
         expected_spell, expected_sequence = self.pending
         if sequence == expected_sequence and (self.item_guid is not None or spell == expected_spell):
             self.result = {"spell_id": spell, "cast_sequence": sequence,
-                           "status": "rejected", "reason": reason}
+                           "status": "rejected", "reason": reason, **failure_details(reason, body[9:])}
 
     def receive_success(self, guid, reader):
         if self.pending is not None and self.result is None:

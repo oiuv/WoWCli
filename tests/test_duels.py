@@ -110,6 +110,8 @@ class DuelTests(unittest.TestCase):
         self.w.play._wait = lambda *args: self.w.duels.cast_failed(7266, 82)
         result = self.execute("duel 3")
         self.assertEqual((result["status"], result["reason"]), ("rejected", "no_dueling"))
+        self.w.play._wait = lambda *args: self.w.duels.cast_failed(7266, 50)
+        self.assertEqual(self.execute("duel 3")["reason"], "line_of_sight")
         self.w.play._wait = lambda *args: self.w.duels.cast_failed(123, 13)
         self.assertEqual(self.execute("duel 3")["status"], "unconfirmed")
 

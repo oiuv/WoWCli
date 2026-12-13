@@ -484,4 +484,4 @@ class VehicleTests(unittest.TestCase):
         with casts.expect(spell=SPELL, caster_guid=GUID) as sequence:
             casts.receive_failure(struct.pack("<IIB", 13, SPELL, sequence), pet=True)
             self.assertEqual(casts.result, {"spell_id": SPELL, "cast_sequence": sequence, "status": "rejected",
-                                            "reason": 13})
+                                            "reason": 13, "reason_name": "BAD_TARGETS"})
