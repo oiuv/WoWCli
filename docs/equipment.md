@@ -30,7 +30,21 @@ it has moved to another bag. If it's already in the requested slot,
 Use `equip-from finger1 to=finger2` to swap the two rings using the
 first ring's GUID. A named source always means the item in that slot
 right now. Retrying the slot swap can reverse it. Use a GUID to repeat
-a request for the same copy. For bags, keep using the bag and slot form.
+a request for the same copy.
+
+## Install a bag or swap two bags
+
+Use `equip-from ITEM_GUID to=bag2` to install a specific bag. If two bags
+share an entry, use the GUID of the one you want. A repeat request for the
+same GUID and slot returns `already_equipped` with `request_sent=false`.
+Move a replacement out of its destination bag before installing it there.
+
+Use `equip-from bag1 to=bag2` to swap two equipped bags. The realm accepts
+bag swaps by position, so the client looks up the current position before
+sending and checks the exact GUID in the destination slot afterward.
+Recheck `inventory-state` for the new item positions and `bag-space ITEM`
+for usable capacity. In a realm test, all seven Peacebloom moved with the
+herb bag from slot 19 to 20 and stayed there after login.
 
 ## Slot names
 

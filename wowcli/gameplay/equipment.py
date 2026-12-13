@@ -9,6 +9,7 @@ from wowcli.session import emit_data
 AUTO_EQUIP_ITEM = 0x025F
 AUTO_EQUIP_ITEM_SLOT = 0x036F
 AUTO_STORE_BAG_ITEM = 0x067C
+TYPEID_CONTAINER = 2
 COMMANDS = {"equip-from", "unequip"}
 
 def slot_name(value):
@@ -96,12 +97,21 @@ def _equip(world, inventory_field, item, target, opcode, body, timeout):
 
 def equip_instance(world, writer, inventory_field, source, target):
     item = owned_item(world.play, inventory_field, source)
-    if target in inventory.CARRIED_BAG_SLOTS or (
-            item.bag == inventory.BACKPACK and item.slot in inventory.CARRIED_BAG_SLOTS):
-        raise ValueError("choose a gear slot, use equip-from BAG SLOT to install bags")
     if item.bag == inventory.BACKPACK and item.slot == target:
         return dict(report(world, target, item.guid, item.obj.entry), direction="equip", status="already_equipped",
                     source_bag=item.bag, source_slot=item.slot, requested_slot=target, request_sent=False)
+
+    row = (item.bag, item.slot, item.guid, item.obj.entry, item.count)
+    if target in inventory.CARRIED_BAG_SLOTS:
+        if item.obj.typeid != TYPEID_CONTAINER:
+            raise ValueError("choose a bag for a bag slot")
+        if item.bag == target:
+            raise ValueError("move the replacement bag out of its destination bag first")
+        # HandleAutoEquipItemSlotOpcode stops at slot 18. Resolve the bag's current
+        # coordinates immediately before the swap and still confirm the exact GUID.
+        return dict(equip_carried(world, inventory_field, row, target), request_sent=True)
+    if item.bag == inventory.BACKPACK and item.slot in inventory.CARRIED_BAG_SLOTS:
+        raise ValueError("choose a bag slot for an equipped bag")
 
     # CMSG_AUTOEQUIP_ITEM_SLOT addresses the exact copy even if its bag position changes.
     raw = item.guid.to_bytes(8, "little")
@@ -113,7 +123,6 @@ def equip_instance(world, writer, inventory_field, source, target):
         bits.bit(bool(raw[index]))
     body = bytes([target]) + bits.flush()
     body += bytes(raw[i] ^ 1 for i in (6, 3, 1, 7, 2, 0, 4, 5) if raw[i])
-    row = (item.bag, item.slot, item.guid, item.obj.entry, item.count)
     result = _equip(world, inventory_field, row, target, AUTO_EQUIP_ITEM_SLOT, body, 5.0)
     return dict(result, request_sent=True)
 

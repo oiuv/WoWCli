@@ -2,7 +2,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from wowcli.cli import BitWriter, ByteReader, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY, UF_PLAYER_INV_SLOTS
+from wowcli.cli import (BitWriter, ByteReader, TrackedObject, UF_ENTRY, UF_ITEM_DURABILITY,
+                        UF_ITEM_MAX_DURABILITY, UF_PLAYER_INV_SLOTS)
 from wowcli.gameplay import equipment, inventory
 
 
@@ -12,6 +13,12 @@ def _world_with_equipment(slots, carried):
                            carried_slot_range=lambda _: range(6))
     return SimpleNamespace(play=play, send_packet=Mock(),
                            client_catalog=SimpleNamespace(lookup=lambda *_: None))
+
+
+def _bag(guid, entry):
+    bag = TrackedObject(guid, 2)
+    bag.fields[UF_ENTRY] = entry
+    return bag
 
 
 class EquipmentTests(unittest.TestCase):
@@ -38,7 +45,7 @@ class EquipmentTests(unittest.TestCase):
     def test_worn_slots_can_be_swapped_by_name_and_repeating_the_guid_is_a_noop(self):
         slots = {10: 23, 11: 45, 19: 65}
         world = _world_with_equipment(slots, [])
-        world.play.objs = {guid: SimpleNamespace(entry=4998) for guid in slots.values()}
+        world.play.objs = {guid: SimpleNamespace(entry=4998, typeid=1) for guid in slots.values()}
 
         def wait(predicate, timeout):
             slots[10], slots[11] = slots[11], slots[10]
@@ -54,6 +61,42 @@ class EquipmentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, item, target)
         world.send_packet.assert_called_once_with(0x036F, bytes.fromhex("0b 20 00 16"))
+
+    def test_bag_guid_resolves_the_live_position_and_confirms_the_selected_copy(self):
+        slots = {}
+        world = _world_with_equipment(slots, [(255, 24, 11, 4496, 1), (20, 2, 12, 4496, 1)])
+        world.play.objs[12] = _bag(12, 4496)
+
+        def wait(predicate, timeout):
+            slots[19] = 11
+            self.assertFalse(predicate())
+            slots[19] = 12
+            self.assertTrue(predicate())
+
+        world.play._wait = wait
+        result = equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, "0xc", 19)
+        self.assertEqual((result["status"], result["item"]["guid"], result["slot_name"]), ("equipped", "12", "bag1"))
+        self.assertTrue(result["request_sent"])
+        again = equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, "12", 19)
+        self.assertFalse(again["request_sent"])
+        world.send_packet.assert_called_once_with(inventory.SWAP_ITEM, inventory.swap_packet((20, 2), (255, 19)))
+
+    def test_equipped_bags_can_swap_but_a_bag_inside_its_destination_must_move_first(self):
+        slots = {19: 65, 20: 66}
+        world = _world_with_equipment(slots, [(19, 4, 67, 4500, 1)])
+        world.play.objs = {guid: _bag(guid, 4500) for guid in (65, 66, 67)}
+        with self.assertRaisesRegex(ValueError, "destination bag"):
+            equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, "67", 19)
+        world.send_packet.assert_not_called()
+
+        def wait(predicate, timeout):
+            slots[19], slots[20] = slots[20], slots[19]
+            self.assertTrue(predicate())
+
+        world.play._wait = wait
+        result = equipment.equip_instance(world, BitWriter, UF_PLAYER_INV_SLOTS, "bag1", 20)
+        self.assertEqual((result["slot_name"], result["item"]["guid"]), ("bag2", "65"))
+        world.send_packet.assert_called_once_with(inventory.SWAP_ITEM, inventory.swap_packet((255, 19), (255, 20)))
 
     def test_server_rejection_is_matched_to_the_item(self):
         raw = bytes.fromhex("421a00d7410306180d")
