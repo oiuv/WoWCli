@@ -71,3 +71,62 @@ def aura_requirements(world, spell, target):
     elif any(r["met"] is None for r in results):
         status = "unknown"
     return {"status": status, "checks": results}
+
+
+def _form_mismatch(limits, current, flags):
+    # SpellInfo::CheckShapeshift tests explicit forms before generic attributes.
+    bit = 1 << (current - 1) if current else 0
+    if limits.excluded & bit:
+        return "excluded_form"
+    if limits.allowed & bit:
+        return None
+    shifted = not flags & 1
+    if shifted and limits.not_shifted:
+        return "shapeshifted"
+    if flags & 0x400 or (limits.allowed and (shifted or not limits.normal_allowed)):
+        return "requires_form"
+    return None
+
+
+def _forms(catalog, mask):
+    return [{"id": key, "name": catalog.shapeshift_form(key)[0]}
+            for key in range(1, 33) if mask & (1 << (key - 1))]
+
+
+def _matching_buff(slots, matches):
+    return next((spell for spell in sorted(matches) if any(_active(slots, spell, i) for i in matches[spell])), None)
+
+
+def form_requirements(world, spell):
+    player, catalog = world.play.me(), world.client_catalog
+    if player is None:
+        return {"status": "unknown"}
+    current = player.shapeshift_form
+    result = {"current": {"id": current}}
+    try:
+        limits = catalog.spell_form_limits(spell)
+        name, flags = catalog.shapeshift_form(current)
+        result["current"]["name"] = name
+        mismatch = _form_mismatch(limits, current, flags)
+        if not (limits.allowed or limits.excluded or limits.not_shifted or limits.stealth or mismatch):
+            return dict(result, status="none")
+        result.update(forms=_forms(catalog, limits.allowed), excluded=_forms(catalog, limits.excluded),
+                      forbids_shapeshift=limits.not_shifted, allows_normal_form=not limits.allowed or limits.normal_allowed,
+                      requires_stealth=limits.stealth)
+        slots = world.play.combat.auras.get(world.char_guid, {})
+        if slots and (mismatch or limits.stealth):
+            effects, stealth = catalog.form_effects(spell, {a["spell_id"] for _, a in slots.values()})
+            override = _matching_buff(slots, effects)
+            if override:
+                return dict(result, status="met", override_aura_id=override)
+            if limits.stealth:
+                result["stealth_aura_id"] = _matching_buff(slots, stealth)
+    except (OSError, ValueError, struct.error):
+        return dict(result, status="unavailable")
+    if mismatch:
+        return dict(result, status="unmet", reason=mismatch)
+    if limits.stealth and not result.get("stealth_aura_id"):
+        if world.char_guid not in world.play.combat.complete_auras:
+            return dict(result, status="unknown")
+        return dict(result, status="unmet", reason="requires_stealth")
+    return dict(result, status="met")

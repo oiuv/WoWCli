@@ -69,6 +69,8 @@ LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
+    "spell-shapeshift": "SpellShapeshift.dbc",
+    "shapeshift-forms": "SpellShapeshiftForm.dbc",
     "spell-aura-restrictions": "SpellAuraRestrictions.dbc",
     "spell-equipped-items": "SpellEquippedItems.dbc",
     "spell-targets": "SpellTargetRestrictions.dbc",
@@ -167,6 +169,14 @@ class ClientTable:
             raise ValueError("string offset is outside the client table")
         end = self.data.index(b"\x00", start, self.strings_end)
         return self.data[start:end].decode("utf-8", errors="replace")
+
+
+class SpellFormLimits(NamedTuple):
+    allowed: int
+    excluded: int
+    not_shifted: bool
+    normal_allowed: bool
+    stealth: bool
 
 
 class SpellEquipment(NamedTuple):
@@ -958,18 +968,26 @@ class ClientCatalog:
         return options.number(family, 6), mask
 
     @cached_property
-    def _action_bar_effects(self):
+    def _aura_modifiers(self):
         effects, _ = self._table("spell-effects")
         if effects.fields != 30:
             raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
-        result = {}
+        result = {"bar": {}, "form": {}, "stealth": {}}
         for row in effects.records.values():
-            if effects.number(row, 4) not in (332, 333) or effects.number(row, 1):
+            kind = effects.number(row, 4)
+            if kind not in (16, 275, 332, 333) or effects.number(row, 1):
                 continue
             index = effects.number(row, 28)
+            if index >= 32:
+                continue
+            aura = effects.number(row, 27)
+            if kind == 16:
+                result["stealth"].setdefault(aura, []).append(index)
+                continue
             mask = sum(effects.number(row, 19 + i) << (32 * i) for i in range(4))
-            if index < 32 and mask:
-                result.setdefault(effects.number(row, 27), []).append((index, mask))
+            if mask:
+                group = "form" if kind == 275 else "bar"
+                result[group].setdefault(aura, []).append((index, mask))
         return result
 
     @cached_property
@@ -992,8 +1010,16 @@ class ClientCatalog:
         return spell_id in spells.records
 
     def action_bar_effects(self, spell_id, aura_ids):
+        return self._matching_effects(spell_id, aura_ids, self._aura_modifiers["bar"])
+
+    def form_effects(self, spell_id, aura_ids):
+        overrides = self._matching_effects(spell_id, aura_ids, self._aura_modifiers["form"])
+        stealth = self._aura_modifiers["stealth"]
+        return overrides, {key: stealth[key] for key in stealth.keys() & aura_ids}
+
+    def _matching_effects(self, spell_id, aura_ids, effects):
         """Match AuraEffect::IsAffectingSpell using the base-difficulty effect masks."""
-        candidates = self._action_bar_effects.keys() & aura_ids
+        candidates = effects.keys() & aura_ids
         if not candidates:
             return {}
         spells, _ = self._table("spell")
@@ -1004,7 +1030,7 @@ class ClientCatalog:
         for aura in candidates:
             source = self._spell_family(spells, spells.records.get(aura))
             if source and source[0] == family[0]:
-                result[aura] = [i for i, mask in self._action_bar_effects[aura] if mask & family[1]]
+                result[aura] = [i for i, mask in effects[aura] if mask & family[1]]
         return result
 
     def spell_global_recovery(self, spell_id):
@@ -1259,6 +1285,37 @@ class ClientCatalog:
         # SPELL_EFFECT_INTERRUPT_CAST, base difficulty only.
         return frozenset(effects.number(row, 27) for row in effects.records.values()
                          if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
+
+    def spell_form_limits(self, spell_id):
+        spells, _ = self._table("spell")
+        misc, _ = self._table("spell-misc")
+        row = spells.records.get(spell_id)
+        if spells.fields != 25 or misc.fields != 26 or row is None:
+            raise ValueError("missing build 18414 spell data")
+        flags = misc.records.get(spells.number(row, 24))
+        if flags is None:
+            raise ValueError("missing SpellMisc row")
+        key = spells.number(row, 20)
+        allowed = excluded = 0
+        if key:
+            forms, _ = self._table("spell-shapeshift")
+            entry = forms.records.get(key)
+            if forms.fields != 6 or entry is None:
+                raise ValueError("missing build 18414 SpellShapeshift row")
+            # This build uses the low words only. Exclusions precede allowed forms.
+            excluded, allowed = forms.number(entry, 1), forms.number(entry, 3)
+        attributes = misc.number(flags, 3)
+        return SpellFormLimits(allowed, excluded, bool(attributes & 0x10000),
+                               bool(misc.number(flags, 5) & 0x80000), bool(attributes & 0x20000))
+
+    def shapeshift_form(self, form_id):
+        if not form_id:
+            return None, 1
+        table, _ = self._table("shapeshift-forms")
+        row = table.records.get(form_id)
+        if table.fields != 21 or row is None:
+            raise ValueError("missing build 18414 SpellShapeshiftForm row")
+        return table.text(row, 2), table.number(row, 3)
 
     def spell_aura_restrictions(self, spell_id):
         spells, _ = self._table("spell")

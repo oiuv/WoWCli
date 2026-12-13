@@ -317,6 +317,7 @@ _COMMAND_GUIDES = {
     "death-recovery": ("bg-resurrect",),
     "scenarios": ("scenario-", "high-seas", "zanvess"),
     "instances/battlegrounds": ("pvp-record", "bg-list", "bg-info", "bg-join", "bg-queues", "bg-queue-leave", "bg-accept", "bg-leave", "arena-join"),
+    "gameplay/spell-info": ("spell-info",),
     "gameplay/rotations": ("rotation-preview",),
     "gameplay/auras": ("auras", "dispel", "control-state"),
     "gameplay/duels": ("duel",),

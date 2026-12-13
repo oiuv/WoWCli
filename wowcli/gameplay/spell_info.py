@@ -5,7 +5,7 @@ import struct
 
 from wowcli.gameplay import targeting
 from wowcli.gameplay.spell_overrides import spell_override
-from wowcli.gameplay.spell_requirements import aura_requirements
+from wowcli.gameplay.spell_requirements import aura_requirements, form_requirements
 from wowcli.session import emit_data
 
 
@@ -65,6 +65,7 @@ def execute(world, args, unit_start):
     result.update(data, status="found", equipment=play.spell_equipment(spell))
     result["schools"] = [name for bit, name in enumerate(SCHOOLS) if data["school_mask"] & (1 << bit)]
     target = targeting.visible_unit(world, args[1]) if len(args) == 2 else None
+    result["form_requirements"] = form_requirements(world, spell)
     result["aura_requirements"] = aura_requirements(world, spell, target)
     if target is not None:
         result["target"] = target_range(world, target, data["range"])
@@ -80,6 +81,7 @@ def execute(world, args, unit_start):
                 description = None
             override["name"] = description["name"] if description else None
             override["equipment"] = play.spell_equipment(replacement)
+            override["form_requirements"] = form_requirements(world, replacement)
             override["aura_requirements"] = aura_requirements(world, replacement, target)
             if description:
                 for key in ("passive", "base_cast_ms", "base_duration_ms", "range"):

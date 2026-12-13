@@ -30,7 +30,8 @@ class SpellOverrideTests(unittest.TestCase):
             row[22], row[27], row[28] = 4, aura, 1
             return row
         tables["spell-effects"] = table(effect(1, 11, 333), effect(2, 12, 332),
-                                        effect(3, 11, 332, 1), effect(4, 13, 332))
+                                        effect(3, 11, 332, 1), effect(4, 13, 332),
+                                        effect(5, 11, 275), effect(6, 12, 275))
         self.aura = {"spell_id": 11, "effect_amounts": [0., 20.], "effect_mask": 2}
         self.slots = {0: (time.monotonic(), self.aura)}
         play = SimpleNamespace(combat=SimpleNamespace(auras={7: self.slots}), _wait=Mock())
@@ -40,6 +41,7 @@ class SpellOverrideTests(unittest.TestCase):
     def test_matches_effect_slot_family_and_all_four_mask_words(self):
         self.assertEqual(action_bar_override(self.world, 10), (20, 11))
         self.assertEqual(self.catalog.action_bar_effects(10, {11, 12, 13}), {11: [1], 13: [1]})
+        self.assertEqual(self.catalog.form_effects(10, {11, 12, 13}), ({11: [1]}, {}))
         self.assertIsNone(action_bar_override(self.world, 13))
         self.aura["spell_id"] = 12
         self.assertIsNone(action_bar_override(self.world, 10))

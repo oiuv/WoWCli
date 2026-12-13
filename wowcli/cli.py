@@ -6887,6 +6887,10 @@ class TrackedObject:
         return (self.u32(UF_GO_BYTES_1) >> 8) & 0xFF
 
     @property
+    def shapeshift_form(self):
+        return self.u32(UF_UNIT_BYTES_2) >> 24
+
+    @property
     def aura_state(self):
         return self.u32(UF_UNIT_AURA_STATE)
 

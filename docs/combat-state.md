@@ -32,61 +32,10 @@ the player. GUIDs are decimal strings.
 
 ## Inspect a spell and its range
 
-```text
-spell-info 19750
-spell-info 19750 @focus
-spell-info 35395 @target
-```
-
-Look up any spell ID in the local build 18414 tables. `spell_info`
-includes the raw description (which can contain tooltip placeholders),
-schools, passive flag, base cast time and base duration in milliseconds.
-A duration of -1 is indefinite. `known` is null until the spellbook
-arrives. Learned spells also include the [cost estimate](#check-a-spells-resource-cost)
-and [cooldown snapshot](#check-spell-and-item-cooldowns).
-
-When `override` is present, read its spell ID, name and cooldowns for the
-action currently expected from this spell. `override_source` identifies a
-learned specialization, talent or class replacement. `override_aura_id`
-identifies a further action-bar change. The base description stays visible.
-The preview needs the character's current spellbook, local
-`SpecializationSpells.dbc`, `Talent.dbc` and the linked spell tables.
-
-Pass a teammate's name, visible unit GUID or [unit reference](#use-a-unit-reference)
-for a distance estimate in yards. `range` shows the base limits from
-`SpellRange.dbc`. The `target` section compares 3D distance with the
-stationary limits after combat reach. Check `target.status` for
-`too_close`, `in_range` or `too_far`. If the two estimates disagree,
-`depends_on_reaction` tells you to read the friendly and hostile
-results separately. A self check or range ID 1 yields `not_checked`.
-Missing position or range information yields `unknown`.
-
-Distance alone cannot establish target eligibility, line of sight,
-movement tolerance or talent adjustments. Use [cast-confirm](#confirm-a-cast)
-for the realm's decision. On an isolated 18414 realm, Crusader Strike
-failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
-base range and 3 yards of combined reach. It failed at 52 yards and
-43.5 yards, and succeeded at 42 yards.
-
-Use `spell-info 111240 @target` to check Dispatch. Read
-`aura_requirements` on the spell or its replacement. Each check names
-the caster or target, a state bit or aura ID, and whether it must be
-present (`required`) or absent. `observed` is the visible condition.
-`met` includes a matching active effect such as Blindside
-(`override_aura_id=121153`). The overall status is `met`, `unmet`,
-`none` for no restrictions, `unknown` for missing observations, or
-`unavailable` for missing local data. Supply the target explicitly.
-An absent aura needs a full aura snapshot. The client uses base
-`SpellAuraRestrictions.dbc` rows and the realm's unit state bits.
-
-On an isolated realm, a healthy dummy caused Kill Shot and Dispatch
-to fail with `TARGET_AURASTATE`. With Blindside, Dispatch passed that
-check. Facing away still failed. After turning, one cast executed but
-was dodged and another listed the dummy in `hits`. Check the cast result
-and its hit list separately. For Power Word: Shield, the target check
-changed from `unmet` to `met` when Weakened Soul (6788) disappeared.
-
-For a focused view of buffs and debuffs, see [aura filters and waits](gameplay/auras.md).
+Use `spell-info 19750 @focus` to compare a spell with a visible target.
+See [spell details and range](gameplay/spell-info.md), including
+[aura checks](gameplay/spell-info.md#check-aura-requirements) and
+[stance and stealth](gameplay/spell-info.md#check-stance-and-stealth).
 
 ## Death knight runes
 

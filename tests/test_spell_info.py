@@ -75,6 +75,58 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
 
+    def form_rules(self, allowed=0, excluded=0, attr=0, attr2=0, current=0, flags=1):
+        self.data["spell"] = table(25, {0: 19750, 20: 7, 24: 101}), "Spell.dbc"
+        self.data["spell-shapeshift"] = table(6, {0: 7, 1: excluded, 3: allowed}), "SpellShapeshift.dbc"
+        self.data["spell-misc"] = table(26, {0: 101, 3: attr, 5: attr2, 19: 5}), "SpellMisc.dbc"
+        form_id = current or (allowed | excluded).bit_length()
+        self.data["shapeshift-forms"] = table(21, {0: form_id, 2: 1, 3: flags}, b"\0Form\0"), "forms.dbc"
+        self.world.play.me().fields[cli.UF_UNIT_BYTES_2] = (current << 24) | 0x5678
+
+    def test_current_form_and_exception_precedence(self):
+        self.form_rules(allowed=1, attr=0x10000, current=1, flags=0x400)
+        result = self.read()["form_requirements"]
+        self.assertEqual(result["current"], {"id": 1, "name": "Form"})
+        self.assertEqual(result["status"], "met")
+        self.form_rules(allowed=1, excluded=1, current=1)
+        self.assertEqual(self.read()["form_requirements"]["reason"], "excluded_form")
+        self.form_rules(attr=0x10000, current=1, flags=0)
+        self.assertEqual(self.read()["form_requirements"]["reason"], "shapeshifted")
+        self.form_rules(attr=0x10000, current=17)
+        self.assertEqual(self.read()["form_requirements"]["status"], "met")
+
+    def test_no_form_and_optional_form(self):
+        self.form_rules(allowed=1 << 29)
+        row = self.read()["form_requirements"]
+        self.assertEqual(row["reason"], "requires_form")
+        self.assertFalse(row["allows_normal_form"])
+        self.assertEqual(row["forms"][0]["id"], 30)
+        self.form_rules(allowed=1 << 29, attr2=0x80000)
+        self.assertEqual(self.read()["form_requirements"]["status"], "met")
+        del self.data["spell-shapeshift"]
+        self.assertEqual(self.read()["form_requirements"]["status"], "unavailable")
+
+    def test_stealth_aura_needs_an_active_effect(self):
+        self.form_rules(allowed=1 << 29, current=30, attr=0x20000)
+        self.assertEqual(self.read()["form_requirements"]["status"], "unknown")
+        combat = self.world.play.combat
+        combat.complete_auras.add(self.world.char_guid)
+        self.assertEqual(self.read()["form_requirements"]["reason"], "requires_stealth")
+        self.data["spell-effects"] = table(30, {0: 1, 4: 16, 27: 1784, 28: 1}), "SpellEffect.dbc"
+        aura = {"spell_id": 1784, "effect_mask": 2}
+        combat.auras[self.world.char_guid] = {1: (0, aura)}
+        result = self.read()["form_requirements"]
+        self.assertEqual((result["status"], result["stealth_aura_id"]), ("met", 1784))
+        aura["effect_mask"] = 1
+        self.assertEqual(self.read()["form_requirements"]["status"], "unmet")
+
+    def test_active_exception_skips_form_and_stealth(self):
+        self.form_rules(allowed=1 << 29, attr=0x20000)
+        self.world.play.combat.auras[self.world.char_guid] = {1: (0, {"spell_id": 51713, "effect_mask": 1})}
+        with patch.object(self.world.client_catalog, "form_effects", return_value=({51713: [0]}, {})):
+            result = self.read()["form_requirements"]
+        self.assertEqual((result["status"], result["override_aura_id"]), ("met", 51713))
+
     def restrictions(self, entries, spell=19750):
         self.data["spell"] = table(25, {0: spell, 11: 3, 24: 101}), "Spell.dbc"
         self.data["spell-aura-restrictions"] = table(11, {0: 3, **entries}), "SpellAuraRestrictions.dbc"

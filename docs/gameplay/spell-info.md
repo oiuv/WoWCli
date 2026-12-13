@@ -1,0 +1,96 @@
+# Check a spell before casting
+
+Use `spell-info SPELL_ID [NAME_OR_GUID]` to compare a spell with your
+current form, gear, resources and a visible target. It sends no cast.
+Start with the effective spell if there is a replacement. Check
+[equipment](../combat-state.md#check-spell-equipment), then the target's
+range and the requirements below. Use [rotation-preview](rotations.md)
+to inspect the starter rotation's choice.
+
+## Inspect a spell and its range
+
+```text
+spell-info 19750
+spell-info 19750 @focus
+spell-info 35395 @target
+```
+
+Look up any spell ID in the local build 18414 tables. `spell_info`
+includes the raw description (which can contain tooltip placeholders),
+schools, passive flag, base cast time and base duration in milliseconds.
+A duration of -1 is indefinite. `known` is null until the spellbook
+arrives. Learned spells also include the [cost estimate](../combat-state.md#check-a-spells-resource-cost)
+and [cooldown snapshot](../combat-state.md#check-spell-and-item-cooldowns).
+
+When `override` is present, read its spell ID, name and cooldowns for the
+action currently expected from this spell. `override_source` identifies a
+learned specialization, talent or class replacement. `override_aura_id`
+identifies a further action-bar change. The base description stays visible.
+The preview needs the character's current spellbook, local
+`SpecializationSpells.dbc`, `Talent.dbc` and the linked spell tables.
+
+Pass a teammate's name, visible unit GUID or [unit reference](../combat-state.md#use-a-unit-reference)
+for a distance estimate in yards. `range` shows the base limits from
+`SpellRange.dbc`. The `target` section compares 3D distance with the
+stationary limits after combat reach. Check `target.status` for
+`too_close`, `in_range` or `too_far`. If the two estimates disagree,
+`depends_on_reaction` tells you to read the friendly and hostile
+results separately. A self check or range ID 1 yields `not_checked`.
+Missing position or range information yields `unknown`.
+
+Distance alone cannot establish target eligibility, line of sight,
+movement tolerance or talent adjustments. Use [cast-confirm](../combat-state.md#confirm-a-cast)
+for the realm's decision. On an isolated 18414 realm, Crusader Strike
+failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
+base range and 3 yards of combined reach. It failed at 52 yards and
+43.5 yards, and succeeded at 42 yards.
+
+## Check aura requirements
+
+Use `spell-info 111240 @target` to check Dispatch. Read
+`aura_requirements` on the spell or its replacement. Each check names
+the caster or target, a state bit or aura ID, and whether it must be
+present (`required`) or absent. `observed` is the visible condition.
+`met` includes a matching active effect such as Blindside
+(`override_aura_id=121153`). The overall status is `met`, `unmet`,
+`none` for no restrictions, `unknown` for missing observations, or
+`unavailable` for missing local data. Supply the target explicitly.
+An absent aura needs a full aura snapshot. The client uses base
+`SpellAuraRestrictions.dbc` rows and the realm's unit state bits.
+
+On an isolated realm, a healthy dummy caused Kill Shot and Dispatch
+to fail with `TARGET_AURASTATE`. With Blindside, Dispatch passed that
+check. Facing away still failed. After turning, one cast executed but
+was dodged and another listed the dummy in `hits`. Check the cast result
+and its hit list separately. For Power Word: Shield, the target check
+changed from `unmet` to `met` when Weakened Soul (6788) disappeared.
+
+For a focused view of buffs and debuffs, see [aura filters and waits](auras.md).
+
+## Check stance and stealth
+
+```text
+spell-info 1833 @target
+cast-confirm 1784
+spell-info 1833 @target
+```
+
+Read `form_requirements.current` for the form in the latest player
+update. ID 0 means no form. `forms` names the explicit matches and
+`excluded` lists forms that block the spell. An explicit match takes
+precedence over `forbids_shapeshift`. Some stances count as normal form
+for spells that permit it. Read `allows_normal_form` to check this case.
+
+| What to check | Meaning |
+| --- | --- |
+| `status=unmet` | Read `reason` for `requires_form`, `excluded_form`, `shapeshifted` or `requires_stealth`. |
+| `requires_stealth` | Check for a live `stealth_aura_id` or a matching `override_aura_id`. |
+| `status=met` | The observed form and stealth conditions pass. Other checks can still fail. |
+| `none`, `unknown`, `unavailable` | No restriction, missing observation, or missing local data, respectively. |
+
+The check uses `SpellShapeshift.dbc`, `SpellShapeshiftForm.dbc` and
+linked spell tables. It checks active effect slots and spell families
+for exceptions. A local 18414 test returned `ONLY_SHAPESHIFT` for Cheap
+Shot outside Stealth. Both Stealth (1784) and Shadow Dance (51713)
+allowed the cast. The dummy was immune to the stun. For a monk, Jab
+(100780) and the replacement (108557) both accepted Serpent Stance (20).

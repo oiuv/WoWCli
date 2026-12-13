@@ -26,7 +26,7 @@ attacks, cooldowns and target selection alone.
 
 A skipped spell shows the first reason it failed the rotation's checks.
 For example, use `combo-points` for `combo_points`, `spell-cost` for
-`resource` and `spell-info` for `equipment`. The `caster_state` and
+`resource` and [spell-info](spell-info.md) for `equipment`. The `caster_state` and
 `target_state` checks use the realm's latest aura states. Timed skips
 include a remaining duration when available.
 
