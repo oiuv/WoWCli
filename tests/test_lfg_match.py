@@ -25,7 +25,7 @@ class LfgMatchTests(unittest.TestCase):
         self.queue = lfg_queue.LfgQueue()
         self.world = SimpleNamespace(
             lfg_queue=self.queue, emit=Mock(), events=[], map_id=1,
-            party=SimpleNamespace(group=None),
+            party=SimpleNamespace(group=None, removal_votes={}),
             play=SimpleNamespace(cross_map_arrival=None, teleport_arrival=None, pending_worldport=None),
             client_catalog=SimpleNamespace(lookup=lambda kind, key: {"name": "Wailing Caverns", "map_id": 43}),
             send_packet=Mock(), lfg_proposal_result=Mock(),

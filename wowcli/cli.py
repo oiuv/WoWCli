@@ -3054,6 +3054,8 @@ class WorldClient:
         """CMSG_GROUP_UNINVITE_GUID (GroupHandler.cpp:375-401): u8 skip, bits
         [guid mask 6,4,3,2,0,1,7,5][reasonLen(8)], reason, ByteSeq 5,6,1,4,3,2,7,0."""
         reason_b = reason.encode("utf-8")
+        if len(reason_b) > 255 or b"\x00" in reason_b:
+            raise ValueError("group removal reason must fit in 255 UTF-8 bytes without NUL")
         body = bytes([0])
         body += guid_mask_bits(target_guid, (6, 4, 3, 2, 0, 1, 7, 5),
                                 extra_bits=[(len(reason_b), 8)])
@@ -4835,9 +4837,11 @@ def run_verb(w, args_cli, line, *, strict=False):
         if g:
             w.set_selection(g)
     elif verb == "uninvite":
+        if not rest:
+            raise ValueError("usage: uninvite NAME_OR_GUID [REASON]")
         g = resolve(rest[0])
         if g:
-            w.group_uninvite(g, rest[1] if len(rest) > 1 else "")
+            w.group_uninvite(g, " ".join(rest[1:]))
     elif verb == "loot-method":
         method = {"freeforall": 0, "roundrobin": 1, "master": 2, "group": 3, "needbeforegreed": 4}.get(
             rest[0].lower(), 3)

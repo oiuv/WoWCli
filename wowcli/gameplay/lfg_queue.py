@@ -1,11 +1,11 @@
 """Character-scoped Dungeon Finder queue observations and commands."""
 
-from wowcli.gameplay import lfg_match, lfg_queue_packets as packets
+from wowcli.gameplay import lfg_match, lfg_queue_packets as packets, lfg_vote
 from wowcli.session import emit_data
 
 
-REPLIES = {packets.UPDATE, packets.WAIT, packets.JOIN_RESULT, packets.ROLE_CHECK} | lfg_match.REPLIES
-COMMANDS = {"lfg-status", "lfg-join", "lfg-roles"} | lfg_match.COMMANDS
+REPLIES = {packets.VOTE_UPDATE, packets.UPDATE, packets.WAIT, packets.JOIN_RESULT, packets.ROLE_CHECK} | lfg_match.REPLIES
+COMMANDS = {"lfg-vote", "lfg-status", "lfg-join", "lfg-roles"} | lfg_match.COMMANDS
 UPDATE_STATES = {
     4: "role_check_aborted", 7: "role_check_failed", 8: "removed",
     9: "proposal_failed", 10: "proposal_declined", 11: "matched", 14: "matching",
@@ -45,6 +45,8 @@ class LfgQueue:
     def receive(self, world, opcode, reader):
         if opcode in lfg_match.REPLIES:
             self.match.receive(world, opcode, reader)
+        elif opcode == packets.VOTE_UPDATE:
+            lfg_vote.receive(world, packets.decode_vote(reader))
         elif opcode == packets.UPDATE:
             self._update(world, packets.decode_update(reader))
         elif opcode == packets.WAIT:
@@ -113,6 +115,7 @@ class LfgQueue:
             result = result if result and result["queue_id"] == queue_id else None
             check = None  # The realm's role check packet has no queue ID.
         match = self.match.snapshot(world, queue_id)
+        match["removal_vote"] = lfg_vote.snapshot(world) if queue_id is None else None
         observed = queues or update or result or check or any(match.values())
         return {"status": "observed" if observed else "unobserved", "queues": queues,
                 "last_update": update, "join_result": result, "role_check": check, **match}
@@ -144,6 +147,8 @@ class LfgQueue:
     def execute(self, world, verb, args):
         if verb == "lfg-join":
             self._join(world, args)
+        elif verb == "lfg-vote":
+            emit_data(world, "lfg_vote", lfg_vote.execute(world, args))
         elif verb == "lfg-accept":
             self.match.answer(world, args)
         elif verb == "lfg-teleport":

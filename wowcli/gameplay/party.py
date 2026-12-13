@@ -15,10 +15,13 @@ COMMANDS = {"raid-marker", "icon", "random-roll",
 REPLIES = {packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
            party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
-INVITE_OPERATION, LEAVE_OPERATION = 0, 2
+INVITE_OPERATION, UNINVITE_OPERATION, LEAVE_OPERATION = 0, 1, 2
 RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
                   4: "group_full", 5: "already_in_group", 6: "not_in_group", 7: "not_leader",
-                  8: "wrong_faction", 9: "ignored", 12: "lfg_pending", 13: "restricted"}
+                  8: "wrong_faction", 9: "ignored", 12: "lfg_pending", 13: "restricted",
+                  20: "vote_limit", 21: "vote_cooldown", 22: "vote_in_progress", 23: "too_few_players",
+                  24: "target_ineligible", 26: "in_combat", 27: "reason_required",
+                  28: "dungeon_complete", 29: "loot_rolls_pending"}
 
 
 class Party:
@@ -30,6 +33,7 @@ class Party:
         self.results = {}
         self.checks = {}
         self.polls = {}
+        self.removal_votes = {}
         self.icons = {}
         self.markers = {}
         self.own_roll = None
@@ -99,6 +103,7 @@ class Party:
         if previous and (roster is None or previous["guid"] != roster["guid"]):
             self.checks.pop(previous["guid"], None)
             self.polls.pop(previous["guid"], None)
+            self.removal_votes.pop(previous["guid"], None)
             self.icons.pop(previous["guid"], None)
             self.markers.pop(previous["guid"], None)
 

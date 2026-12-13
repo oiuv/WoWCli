@@ -127,6 +127,48 @@ accepted a Wailing Caverns proposal and loaded map 43. The same session
 confirmed teleporting out and back in, plus the rejection received when
 requesting a transfer while solo.
 
+## Vote to remove a member
+
+Use `lfg-vote` to inspect a removal vote. The same record is available
+as `lfg-status` → `removal_vote`. A vote belongs to a group, so a filtered
+`lfg-status QUEUE_ID` leaves that field empty.
+
+In a matched Dungeon Finder party the initiator can use
+`lfg-vote start NAME_OR_GUID [REASON]`. Check the name with `group-state`.
+Reasons may contain spaces and must fit in 255 UTF-8 bytes. A normal party
+or a raid cannot start a vote through this command. In those groups the
+ordinary `uninvite` action can remove a member immediately.
+
+Each other eligible voter chooses one reply. Supplying the expected target
+protects against answering a different vote.
+
+```text
+lfg-vote
+lfg-vote no Selia
+```
+
+Use `lfg-vote yes Selia` to support removal. The realm counts the
+initiator as yes and the target as no. Read `my_vote` for the server's
+record. An `unconfirmed` reply keeps your request in `pending_choice`
+and blocks duplicate submissions. The realm can stay silent until the
+deciding vote. Check the next `lfg_vote_update` for `passed` or `failed`
+and the roster for the actual change. A rejected start includes the party
+result code, reason and detail.
+
+On an isolated build 18414 realm five ordinary players queued separately
+for Temple of the Jade Serpent (464) and loaded map 960. A 1–3 vote kept
+all five members. Retrying the same target returned `target_ineligible`
+with 293 seconds left in `detail`. A 3–1 vote removed a different member,
+who returned to map 0. The other four saw the updated roster inside the
+dungeon.
+
+A third test let the vote time out. The realm sent `reported_seconds=0`
+at the start because `SendLfgBootProposalUpdate` divides a difference in
+seconds by 1000. The client leaves `remaining_seconds` empty in that case.
+After about 121 seconds four players received `failed`. The target received
+no settlement packet. The client stops offering a reply after the local
+120-second limit and shows `expired_unconfirmed` until the next update.
+
 ## Raid Finder progress
 
 Run `lfr-progress` to list the Raid Finder wings available to the current

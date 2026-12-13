@@ -30,7 +30,7 @@ known realm issues.
 
 ## Groups, instances and PvP
 
-- [Groups and raids](group.md) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md)
+- [Groups and raids](group.md) · [Instance lockouts](group.md#instance-lockouts) · [Dungeon Finder](dungeon-finder.md) · [Removal votes](dungeon-finder.md#vote-to-remove-a-member)
 - [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds) · [PvP](pvp.md) · [Battleground and arena queues](instances/battlegrounds.md)
 
 ## Items and equipment

@@ -7,6 +7,7 @@ from wowcli.gameplay.party_packets import ROLE_BITS, role_names
 from wowcli.packet import PacketGuid
 
 
+SET_VOTE, VOTE_UPDATE = 0x17BE, 0x183A
 GET_STATUS, STATUS_UPDATE = 0x032D, 15
 UPDATE, WAIT, JOIN_RESULT, ROLE_CHECK = 0x0C2E, 0x1006, 0x18E3, 0x12BB
 ROLE_STATES = {0: "none", 1: "finished", 2: "choosing", 3: "missing_role",
@@ -30,6 +31,33 @@ def _dungeon_ids(reader, count):
 def _finish(reader):
     if reader.remaining():
         raise ValueError("unexpected LFG packet trailer")
+
+
+def decode_vote(reader):
+    target = PacketGuid()
+    empty = reader.read_bit()
+    target.masks(reader, (3,))
+    voted, passed, agree = (bool(reader.read_bit()) for _ in range(3))
+    target.masks(reader, (6,))
+    size = 0 if empty else reader.read_bits(8)
+    active = bool(reader.read_bit())
+    target.masks(reader, (1, 7, 5, 2, 0, 4))
+    target.seqs(reader, (2, 4, 3, 6))
+    needed, seconds = reader.read_u32(), reader.read_u32()
+    reason = reader.read_string(size).decode("utf-8", "replace")
+    target.seqs(reader, (5, 0))
+    yes = reader.read_u32()
+    target.seqs(reader, (7,))
+    total = reader.read_u32()
+    target.seqs(reader, (1,))
+    _finish(reader)
+    if not target.value() or not needed or yes > total or (agree and not voted):
+        raise ValueError("invalid Dungeon Finder vote")
+    return {"target_guid": str(target.value()), "reason": reason,
+            "status": "active" if active else "passed" if passed else "failed",
+            "my_vote": ("yes" if agree else "no") if voted else None,
+            "votes_needed": needed, "yes": yes, "no": total - yes,
+            "reported_seconds": seconds}
 
 
 def decode_update(reader):
