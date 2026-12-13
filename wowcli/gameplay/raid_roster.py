@@ -4,7 +4,7 @@ from wowcli.session import emit_data
 
 
 COMMANDS = {"raid-assistant", "raid-subgroup"}
-ASSISTANT, CHANGE_SUBGROUP = 0x1897, 0x1799
+ASSISTANT, CHANGE_SUBGROUP, SET_EVERYONE_ASSISTANT = 0x1897, 0x1799, 0x01E1
 
 
 def _member_bytes(writer, guid, mask, sequence, apply=None):
@@ -50,6 +50,25 @@ def _assign(world, writer, group, member, apply):
     return _confirm(world, group, guid, lambda row: row["assistant"] == apply)
 
 
+def _everyone(world, group, apply):
+    if group["leader_guid"] != str(world.char_guid):
+        return "not_leader"
+    if group["everyone_is_assistant"] == apply:
+        return "unchanged"
+    world.send_packet(SET_EVERYONE_ASSISTANT, bytes([group["slot"], 0x80 if apply else 0]))
+
+    def outcome():
+        current = world.party.group
+        if not current or current["guid"] != group["guid"] or not current["raid"]:
+            return "group_changed"
+        if current["everyone_is_assistant"] == apply:
+            return "changed"
+        return None
+
+    world.play._wait(outcome, 4.0)
+    return outcome() or "unconfirmed"
+
+
 def _move(world, writer, group, member, number):
     actor = _member(group, world.char_guid)
     if group["leader_guid"] != str(world.char_guid) and not (actor and actor["assistant"]):
@@ -68,7 +87,7 @@ def execute(world, writer, command, args):
     result = {"command": command}
     if command == "raid-assistant":
         if len(args) != 2 or args[1].lower() not in ("on", "off"):
-            raise ValueError("usage: raid-assistant NAME_OR_GUID on|off")
+            raise ValueError("usage: raid-assistant NAME_OR_GUID|@all on|off")
         result["requested_assistant"] = args[1].lower() == "on"
     else:
         if len(args) != 2 or args[1] not in {str(i) for i in range(1, 9)}:
@@ -79,6 +98,9 @@ def execute(world, writer, command, args):
         status = "not_in_raid"
     elif group["lfg"] or group["group_type"] & 1:
         status = "managed_group"
+    elif command == "raid-assistant" and args[0].casefold() == "@all":
+        result["scope"] = "everyone"
+        status = _everyone(world, group, result["requested_assistant"])
     else:
         member = _member(group, world.resolve_target(args[0]))
         if not member:

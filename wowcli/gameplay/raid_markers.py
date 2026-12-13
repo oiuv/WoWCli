@@ -4,6 +4,7 @@ import math
 import time
 
 from wowcli.gameplay.casting import ground_destination
+from wowcli.gameplay.party_packets import EVERYONE_IS_ASSISTANT
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -70,7 +71,7 @@ def receive(world, reader):
 def _action(world, group, color, clear, destination):
     actor = next((m for m in group["members"] if m["guid"] == str(world.char_guid)), None)
     if group["raid"] and group["leader_guid"] != str(world.char_guid) and not (
-            group["group_type"] & 0x40 or (actor and actor["assistant"])):
+            group["group_type"] & EVERYONE_IS_ASSISTANT or (actor and actor["assistant"])):
         return {"status": "not_leader_or_assistant"}
 
     if not clear and not destination:

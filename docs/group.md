@@ -414,6 +414,8 @@ returned `not_grouped`, and repeat requests returned `unchanged`.
 raid-assistant Seryne on
 group-state refresh
 raid-assistant Seryne off
+raid-assistant @all on
+raid-assistant @all off
 ```
 
 Only the leader of a player-organized raid can grant or revoke this
@@ -422,6 +424,18 @@ reflects the flag on the current roster. The `group_action` result is
 `changed` after a matching roster update or `unchanged` if the requested
 flag was already set. Check `group-state refresh` after an
 `unconfirmed` result.
+
+Use `@all` to toggle the raid-wide `group.everyone_is_assistant` flag.
+It lets the whole raid place and clear [ground markers](#place-a-ground-marker).
+Each member's individual `assistant` flag stays separate. Moving members
+between subgroups and assigning target icons still require the leader
+or an individual assistant on this realm.
+
+In a three-player raid, all three clients saw the switch change while
+the same player kept their personal assistant flag. An ordinary member
+placed and cleared blue with `@all` enabled. After the leader turned it
+off, only the individual assistant and leader retained that permission.
+The assistant placed and cleared green.
 
 On an isolated raid, the assistant could set and clear a target icon.
 After the leader revoked the flag, the same character received

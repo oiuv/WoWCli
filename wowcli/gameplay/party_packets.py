@@ -7,6 +7,7 @@ ROLL_REQUEST, RANDOM_ROLL = 0x08A3, 0x141A
 ICON_LIST, ICON_CHANGE = 0x0283, 0x160B
 ROLE_CHANGE = 0x1E1F
 POLL_BEGIN, POLL_INFORM = 0x1882, 0x1007
+EVERYONE_IS_ASSISTANT = 0x40
 ROLE_BITS = {"leader": 1, "tank": 2, "healer": 4, "dps": 8}
 INVITE = 0x0A8F
 DECLINE = 0x17A3
@@ -165,6 +166,7 @@ def decode_roster(reader):
         raise ValueError("active roster has no group or leader")
     return slot, {"guid": str(group.value()), "leader_guid": str(leader.value()), "group_type": group_type,
                   "raid": bool(group_type & 2), "lfg": lfg, "lfg_dungeon_id": lfg_dungeon_id,
+                  "everyone_is_assistant": bool(group_type & EVERYONE_IS_ASSISTANT),
                   "position": position, "counter": counter,
                   "dungeon_difficulty": dungeon, "raid_difficulty": raid, "loot_method": method,
                   "loot_threshold": threshold, "looter_guid": str(looter.value()) if looter.value() else None,
