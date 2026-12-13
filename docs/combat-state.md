@@ -177,6 +177,16 @@ Local checks on a warrior, paladin and hunter recorded damage from all
 three spells without a target aura state rejection (result 114). Unit
 tests cover the two temporary aura exceptions.
 
+During a stun, the built-in fight loop keeps reading updates and waits
+for the realm to clear `UNIT_FLAG_STUNNED` before the next attack or
+rotation spell. This check leaves manual spell commands unchanged.
+The ordinary fight timeout and stop conditions still apply.
+
+A Redstone Basilisk stunned the test character with spell 77576.
+With 1.49 seconds still showing in `control-state`, the character started
+`kill`, resumed casting after the stun and received kill credit without
+a cast failure.
+
 The same rotation checks the player's `UNIT_FIELD_AURA_STATE` for Judgment
 (state 5) and Victory Rush (state 10). It skips Judgment when the paladin
 has no seal. It uses Victory Rush only when the warrior receives the

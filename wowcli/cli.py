@@ -6639,6 +6639,7 @@ PLAYER_FLAGS_GHOST = 0x10
 INVENTORY_SLOT_BAG_0 = inventory.BACKPACK
 UNIT_FLAG_NON_ATTACKABLE = 0x2
 UNIT_FLAG_IMMUNE_TO_PC = 0x100
+UNIT_FLAG_STUNNED = 0x40000
 UNIT_FLAG_IN_COMBAT = 0x80000
 UNIT_FLAG_NOT_SELECTABLE = 0x02000000
 UNIT_DYNFLAG_TAPPED = 0x8
@@ -8616,6 +8617,11 @@ class PlayState:
             last_hp = hp
             if now - last_dmg > stuck_s:
                 return "evade"
+            # Check the live flag each tick. A stun can end before its aura timer.
+            player = self.me()
+            if player is not None and player.unit_flags & UNIT_FLAG_STUNNED:
+                w.pump(0.2)
+                continue
             p = tgt.position()
             d = _d3(w.pos, p)
             thr = engage + 1.5 if engage > 5 else MELEE_RANGE

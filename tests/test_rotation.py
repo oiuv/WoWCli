@@ -80,6 +80,33 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(self.play.rotation_step(self.target, 15.), ("cast", 879))
         self.world.cast.assert_called_once_with(879, self.target.guid)
 
+    def test_stunned_fighter_waits_then_resumes_without_a_failed_spell_delay(self):
+        player = self.play.me()
+        player.fields.update({cli.UF_UNIT_FLAGS: cli.UNIT_FLAG_STUNNED, cli.UF_UNIT_HEALTH: 99})
+        self.play.char_class = 6
+        self.play.known_spells = {45477}
+        self.play.objs[self.target.guid] = self.target
+        self.target.fields[cli.UF_UNIT_HEALTH] = 100
+        self.target.pos, self.world.pos = (1., 1., 1.), (0., 0., 0.)
+        self.play.face = Mock()
+        self.play.pet_attack = Mock()
+        self.world.attack = Mock()
+        self.world.set_selection = Mock()
+
+        def update(_):
+            if player.unit_flags & cli.UNIT_FLAG_STUNNED:
+                self.world.attack.assert_not_called()
+                self.world.cast.assert_not_called()
+                self.assertEqual(self.play.spell_cd, {})
+                player.fields[cli.UF_UNIT_FLAGS] = cli.UNIT_FLAG_IN_COMBAT
+            else:
+                self.target.fields[cli.UF_UNIT_HEALTH] = 0
+
+        self.world.pump = Mock(side_effect=update)
+        self.assertEqual(self.play.fight("kill", [], self.target.guid, 10), "dead")
+        self.assertEqual(self.world.pump.call_count, 2)
+        self.world.cast.assert_called_once_with(45477, self.target.guid)
+
     def test_each_exit_cancels_the_automatic_repeat_owned_by_that_fight(self):
         self.world.cancel_auto_repeat = Mock()
         for outcome in ("dead", "gone", "died", "evade", "abort", "tapped", "yielded"):
