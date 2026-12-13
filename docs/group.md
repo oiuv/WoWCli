@@ -224,7 +224,9 @@ a known GUID without a visible unit.
 
 `assist Kargan` selects Kargan's visible target once. Alternatively,
 run `target Kargan` followed by `assist`. Use `target self` to select
-your character. These commands leave attacks and spells to you.
+your character. When a target or focus points to you, its position follows
+`state` and the distance is zero whenever your position is known.
+These commands leave attacks and spells to you.
 
 `target_result` reports `selected` or `cleared` after the realm updates
 your selection. Check `target-state` after `unconfirmed`. An unchanged
@@ -234,6 +236,10 @@ On an isolated build 18414 realm, two ordinary group members selected
 the same NPC using both forms of `assist`. After the first member cleared
 their target, the second kept the NPC selected and received `no_target`.
 Both stayed out of combat.
+
+In a live check with both target and focus set to self, `step back 4`
+and a subsequent transfer to Stormwind kept both positions aligned with
+`state` and both distances at zero.
 
 ## Keep a focus
 

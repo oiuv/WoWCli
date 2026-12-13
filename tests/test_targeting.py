@@ -32,6 +32,22 @@ class TargetingTests(unittest.TestCase):
         targeting.execute(self.world, FIELD, command, args)
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def test_self_uses_the_current_position_after_travel_or_a_local_step(self):
+        w = self.world
+        w.set_selection.side_effect = lambda guid: self.select(ME, guid)
+        w.play.objs[ME].pos = (-8914., -134., 80.)
+        w.pos = (-9482., 70., 56.)
+        selected = self.run_command("target self")["target"]
+        self.assertEqual((selected["position"], selected["distance"]), (list(w.pos), 0.))
+        self.run_command("focus self")
+        w.pos = (-9477., 70., 56.)
+        for view in (self.run_command("focus")["focus"], self.run_command("target-state")["target"]):
+            self.assertEqual(view["position"], list(w.pos))
+            self.assertEqual(view["distance"], 0.)
+        w.pos = None
+        self.assertIsNone(self.run_command("focus")["focus"]["position"])
+        self.assertNotIn("distance", self.run_command("target-state")["target"])
+
     def test_assist_copies_the_visible_target_once_and_never_starts_an_attack(self):
         self.select(ALLY, NPC)
         self.select(NPC, ALLY)

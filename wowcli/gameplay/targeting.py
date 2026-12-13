@@ -61,7 +61,8 @@ def _describe(world, field, guid):
     info = {"guid": str(guid), "visible": obj is not None}
     if obj is None:
         return info
-    position = obj.position()
+    # The realm does not echo every local step into the player's tracked object.
+    position = world.pos if guid == world.char_guid else obj.position()
     info.update(kind=obj.kind, entry=obj.entry, position=position)
     if position and world.pos:
         info["distance"] = round(math.dist(world.pos, position), 2)
