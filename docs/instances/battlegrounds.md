@@ -40,6 +40,24 @@ Warsong Gulch preview by name and ID. An Arathi Basin preview showed
 instance `1` while a second test character was in the match. The observer
 remained outside both queues.
 
+## Check your rating and weekly conquest
+
+Run `pvp-record` before queuing or after a match settles. The command
+requests two fresh reports for the current character. Check the
+`pvp_record` event for `received` (both), `partial` (one) or
+`unconfirmed` (neither). A missing section is `null`.
+
+- `brackets` contains `arena_2v2`, `arena_3v3`, `arena_5v5` and
+  `rated_battleground`. Each has the current rating, games, wins and
+  best rating for the week and season. Empty brackets can be all zero.
+- `weekly_conquest` gives points earned, cap and remaining room under
+  the overall cap. The arena and random battleground pool shares that
+  total with the rated battleground pool. Do not add the two caps.
+  `win_reward` gives the configured award before any cap applies.
+
+Use `currencies 390` for your spendable balance and `pvp-status` for the
+current match and its settlement.
+
 ## Find your slot
 
 ```text
@@ -93,6 +111,12 @@ Leaving a queue reports `left` when its slot clears. If the response is
 `unconfirmed`, refresh the list before trying again.
 
 ## Live checks
+
+Four ordinary level 90 characters completed a rated 2v2 in Ruins of
+Lordaeron. Each started with zero games. Both winners reached rating
+96 and earned 180 conquest each, leaving 1,470 of 1,650. Both opponents
+recorded one game and no win. The other brackets stayed at zero.
+All four records and balances matched after logging back in.
 
 On an isolated 18414 realm, requesting a third battleground returned
 `too_many_queues` and both previous queues remained. Leaving slot 1

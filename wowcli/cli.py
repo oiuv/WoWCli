@@ -68,6 +68,7 @@ from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
+from wowcli.gameplay import pvp_record
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
@@ -1256,6 +1257,7 @@ class WorldClient:
         self.scenario = scenario.Scenario()
         self.proving_grounds = proving_grounds.ProvingGrounds()
         self.pvp_match = pvp.PvpMatch()
+        self.pvp_record = pvp_record.PvpRecord()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
@@ -1850,6 +1852,11 @@ class WorldClient:
             # session (t6xx-ssb-w32-1818). The client's tick counter is a wrapping uint32, so mask it.
             ticks = int((time.time() - (self.login_time or time.time())) * 1000) & 0xFFFFFFFF
             self.send_packet(CMSG_TIME_SYNC_RESPONSE, struct.pack("<II", counter, ticks))
+        elif op in pvp_record.DECODERS:
+            try:
+                self.pvp_record.receive(op, body)
+            except (ValueError, struct.error) as exc:
+                log("PvP record decode failed for 0x%04X: %s" % (op, exc))
         elif op in battleground_queue.REPLIES:
             try:
                 self.bg_queues.receive(self, op, ByteReader(body))
@@ -4202,6 +4209,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in lfg_queue.COMMANDS:
         w.lfg_queue.execute(w, verb, rest)
+        return
+    if verb == "pvp-record":
+        w.pvp_record.execute(w, rest)
         return
     if verb == "pvp-status":
         w.pvp_match.execute(w, rest)
