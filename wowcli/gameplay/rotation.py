@@ -90,13 +90,14 @@ def power_ready(world, spell, unit_start):
         cost = estimate.get("cost", WARRIOR_RAGE_COST[spell] * 10)
         player = play.me()
         return player is None or player.u32(unit_start + 0x01A) >= cost
-    if play.char_class not in (2, 3, 5, 7, 8, 9, 11):
+    if play.char_class not in (2, 3, 5, 6, 7, 8, 9, 11):
         return True
     estimate = play.combat.spell_costs.estimate(world, spell, unit_start)
     if estimate.get("power_type") == 9 and "cost" in estimate:
         # An initial zero balance may be omitted until the first generator.
         return (estimate["current"] or 0) >= estimate["cost"]
-    return estimate.get("power_type") not in (0, 2) or estimate.get("sufficient") is not False
+    # Keep unknown costs eligible, including runes before the first full report.
+    return estimate.get("power_type") not in (0, 2, 5, 6) or estimate.get("sufficient") is not False
 
 
 def caster_ready(spell, caster_state):

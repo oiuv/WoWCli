@@ -195,6 +195,18 @@ Shot after Steady Shot. An unspecialized paladin started a fight at
 Hammer of Wrath each landed twice and the character finished the fight.
 Neither character received a resource rejection (result 88) in these checks.
 
+Death knights check both rune slots and runic power. A death rune can
+cover a missing type. When both the matching and substitute slots are
+recharging, the rotation considers other spells. Uncertain rune timing
+still allows a cast attempt. Use `runes` and `spell-cost` to inspect the
+estimates without starting combat.
+
+In a level 55 test against a Bonepicker Felfeeder, only the two unholy
+runes were ready at the start and runic power was zero. The rotation
+opened with Plague Strike, used Icy Touch after a frost rune returned
+and landed Frost Strike later in the fight. The realm confirmed the kill
+without a resource rejection.
+
 Warriors check rage before Thunder Clap and the other rage spenders.
 The rotation uses the current modifiers when available and keeps the
 base rage thresholds as a fallback. Retribution paladins wait for the

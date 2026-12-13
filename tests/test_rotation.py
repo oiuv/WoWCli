@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli import cli
+from wowcli.client_data import RuneCost
 from wowcli.gameplay import rotation
 
 
@@ -160,6 +161,33 @@ class RotationTests(unittest.TestCase):
         self.play.gcd_until = 0.
         self.play.me().fields[cli.UF_UNIT_POWER] = 1
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 20271))
+
+    def test_death_knight_falls_back_to_runic_power_then_uses_recharged_runes(self):
+        self.play.char_class = 6
+        self.play.known_spells = {45477, 49143}
+        fields = self.play.me().fields
+        fields[cli.UF_UNIT_MAX_POWER] = 1000
+        fields[cli.UF_UNIT_POWER] = 300
+        self.world.client_catalog.spell_power.side_effect = lambda spell, cls: (
+            RuneCost((0, 0, 1, 0), 100, ()) if spell == 45477 else (0, 6, 350, 0., ()))
+        # The first cast can start before any rune update arrives.
+        self.assertTrue(rotation.power_ready(self.world, 45477, cli.UF_OBJECT_END))
+        self.world.emit = Mock()
+        runes = self.play.runes
+        runes.types[0] = 3
+        runes.observe_cast(self.world, {"caster_guid": "12", "spell_id": 45477, "cast_sequence": 1,
+                                        "runes": {"before_mask": 15, "after_mask": 14,
+                                                  "readiness": [0, 255, 255, 255, 90, 0]}})
+        runes.delays = [9000, 0, 0, 0, 6000, 16000]
+        self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        self.world.cast.assert_not_called()
+        self.assertEqual(self.play.spell_cd, {})
+        fields[cli.UF_UNIT_POWER] = 350
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 49143))
+        self.assertNotIn(45477, self.play.spell_cd)
+        self.play.gcd_until = 0.
+        runes.delays[0] = 0
+        self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 45477))
 
     def test_holy_power_waits_for_three_points_but_uses_a_free_verdict(self):
         self.play.char_class = 2
