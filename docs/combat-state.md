@@ -132,6 +132,20 @@ Run `spell-cost 3044` for a known spell. This read-only command returns
 means 30 displayed rage). If the slot has not been observed, `current`
 and `sufficient` are null. Resource sufficiency alone cannot confirm a cast.
 
+For a stance-dependent spell, `cost_aura_id` names the active requirement
+from SpellPower. A null value means the default row was selected after
+the realm supplied a full aura list. Switch stances and repeat
+`spell-cost 100780` to compare Jab's energy and mana costs.
+`auras_unavailable`, `no_matching_aura` and `ambiguous_auras` indicate
+missing observations, no applicable row or several active alternatives.
+None of these statuses implies a free cast.
+
+A local warlock spent the predicted 60,000 mana to summon an imp.
+A monk used Legacy of the Emperor (115921) in Fierce Tiger, Wise Serpent
+and Fierce Tiger again. The cast results matched the predicted 20 energy,
+3,000 mana and 20 energy. Before the first stance, Jab returned
+`no_matching_aura`.
+
 For a death knight, `spell-cost 45477` checks Icy Touch. Rune spells use
 `SpellRuneCost.dbc` with `resource=runes`, a total `cost`, and a
 `rune_cost` breakdown by type. `estimated_slots` uses the one-based
@@ -149,7 +163,7 @@ slots 5, 6 and 1 in the predicted order. Slot 1 was a death rune.
 The client uses build 18414 SpellPower, Spell, SpellClassOptions and
 ChrClassesXPowerTypes tables, base mana for percentage mana costs and
 the latest flat and percentage spell cost modifiers sent by the realm.
-Missing data, unlearned spells, conditional or recurring costs and
+Missing data, unlearned spells, recurring costs and
 ambiguous modifiers return a status without an estimate. School-specific
 auras and custom spell scripts can change the amount paid. Compare
 `cast-confirm`'s `power_after` with the pre-cast value before regeneration.

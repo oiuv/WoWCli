@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.client_data import RuneCost
+from wowcli.client_data import ConditionalCosts, RuneCost
 from wowcli.gameplay import runes
 from wowcli.session import emit_data
 
@@ -93,6 +93,24 @@ class SpellCosts:
         error, row = self._lookup(world, spell)
         if error:
             return dict(result, status=error)
+        if isinstance(row, ConditionalCosts):
+            # Cache static DBC alternatives only. The caster's stance can change
+            # between two calls, including inside an automatic combat loop.
+            options = row.by_aura
+            slots = play.combat.auras.get(world.char_guid, {})
+            active = {data["spell_id"] for _, data in slots.values()}
+            matches = active.intersection(options)
+            if len(matches) > 1:
+                return dict(result, status="ambiguous_auras", matching_aura_ids=sorted(matches))
+            if not matches and world.char_guid not in play.combat.complete_auras:
+                return dict(result, status="auras_unavailable")
+            aura = next(iter(matches), 0)
+            if aura not in options:
+                return dict(result, status="no_matching_aura", required_aura_ids=sorted(options))
+            result["cost_aura_id"] = aura or None
+            row = options[aura]
+            if row is None:
+                return dict(result, status="unsupported_cost")
         if isinstance(row, RuneCost):
             return self._rune_estimate(world, result, row)
         slot, power, fixed, percent, bits = row

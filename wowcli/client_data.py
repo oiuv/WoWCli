@@ -171,6 +171,11 @@ class RuneCost(NamedTuple):
     flags: tuple[int, ...]
 
 
+class ConditionalCosts(NamedTuple):
+    # RequiredAura -> resource data. The zero key is the unconditional fallback.
+    by_aura: dict[int, tuple | None]
+
+
 class ItemUpgradeRule(NamedTuple):
     path: int
     bonus: int
@@ -867,8 +872,9 @@ class ClientCatalog:
         rows = {}
         for row in powers.records.values():
             spell = powers.number(row, 1)
-            # Conditional or multiple rows can switch the resource with a stance.
-            rows[spell] = None if spell in rows else row
+            aura = powers.number(row, 11)
+            choices = rows.setdefault(spell, {})
+            choices[aura] = None if aura in choices else row
         return rows
 
     @cached_property
@@ -883,12 +889,18 @@ class ClientCatalog:
         return slots
 
     def spell_power(self, spell_id, class_id):
-        """A direct power slot cost or a RuneCost, with spell family bits."""
-        row = self._spell_power_rows.get(spell_id)
-        if row is None:
+        """Direct resources, runes or stance-dependent choices with spell family bits."""
+        choices = self._spell_power_rows.get(spell_id)
+        if not choices:
             return None
+        if choices.keys() == {0}:
+            return self._power_cost(spell_id, class_id, choices[0])
+        return ConditionalCosts({aura: self._power_cost(spell_id, class_id, row)
+                                 for aura, row in choices.items()})
+
+    def _power_cost(self, spell_id, class_id, row):
         powers, _ = self._table("spell-power")
-        if any(powers.number(row, i) for i in (5, 6, 10, 11)):
+        if row is None or any(powers.number(row, i) for i in (5, 6, 10)):
             return None
         power = powers.number(row, 3)
         fixed, percent = powers.signed_number(row, 4), powers.float(row, 9)

@@ -87,6 +87,41 @@ class SpellCostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.query("bad")
 
+    def test_active_stance_is_checked_again_after_each_change(self):
+        mana, energy = self.row.copy(), self.row.copy()
+        mana[11] = 115070
+        energy[3], energy[4], energy[9], energy[11] = 3, 40, 0, 103985
+        self.put("spell-power", mana, energy)
+        self.put("class-powers", [0, 10, 0], [0, 10, 3])
+        self.play.char_class = 10
+        self.me.fields.update({cli.UF_UNIT_POWER + 1: 35, cli.UF_UNIT_MAX_POWER + 1: 100})
+        combat = self.play.combat
+        self.assertEqual(self.query()["status"], "auras_unavailable")
+        combat.complete_auras.add(1)
+        self.assertEqual(self.query()["required_aura_ids"], [103985, 115070])
+        combat.auras[1] = {0: (0, {"spell_id": 103985})}
+        tiger = self.query()
+        self.assertEqual((tiger["cost_aura_id"], tiger["resource"], tiger["cost"], tiger["sufficient"]),
+                         (103985, "energy", 40, False))
+        combat.auras[1][1] = (0, {"spell_id": 115070})
+        self.assertEqual(self.query()["status"], "ambiguous_auras")
+        del combat.auras[1][0]
+        serpent = self.query()
+        self.assertEqual((serpent["cost_aura_id"], serpent["resource"], serpent["cost"]), (115070, "mana", 9000))
+
+    def test_default_cost_requires_a_baseline_and_does_not_mask_an_unsupported_alternative(self):
+        conditional = self.row.copy()
+        conditional[3], conditional[11] = 15, 54879
+        self.put("spell-power", self.row, conditional)
+        self.assertEqual(self.query()["status"], "auras_unavailable")
+        self.play.combat.complete_auras.add(1)
+        self.assertIsNone(self.query()["cost_aura_id"])
+        self.assertEqual(self.query()["cost"], 9000)
+        self.play.combat.auras[1] = {1: (0, {"spell_id": 54879})}
+        self.assertEqual(self.query()["status"], "unsupported_cost")
+        self.play.combat.auras[1].clear()
+        self.assertEqual(self.query()["cost"], 9000)
+
     def test_unknown_resource_and_unrelated_modifiers(self):
         self.me.fields.pop(cli.UF_UNIT_POWER)
         self.update(costs.PERCENT, (.1, 0))
