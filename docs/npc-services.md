@@ -101,6 +101,9 @@ Acherus (5128) stopped at their same-map destinations. Descending through
 6215 also triggered the transfer. Entering the Halls of Stone (5010)
 reported map 599 and the dungeon entrance coordinates.
 
+On map 0, [fly back to the roof of Acherus](travel/acherus.md) from
+the four wings. `fly-route` includes the walk to an open balcony.
+
 If a transfer leaves the mount airborne at floor level, use `fly-land`
 before walking. The client checks for a walkable polygon and contact
 with a static model (`vmaps/`) or the outdoor terrain (`maps/`). A floor

@@ -41,7 +41,7 @@ before the command to [search offline](../README.md#find-a-guide-section).
 - [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Wait for travel](travel.md#face-a-direction-or-wait-for-travel)
 - [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement) · [Check movement forces](travel/movement-forces.md) · [Knockbacks](travel/movement-forces.md#instant-knockbacks) · [Jump on foot](travel/movement-forces.md#jump-on-foot)
 - [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
-- [Death Gate](travel/death-gate.md) · [Capital portals for death knights](travel/death-gate.md#deliver-a-letter-to-a-capital) · [Acherus floor transfers](travel.md#acherus-floor-transfers)
+- [Death Gate](travel/death-gate.md) · [Capital portals for death knights](travel/death-gate.md#deliver-a-letter-to-a-capital) · [Acherus floor transfers](travel.md#acherus-floor-transfers) · [Fly back to the roof](travel/acherus.md)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)
 
 ## Groups, instances and PvP

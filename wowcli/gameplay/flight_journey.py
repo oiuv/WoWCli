@@ -2,7 +2,7 @@
 
 import math
 
-from wowcli.gameplay import flight_route, mounts, travel
+from wowcli.gameplay import acherus_roof, flight_route, mounts, travel
 
 
 APPROACH_MIN_DISTANCE = 100.0
@@ -184,6 +184,27 @@ def follow(world, flight, target_map, destination, spell, budget, observe_mount,
         world.play._wait(lambda: observe_mount()["mounted"] is not None, min(2.0, remaining()))
     if world.map_id != target_map or not flight.available(world):
         return dict(report, status="character_unavailable")
+    # In the Heart of Acherus, leave the covered wing before summoning.
+    if acherus_roof.applies(world, destination, flight.airborne):
+        current = observe_mount()
+        mounted = current["mounted"]
+        if mounted is None:
+            return dict(report, status="character_unavailable")
+        if not mounted and spell is None:
+            return dict(report, status="not_mounted")
+        if not mounted and not world.play.spellbook_seen:
+            return dict(report, status="spellbook_unavailable")
+        if not mounted and spell not in world.play.known_spells:
+            return dict(report, status="not_mounted", mount_result=dict(current, spell_id=spell, status="not_known"))
+        if mounted and (reason := flight._readiness(world, observe_mount)):
+            return dict(report, status=reason)
+        plan = acherus_roof.preview(world, destination, terrain, collision)
+        if plan["status"] != "planned":
+            return dict(report, status=plan["status"], flight_plan=plan)
+        if reason := acherus_roof.approach(world, flight, plan["ground_takeoff"], remaining):
+            return dict(report, status=reason, stage="ground_takeoff")
+        report.update(ground_start=plan["ground_start"], ground_takeoff=world.pos,
+                      ground_distance=plan["ground_distance"], flight_start=world.pos)
     if observe_mount()["mounted"] is False and spell is not None:
         # A transport arrival can delay the first mount spell confirmation after disembarking.
         boarded = any(leg["kind"] == "transport" for leg in report["legs"])
@@ -198,7 +219,7 @@ def follow(world, flight, target_map, destination, spell, budget, observe_mount,
     if readiness is not None:
         return dict(report, status=readiness)
     plan = plan_local(terrain, target_map, world.pos, destination, collision, airborne=flight.airborne)
-    if plan["status"] != "planned":
+    if plan["status"] != "planned" and "ground_takeoff" not in report:
         moved, plan = _walk_to_launch(world, flight, target_map, destination, terrain, collision, remaining, plan)
         if moved is not None:
             report["ground_takeoff"] = moved

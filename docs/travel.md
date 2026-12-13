@@ -253,8 +253,9 @@ entrances can lead to the same point. Look for `trigger_id` in the plan.
 
 On the isolated 18414 realm, four characters confirmed all 15 entrances.
 The Hyjal camp tests started inside the raid. Ebon Hold on map 0 is
-separate from the starter zone on map 609. The planner omits the return
-triggers 5127, 5129, 5131 and 5133. The last reachable points on the
+separate from the starter zone on map 609. For the roof, use the
+[balcony and flying mount route](travel/acherus.md).
+The ground planner omits the return triggers 5127, 5129, 5131 and 5133. The last reachable points on the
 tested mesh were about 15 yards from the trigger centers, outside their
 four-yard radii. Sampling the static collision model at 1.5 and 1.125
 yards placed all four volumes in a space disconnected from both the

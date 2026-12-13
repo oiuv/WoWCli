@@ -109,5 +109,6 @@ position outside area 4281 and reuses that position in Ebon Hold.
 
 For the local pads inside Acherus, see
 [floor transfers](../travel.md#acherus-in-the-eastern-plaguelands).
-The [Icecrown Death Gates](../travel.md#icecrown-death-gates) are
+From any of the four upper wings, [return to the roof](acherus.md)
+using a flying mount. The [Icecrown Death Gates](../travel.md#icecrown-death-gates) are
 separate quest destinations.
