@@ -56,7 +56,7 @@ class RoundHistory(unittest.TestCase):
         row, = self.latest()
         self.assertEqual((row["source_slot"], row["ability_id"], row["ability"]), (1, 429, "Claw"))
         self.assertEqual(row["tags"], ["strong", "hit"])
-        self.assertEqual(row["targets"], [{"slot": 4, "health_before": 120, "health_change": -75, "health": 45}])
+        self.assertEqual(row["targets"], [{"slot": 4, "health_before": 120, "health_change": -75, "health": 45, "outcome": "damage"}])
         self.assertEqual(self.game.pets[3]["health"], 45)
 
     def test_zero_state_and_aura_optional_fields_follow_payload_order(self):
@@ -85,6 +85,30 @@ class RoundHistory(unittest.TestCase):
         self.game.log.record(self.world, self.game, 1, [(0, 0, 710, 2, [(3, 3, [120])])])
         row, = self.latest()
         self.assertEqual((row["effect_id"], row["ability"], row["tags"]), (710, None, ["miss"]))
+
+    def test_no_false_hit_or_critical_when_the_server_also_reports_a_miss(self):
+        self.game.pets[3]["health"] = 202
+        self.game.log.record(self.world, self.game, 1, [
+            (0, 0, 710, 5126, [(3, 3, [202])]),
+            (0, 0, 710, 5120, [(3, 3, [110])]),
+            (0, 3, 777, 0, [(3, 3, [160])])])
+        miss, hit, heal = self.latest()
+        self.assertEqual(miss["flags"], 5126)
+        self.assertEqual(miss["tags"], ["miss", "strong"])
+        self.assertEqual(miss["targets"][0]["outcome"], "miss")
+        self.assertEqual(hit["tags"], ["strong", "hit"])
+        self.assertEqual(hit["targets"][0]["outcome"], "damage")
+        self.assertEqual(hit["targets"][0]["health_change"], -92)
+        self.assertEqual(heal["targets"][0]["outcome"], "healing")
+
+    def test_no_health_change_is_not_enough_to_infer_a_miss(self):
+        self.game.log.record(self.world, self.game, 1, [
+            (0, 0, 710, 0, [(3, 3, [120])]),
+            (0, 0, 710, 4096 | 16, [(3, 3, [120])])])
+        same, dodged = self.latest()
+        self.assertEqual(same["targets"][0]["outcome"], "unchanged")
+        self.assertEqual(dodged["targets"][0]["outcome"], "dodge")
+        self.assertEqual(dodged["tags"], ["dodge"])
 
     def test_history_bound_and_read_order(self):
         for i in range(1, 25):

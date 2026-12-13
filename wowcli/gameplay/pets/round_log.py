@@ -10,6 +10,8 @@ EFFECT_TYPES = ("health", "aura_apply", "aura_remove", "aura_change", "active_pe
                 "state", "max_health", "speed", "power", "trigger", "ability_change", "emote")
 FLAGS = {1: "skip_turn", 2: "miss", 4: "critical", 8: "blocked", 16: "dodge", 32: "heal",
          128: "reflect", 256: "absorb", 512: "immune", 1024: "strong", 2048: "weak", 4096: "hit"}
+# CalculateDamage adds hit and critical bits after the accuracy roll.
+FAILED = (2, 8, 16, 128, 512)
 LIMIT = 20
 
 
@@ -17,7 +19,15 @@ def _signed(n):
     return n if n < 2**31 else n - 2**32
 
 
-def _target(kind, index, values, effect, hp):
+def _health_outcome(change, flags):
+    if change is None:
+        return "unknown"
+    if change:
+        return "damage" if change < 0 else "healing"
+    return next((FLAGS[mask] for mask in FAILED if flags & mask), "unchanged")
+
+
+def _target(kind, index, values, effect, hp, flags):
     row = {"slot": index + 1 if index is not None else None}
     if kind == 3:
         value = values[0]
@@ -25,6 +35,7 @@ def _target(kind, index, values, effect, hp):
             row.update(health_before=hp[index], health_change=value - hp[index])
             hp[index] = value
         row["health"] = value
+        row["outcome"] = _health_outcome(row.get("health_change"), flags)
     elif kind == 0:
         if effect == 5:
             # HandleCatch also sets the miss bit on a successful throw in this build.
@@ -56,8 +67,13 @@ class BattleLog:
                 continue
             kind = EFFECT_TYPES[effect] if effect < len(EFFECT_TYPES) else "unknown"
             ability = abilities.get(effect_id)
-            changes = [_target(*target, effect, hp) for target in targets]
-            labels = [label for bit, label in FLAGS.items() if flags & bit and not (effect == 5 and bit == 2)]
+            changes = [_target(*target, effect, hp, flags) for target in targets]
+            display_flags = flags
+            if effect == 5:
+                display_flags &= ~2  # The trap result is in the target value.
+            elif any(flags & bit for bit in FAILED):
+                display_flags &= ~(4096 | 4)
+            labels = [label for bit, label in FLAGS.items() if display_flags & bit]
             row = {"type": kind, "source_slot": source + 1 if source is not None else None,
                    "effect_id": effect_id, "ability_id": ability, "ability": names.get(ability),
                    "flags": flags, "tags": labels, "targets": changes}

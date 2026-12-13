@@ -144,8 +144,15 @@ actions is round 1. A fresh battle has no resolved actions yet.
 Each `pet_battle_round` event lists effects in server order. Slot numbers
 match `pet-battle-state`. A negative `health_change` means health lost.
 Use `tags` to check for a miss, critical hit or type advantage. A single
-move can have multiple effects. Use the trap target's `caught` field for
-an individual throw and the final result for the capture count.
+move can have multiple effects. Each health target has an `outcome`.
+Damage and healing follow the actual change. A zero change with a miss,
+block, dodge, reflect or immunity flag reports that failure. A zero
+change alone reports `unchanged`. The original `flags` remain available.
+A failed attack can carry hit and critical bits on this realm, so
+`tags` suppresses those two labels when failure bits are present.
+
+Use the trap target's `caught` field for an individual throw and the
+final result for the capture count.
 
 The effect ID comes from the server. To identify the skill, WoWCli
 follows `BattlePetAbilityEffect.db2` through `BattlePetAbilityTurn.db2`
@@ -159,6 +166,12 @@ The log showed both changes. The fourth round included a failed throw
 and the fifth a successful one. The final result and journal confirmed
 one new frog. A separate Rabbit fight showed strong hits and a critical
 hit. The next encounter began with an empty log.
+
+In a repeat check, a Claw with `flags=5122` left the Rabbit at 202 HP.
+The log reported `miss` and `strong`, with no hit. In another battle,
+Claw took a Small Frog from 92 to 15 HP and Healing Wave brought it back
+to 76 in round 3. The two targets reported `damage` and `healing` in
+that order.
 
 ## Choose a move
 
