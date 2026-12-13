@@ -77,9 +77,59 @@ class ReferenceTests(unittest.TestCase):
             self.run_command("cast 115 @focustarget")
         self.assertEqual(w.cast.call_count, 3)
 
+    def test_party_order_skips_self_and_keeps_offline_slots(self):
+        w = self.world
+        w.party = cli.party.Party()
+        away = {"guid": "12", "role_names": [], "online": False}
+        me = {"guid": str(w.char_guid), "role_names": ["healer"], "online": True}
+        tank = {"guid": str(w.leader_guid), "role_names": ["leader", "tank"], "online": True}
+        w.party.rosters[0] = {"raid": False, "members": [away, me, tank]}
+        self.run_command("cast 111 @PARTY2")
+        w.cast.assert_called_with(111, w.leader_guid)
+        self.run_command("cast 222 @healer")
+        w.cast.assert_called_with(222, w.char_guid)
+        self.run_command("cast 333 @Tank")
+        w.cast.assert_called_with(333, w.leader_guid)
+        with self.assertRaisesRegex(ValueError, "offline"):
+            self.run_command("cast 444 @party1")
+        with self.assertRaisesRegex(ValueError, "@party3"):
+            self.run_command("cast 444 @party3")
+        away["online"] = True
+        with self.assertRaisesRegex(ValueError, "visible"):
+            self.run_command("cast 444 @party1")
+        w.party.rosters[0]["members"].remove(away)
+        self.run_command("cast 444 @party1")
+        w.cast.assert_called_with(444, w.leader_guid)
+        self.assertEqual(w.cast.call_count, 4)
+
+    def test_only_unique_roles_in_the_active_roster_can_be_used(self):
+        w = self.world
+        w.party = cli.party.Party()
+        me = {"guid": str(w.char_guid), "role_names": ["tank"], "online": True}
+        other = {"guid": str(w.leader_guid), "role_names": ["tank"], "online": False}
+        w.party.rosters[0] = {"raid": False, "members": [me]}
+        w.party.rosters[1] = {"raid": True, "members": [other, me]}
+        for ref in ("@tank", "@healer", "@party1"):
+            with self.assertRaisesRegex(ValueError, ref):
+                self.run_command("cast 123 " + ref)
+        other.update(role_names=["healer", "dps"], online=True)
+        with self.assertRaisesRegex(ValueError, "@healer"):
+            self.run_command("cast 123 @healer")
+        w.cast.assert_not_called()
+        other["role_names"] = ["healer"]
+        self.run_command("cast 123 @healer")
+        w.cast.assert_called_once_with(123, w.leader_guid)
+        w.party.rosters.clear()
+        with self.assertRaisesRegex(ValueError, "requires a group"):
+            self.run_command("cast 123 @healer")
+        self.assertEqual(w.cast.call_count, 1)
+
     def test_lookup_lists_only_commands_accepting_unit_references(self):
         reply = command_help.lookup(["@target"])
         verbs = {row.split()[0] for rows in reply["commands"].values() for row in rows}
         self.assertEqual(verbs, set(unit_references.COMMANDS))
-        self.assertIn("@pet", command_help.lookup(["cast-confirm"])["target_references"])
+        for ref in ("@pet", "@tank", "@healer", "@party1", "@party4"):
+            self.assertIn(ref, command_help.lookup(["cast-confirm"])["target_references"])
+            self.assertIn("follow-member", {line.split()[0] for lines in command_help.lookup([ref])["commands"].values()
+                                            for line in lines})
         self.assertNotIn("target_references", command_help.lookup(["say"]))

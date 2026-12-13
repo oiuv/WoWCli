@@ -3,6 +3,7 @@
 import math
 import time
 
+from wowcli.gameplay import unit_references
 from wowcli.session import emit_data
 
 
@@ -55,6 +56,7 @@ def snapshot(world, args, target_field, combat_flag):
         return {"status": "not_grouped", "group_guid": None, "members": []}
 
     rows = []
+    targets = unit_references.group_targets(group, world.char_guid)
     recent = _recent(world.combat_log, (member["guid"] for member in group["members"]))
     for member in group["members"]:
         guid = int(member["guid"])
@@ -62,11 +64,13 @@ def snapshot(world, args, target_field, combat_flag):
         unit = world.play.objs.get(guid)
         row["visible"] = unit is not None and unit.kind == "player"
         row["self"] = guid == world.char_guid
+        row["group_references"] = []
         if not row["visible"] or not row["online"]:
             if not injured and radius is None:
                 rows.append(row)
             continue
 
+        row["group_references"] = [key for key, target in targets.items() if target is member]
         pos = world.pos if row["self"] else unit.position()
         distance = math.dist(world.pos, pos) if world.pos and pos else None
         if radius is not None and (distance is None or distance > radius):

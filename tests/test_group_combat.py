@@ -64,6 +64,21 @@ class GroupCombatTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in rows], ["Tank", "Paladin"])
         self.assertEqual(self.read("injured")["members"][0]["name"], "Unlocated")
 
+    def test_group_references_are_assigned_before_filtering(self):
+        group = self.world.party.group
+        me, tank, remote = group["members"]
+        me["role_names"] = ["healer"]
+        tank["role_names"] = ["tank"]
+        group["members"] = [remote, me, tank]
+        a, b, c = self.read()["members"]
+        self.assertEqual(a["group_references"], [])
+        self.assertEqual(b["group_references"], ["@healer"])
+        self.assertEqual(c["group_references"], ["@party2", "@tank"])
+        remote["role_names"] = ["tank"]
+        self.assertEqual(self.read("injured", "range=5")["members"][0]["group_references"], ["@party2"])
+        group["raid"] = True
+        self.assertEqual(self.read("injured")["members"][0]["group_references"], [])
+
     def test_only_recent_effective_health_changes_are_counted(self):
         w = self.world
         log = w.combat_log

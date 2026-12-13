@@ -398,6 +398,8 @@ cast-confirm 19750 @target
 | `@focus` | Your [saved unit](group.md#keep-a-focus) |
 | `@focustarget` | The unit your focus has selected |
 | `@leader` | Your active group leader |
+| `@tank`, `@healer` | The [only member assigned that role](group.md#target-a-party-slot-or-role), possibly yourself |
+| `@party1` through `@party4` | Your party in roster order, skipping yourself |
 | `@pet` | Your summoned pet |
 
 Run `help @target` to list the commands that accept these references.

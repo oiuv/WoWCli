@@ -1,5 +1,7 @@
 """Resolve combat unit references against the current character at dispatch time."""
 
+PARTY_SLOTS = ("@party1", "@party2", "@party3", "@party4")
+GROUP_ROLES = ("@tank", "@healer")
 REFERENCES = {
     "@self": "your character",
     "@target": "your current target",
@@ -7,13 +9,30 @@ REFERENCES = {
     "@focus": "your saved focus",
     "@focustarget": "the unit selected by your focus",
     "@leader": "the active group leader",
+    "@tank": "the only assigned tank in your active group",
+    "@healer": "the only assigned healer in your active group",
+    **{key: f"party member {key[-1]} in roster order, skipping yourself" for key in PARTY_SLOTS},
     "@pet": "your summoned pet",
 }
 # The value identifies the positional argument that accepts a unit GUID.
 COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state": 0, "face-target": 0, "combat-state": 0,
-            "profession-inspect": 0, "attack": 0, "attack-confirm": 0, "attack-state": 0,
+            "follow-member": 0, "profession-inspect": 0, "attack": 0, "attack-confirm": 0, "attack-state": 0,
             "auto-repeat-state": 0, "cast": 1, "cast-confirm": 1, "action-cast": 1,
             "interrupt": 1, "spell-info": 1, "threat": 0, "combat-log": 0, "auras": 0, "dispel": 1}
+
+
+def group_targets(group, char_guid):
+    """Assign references before filtering by visibility, health or distance."""
+    members = group["members"]
+    targets = {}
+    if not group.get("raid"):
+        others = (member for member in members if member["guid"] != str(char_guid))
+        targets.update(zip(PARTY_SLOTS, others))
+    for key in GROUP_ROLES:
+        matches = [member for member in members if key[1:] in member["role_names"]]
+        if len(matches) == 1 and set(matches[0]["role_names"]) <= {"leader", key[1:]}:
+            targets[key] = matches[0]
+    return targets
 
 
 def _resolve(world, target_field, summon_field, key):
@@ -23,6 +42,18 @@ def _resolve(world, target_field, summon_field, key):
             raise ValueError(f"{key} has no visible unit")
         return obj
 
+    if key in GROUP_ROLES or key in PARTY_SLOTS:
+        group = world.party.group
+        if not group:
+            raise ValueError(f"{key} requires a group")
+        member = group_targets(group, world.char_guid).get(key)
+        if member is None:
+            if key in GROUP_ROLES:
+                raise ValueError(f"{key} requires one unambiguous role assignment. Check group-state")
+            raise ValueError(f"{key} requires that slot in a non-raid party. Check group-state")
+        if not member["online"]:
+            raise ValueError(f"{key} is offline")
+        return visible(int(member["guid"])).guid
     if key == "@leader":
         return visible(world.leader_guid).guid
     if key in ("@focus", "@focustarget"):

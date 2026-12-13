@@ -24,6 +24,41 @@ still be grouped.
 Use `summon-accept` to accept a pending summon or `summon-accept decline`
 to refuse it. Check `location` for your arrival after accepting.
 
+## Target a party slot or role
+
+```text
+group-combat
+target-state @party1
+assist @tank
+cast-confirm 19750 @tank
+follow-member @healer range=4
+```
+
+Check `group_references` on each visible, online member. The paladin
+example casts Flash of Light on the tank while keeping the tank's target
+selected. Use `help @tank` to list the commands that accept
+[unit references](combat-state.md#use-a-unit-reference).
+
+- `@party1` through `@party4` follow the active party roster, skipping
+  yourself. Offline and distant members keep their slots. Filtering
+  `group-combat` leaves the numbering intact. Roster changes can move
+  members to new slots. Use a GUID or a [focus](#keep-a-focus) for
+  repeat actions on the same character.
+- `@tank` and `@healer` use the assignments in `group-state`, including
+  your own. A role must have a single member with a single combat duty.
+  When two tanks are assigned, use the intended tank's name or GUID.
+  Role references also work in a raid. Numbered party slots are disabled
+  there.
+- Commands stop if the referenced member is offline or outside your
+  view. A visible player can still be behind an obstacle. Check the cast
+  result for `LINE_OF_SIGHT`.
+
+On an isolated 18414 realm a three-player party confirmed the assist,
+heal and follow examples. Selecting a second tank blocked the ambiguous
+cast. In a raid the single tank reference still worked. Back in the
+party, when the first teammate moved to a different map, the second
+remained `@party2`.
+
 ## Check the group in combat
 
 ```text
