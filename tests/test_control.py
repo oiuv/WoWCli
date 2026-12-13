@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.gameplay import control
-from wowcli.packet import BitWriter, ByteReader, guid_byte_seq
+from wowcli.packet import BitWriter, ByteReader, guid_byte_seq, packed_guid
 
 
 def aura_body(*effects):
@@ -20,6 +20,17 @@ def aura_body(*effects):
     return bits.flush() + body
 
 
+def permission(guid, allow):
+    bits = BitWriter()
+    for index in (2, 7, None, 0, 3, 6, 5, 1, 4):
+        bits.bit(allow if index is None else (guid >> (8 * index)) & 0xFF)
+    return bits.flush() + guid_byte_seq(guid, (1, 5, 7, 4, 2, 6, 3, 0))
+
+
+def mover(guid):
+    return packed_guid(guid, (5, 1, 4, 2, 3, 7, 0, 6), (4, 6, 2, 0, 3, 7, 5, 1))
+
+
 class ControlTests(unittest.TestCase):
     def setUp(self):
         with patch("wowcli.cli.socket.create_connection"):
@@ -31,6 +42,80 @@ class ControlTests(unittest.TestCase):
     def read(self, args=""):
         cli.run_verb(self.world, None, "control-state " + args, strict=True)
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_login_and_control_loss_require_a_fresh_mover_after_the_grant(self):
+        w = self.world
+        guid = w.char_guid
+        self.assertEqual(self.read()["movement"]["status"], "not_observed")
+        w.play.on_packet(control.ACTIVE_MOVER, mover(guid))
+        self.assertIsNone(self.read()["movement"]["allow_move"])
+        self.assertEqual(self.read("wait-mover=1")["wait_mover"], "active")
+        w.play.on_packet(control.CLIENT_CONTROL, permission(guid, False))
+        row = self.read()
+        self.assertEqual(row["movement"]["status"], "revoked")
+        self.assertFalse(row["movement"]["allow_move"])
+        self.assertIsNone(row["movement"]["active_guid"])
+        self.assertEqual(row["recent"], [])
+        self.assertEqual(row["status"], "not_observed")
+        w.play._wait = lambda condition, timeout: condition()
+        self.assertEqual(self.read("wait-mover=1")["wait_mover"], "timed_out")
+
+        def restore(condition, timeout):
+            self.assertEqual(timeout, 4)
+            w.play.on_packet(control.CLIENT_CONTROL, permission(guid, True))
+            self.assertEqual(w.play.control.movement.snapshot(w)["status"], "pending")
+            self.assertFalse(condition())
+            w.play.on_packet(control.ACTIVE_MOVER, mover(guid))
+            return condition()
+
+        w.play._wait = restore
+        row = self.read("wait-mover=4 limit=0")
+        self.assertEqual(row["wait_mover"], "active")
+        self.assertEqual(row["movement"]["active_guid"], str(guid))
+        self.assertTrue(row["movement"]["allow_move"])
+        w.send_packet.assert_not_called()
+
+    def test_vehicle_duplicate_and_late_revoke_do_not_erase_the_new_driver(self):
+        w = self.world
+        vehicle = 0x0807060504030201
+        w.play.on_packet(control.CLIENT_CONTROL, permission(vehicle, True))
+        self.assertEqual(w.move_guid, vehicle)
+        w.play.on_packet(control.ACTIVE_MOVER, mover(vehicle))
+        w.emit.reset_mock()
+        w.play.on_packet(control.ACTIVE_MOVER, mover(vehicle))
+        w.emit.assert_not_called()
+        self.assertEqual(self.read()["movement"]["status"], "active")
+        w.move_guid = w.char_guid
+        self.assertEqual(self.read()["movement"]["status"], "mismatch")
+        self.assertEqual(w.move_guid, w.char_guid)
+        w.move_guid = vehicle
+
+        def exit_vehicle(condition, timeout):
+            w.play.on_packet(control.CLIENT_CONTROL, permission(w.char_guid, True))
+            w.play.on_packet(control.ACTIVE_MOVER, mover(w.char_guid))
+            w.play.on_packet(control.CLIENT_CONTROL, permission(vehicle, False))
+            return condition()
+
+        w.play._wait = exit_vehicle
+        row = self.read("wait-mover=4")
+        self.assertEqual(row["wait_mover"], "mover_changed")
+        self.assertEqual(row["movement"]["active_guid"], str(w.char_guid))
+        self.assertEqual(row["movement"]["status"], "active")
+        self.assertFalse(w.play.vehicle)
+        self.assertEqual(w.play.errors, {})
+
+    def test_invalid_mover_packets_and_wait_options_do_not_change_control(self):
+        w = self.world
+        for body in (mover(0), mover(100) + b"x"):
+            with self.assertRaises(ValueError):
+                w.play.control.receive(w, control.ACTIVE_MOVER, ByteReader(body))
+        for body in (permission(0, True), permission(100, False) + b"x"):
+            with self.assertRaises(ValueError):
+                control.decode_control(ByteReader(body))
+        for value in ("0", "nan", "inf", "-1", "2 wait-mover=1", "1 extra"):
+            with self.assertRaises(ValueError):
+                self.read("wait-mover=" + value)
+        self.assertEqual(self.read()["movement"]["status"], "not_observed")
 
     def test_effects_follow_the_aura_and_never_the_next_occupant(self):
         stun = {"flags": 16, "spell_id": 853, "caster_guid": "4", "effect_mask": 3,

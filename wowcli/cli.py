@@ -346,6 +346,8 @@ OPCODE_NAMES = {
     targeting.BREAK_TARGET: "SMSG_BREAK_TARGET", targeting.CLEAR_TARGET: "SMSG_CLEAR_TARGET",
     runes.CONVERT: "SMSG_CONVERT_RUNE", runes.RESYNC: "SMSG_RESYNC_RUNES",
     combo_points.PLAYER: "SMSG_UPDATE_COMBO_POINTS", combo_points.MOVER: "SMSG_PET_UPDATE_COMBO_POINTS",
+    control.ACTIVE_MOVER: "SMSG_MOVE_SET_ACTIVE_MOVER",
+    control.CLIENT_CONTROL: "SMSG_CLIENT_CONTROL_UPDATE",
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
     titles.EARNED: "SMSG_TITLE_EARNED", titles.LOST: "SMSG_TITLE_LOST",
@@ -6599,7 +6601,7 @@ SMSG_QUESTUPDATE_FAILED = 0x07DD
 SMSG_QUESTUPDATE_FAILEDTIMER = 0x06FF
 SMSG_QUESTLOG_FULL = 0x07FD
 SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA = 0x1A2A
-SMSG_CLIENT_CONTROL_UPDATE = 0x1043
+SMSG_CLIENT_CONTROL_UPDATE = control.CLIENT_CONTROL
 CMSG_QUESTGIVER_HELLO = 0x02DB
 CMSG_QUESTGIVER_QUERY_QUEST = 0x12F0
 CMSG_QUESTGIVER_REQUEST_REWARD = 0x0378
@@ -7691,14 +7693,7 @@ class PlayState:
         elif op == SMSG_ON_CANCEL_EXPECTED_RIDE_VEHICLE_AURA:
             self._set_vehicle(True, "ride-aura")
         elif op == SMSG_CLIENT_CONTROL_UPDATE and body:
-            r = MvReader(body)
-            g = MvGuid()
-            g.masks(r, (2, 7))
-            allow = r.bit()
-            g.masks(r, (0, 3, 6, 5, 1, 4))
-            r.flush()
-            g.seqs(r, (1, 5, 7, 4, 2, 6, 3, 0))
-            gv = g.value()
+            gv, allow = control.decode_control(ByteReader(body))
             log("[VEHICLE] client control guid=%d allowMove=%d" % (gv, allow))
             if allow and gv and gv != w.char_guid:
                 if self.vehicle_guid != gv:
@@ -7717,6 +7712,7 @@ class PlayState:
                 self.vehicle_control_guid = None
                 if w.move_guid == gv:
                     w.move_guid = None
+            self.control.movement.update(w, gv, allow)
         elif op == SMSG_TRIGGER_CINEMATIC:
             cid = struct.unpack_from("<I", body, 0)[0] if len(body) >= 4 else 0
             w.send_packet(CMSG_NEXT_CINEMATIC_CAMERA, b"")

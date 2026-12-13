@@ -69,6 +69,44 @@ for up to 8 seconds and expired without a removal notice. Pummel (6552)
 interrupted Fireball (133) and reported a base duration of 4000 ms.
 The caster also received `INTERRUPTED` (43).
 
+## Wait for movement control
+
+```text
+control-state limit=0
+control-state wait-mover=12
+vehicle-state
+```
+
+Read `movement` to see which unit the realm has assigned to this client.
+The top-level `control_state.status` still describes loss-of-control auras.
+A root, a passenger seat and a fear effect can affect movement differently.
+Check the auras and the [vehicle seat](../vehicles.md) before moving.
+
+| `movement.status` | What the client observed |
+| --- | --- |
+| `not_observed` | No movement assignment or control message yet. |
+| `pending` | A grant arrived. The active mover has yet to follow. |
+| `active` | The assigned `active_guid` matches the local `client_guid`. |
+| `revoked` | The realm withdrew control of `guid`. |
+| `mismatch` | The active mover differs from the GUID used for movement. |
+
+`allow_move` is the explicit permission for this unit. It can be null at
+login, where the realm can assign the player directly. Changes produce
+`movement_control` events. The client ignores duplicate assignments.
+
+`wait-mover` waits for the original local mover to be active. Check
+`wait_mover` for `active`, `timed_out` or `mover_changed`. If a seat
+change switched the local mover, read `vehicle-state` before continuing.
+Waiting sends no movement requests.
+
+On an isolated realm both characters received an active mover at login.
+In a duel, Fear (5782) applied aura 118699 and revoked the target's
+control. A 0.35-second wait timed out. A second wait returned `active`
+after the realm restored control and the aura disappeared. Two players
+then exchanged the driver seat of Demolisher 34775. The driver received
+the vehicle GUID and the passenger retained the character GUID. Both
+characters regained their own mover on dismount.
+
 ## Confirm a dispel or spell steal
 
 ```text

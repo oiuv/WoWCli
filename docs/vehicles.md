@@ -7,6 +7,12 @@ observed seat number and whether the realm granted movement control.
 the vehicle seat or vehicle action bar is still to arrive. `controlling`
 covers a controlled unit whose vehicle status is unconfirmed.
 
+Use [movement control](gameplay/auras.md#wait-for-movement-control)
+to check the assigned mover after changing seats. In `vehicle-state`,
+compare `movement.active_guid` with `vehicle_guid` and check `can_drive`.
+A passenger can have an active character GUID without permission to
+drive the vehicle.
+
 The `actions` list contains the numbered buttons sent for the vehicle or
 controlled unit. A matching action bar is indicated by `action_bar_received`.
 Names come from the extracted client spell table when available.

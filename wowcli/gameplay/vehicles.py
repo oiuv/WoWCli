@@ -75,6 +75,7 @@ def state(world, unit_start):
     play = world.play
     unit = play.objs.get(play.vehicle_guid) if play.vehicle and play.vehicle_guid else None
     view["vitals"] = control_bar.unit_vitals(unit, unit_start)
+    view["movement"] = play.control.movement.snapshot(world)
     return view
 
 
