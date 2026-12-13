@@ -27,6 +27,31 @@ The source point may be far from the player. Use the character's actual
 position for navigation. The client reports the force without simulating
 drift.
 
+## Check movement effects
+
+```text
+movement-effects
+movement-effects limit=0
+state
+```
+
+Read `water_walking`, `slow_fall` and `hover` from the current character's
+movement flags in `movement_effects`. A null value means the client has no
+observation yet. `rooted` reports whether the current mover is rooted.
+The `state` result includes the same three personal flags under
+`movement_effects`. Use `auras` to identify the spell or check its duration.
+
+The client acknowledges effect changes and carries personal flags on
+movement and turns. `recent` shows the last 10 `movement_effect` changes on
+this map, or use `limit=0` through `limit=50`. These flags do not select a
+route, calculate a safe landing or authorize flight.
+
+On an isolated realm, casting Levitate (1706) enabled all three flags.
+A second player saw the caster move four yards backwards while they
+were active. `aura-cancel 111758` cleared all three. Use the active
+aura ID, which differs from the cast ID here. Casting Water Walking
+(546) alone set just `water_walking`. Cancelling it cleared that flag.
+
 ## Step without turning
 
 Use `step left|right|back|forward YARDS [preview=1]` for a short move

@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
-from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_force, npc_approach
+from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
@@ -334,6 +334,9 @@ OPCODE_NAMES = {
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    0x1F9A: "SMSG_MOVE_WATER_WALK", 0x086A: "SMSG_MOVE_LAND_WALK",
+    0x0C60: "SMSG_MOVE_FEATHER_FALL", 0x08E0: "SMSG_MOVE_NORMAL_FALL",
+    0x1802: "SMSG_MOVE_SET_HOVER", 0x02D3: "SMSG_MOVE_UNSET_HOVER",
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
@@ -1461,6 +1464,8 @@ class WorldClient:
             self.play.apply_run_back_speeds()
         if self.play.pending_swim_speeds:
             self.play.apply_swim_speeds()
+        if self.play.movement_effects.pending:
+            self.play.movement_effects.acknowledge(self)
         if self.play.flight.pending:
             self.play.flight.acknowledge(self)
         if op == combat_state.AURA_UPDATE:
@@ -3074,10 +3079,10 @@ class WorldClient:
         self.pos = position
         self.flight_packet(MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT, flags=self.play.flight.flags | flags)
 
-    def _movement_flight_flags(self):
+    def _movement_mode_flags(self):
         if self.move_guid is not None:
             return self.play.vehicle_flight.flags(self)
-        return self.play.flight.flags
+        return self.play.flight.flags | self.play.movement_effects.flags
 
     def move_forward(self, position, orientation, *, start=False, pitch=None):
         self.move_direction("forward", position, orientation, start=start, pitch=pitch)
@@ -3096,7 +3101,7 @@ class WorldClient:
             opcode, fields = MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT
         self.send_packet(opcode, build_movement_body(
             fields, self._mguid(), *position, orientation,
-            movement_flags=flag | self.play.extra_move_flags | self._movement_flight_flags(),
+            movement_flags=flag | self.play.extra_move_flags | self._movement_mode_flags(),
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
     def move_fall(self, position, orientation, elapsed_ms, speed, *,
@@ -3110,6 +3115,8 @@ class WorldClient:
             opcode, fields = MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT
         flags = MOVEMENTFLAG_FORWARD if speed and forced_direction is None else 0
         flags |= self.play.extra_move_flags & death_recovery.WATER_WALKING
+        if self.move_guid is None:
+            flags |= self.play.movement_effects.flags
         if not landed:
             flags |= 0x800  # MOVEMENTFLAG_FALLING
             if slow:
@@ -3125,7 +3132,7 @@ class WorldClient:
     def move_stop(self, *, strafe=False):
         x, y, z = self.pos
         persistent = swimming.SWIMMING | death_recovery.WATER_WALKING | movement_speed.WALKING
-        flags = self._movement_flight_flags() | (self.play.extra_move_flags & persistent)
+        flags = self._movement_mode_flags() | (self.play.extra_move_flags & persistent)
         opcode, fields = MSG_MOVE_STOP, MSE_STOP
         if strafe:
             opcode, fields = step_packets.STOP_STRAFE, step_packets.STOP_STRAFE_FIELDS
@@ -3141,7 +3148,7 @@ class WorldClient:
         self.orientation = orientation % (2 * math.pi)
         x, y, z = self.pos
         body = build_movement_body(MSE_SET_FACING, self._mguid(), x, y, z, self.orientation,
-                                    movement_flags=self._movement_flight_flags(), timestamp_ms=self._move_ts(),
+                                    movement_flags=self._movement_mode_flags(), timestamp_ms=self._move_ts(),
                                     transport=self._transport_tuple())
         self.send_packet(MSG_MOVE_SET_FACING, body)
         log("sent MSG_MOVE_SET_FACING o=%.2f" % self.orientation)
@@ -3900,6 +3907,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "jump":
         session.emit_data(w, "jump_result", jumping.execute(w, rest, nav_module()))
         return
+    if verb == "movement-effects":
+        w.play.movement_effects.execute(w, rest)
+        return
     if verb == "movement-force":
         session.emit_data(w, "movement_force", w.play.movement_force.query(w, rest))
         return
@@ -3918,6 +3928,7 @@ def run_verb(w, args_cli, line, *, strict=False):
             "money_copper": w.play.money_copper(),
             **posture.describe(w.play.posture.current(w)),
             "rooted": w.play.rooted, "in_combat": w.play.in_combat(),
+            "movement_effects": w.play.movement_effects.snapshot(),
             "movement_force": w.play.movement_force.active, "orientation": w.orientation,
             "walk_speed_yards_per_second": round(w.play.walk_speed(), 4),
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
@@ -6868,6 +6879,7 @@ class PlayState:
         self.vehicle_why = None
         self.last_vehicle_status = None
         self.rooted = False
+        self.movement_effects = movement_effects.MovementEffects()
         self.flight = flying_mount.Flight()
         self.vehicle_flight = vehicle_flight.VehicleFlight()
         self.pos_corrected = 0          # bumps on every server-side change of this client's position
@@ -6964,7 +6976,8 @@ class PlayState:
             player.speeds[mode] = speed
             body = build_movement_body(
                 fields, world.char_guid, *world.pos, world.orientation,
-                movement_flags=self.extra_move_flags | self.flight.flags, timestamp_ms=world._move_ts(),
+                movement_flags=self.extra_move_flags | self.flight.flags | self.movement_effects.flags,
+                timestamp_ms=world._move_ts(),
                 transport=world._transport_tuple(), count=counter, extra_float=speed,
             )
             world.send_packet(opcode, body)
@@ -7304,6 +7317,8 @@ class PlayState:
             self._update_object(body)
         elif op == SMSG_COMPRESSED_UPDATE_OBJECT:
             self._update_object(zlib.decompress(body[4:]))
+        elif op in movement_effects.UPDATES:
+            self.movement_effects.receive(w, op, ByteReader(body))
         elif op in movement_force.UPDATES:
             self.movement_force.receive(w, op, ByteReader(body))
         elif op == knockback.START:
@@ -7401,6 +7416,7 @@ class PlayState:
             self.cast_control.reset()
             self.melee.reset()
             self.movement_force = movement_force.MovementForce()
+            self.movement_effects = movement_effects.MovementEffects()
             self.auto_repeat.latest.clear()
             self.threat.tables.clear()
             self.vehicle_flight.reset()
@@ -7811,6 +7827,7 @@ class PlayState:
                     self.own_spline = None
                     self._set_vehicle(True, "create-seat")
                     self._observe_vehicle()
+                self.movement_effects.observe_self(mv)
                 self.flight.observe_self(mv)
                 if self.pending_worldport is not None and self.pending_worldport == self.w.map_id:
                     self.cross_map_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "cross_map"}
