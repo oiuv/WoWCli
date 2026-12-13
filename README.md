@@ -147,7 +147,7 @@ entry. Use `creature-info ENTRY` in a live session to resolve the localized crea
 
 ## Requirements
 
-- Python 3.8 or newer.
+- Python 3.10 or newer. Check the interpreter with `python --version`. On Windows, `py -0p` lists the installed interpreters.
 - A running 5.4.8 authserver and worldserver such as [LoA-Pandaria-Playerbots](https://github.com/oiuv/LoA-Pandaria-Playerbots).
 - A game account with at least one character (or use `--cmd create` to make one).
 - For the GM verbs (see below): SOAP enabled in `worldserver.conf` (`SOAP.Enabled = 1`,

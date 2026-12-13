@@ -39,7 +39,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 ## Verification
 
-Run the relevant commands from the project root. For navigation changes on Windows, build the native helper before running the validator.
+Run the relevant commands from the project root. Keep client code and tests compatible with the documented Python 3.10 minimum. For navigation changes on Windows, build the native helper before running the validator.
 
 ```powershell
 python -B -m unittest discover -s tests

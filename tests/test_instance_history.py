@@ -28,7 +28,8 @@ class InstanceHistoryTests(unittest.TestCase):
 
     def _journal(self, host="localhost", realm=1):
         journal = InstanceJournal(self.path, host, 3724, 8085, realm)
-        return self.enterContext(closing(journal))
+        self.addCleanup(journal.close)
+        return journal
 
     def test_reopen_and_filter_an_observed_visit(self):
         journal = self._journal("LOCALHOST")
