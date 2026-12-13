@@ -117,7 +117,7 @@ class SpellOverrideTests(unittest.TestCase):
         r = self.casts.run(self.world, 688, None, 1, check_cooldown=True)
         self.assertEqual((r["status"], r["spell_id"], r["requested_spell_id"], r["override_source"]),
                          ("cooldown", 112866, 688, "class"))
-        check.assert_called_once_with(7, spell_id=112866)
+        check.assert_called_once_with(7, spell_id=112866, catalog=self.world.client_catalog)
         self.world.cast.assert_not_called()
 
     def test_confirm_rejection_or_original_id(self):

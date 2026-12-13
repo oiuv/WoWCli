@@ -4471,7 +4471,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         ids = {key + "_id": int(value) for key, value in options.items()}
         if any(value <= 0 for value in ids.values()):
             raise ValueError("cooldown filter IDs must be positive")
-        session.emit_data(w, "cooldowns", w.play.combat.cooldown_snapshot(w.char_guid, **ids))
+        snapshot = w.play.combat.cooldown_snapshot(w.char_guid, catalog=w.client_catalog, **ids)
+        session.emit_data(w, "cooldowns", snapshot)
         return
     if verb in totems.COMMANDS:
         w.play.totems.execute(w, packed_guid, verb, rest)

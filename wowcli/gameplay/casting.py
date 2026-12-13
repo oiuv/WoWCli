@@ -375,7 +375,8 @@ class CastConfirmation:
         override = spell_override(world, spell)
         if check_cooldown:
             effective = override["spell_id"] if override else spell
-            cooldown = world.play.combat.blocking_cooldown(world.char_guid, spell_id=effective)
+            cooldown = world.play.combat.blocking_cooldown(
+                world.char_guid, spell_id=effective, catalog=getattr(world, "client_catalog", None))
             if cooldown is not None:
                 ids = dict(override, requested_spell_id=spell) if override else {"spell_id": spell}
                 return dict(ids, status="cooldown", cast_sequence=None, cooldown=cooldown)

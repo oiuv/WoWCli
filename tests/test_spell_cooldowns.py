@@ -25,6 +25,49 @@ class SpellCooldownTests(unittest.TestCase):
     def receive(self, opcode, data):
         self.state.handle(opcode, cli.ByteReader(data), lambda g: g == 2)
 
+    def test_shared_cooldown_uses_only_the_other_spells_category_timer(self):
+        self.catalog.spell_cooldown_category.return_value = 1261
+        self.state.history[2] = {469: combat_state.Cooldown(0, 1261, 180, 160),
+                                 100: combat_state.Cooldown(0, 108, 190, 175)}
+        self.clock.return_value = 104
+        query = {"spell_id": 6673, "catalog": self.catalog}
+        row = self.state.blocking_cooldown(2, **query)
+        self.assertEqual((row["spell_id"], row["shared_from_spell_id"], row["category"]), (6673, 469, 1261))
+        self.assertEqual((row["spell_remaining_ms"], row["remaining_ms"]), (0, 56000))
+        self.assertEqual(len(self.state.cooldown_snapshot(2)["observed"]), 2)
+        self.assertIsNone(self.state.blocking_cooldown(3, **query))
+        self.assertIsNone(self.state.blocking_cooldown(2, item_id=6948, **query))
+        self.catalog.spell_cooldown_category.side_effect = FileNotFoundError
+        self.assertIsNone(self.state.blocking_cooldown(2, **query))
+        self.catalog.spell_cooldown_category.side_effect = None
+        self.clock.return_value = 160
+        self.assertIsNone(self.state.blocking_cooldown(2, **query))
+        self.assertEqual(self.state.blocking_cooldown(2, spell_id=469)["remaining_ms"], 20000)
+
+    def test_shared_estimates_allow_confirm_but_observed_category_hold_blocks(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            w = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        w.emit, w.cast, w.char_guid = Mock(), Mock(), 2
+        w.play.combat, w.client_catalog = self.state, self.catalog
+        w.play._wait = Mock()
+        self.catalog.spell_cooldown_category.return_value = 1261
+        self.state.spell_estimates[2] = {469: combat_state.Cooldown(0, 1261, 100, 160)}
+        cli.run_verb(w, None, "cooldowns spell=6673", strict=True)
+        report = json.loads(w.emit.call_args.kwargs["data"])
+        self.assertFalse(report["observed"])
+        self.assertEqual(report["estimated_spells"][0]["shared_from_spell_id"], 469)
+        casts = casting.CastConfirmation()
+        result = casts.run(w, 6673, None, .01, check_cooldown=True)
+        self.assertEqual(result["status"], "timed_out")
+        w.cast.assert_called_once()
+        self.state.history[2] = {469: combat_state.Cooldown(0, 1261, 0, 0, True)}
+        result = casts.run(w, 6673, None, .01, check_cooldown=True)
+        self.assertEqual(result["status"], "cooldown")
+        self.assertIsNone(result["cast_sequence"])
+        self.assertTrue(result["cooldown"]["on_hold"])
+        self.assertEqual(result["cooldown"]["shared_from_spell_id"], 469)
+        w.cast.assert_called_once()
+
     def test_cast_release_produces_a_separate_nonblocking_estimate(self):
         with patch("wowcli.cli.socket.create_connection"):
             w = cli.WorldClient("localhost", 8085, b"test" * 10, "test")

@@ -1542,6 +1542,26 @@ separately. A talent, aura or encounter rule can change the true duration.
 An estimate alone never blocks a request. Explicit timer updates, clears
 and login history take priority.
 
+With the extracted tables, `cooldowns spell=ID` also checks timers started
+by other spells in the same category. `spell_id` stays set to the requested
+spell. `shared_from_spell_id` identifies the spell that started the timer.
+Only the category duration carries over. An unfiltered query still lists
+the original timer once. A skill with no category data keeps its direct
+timer checks.
+
+```text
+cast-confirm 469
+cooldowns spell=6673
+cast-confirm 6673
+```
+
+On an isolated realm, Commanding Shout (469) put Battle Shout (6673)
+on shared cooldown 1261. Before relogging, the query showed an estimate
+of 58 seconds and the realm rejected Battle Shout with `NOT_READY`.
+After relogging, the realm reported about 31 seconds remaining.
+`cast-confirm` returned `cooldown` with a null `cast_sequence`.
+Battle Shout executed once the category timer expired.
+
 On an isolated 18414 realm, Pummel's estimated category timer counted
 down from a 15-second base and expired. Divine Shield (642) first showed
 a 300-second individual estimate. After relogging the server supplied

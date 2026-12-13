@@ -336,7 +336,7 @@ class CombatState:
                 for key, value in sorted(self.category_modifiers.items()) if category_id in (None, key)]
         return dict(result, status="received", modifiers=rows)
 
-    def cooldown_snapshot(self, guid, *, item_id=None, spell_id=None):
+    def cooldown_snapshot(self, guid, *, item_id=None, spell_id=None, catalog=None):
         now = time.monotonic()
         history = dict(self.history.get(guid, {}))
         for spell, end in self.cooldowns.get(guid, {}).items():
@@ -344,13 +344,23 @@ class CombatState:
                 row = history.get(spell, Cooldown(0, 0, end, 0))
                 history[spell] = row._replace(spell_end=end, on_hold=False)
 
+        # SpellHistory::IsReady checks the requested spell and its category separately.
+        shared_category = None
+        if spell_id is not None and item_id is None and catalog is not None:
+            try:
+                shared_category = catalog.spell_cooldown_category(spell_id)
+            except (OSError, ValueError, struct.error):
+                pass
+
         def rows(entries):
             active = []
             for spell, row in sorted(entries.items()):
-                if ((item_id is not None and row.item_id != item_id)
-                        or (spell_id is not None and spell != spell_id)):
+                if item_id is not None and row.item_id != item_id:
                     continue
-                direct = max(0, int((row.spell_end - now) * 1000))
+                shared = spell_id is not None and spell != spell_id
+                if shared and (not shared_category or row.category != shared_category):
+                    continue
+                direct = 0 if shared else max(0, int((row.spell_end - now) * 1000))
                 category = max(0, int((row.category_end - now) * 1000))
                 if row.on_hold or direct or category:
                     active.append({"spell_id": spell, "item_id": row.item_id or None,
@@ -358,6 +368,8 @@ class CombatState:
                                    "remaining_ms": None if row.on_hold else max(direct, category),
                                    "spell_remaining_ms": None if row.on_hold else direct,
                                    "category_remaining_ms": None if row.on_hold else category})
+                    if shared:
+                        active[-1].update(spell_id=spell_id, shared_from_spell_id=spell)
                     if row.equipped_guid:
                         active[-1].update(source="equip", item_guid=str(row.equipped_guid))
             return active
@@ -369,7 +381,7 @@ class CombatState:
     def blocking_cooldown(self, guid, **filters):
         observed = self.cooldown_snapshot(guid, **filters)["observed"]
         return max((row for row in observed if row["on_hold"] or row["remaining_ms"]),
-                   key=lambda row: row["remaining_ms"] or 0, default=None)
+                   key=lambda row: (row["on_hold"], row["remaining_ms"] or 0), default=None)
 
     def observe_cast_start(self, guid, cast, catalog):
         if not cast["cast_sequence"] or cast["flags"] & 1:  # CAST_FLAG_PENDING
