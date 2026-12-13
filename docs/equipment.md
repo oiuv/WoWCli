@@ -216,7 +216,7 @@ guarded run made no further changes.
 Sales are opt-in, including for clients configured with a world database.
 For example, `gear-up junk-below=4` checks free space **after** equipping.
 With fewer than four slots free, it looks for a vendor within 60 yards,
-[sells eligible grey items](npc-services.md#selling-whole-stacks) and tries
+[sells eligible grey items](gameplay/merchants.md#selling-whole-stacks) and tries
 to return. The `cleanup` field reports that separate result. A preview
 never walks, equips or sells. Use `sell VENDOR junk preview=1` to review
 the current sale candidates separately.

@@ -302,7 +302,7 @@ COMMAND_HELP = {
 _TOPIC_GUIDES = {
     "Session": "README.md", "Quests": "quest-discovery", "Character": "combat-state",
     "Navigation": "travel", "Food and drink": "bags", "Posture": "combat-state",
-    "Emotes": "contacts", "NPC conversations": "gossip", "Merchants": "npc-services",
+    "Emotes": "contacts", "NPC conversations": "gossip", "Merchants": "gameplay/merchants",
     "Gathering": "professions", "Guild": "contacts", "Channels": "contacts",
     "Social": "contacts", "Combat pets": "hunter-pets", "Battle pets": "battle-pet-journal",
 }
@@ -320,7 +320,8 @@ _COMMAND_GUIDES = {
     "achievements": ("achievement", "title"),
     "currencies": ("currencies", "currency-flag", "vendor-exchange"),
     "npc-services": ("npc-services", "trainer-", "taxi-", "home-location", "bind-home",
-                     "hearthstone", "mount", "dismount", "fly-"),
+                     "hearthstone"),
+    "travel/mounts": ("mount", "dismount", "fly-"),
     "black-market": ("black-market-",),
     "gameplay/item-sets": ("set-bonuses",),
     "item-sockets": ("item-sockets", "socket-"),

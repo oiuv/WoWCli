@@ -2,7 +2,7 @@
 
 Use `fly-route` at an inn or under a roof. If the ceiling blocks a
 vertical takeoff, the preview can include a walk to a nearby clearing.
-Start with [riding skills and mount spells](../npc-services.md#mounts-and-riding).
+Start with [riding skills and mount spells](mounts.md#mounts-and-riding).
 The realm decides whether you can summon the mount and fly in this zone.
 
 ## Try it from a city inn
@@ -45,7 +45,7 @@ flight permission and recalculates the flight from the actual starting
 position. A transfer during the walk stops the original trip. If a
 summon fails, read `mount_result` and check your current position before
 trying again. For a successful flight, verify `status=landed` and
-`airborne=false`. See also [cross-map flights](../npc-services.md#flying-mounts)
+`airborne=false`. See also [cross-map flights](mounts.md#flying-mounts)
 and the [balcony at Acherus](acherus.md).
 
 ## Live check

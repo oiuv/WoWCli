@@ -49,7 +49,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Wait for travel](travel.md#face-a-direction-or-wait-for-travel)
 - [Breath and fatigue](travel/environment.md) · [Weather](travel/environment.md#weather) · [Environmental damage](travel/environment.md#check-environmental-damage)
 - [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement) · [Check movement forces](travel/movement-forces.md) · [Knockbacks](travel/movement-forces.md#instant-knockbacks) · [Jump on foot](travel/movement-forces.md#jump-on-foot) · [Strafe or back up](travel/movement-forces.md#step-without-turning)
-- [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Fly from an inn](travel/indoor-takeoff.md) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
+- [Ride a mount](travel/mounts.md#mounts-and-riding) · [Fly a mount](travel/mounts.md#flying-mounts) · [Fly from an inn](travel/indoor-takeoff.md) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
 - [Death Gate](travel/death-gate.md) · [Capital portals for death knights](travel/death-gate.md#deliver-a-letter-to-a-capital) · [Acherus floor transfers](travel.md#acherus-floor-transfers) · [Fly back to the roof](travel/acherus.md)
 - [World portals and dialogue routes](travel/world-portals.md) · [Ships, elevators and quest transport](travel/transport-quests.md)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)
@@ -75,7 +75,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 ## Economy
 
-- [Currencies](currencies.md) · [Merchants](npc-services.md#merchants) · [Player trading](trade.md) · [Mail](mail.md) · [Mailbox NPCs](mail.md#use-a-mailbox-npc)
+- [Currencies](currencies.md) · [Merchants](gameplay/merchants.md#merchants) · [Player trading](trade.md) · [Mail](mail.md) · [Mailbox NPCs](mail.md#use-a-mailbox-npc)
 - [Auction house](auction-house.md) · [Browse by cursor](auction-house.md#browse-by-server-cursor) · [Black market](black-market.md)
 
 ## Social and guilds

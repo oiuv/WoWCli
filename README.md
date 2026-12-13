@@ -410,8 +410,8 @@ verb in `wowcli/cli.py`.
 | Map coordinates | `location`, `map-zones [NAME_OR_ID]`, `map-point ZONE_ID X,Y [map=ID]`. [Find a zone and translate a pin](docs/travel/locations.md) |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `taxi`, `areatrigger ID` |
 | Flight masters | `taxi-status NPC_ENTRY`, `taxi-learn NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
-| Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/npc-services.md#mounts-and-riding) |
-| Flying mounts | `fly-state`, `fly-takeoff [HEIGHT]`, `fly-to X,Y,Z`, `fly-land`, `fly-route [MAP_ID] X,Y`, `fly-travel [MAP_ID] X,Y`. [Flight controls](docs/npc-services.md#flying-mounts) · [Acherus roof](docs/travel/acherus.md) |
+| Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/travel/mounts.md#mounts-and-riding) |
+| Flying mounts | `fly-state`, `fly-takeoff [HEIGHT]`, `fly-to X,Y,Z`, `fly-land`, `fly-route [MAP_ID] X,Y`, `fly-travel [MAP_ID] X,Y`. [Flight controls](docs/travel/mounts.md#flying-mounts) · [Acherus roof](docs/travel/acherus.md) |
 | Death knight | [`death-gate [timeout=SECONDS]`](docs/travel/death-gate.md) opens and uses your own gate to visit Acherus or return. |
 | Hearthstone | `hearthstone [timeout=SECONDS]`, `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
@@ -549,7 +549,7 @@ its last position, so a later verb for the same entry walks back there.
 | `vehicle-fly X,Y,Z [timeout=SECONDS]` | Flies a collision-checked straight segment using the observed vehicle speed. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |
-| `sell VENDOR junk` / `sell VENDOR items=a,b` / `sell VENDOR all` | [Sell whole stacks](docs/npc-services.md#selling-whole-stacks). Use `preview=1` to check the items and price first, and `except=a,b` to keep selected entries. Only `junk` checks active quest requirements. |
+| `sell VENDOR junk` / `sell VENDOR items=a,b` / `sell VENDOR all` | [Sell whole stacks](docs/gameplay/merchants.md#selling-whole-stacks). Use `preview=1` to check the items and price first, and `except=a,b` to keep selected entries. Only `junk` checks active quest requirements. |
 | `destroy ITEM_ENTRY [count=N] [guid=ITEM_GUID] [preview=1]` | [Preview or permanently destroy carried items](docs/bags.md#destroy-carried-items). The count is a total across stacks. Omitting it destroys all matching copies. |
 | `spirit-healer [ENTRY]` | As a ghost (it releases first if needed), walk to the spirit healer (default 6491), talk to it and accept the resurrection (`CMSG_SPIRIT_HEALER_ACTIVATE`). |
 | `cast-on SPELL ENTRY [range=R] [min=M] [go=1]` | Walk into range (default 20 yd) of the nearest ENTRY, face it, target it and cast SPELL. After a line-of-sight or range failure it moves closer (never nearer than `min=`) and tries again, up to 4 times; then STUCK. |
@@ -588,11 +588,11 @@ its last position, so a later verb for the same entry walks back there.
 | `enchant-scroll SCROLL_GUID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a carried enhancement. [Equipment enchantments](docs/enchantments.md) |
 | `enchant-vellum SPELL_ID VELLUM_GUID` | Craft an enchantment scroll from a learned recipe. [Equipment enchantments](docs/enchantments.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
-| `vendor-list [VENDOR]` | Read the selected [shop page](docs/npc-services.md#merchants) or open a vendor’s default list. |
-| `buy VENDOR ITEM [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/npc-services.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
-| `vendor-refund ITEM_GUID [confirm=1]` | Preview the refund window and original cost, then [return the purchase](docs/npc-services.md#return-an-extended-cost-purchase) and check the refund. |
+| `vendor-list [VENDOR]` | Read the selected [shop page](docs/gameplay/merchants.md#merchants) or open a vendor’s default list. |
+| `buy VENDOR ITEM [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/gameplay/merchants.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
+| `vendor-refund ITEM_GUID [confirm=1]` | Preview the refund window and original cost, then [return the purchase](docs/gameplay/merchants.md#return-an-extended-cost-purchase) and check the refund. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
-| `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/npc-services.md#merchants) |
+| `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/gameplay/merchants.md#merchants) |
 | `react SECONDS map=KEY:SPELL,... [until=COND]` | Watch incoming chat (whispers, emotes, raid-boss whispers) and cast the mapped spell (self or vehicle bar) when a new line contains KEY (`_` = space). For prompts such as "Use your Blastcrackers!". |
 | `abandon QUEST_ID [timeout=SECONDS]` | Abandon an active quest. `quest_abandon_result` reports the realm-confirmed result. |
 | `pet-passive`, `pet-defensive`, `pet-assist` | The pet bar reaction buttons (`CMSG_PET_ACTION`, ACT_REACTION). |

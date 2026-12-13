@@ -7,7 +7,7 @@
 | Get your bearings | [Location](travel/locations.md) · [Facing](#face-a-direction-or-wait-for-travel) · [Coordinate conversion](travel/locations.md#convert-a-guides-coordinates) |
 | Move on foot | [Walk](#walk-to-coordinates) · [Strafe or back up](travel/movement-forces.md#step-without-turning) · [Jump](travel/movement-forces.md#jump-on-foot) · [Swim](#open-water-movement) · [Walk on water](#walk-on-water) |
 | Change zones | [Local portal](#walk-through-a-local-portal) · [NPC dialogue](#dialogue-teleports) · [Capital cities](travel/world-portals.md#capitals-and-pandaria) · [Return home](npc-services.md#hearthstone) |
-| Fly or board | [Flying mount](npc-services.md#flying-mounts) · [Start indoors](travel/indoor-takeoff.md) · [Flight master](npc-services.md#flight-masters) · [Ships and zeppelins](#taking-a-scheduled-transport) · [Tram](travel/transport-quests.md#deeprun-tram) |
+| Fly or board | [Flying mount](travel/mounts.md#flying-mounts) · [Start indoors](travel/indoor-takeoff.md) · [Flight master](npc-services.md#flight-masters) · [Ships and zeppelins](#taking-a-scheduled-transport) · [Tram](travel/transport-quests.md#deeprun-tram) |
 | Reach a quest area | [Acherus](#acherus-floor-transfers) · [Wandering Isle](#leaving-the-wandering-isle) · [Gilneas](#gilneas-gunship) · [Deepholm](#the-maelstrom-to-deepholm) · [Isle of Thunder](#the-isle-of-thunder) |
 
 ## Prepare portal data
