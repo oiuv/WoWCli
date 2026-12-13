@@ -260,6 +260,21 @@ The default is page 1. For scripts, read `page`, `page_size`,
 past the end has no sections and keeps the totals. The category list
 from `help docs` is always shown in full.
 
+To read a section in place, append `show=N` with the result number
+on the current page. For example, try these two commands.
+
+```text
+help docs Dalaran well
+help docs Dalaran well show=1
+```
+
+The second command prints the directions and the complete command
+example. Use `help docs show=1` to read the first category of the index
+or `help docs cast page=2 show=3` for the third hit on page two.
+In JSON the chosen entry is the only item in `sections`. Its `markdown`
+runs from the original heading up to the next heading. Each query works
+independently, so scripts can request a section in one step.
+
 ## Interactive gameplay
 
 Start `python -m wowcli --cmd play --interactive` using the normal account settings.

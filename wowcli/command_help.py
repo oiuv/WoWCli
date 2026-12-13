@@ -7,7 +7,7 @@ from wowcli.gameplay import unit_references
 
 
 COMMAND_HELP = {
-    "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS [page=N]]", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
+    "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS [page=N]] [show=N]", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
                 "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",

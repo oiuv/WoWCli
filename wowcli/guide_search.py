@@ -67,22 +67,27 @@ def _excerpt(pattern, line):
 
 def _query(words):
     parts = words.split()
-    page = 1
-    for index, part in enumerate(parts):
-        if part.casefold().startswith("page="):
-            number = part[5:]
-            if index != len(parts) - 1 or not number.isdecimal() or int(number) < 1:
-                raise ValueError("use help docs WORDS page=N with a positive page number at the end")
-            page = int(number)
-            words = " ".join(parts[:-1]).strip('"').strip()
-            if not words:
-                raise ValueError("page=N requires a guide search, for example help docs cast page=2")
-    return words, page
+    options = {}
+    for part in parts:
+        key, sep, number = part.partition("=")
+        key = key.casefold()
+        if not sep or key not in ("page", "show"):
+            if options:
+                raise ValueError("put page=N and show=N after the guide search words")
+            continue
+        if key in options or not number.isdecimal() or int(number) < 1:
+            raise ValueError(f"use {key}=N once with a positive whole number")
+        options[key] = int(number)
+    if options:
+        words = " ".join(parts[:-len(options)]).strip('"').strip()
+    if "page" in options and not words:
+        raise ValueError("page=N requires a guide search, for example help docs cast page=2")
+    return words, options.get("page", 1), options.get("show")
 
 
 def search(words):
     """With no words, return the categories in docs/README.md."""
-    words, page = _query(words)
+    words, page, show = _query(words)
     docs = ROOT / "docs"
     index = docs / "README.md"
     paths = [index]
@@ -114,7 +119,7 @@ def search(words):
             row = {"title": title, "guide": guide, "anchor": anchor, "line": number}
             if rank >= 2:
                 row["excerpt"] = _excerpt(pattern, match)
-            results.append((rank, row))
+            results.append((rank, row, lines[number - 1], body))
 
     results.sort(key=lambda pair: pair[0])
     count = len(results)
@@ -124,6 +129,14 @@ def search(words):
         pagination = {"page": page, "page_size": LIMIT, "total_pages": pages,
                       "next_page": page + 1 if page < pages else None}
         results = results[(page - 1) * LIMIT:page * LIMIT]
-    selected = [row for _, row in results]
+    if show and results:
+        if show > len(results):
+            raise ValueError(f"choose show=N from 1 to {len(results)} on this page")
+        _, row, heading, body = results[show - 1]
+        row["markdown"] = "\n".join([heading, *body]).rstrip("\n")
+        pagination["show"] = show
+        selected = [row]
+    else:
+        selected = [row for _, row, _, _ in results]
     return {"sections": selected, "total_sections": count, **pagination,
             "guides": list(dict.fromkeys(row["guide"] for row in selected))}

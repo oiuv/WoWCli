@@ -48,6 +48,56 @@ class GuideSearchTests(unittest.TestCase):
         self.assertEqual(len(set(seen)), len(seen))
         self.assertNotIn("page", self.ask())
 
+    def test_show_one_guide_section_with_code_and_without_the_next_heading(self):
+        page = self.ask("Dalaran", "well")
+        self.assertNotIn("markdown", page["sections"][0])
+        result = self.ask('"Dalaran', 'well"', "show=1")
+        section, = result["sections"]
+        markdown = section.pop("markdown")
+        self.assertEqual(section, page["sections"][0])
+        self.assertEqual(result["total_sections"], page["total_sections"])
+        self.assertTrue(markdown.startswith("## Dalaran well\n"))
+        self.assertIn("```text\ntravel-route 571 5794,562,629.3", markdown)
+        self.assertNotIn("\n## ", markdown)
+        self.assertEqual(result["show"], 1)
+
+    def test_show_number_is_relative_to_page_and_works_in_the_index(self):
+        second = self.ask("cast", "page=2")
+        picked = self.ask("cast", "page=2", "show=3")
+        alternate = self.ask("cast", "SHOW=3", "page=2")
+        self.assertEqual(alternate["query"], "docs cast SHOW=3 page=2")
+        self.assertEqual(picked["sections"], alternate["sections"])
+        item, = picked["sections"]
+        self.assertIn(item["title"], item.pop("markdown").splitlines()[0])
+        self.assertEqual(item, second["sections"][2])
+        self.assertEqual(picked["guides"], [item["guide"]])
+        categories = self.ask()["sections"]
+        num = next(i for i, row in enumerate(categories, 1) if row["anchor"] == "travel")
+        row, = self.ask(f"show={num}")["sections"]
+        self.assertIn("travel/locations.md", row["markdown"])
+        self.assertNotIn("## Gameplay", row["markdown"])
+
+    def test_show_validation_and_empty_search(self):
+        for args in (("show=0",), ("show=-1",), ("show=1.5",), ("show=2", "cast"),
+                     ("cast", "show=1", "show=2"), ("cast", "show=11"), ("show=999",)):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "show"):
+                self.ask(*args)
+        self.assertEqual(self.ask("cast", "page=99999", "show=1")["sections"], [])
+        self.assertEqual(self.ask("nosuchheading527312345", "show=1")["sections"], [])
+
+    def test_show_text_and_json_preserve_markdown_and_unicode(self):
+        args = ["docs", "运行示例", "show=1"]
+        expected = self.ask(*args[1:])
+        markdown = expected["sections"][0]["markdown"]
+        self.assertIn("plugin character-preview level", markdown)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(help_cli.run_help(args), 0)
+        self.assertIn(markdown, output.getvalue())
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(help_cli.run_help([*args, "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), expected)
+        self.assertEqual(len(output.getvalue().splitlines()), 1)
+
     def test_quoted_search_and_page_validation(self):
         row = self.ask('"Dalaran', 'well"', 'page=1')
         self.assertEqual(row["sections"], self.ask("Dalaran", "well")["sections"])
