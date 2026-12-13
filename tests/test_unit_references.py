@@ -42,6 +42,34 @@ class ReferenceTests(unittest.TestCase):
         self.run_command("cast 555")
         w.cast.assert_called_with(555, None)
 
+    def test_pet_target_tracks_pet_selection_independently(self):
+        w = self.world
+        self.select(self.pet, self.npc)
+        self.run_command("cast-confirm 123 @pettarget")
+        w.casts.execute.assert_called_once_with(w, ["123", str(self.npc)])
+        self.select(self.pet, w.char_guid)
+        self.run_command("cast 123 @pettarget")
+        w.cast.assert_called_once_with(123, w.char_guid)
+        self.select(self.pet, 0)
+        with self.assertRaisesRegex(ValueError, "@pettarget"):
+            self.run_command("attack @pettarget")
+        w.attack.assert_not_called()
+
+    def test_vehicle_requires_boarding_and_current_visibility(self):
+        w = self.world
+        w.play.vehicle_guid = self.npc
+        w.play.vehicle = False
+        with self.assertRaisesRegex(ValueError, "@vehicle"):
+            self.run_command("cast 123 @vehicle")
+        w.play.vehicle = True
+        w.play.vehicle_control_guid = None
+        self.run_command("cast 123 @vehicle")
+        w.cast.assert_called_once_with(123, self.npc)
+        w.play.objs.pop(self.npc)
+        with self.assertRaisesRegex(ValueError, "@vehicle"):
+            self.run_command("cast 123 @vehicle")
+        self.assertEqual(w.cast.call_count, 1)
+
     def test_gone_or_invalid_references_never_fall_back_to_an_untargeted_cast(self):
         self.world.play.objs.pop(self.npc)
         with patch.object(cli, "log"):
@@ -128,7 +156,7 @@ class ReferenceTests(unittest.TestCase):
         reply = command_help.lookup(["@target"])
         verbs = {row.split()[0] for rows in reply["commands"].values() for row in rows}
         self.assertEqual(verbs, set(unit_references.COMMANDS))
-        for ref in ("@pet", "@tank", "@healer", "@party1", "@party4"):
+        for ref in ("@pet", "@pettarget", "@vehicle", "@tank", "@healer", "@party1", "@party4"):
             self.assertIn(ref, command_help.lookup(["cast-confirm"])["target_references"])
             self.assertIn("follow-member", {line.split()[0] for lines in command_help.lookup([ref])["commands"].values()
                                             for line in lines})

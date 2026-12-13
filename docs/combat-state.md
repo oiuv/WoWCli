@@ -709,6 +709,19 @@ cast-confirm 19750 @target
 | `@tank`, `@healer` | The [only member assigned that role](group.md#target-a-party-slot-or-role), possibly yourself |
 | `@party1` through `@party4` | Your party in roster order, skipping yourself |
 | `@pet` | Your summoned pet |
+| `@pettarget` | The unit currently selected by your pet |
+| `@vehicle` | The visible vehicle you are riding, including as a passenger |
+
+Use `combat-log @pettarget type=damage` to check the fight your pet is
+in while keeping a different enemy selected. Use `auras @vehicle` or
+`combat-state @vehicle` on board. These references are resolved for
+each command, so a pet that stops attacking can lose its target. Keep
+the GUID if you want to inspect that unit's combat log later.
+
+In an isolated check, `@pettarget` followed a boar between two identical
+training dummies while `@target` stayed on the nearer one. Both occupants
+of a Demolisher resolved `@vehicle` to the same GUID. Each lost the
+reference on leaving their seat.
 
 Run `help @target` to list the commands that accept these references.
 Each command resolves its unit from current observations. If the unit

@@ -13,6 +13,8 @@ REFERENCES = {
     "@healer": "the only assigned healer in your active group",
     **{key: f"party member {key[-1]} in roster order, skipping yourself" for key in PARTY_SLOTS},
     "@pet": "your summoned pet",
+    "@pettarget": "the unit selected by your pet",
+    "@vehicle": "the vehicle you are riding",
 }
 # The value identifies the positional argument that accepts a unit GUID.
 COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state": 0, "face-target": 0, "combat-state": 0,
@@ -60,11 +62,14 @@ def _resolve(world, target_field, summon_field, key):
     if key in ("@focus", "@focustarget"):
         focus = visible(world.unit_focus_guid)
         return visible(focus.u64(target_field)).guid if key == "@focustarget" else focus.guid
+    if key == "@vehicle":
+        return visible(world.play.vehicle_guid if world.play.vehicle else None).guid
     me = visible(world.char_guid)
     if key == "@self":
         return me.guid
-    if key == "@pet":
-        return visible(me.u64(summon_field)).guid
+    if key in ("@pet", "@pettarget"):
+        pet = visible(me.u64(summon_field))
+        return visible(pet.u64(target_field)).guid if key == "@pettarget" else pet.guid
     target = visible(me.u64(target_field))
     if key == "@targettarget":
         return visible(target.u64(target_field)).guid
