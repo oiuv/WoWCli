@@ -1,8 +1,7 @@
 import json
 import struct
-from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.gameplay import npc_approach
@@ -10,7 +9,9 @@ from wowcli.gameplay import npc_approach
 
 class NpcApproachTests(unittest.TestCase):
     def setUp(self):
-        self.world = SimpleNamespace(char_guid=1, pos=(0., 0., 1.), map_id=1, on_transport=False, emit=Mock())
+        self.world = cli.WorldClient.__new__(cli.WorldClient)
+        vars(self.world).update(char_guid=1, pos=(0., 0., 1.), map_id=1, on_transport=False,
+                                emit=Mock(), move_stop=Mock(), _action_deadline=None)
         self.play = self.world.play = cli.PlayState(self.world)
         self.npc = self.create(7, 32972, (83., 0., 1.))
 
@@ -60,10 +61,46 @@ class NpcApproachTests(unittest.TestCase):
     def test_invalid_guid_range_and_wait_fail_before_approach(self):
         self.play.goto_object = Mock()
         for bad in ("guid=0", "guid=-3", "guid=1 guid=2", "guid=18446744073709551616",
-                    "range=nan", "wait=-1", "wait=inf"):
+                    "range=nan", "wait=-1", "wait=inf", "timeout=-1", "timeout=inf", "timeout=nan"):
             with self.subTest(option=bad), self.assertRaises(ValueError):
                 cli.run_verb(self.world, None, "goto-npc 32972 " + bad, strict=True)
         self.play.goto_object.assert_not_called()
+
+    def test_search_deadline_is_shared_and_restored_for_each_command(self):
+        world = self.world
+        world._action_deadline = 80
+        clock = [10.]
+
+        def advance(_):
+            clock[0] = 11.
+            world.check_action_budget()
+
+        world.pump = advance
+        self.play.walk_to = Mock()
+        self.play.use_gameobject = Mock()
+        for verb in ("goto-npc", "goto-go", "use-go"):
+            clock[0] = 10.
+            with self.subTest(command=verb), patch.object(cli.time, "monotonic", side_effect=lambda: clock[0]):
+                with self.assertRaises(cli.session.GameplayStopped) as caught:
+                    cli.run_verb(world, None, f"{verb} 32972 guid=9 wait=4 timeout=0.4", strict=True)
+                self.assertEqual(caught.exception.details["reason"], "timeout entry=32972 guid=9")
+                self.assertEqual(world._action_deadline, 80)
+        self.play.walk_to.assert_not_called()
+        self.play.use_gameobject.assert_not_called()
+        world.emit.assert_not_called()
+
+    def test_preparation_and_interaction_do_not_get_a_fresh_budget(self):
+        self.play._ensure_hunter_pet = Mock(side_effect=cli.session.ActionDeadlineExceeded)
+        self.play.goto_object = Mock(return_value=self.npc)
+        with self.assertRaises(cli.session.GameplayStopped):
+            cli.run_verb(self.world, None, "goto-npc 32972 timeout=1", strict=True)
+        self.play.goto_object.assert_not_called()
+        self.play.use_gameobject = Mock(side_effect=cli.session.ActionDeadlineExceeded)
+        with self.assertRaises(cli.session.GameplayStopped):
+            cli.run_verb(self.world, None, "use-go 32972 timeout=1", strict=True)
+        self.play.use_gameobject.assert_called_once()
+        self.assertIsNone(self.world._action_deadline)
+        self.world.emit.assert_not_called()
 
     def test_detour_keeps_the_same_walk_and_reacquires_the_exact_npc(self):
         def walk(goal, *args, **kwargs):

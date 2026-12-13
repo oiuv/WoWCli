@@ -64,6 +64,12 @@ Use a GUID from the scan to select the [exact object](travel.md#approach-one-vis
 Omit it to approach a nearby match. The default `loot=1` takes items
 only when the observed windows belong to the selected object.
 
+`wait=S` sets the interaction wait. Use `timeout=S` (default 300) to cap
+the entire approach, use and loot sequence. On the isolated realm an
+absent GUID with `timeout=0.4` stopped in about 0.51 seconds. If the
+deadline expires after an interaction, check `loot-state`, `inventory`
+and quest progress before repeating it.
+
 Read `object_use_result` for the actual GUID, `loot_sources`, number of
 `slots_taken` and changes in bag quantities. `looted` means at least one
 slot was taken. `loot_checked` means no slot was confirmed taken.

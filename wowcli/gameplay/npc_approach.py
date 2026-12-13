@@ -1,10 +1,12 @@
 """Keep walking to a quest giver through a temporary loss of visibility."""
 
 import math
+import os
+from contextlib import contextmanager
 
 from wowcli.gameplay import transports
 from wowcli.gameplay.transport_deck import interaction_distance
-from wowcli.session import emit_data
+from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
 INTERACTIONS = {"goto-npc", "talk", "gossip-open", "quest-list", "accept", "quest-offer", "turnin"}
@@ -19,9 +21,30 @@ def exact_guid(args, options):
     return guid
 
 
+@contextmanager
+def interaction_budget(world, verb, args, positional, options):
+    """Include walk preparation, searches and interaction replies in one deadline."""
+    if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
+        raise ValueError(f"expected {verb} ENTRY [guid=GUID] [timeout=S]")
+    entry = int(positional[0])
+    guid = exact_guid(args, options)
+    quest = int(options["quest"]) if "quest" in options else None
+    timeout = float(options.get("timeout", 300))
+    try:
+        with world.action_budget(timeout):
+            world.check_action_budget()
+            yield
+    except ActionDeadlineExceeded:
+        if timeout and (getattr(world.play, "careful", False)
+                        or os.environ.get("HEADLESS_AUTOFIGHT", "0") not in ("0", "")):
+            world.play.stop_automatic_combat()
+        target = f"entry={entry}" + (f" guid={guid}" if guid is not None else "")
+        world.play.stuck(verb, args, f"timeout {target}", quest)
+
+
 def execute(world, verb, args, positional, options, timeout, stuck):
     if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
-        raise ValueError(f"usage: {verb} ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S]")
+        raise ValueError(f"usage: {verb} ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S] [timeout=S]")
     guid = exact_guid(args, options)
     entry = int(positional[0])
     radius = float(options.get("range", 3))

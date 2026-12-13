@@ -174,6 +174,18 @@ A missing target stops the step without walking to a spawn hint or a
 different object with the same entry. `wait=0` checks the current view
 once. Omit the GUID for the ordinary nearest match and location hints.
 
+`wait=S` limits the initial search. `timeout=S` (default 300) covers
+preparation, searching and walking, including detours. If the total
+budget expires first, the error includes `timeout` and the requested
+entry and GUID. A shorter search for an absent GUID returns `not-visible`.
+The next command starts with its own budget.
+
+In the Valley of Trials, both a missing object and an absent NPC GUID
+with `wait=4 timeout=0.4` stopped in about 0.51 seconds including local
+session overhead. With `wait=0.2 timeout=4`, the NPC lookup returned
+`not-visible` in 0.31 seconds. The character stayed in place in all three
+cases, then reached a specific cactus and returned to NPC 9796.
+
 Read `goto_object_result` for the actual GUID, map, character and target
 positions, distance and `within_range`. Recheck the target if its state
 can change during the walk. Approaching does not use an item or open loot.

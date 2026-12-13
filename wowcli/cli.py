@@ -8437,9 +8437,10 @@ class PlayState:
             target = self.nearest(entry, kinds, pred, set(exclude) | used)
             if target is None and used and time.time() - t0 > min(3.0, wait_s / 2):
                 target = self.nearest(entry, kinds, pred, exclude)       # only used ones left: take one again
-            if target or time.time() - t0 >= wait_s:
+            remaining = wait_s - (time.time() - t0)
+            if target or remaining <= 0:
                 break
-            w.pump(0.5)
+            w.pump(min(0.5, remaining))
         if target is None and target_guid is not None:
             self.stuck(verb, args, f"not-visible entry={entry} guid={target_guid}", quest)
         npc_interaction = kinds == ("unit",) and verb in npc_approach.INTERACTIONS
@@ -9407,8 +9408,15 @@ PLAY_VERBS = ("goto-path", "goto-npc", "goto-go", "kill", "accept", "accept-go",
 def run_play_verb(w, args_cli, verb, rest):
     """The real-player verbs. Returns False when the line is an old-style verb of the same name (group `accept`,
     bag/slot `use-item`, guid `spellclick`, GM `kill` without an entry) so run_verb handles it as before."""
-    ps = w.play
     pos, kv = _kv_split(rest)
+    if verb in ("goto-npc", "goto-go", "use-go"):
+        with npc_approach.interaction_budget(w, verb, rest, pos, kv):
+            return _run_play_verb(w, args_cli, verb, rest, pos, kv)
+    return _run_play_verb(w, args_cli, verb, rest, pos, kv)
+
+
+def _run_play_verb(w, args_cli, verb, rest, pos, kv):
+    ps = w.play
     if verb == "accept" and len(pos) < 2:
         return False
     # A full unit GUID, including an expanded @target, cannot be a bag slot.
