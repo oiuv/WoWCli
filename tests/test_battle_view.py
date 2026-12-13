@@ -54,6 +54,45 @@ class PetBattleViewTests(unittest.TestCase):
     def observe(self, code, payload):
         self.game.receive(self.world, ByteReader, code, payload)
 
+    def test_observed_auras_across_rounds_and_remaining_duration(self):
+        log = self.game.log
+        self.world.client_catalog.battle_pet_ability_names[537] = "Attack Reduction"
+        log.record(self.world, self.game, 1, [
+            (1, 0, 710, 0, [(7, 3, [1, 0xffffffff, 0, 537])]),
+            (6, 0, None, 0, [(1, 3, [23, 0xffffffce])]),
+            (3, 0, None, 0, [(7, 3, [1, 0xffffffff, 1, 537])]),
+            (1, 3, 712, 0, [(7, 0, [1, 3, 0, 161])]),
+            (6, 3, None, 0, [(1, 0, [25, 75])])])
+        own, wild = battle_view.snapshot(self.world)["pets"]
+        self.assertEqual(wild["auras"], [{"aura_id": 1, "ability_id": 537, "name": "Attack Reduction",
+                                         "source_slot": 1, "turns_remaining": -1, "current_turn": 1}])
+        self.assertEqual(wild["modifiers"], {"damage_dealt_pct": -50})
+        self.assertEqual(own["modifiers"], {"speed_pct": 75})
+        self.assertIsNone(own["auras"][0]["name"])
+        log.record(self.world, self.game, 2, [
+            (3, 3, None, 0, [(7, 0, [1, 2, 2, 161])]),
+            (2, 0, None, 0, [(7, 3, [1, 0, 0, 537])]),
+            (6, 0, None, 0, [(1, 3, [23, 0])])])
+        current, opponent = battle_view.snapshot(self.world)["pets"]
+        self.assertEqual(current["auras"][0]["turns_remaining"], 2)
+        self.assertEqual((opponent["auras"], opponent["modifiers"]), ([], {}))
+        self.assertEqual(wild["modifiers"]["damage_dealt_pct"], -50)
+        self.assertEqual(own["auras"][0]["turns_remaining"], 3)
+
+    def test_aura_reapplication_and_failed_attempt_do_not_mix_instances(self):
+        log = self.game.log
+        log.record(self.world, self.game, 1, [
+            (1, 3, 713, 0, [(7, 3, [1, 3, 0, 161])]),
+            (1, 3, 713, 0, [(7, 3, [2, 3, 0, 161])]),
+            (2, 3, None, 0, [(7, 3, [1, 0, 0, 161])]),
+            (1, 0, 710, 2, [(7, 3, [3, 3, 0, 537])])])
+        for number in range(2, 24):
+            log.record(self.world, self.game, number, [])
+        aura, = battle_view.snapshot(self.world)["pets"][1]["auras"]
+        self.assertEqual((aura["aura_id"], aura["ability_id"], aura["source_slot"]), (2, 161, 4))
+        self.assertEqual(log.rounds[0]["round"], 4)
+        self.world.send_packet.assert_not_called()
+
     def test_repeated_reads_and_input_restrictions(self):
         self.game.flags = 12
         self.game.trap = 4

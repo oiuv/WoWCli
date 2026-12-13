@@ -99,6 +99,31 @@ The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
 
+## Check active effects
+
+Use `pet-battle-state` between moves. Each pet's `auras` lists active
+instances with their source slot, ability ID and name when available.
+An aura's ability can differ from the move that caused it. Track an
+instance by target slot and `aura_id`. A replacement can arrive before
+the earlier instance is removed.
+
+`current_turn` and `turns_remaining` are the last values the realm sent.
+The realm sends the duration before decrementing it. A duration of
+`-1` has no fixed countdown. An explicit removal still ends it.
+
+`modifiers` shows the last nonzero percentage changes reported for
+damage dealt or taken, healing dealt or taken, and speed. For example,
+`damage_dealt_pct: -50` on the opponent reduces its outgoing damage.
+Zero clears the field. Check `pet-battle-log` for individual state
+updates or failed applications.
+
+On an isolated 18414 realm, Rake (492) applied Attack Reduction (537)
+to a Small Frog. Power went from 16 to 8 and returned to 16 after
+the third round. The duration had read `-1` until removal. In another
+battle a Rabbit gained Adrenaline (161) and its speed rose from 28
+to 50. On reapplication the realm created instance 3 before removing
+instance 2. The Rabbit kept one aura and a single `speed_pct` of 75.
+
 ## Check damage types
 
 `pet-battle-find` shows a wild pet's `family_name`. Use `pet-abilities PET_ID`

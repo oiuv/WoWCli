@@ -2,7 +2,7 @@
 
 from collections import deque
 
-from wowcli.gameplay.pets import battle_moves
+from wowcli.gameplay.pets import battle_effects, battle_moves
 from wowcli.session import emit_data
 
 
@@ -77,11 +77,7 @@ class BattleLog:
             row = {"type": kind, "source_slot": source + 1 if source is not None else None,
                    "effect_id": effect_id, "ability_id": ability, "ability": names.get(ability),
                    "flags": flags, "tags": labels, "targets": changes}
-            if effect in (7, 8, 9):
-                for change in changes:
-                    index = change["slot"] - 1 if change["slot"] else None
-                    if index in game.pets and "value" in change:
-                        game.pets[index][kind] = change["value"]
+            battle_effects.apply(game.pets, row)
             rows.append(row)
         turn = {"round": number, "effects": rows}
         self.rounds.append(turn)

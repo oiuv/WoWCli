@@ -1,6 +1,6 @@
 """Read-only views of a build 18414 wild pet encounter."""
 
-from wowcli.gameplay.pets import battle_moves, families
+from wowcli.gameplay.pets import battle_effects, battle_moves, families
 
 TRAP_STATUS = {
     0: "disabled", 1: "ready", 3: "dead_pet", 4: "health_too_high",
@@ -28,7 +28,7 @@ def snapshot(world):
                      for skill in pet["abilities"]]
         pets.append(dict(_identity(pet), front=index in game.fronts, level=pet["level"], xp=pet["xp"],
                          health=pet["health"], max_health=pet["max_health"], power=pet.get("power"),
-                         speed=pet.get("speed"), abilities=abilities))
+                         speed=pet.get("speed"), abilities=abilities, **battle_effects.snapshot(pet, names)))
     families.enrich(world.client_catalog, pets)
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
             "round": game.round, "input_flags": game.flags,
