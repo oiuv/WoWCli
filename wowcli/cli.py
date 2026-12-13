@@ -68,7 +68,7 @@ from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import calendar, calendar_packets, game_error, instance_history, scenes, transfer_abort
+from wowcli.gameplay import calendar, calendar_packets, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -8035,6 +8035,7 @@ class PlayState:
         if me:
             was_dead = self.is_dead() if o.fields else False
             old_lvl = o.u32(UF_UNIT_LEVEL)
+            old_focus = o.u64(far_sight.FOCUS)
         o.fields.update(vals)
         if transports.is_world_transport(o.guid) and UF_DYNAMIC_FLAGS in vals:
             fraction = vals[UF_DYNAMIC_FLAGS] >> 16
@@ -8042,6 +8043,8 @@ class PlayState:
                 o.transport_phase = (fraction, time.monotonic())
         o.seen = time.time()
         if me:
+            if far_sight.FOCUS in vals or far_sight.FOCUS + 1 in vals:
+                far_sight.sync(self.w, old_focus, o.u64(far_sight.FOCUS))
             if UF_UNIT_BYTES_0 in vals:
                 race = vals[UF_UNIT_BYTES_0] & 0xFF
                 if race:

@@ -252,7 +252,8 @@ Watch for `EVT ... session_ready` before sending the first command. The client e
 request ID in `command_result`. A `dispatched` result means the client processed the command.
 Use `nearby` to find visible objects, sorted by distance, and use the resulting GUID
 in targeted commands. Use `face-target GUID` before a cast that requires facing. The output includes the number of matches and returns up to 20
-by default. Read gameplay events for quest completion, rewards, and cast failures. Game observations
+by default. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
+to scout around the spell. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 
 Run `python -m wowcli --cmd characters` to list the account's characters

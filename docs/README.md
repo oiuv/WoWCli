@@ -23,7 +23,7 @@ known realm issues.
 
 ## Travel
 
-- [Find your location](travel/locations.md) · [Exploration progress](travel/locations.md#check-exploration-progress) · [Convert a map pin](travel/locations.md#convert-a-guides-coordinates)
+- [Find your location](travel/locations.md) · [Scout with a spell](travel/locations.md#scout-with-a-spell) · [Exploration progress](travel/locations.md#check-exploration-progress) · [Convert a map pin](travel/locations.md#convert-a-guides-coordinates)
 - [Plan a route](travel.md) · [Walk to coordinates](travel.md#walk-to-coordinates) · [Enter a portal](travel.md#walk-through-a-local-portal) · [Swim](travel.md#open-water-movement)
 - [Ride a mount](npc-services.md#mounts-and-riding) · [Fly a mount](npc-services.md#flying-mounts) · [Use a flight master](npc-services.md#flight-masters) · [Return home](npc-services.md#hearthstone)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](vehicles.md)

@@ -3,7 +3,7 @@
 import math
 from typing import NamedTuple
 
-from wowcli.gameplay import spell_areas, transports
+from wowcli.gameplay import far_sight, spell_areas, transports
 from wowcli.session import emit_data
 
 
@@ -23,9 +23,13 @@ def interaction_blocks(flags):
     return [name for mask, name in INTERACTION_BLOCKS if flags & mask]
 
 
-def nearby(world, fields, radius, kind=None, entry=None, limit=20):
+def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=False):
+    view = far_sight.observe(world) if focus else None
+    if view and view["status"] != "observed":
+        return {"map": world.map_id, **view, "matched": None, "objects": []}
     frame = transports.passenger_frame(world)
-    observer = frame.fields(world.transport_local) if frame else {}
+    player = frame.fields(world.transport_local) if frame else {}
+    observer = view or player
     origin = observer.get("position", world.pos)
     matches = []
     kinds = (kind,) if kind else KINDS
@@ -48,6 +52,8 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
     for distance, obj, position, projected in matches[:limit]:
         row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
                "distance": round(distance, 2), "position": position, **projected}
+        if focus:
+            row["player_distance"] = round(math.dist(player.get("position", world.pos), position), 2)
         if obj.vehicle_id:
             row["vehicle_id"] = obj.vehicle_id
         if obj.kind == AREA_KIND:
@@ -70,8 +76,9 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20):
 
 
 def execute(world, fields, positional, options):
-    if len(positional) > 1 or set(options) - {"kind", "entry", "limit"}:
-        raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N]")
+    if (len(positional) > 1 or set(options) - {"kind", "entry", "limit", "from"}
+            or options.get("from", "player") not in ("player", "focus")):
+        raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N] [from=player|focus]")
     radius = float(positional[0]) if positional else 60.0
     kind = options.get("kind")
     entry = int(options["entry"]) if "entry" in options else None
@@ -82,4 +89,5 @@ def execute(world, fields, positional, options):
         raise ValueError("kind must be unit, player, go, or area-trigger")
     if entry is not None and not 0 < entry <= 0xFFFFFFFF:
         raise ValueError("entry must be a positive template ID")
-    emit_data(world, "nearby", nearby(world, fields, radius, kind, entry, limit))
+    result = nearby(world, fields, radius, kind, entry, limit, focus=options.get("from") == "focus")
+    emit_data(world, "nearby", result)

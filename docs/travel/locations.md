@@ -71,7 +71,44 @@ works here too.
 - `no_overlays` means the chart defines no revealable sections. Use
   `area-info` to check an individual flag in a city or starting area.
 
+## Scout with a spell
+
+Use `nearby 40` to list objects within 40 yards of the character. Add
+`kind=unit`, `kind=player`, `kind=go` or `kind=area-trigger` to narrow the
+results. Use `entry=ID` to filter by template and `limit=N` to change the
+maximum number of rows.
+
+A hunter with Eagle Eye (6197) or a shaman with Far Sight (6196) can
+look around a remote point on the same map. For example, from outdoors
+in Elwynn Forest, scout the area outside Northshire Abbey.
+
+```text
+cast-confirm 6197 at=-8914.57,-133.909,80.538
+nearby 30 from=focus kind=unit
+nearby 30 from=focus kind=player
+cast-stop 6197
+nearby 30
+```
+
+During the channel the realm updates visibility around the spell.
+`from=focus` measures `distance` from the spell's position. Check
+`player_distance` for the distance from your character before planning a
+move or interaction. `from=player` is the default. Both views use the
+objects currently visible to the client. End the channel to restore local
+visibility.
+
+Check `status` on focus queries. `observed` includes the confirmed
+`focus_guid`, `spell_id` and position. `no_focus` means there is no
+active scouting channel. `unconfirmed` means its matching object has
+yet to arrive. Both return `matched: null`. Only `matched: 0` indicates
+a scan with no matches.
+
 ## Live check
+
+A hunter and a shaman scouted each other's positions 579.02 yards apart.
+Each saw the other at the spell's center and stayed at the original
+coordinates. Stopping either channel restored the local view. The
+hunter also regained the local view after the full 60-second channel.
 
 Two ordinary characters on an isolated build 18414 realm reported their
 positions in Goldshire, Stormwind City and Dawn's Blossom. Converting
