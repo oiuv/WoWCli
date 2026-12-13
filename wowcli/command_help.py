@@ -62,7 +62,7 @@ COMMAND_HELP = {
                    "faction-select horde|alliance", "travel-route MAP_ID [X,Y,Z|checkpoint|window|throne]", "travel-to MAP_ID [X,Y,Z|checkpoint|window|throne] [timeout=SECONDS]", "transports [ENTRY]", "transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board|depart [timeout=SECONDS]", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
                    "taxi-status NPC_ENTRY", "taxi-learn NPC_ENTRY", "taxi-list NPC_ENTRY", "taxi-route NPC_ENTRY NODE_ID_OR_NAME",
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME", "home-location", "bind-home NPC_ENTRY",
-                   "hearthstone [timeout=SECONDS]",
+                   "hearthstone [timeout=SECONDS]", "death-gate [timeout=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
                    "fly-state", "fly-takeoff [HEIGHT] [timeout=SECONDS]", "fly-to X,Y,Z [timeout=SECONDS]",
                    "fly-land [timeout=SECONDS]", "fly-route [MAP_ID] X,Y",
@@ -308,6 +308,7 @@ _COMMAND_GUIDES = {
     "combat-state": ("nearby-casts", "halion", "kalecgos", "tortos", "pavalak", "baine", "murozond", "immerseus", "feng",
                      "garajal", "spirit-kings", "elegon", "emperor", "garalon", "meljarak", "unsok",
                      "tayak", "shekzeer", "vojak"),
+    "travel/death-gate": ("death-gate",),
     "travel/locations": ("location", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }
 

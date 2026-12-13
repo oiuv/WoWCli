@@ -320,6 +320,7 @@ verb in `wowcli/cli.py`.
 | Flight masters | `taxi-status NPC_ENTRY`, `taxi-learn NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
 | Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/npc-services.md#mounts-and-riding) |
 | Flying mounts | `fly-state`, `fly-takeoff [HEIGHT]`, `fly-to X,Y,Z`, `fly-land`, `fly-route [MAP_ID] X,Y`, `fly-travel [MAP_ID] X,Y`. [Flight controls](docs/npc-services.md#flying-mounts) |
+| Death knight | [`death-gate [timeout=SECONDS]`](docs/travel/death-gate.md) opens and uses your own gate to visit Acherus or return. |
 | Hearthstone | `hearthstone [timeout=SECONDS]`, `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
 | Escort | `escort-track NPC_GUID [quest=QUEST_ID]`, `escort-state`, `escort-follow`. [Escort controls](docs/escort.md) |

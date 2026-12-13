@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import auras, auto_repeat, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
+from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
@@ -1947,6 +1947,7 @@ class WorldClient:
                     log("spell result decode failed: %s" % exc)
             else:
                 self.play.auto_repeat.release(self, reply)
+                self.play.death_gate.observe(self.char_guid, reply)
                 self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
                 if self.play.cast_control.observe_success(self.char_guid, reply):
                     finish_cast(self.play, reply["spell_id"], time.time())
@@ -4458,6 +4459,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         positional, options = _kv_split(rest)
         refreshments.execute(w, UF_UNIT_LEVEL, verb, positional, options)
         return
+    if verb == "death-gate":
+        w.play.death_gate.execute(w, rest, UF_GO_CREATED_BY)
+        return
     if verb == "hearthstone":
         positional, options = _kv_split(rest)
         hearthstone.execute(w, positional, options)
@@ -5255,6 +5259,7 @@ def _session_budget(args_cli, steps, catalog=None):
     # chain step list would be killed by the budget it is supposed to merely backstop.
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
+                    "death-gate": death_gate.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,
@@ -7029,6 +7034,7 @@ class PlayState:
         self.knockback = knockback.Knockback(self)
         self.cast_fail = []             # (t, spell, result)
         self.death = death_recovery.DeathRecovery()
+        self.death_gate = death_gate.DeathGate()
         self.battleground_revive = battleground_revive.BattlegroundRevive()
         self.vehicle = False
         self.vehicle_guid = None

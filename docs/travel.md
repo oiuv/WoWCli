@@ -364,6 +364,10 @@ the quest and class restrictions applied.
 
 ### Acherus in the Eastern Plaguelands
 
+Death knights can [use Death Gate](travel/death-gate.md) to visit the hold
+and return to their original departure point. The pads below move between
+floors inside the hold.
+
 On map 0, start in the lower hall. Re-export `travel-portals.json`
 with the two Eastern Plaguelands spawns, then preview the climb,
 take the pad to the Heart of Acherus and return to the hall.
