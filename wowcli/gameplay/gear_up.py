@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 import math
 
-from wowcli.gameplay import equipment, inventory, item_info, item_limits, item_sets, merchant, professions, vendor_sales
+from wowcli.gameplay import equipment, inventory, item_info, item_limits, item_sets, item_sockets
+from wowcli.gameplay import merchant, professions, socket_limits, vendor_sales
 from wowcli.session import emit_data
 
 
@@ -75,7 +76,7 @@ def _blocks_offhand(template, base):
     return template.inventory_type == 17 or (base.item_class == 2 and base.subclass in (2, 3, 16, 18))
 
 
-def plan(world, writer, options, inventory_field, skills_field, item_fields):
+def plan(world, writer, options, inventory_field, skills_field, item_fields, *, enchantment_field):
     play = world.play
     if not play.player_level() or not play.char_class or not world.char_race:
         raise ValueError("wait for character details")
@@ -90,6 +91,10 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
     templates.fetch(world, writer, [(guid, obj.entry) for guid, obj in items.items()], appearance=True)
     records, bases = templates.records, templates.appearances
     current = {slot: items[guid].entry for slot, guid in worn.items()}
+    # Two copies of the same item may hold different gems.
+    gems = {guid: item_sockets.socket_entries(world.client_catalog, obj, enchantment_field)
+            for guid, obj in items.items()}
+    current_gems = {slot: gems[guid] for slot, guid in worn.items()}
     levels = {slot: item_info.item_level(world, records[current[slot]], items[guid])
               for slot, guid in worn.items()}
     skipped, candidates, moves = [], [], []
@@ -114,6 +119,10 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
             skipped.append(dict(row, reason=reason))
         else:
             candidates.append(row)
+
+    if any(gems[int(row["guid"])] for row in candidates):
+        entries = {entry for sockets in gems.values() for entry in sockets.values()}
+        socket_limits.fetch_missing(world, templates, writer, entries)
 
     # Pick larger bags first and resolve main-hand restrictions before off-hand choices.
     def order(row):
@@ -148,11 +157,22 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
         # Plan in execution order. A different ring or trinket slot may keep the bonus.
         blocked = []
         limit = item_limits.definition(world.client_catalog, t.limit_category_id) if t.limit_category_id else None
+        proposed = gems[int(row["guid"])]
         for old, slot in sorted(choices):
             conflict = item_limits.conflict(limit, records, current, slot)
             if conflict:
                 blocked.append(dict(row, slot=slot, slot_name=inventory.SLOT_NAMES[slot], **conflict))
                 continue
+            if proposed:
+                other = {i: [value, *current_gems[i].values()] for i, value in current.items()
+                         if i != slot and i < len(inventory.GEAR_NAMES)}
+                limits = socket_limits.evaluate(world.client_catalog, records, proposed.values(), proposed,
+                                                other, worn=True, equipping=True)
+                if limits["status"] != "clear":
+                    reason = "gem_limit" if limits["status"] == "blocked" else "gem_data_unavailable"
+                    blocked.append(dict(row, slot=slot, slot_name=inventory.SLOT_NAMES[slot], reason=reason,
+                                        gem_limits=limits))
+                    continue
             changes = item_sets.changes(world, current, {**current, slot: entry}, skills_field)
             if options.keep_sets:
                 reason = _bonus_loss(changes)
@@ -169,6 +189,7 @@ def plan(world, writer, options, inventory_field, skills_field, item_fields):
                           current_entry=current.get(slot), current_level=old if old >= 0 else None))
         reserved.add(slot)
         current[slot] = entry
+        current_gems[slot] = proposed
     return moves, skipped
 
 
@@ -219,9 +240,11 @@ def _cleanup(world, writer, encode, args, limit, item_fields, merchant_fields):
             "received_copper": result["received_copper"], "returned": returned == "ok"}
 
 
-def execute(world, writer, encode, args, options, inventory_field, skills_field, item_fields, merchant_fields):
-    expected = inventory.equipment_slots(world.play, inventory_field) if options.keep_sets else None
-    moves, skipped = plan(world, writer, options, inventory_field, skills_field, item_fields)
+def execute(world, writer, encode, args, options, inventory_field, skills_field, item_fields, merchant_fields,
+            *, enchantment_field):
+    expected = inventory.equipment_slots(world.play, inventory_field)
+    moves, skipped = plan(world, writer, options, inventory_field, skills_field, item_fields,
+                          enchantment_field=enchantment_field)
     status = "preview" if options.preview else _apply(world, inventory_field, moves, expected)
     result = {"status": status, "moves": moves, "skipped": skipped, "keep_sets": options.keep_sets,
               "equipped": [row["entry"] for row in moves if row.get("status") == "equipped"],

@@ -16,7 +16,8 @@ class GearUpTests(unittest.TestCase):
         self.play = SimpleNamespace(me=lambda: self.player, inventory=lambda: self.carried,
                                     objs={}, player_level=lambda: 60, char_class=1, known_spells=set(),
                                     free_bag_slots=lambda: 1)
-        self.world = SimpleNamespace(play=self.play, char_race=1, item_templates=self.templates, emit=Mock())
+        self.world = SimpleNamespace(play=self.play, char_race=1, item_templates=self.templates, emit=Mock(),
+                                     client_catalog=Mock())
         self.fields = (0, 1, 2)
 
     def add(self, entry, inv, level, worn=None, kind=4, subclass=0, dynamic=0, **overrides):
@@ -33,11 +34,12 @@ class GearUpTests(unittest.TestCase):
         return guid
 
     def plan(self, **options):
-        return gear_up.plan(self.world, cli.BitWriter, gear_up.Options(**options), 100, 300, self.fields)
+        return gear_up.plan(self.world, cli.BitWriter, gear_up.Options(**options), 100, 300, self.fields,
+                            enchantment_field=400)
 
     def run_gear(self, **options):
         return gear_up.execute(self.world, cli.BitWriter, cli.packed_guid, [], gear_up.Options(**options),
-                               100, 300, self.fields, (3, 4, 5))
+                               100, 300, self.fields, (3, 4, 5), enchantment_field=400)
 
     def test_selling_and_binding_are_opt_in(self):
         self.assertEqual(gear_up.parse([], {}), gear_up.Options(False, False, 0))
@@ -117,6 +119,45 @@ class GearUpTests(unittest.TestCase):
         self.assertEqual(skipped[0]["conflicting_slots"], ["trinket1"])
         self.world.client_catalog.lookup.return_value = None
         self.assertEqual(self.plan()[1][0]["reason"], "limit_data_unavailable")
+
+    def socket(self, guid, gem):
+        self.play.objs[guid].u32 = lambda i: gem if i == 409 else 0
+        self.world.client_catalog.socket_enchantment.side_effect = lambda value: (value, "")
+        self.world.client_catalog.lookup.return_value = {"id": 148, "mode": "equip", "maximum": 1}
+        self.templates.records[gem] = item_templates.ItemTemplate("Gem", (0, 0, 0), 0, 0, limit_category_id=148)
+
+    def test_gem_limit_includes_earlier_moves_and_allows_other_copy_without_gem(self):
+        self.socket(self.add(94985, 7, 522), 69922)
+        self.socket(self.add(94821, 10, 500), 69923)
+        plain = self.add(94821, 10, 500)
+        moves, skipped = self.plan()
+        self.assertEqual([(r["entry"], r["slot"]) for r in moves], [(94985, 6), (94821, 9)])
+        self.assertEqual(moves[1]["guid"], str(plain))
+        self.assertEqual(skipped[0]["reason"], "gem_limit")
+        check = skipped[0]["gem_limits"]["checks"][0]
+        self.assertEqual((check["sockets"], check["other_slots"], check["reason_code"]), ([2], ["legs"], 75))
+
+    def test_gem_limit_prefers_replacing_conflict_and_drops_old_gems(self):
+        self.socket(self.add(101, 11, 5, 10), 69922)
+        self.socket(self.add(102, 11, 20), 69923)
+        self.assertEqual(self.plan()[0][0]["slot"], 10)
+        self.add(103, 11, 30)
+        self.add(104, 11, 25)
+        self.socket(self.add(105, 10, 15), 69923)
+        moves, _ = self.plan()
+        self.assertEqual([r["entry"] for r in moves], [103, 104, 105])
+
+    def test_missing_gem_template_or_enchantment_skips_only_the_affected_upgrade(self):
+        self.socket(self.add(101, 7, 20), 69922)
+        self.add(102, 10, 15)
+        self.templates.records.pop(69922)
+        self.templates.fetch.side_effect = [None, ValueError("missing")]
+        moves, skipped = self.plan()
+        self.assertEqual(self.templates.fetch.call_args.args[2], [(0, 69922)])
+        self.assertEqual(([r["entry"] for r in moves], skipped[0]["reason"]), ([102], "gem_data_unavailable"))
+        self.templates.fetch.side_effect = None
+        self.world.client_catalog.socket_enchantment.side_effect = OSError()
+        self.assertEqual(self.plan()[1][0]["reason"], "gem_data_unavailable")
 
     def test_largest_general_purpose_bag_fills_last_free_slot(self):
         for slot in (19, 20, 21):

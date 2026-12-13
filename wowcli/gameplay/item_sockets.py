@@ -75,13 +75,15 @@ def read_optional(method, *args):
         return None
 
 
-def gem_entries(catalog, item, field):
-    """Resolve enchantments in occupied sockets, preserving unknown gems as zero."""
+def socket_entries(catalog, item, field):
+    """Map occupied socket numbers to gem entries, preserving unknown gems as zero."""
+    entries = {}
     for index in range(SOCKET_COUNT):
         value = enchantment(item, field, FIRST_GEM_ENCHANTMENT + index)
         if value:
             info = read_optional(catalog.socket_enchantment, value)
-            yield info[0] if info and info[0] else 0
+            entries[index + 1] = info[0] if info and info[0] else 0
+    return entries
 
 
 class ItemSockets:
@@ -244,5 +246,5 @@ class ItemSockets:
             projection = result["projection"]
             projection["limits"] = socket_limits.preview(
                 world, self.templates, writer_type, inventory_field, target_guid, projection["sockets"],
-                lambda obj: gem_entries(world.client_catalog, obj, field))
+                lambda obj: socket_entries(world.client_catalog, obj, field).values())
         emit_data(world, "item_socket_result", result)

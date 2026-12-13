@@ -10149,7 +10149,8 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
     elif verb == "gear-up":
         result = gear_up.execute(w, BitWriter, packed_guid, args, gear, UF_PLAYER_INV_SLOTS, UF_PLAYER_SKILLS,
                                  (UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY),
-                                 (UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE, UF_PLAYER_BUYBACK_PRICE))
+                                 (UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE, UF_PLAYER_BUYBACK_PRICE),
+                                 enchantment_field=UF_ITEM_ENCHANTMENT)
         if result["status"] not in ("equipped", "unchanged", "preview"):
             ps.stuck(verb, args, result["status"], quest)
         sold = (result["cleanup"] or {}).get("sold_stacks", 0)

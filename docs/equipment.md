@@ -136,7 +136,7 @@ checks both on equip. For offline details use
 `gear-up` checks other equipped items and earlier planned moves, excluding
 the slot being replaced. It tries an alternative before skipping a
 conflict. See `item_limit_category`, `conflicting_slots` or
-`limit_data_unavailable` in `skipped`. The realm also checks socketed gems.
+`limit_data_unavailable` in `skipped`.
 
 On the test realm both versions of Althor's Abacus (50359 and 50366)
 belonged to category 44, maximum one. Equipping the second alongside
@@ -144,6 +144,23 @@ the first returned 75 (`equipped_category_limit`). Automatic selection
 replaced the first in its own slot. With two empty slots, it selected
 only 50366. Healthstone 5509 reported a possession limit of one, and
 gem 36766 shared an equip limit of three.
+
+### Check gems before equipping
+
+The planner checks the [socketed gems](item-sockets.md#check-gem-limits)
+on each copy of an item, excluding the piece to be replaced. An earlier
+move in the same plan can add or remove a conflict. For rings and
+trinkets the planner tries the other eligible slot before skipping.
+
+Look for `reason=gem_limit` in `skipped`. The `gem_limits.checks` rows
+show the sockets, other slots and predicted rejection codes. Missing
+gem data that prevents a decision gives `gem_data_unavailable`. Other
+upgrades can still proceed. The planner never replaces gems.
+
+On the isolated realm, gloves 94821 with gem 69923 conflicted with
+leggings 94985 holding 69922. Both the preview and the realm indicated
+code 75. After a manual gem change to 76692, `gear-up keep-sets=1`
+equipped the gloves and a belt. The leggings kept 69922.
 
 ### Preserve eligible set bonuses
 
