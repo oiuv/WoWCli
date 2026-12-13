@@ -8500,6 +8500,8 @@ class PlayState:
                 self._bshout_t = t0
                 self.gcd_until = max(self.gcd_until, t0 + 1.5)
                 log("%s: Battle Shout" % verb)
+        if rotation.control_pause(self):
+            return
         if 100 in self.known_spells and 8.0 <= d <= 25.0 and self.spell_cd.get(100, 0) <= now:
             self.face(tgt.position())
             self.w.set_selection(tgt.guid)
@@ -8609,9 +8611,7 @@ class PlayState:
             last_hp = hp
             if now - last_dmg > stuck_s:
                 return "evade"
-            # Check the live flag each tick. A stun can end before its aura timer.
-            player = self.me()
-            if player is not None and player.unit_flags & UNIT_FLAG_STUNNED:
+            if rotation.control_pause(self):
                 w.pump(0.2)
                 continue
             p = tgt.position()
@@ -8632,6 +8632,8 @@ class PlayState:
                     continue
             if self.char_class == 1 and not swing_sent:
                 self._warrior_openers(verb, tgt, d)
+                if rotation.control_pause(self):
+                    continue
                 d = _d3(w.pos, tgt.position()) if tgt.position() else d
             if d > thr:
                 # walk until inside the same threshold: an engage of exactly 5 yd used to stop walk_to at 5 yd while this

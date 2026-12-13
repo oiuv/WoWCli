@@ -107,6 +107,26 @@ class RotationTests(unittest.TestCase):
         self.assertEqual(self.world.pump.call_count, 2)
         self.world.cast.assert_called_once_with(45477, self.target.guid)
 
+    def test_fear_and_confusion_block_warrior_approach_opener_and_attack(self):
+        player = self.play.me()
+        player.fields[cli.UF_UNIT_HEALTH] = 99
+        self.play.char_class = 1
+        self.play.known_spells = {100, 6673}
+        self.play.objs[self.target.guid] = self.target
+        self.target.fields[cli.UF_UNIT_HEALTH] = 100
+        self.target.pos, self.world.pos = (13., 1., 1.), (0., 0., 0.)
+        self.play.face, self.play.walk_to, self.world.attack = Mock(), Mock(), Mock()
+        self.world.pump = Mock()
+        for flag in (rotation.UNIT_FLAG_FLEEING, rotation.UNIT_FLAG_CONFUSED):
+            player.fields[cli.UF_UNIT_FLAGS] = flag
+            self.world.pump.reset_mock()
+            self.assertEqual(self.play.fight("kill", [], self.target.guid, 10,
+                                             abort_fn=lambda: self.world.pump.called), "abort")
+            self.play.face.assert_not_called()
+            self.play.walk_to.assert_not_called()
+            self.world.cast.assert_not_called()
+            self.world.attack.assert_not_called()
+
     def test_each_exit_cancels_the_automatic_repeat_owned_by_that_fight(self):
         self.world.cancel_auto_repeat = Mock()
         for outcome in ("dead", "gone", "died", "evade", "abort", "tapped", "yielded"):

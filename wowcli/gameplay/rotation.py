@@ -12,6 +12,8 @@ from wowcli.gameplay.spell_requirements import state_override
 MELEE_RANGE = 4.5
 SPELL_RANGE = 29.0
 UNIT_FLAG_STUNNED = 0x40000
+UNIT_FLAG_CONFUSED = 0x400000
+UNIT_FLAG_FLEEING = 0x800000
 
 
 # A simple starter rotation per class (ChrClasses id): (spellId, kind, castSeconds, cooldownSeconds).
@@ -151,10 +153,25 @@ def target_ready(spell, target_state, caster_auras):
     return state_override(spell, caster_auras) is not None
 
 
-def _pause(play, now):
+def control_pause(play):
+    """Check live flags each tick. A control effect can end before its aura timer."""
     player = play.me()
-    if player is not None and player.unit_flags & UNIT_FLAG_STUNNED:
-        return "stunned", None
+    flags = player.unit_flags if player is not None else 0
+    if flags & UNIT_FLAG_STUNNED:
+        return "stunned"
+    if flags & UNIT_FLAG_FLEEING:
+        return "fleeing"
+    if flags & UNIT_FLAG_CONFUSED:
+        return "confused"
+    # Control messages and unit flags can arrive on different updates.
+    if play.control.movement.suspended(play.w):
+        return "movement_locked"
+    return None
+
+
+def _pause(play, now):
+    if reason := control_pause(play):
+        return reason, None
     active = play.cast_control.active
     if active:
         remaining = active.remaining_ms()

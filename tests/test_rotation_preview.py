@@ -76,6 +76,26 @@ class RotationPreviewTests(unittest.TestCase):
         self.play._cast_result.side_effect = [70, None]
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", 78))
 
+    def test_control_messages_and_live_flags_block_preview_and_cast_until_both_clear(self):
+        w = self.world
+        control = self.play.control.movement
+        player = self.play.me()
+        control.update(w, w.char_guid, False)
+        for flag, reason in ((0, "movement_locked"), (0x400000, "confused"), (0x800000, "fleeing")):
+            with self.subTest(flag=flag):
+                player.fields[cli.UF_UNIT_FLAGS] = flag
+                row = self.preview()
+                self.assertEqual((row["status"], row["reason"]), ("waiting", reason))
+                self.assertEqual(row["actions"], [])
+                self.assertIsNone(self.play.rotation_step(self.target, 3.))
+        control.update(w, w.char_guid, True)
+        control.update(w, w.char_guid)
+        self.assertEqual(self.preview()["reason"], "fleeing")
+        w.cast.assert_not_called()
+        self.assertEqual(self.play.spell_cd, {})
+        player.fields[cli.UF_UNIT_FLAGS] = 0
+        self.assertEqual(self.preview()["selected_spell_id"], 1329)
+
     def test_unavailable_unit_and_busy_status(self):
         for args in ("@target extra", "@self", "@pet"):
             with self.assertRaises(ValueError):

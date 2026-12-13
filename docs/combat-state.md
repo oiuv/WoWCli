@@ -216,9 +216,10 @@ when the specialization replaces it, too. A local fight against a
 53,681 HP Young Crocolisk recorded five successful Dispatch casts,
 two above the threshold and three below, with no cast rejections.
 
-During a stun, the built-in fight loop keeps reading updates and waits
-for the realm to clear `UNIT_FLAG_STUNNED` before the next attack or
-rotation spell. This check leaves manual spell commands unchanged.
+During a stun, fear or confusion, the built-in fight loop keeps reading
+updates until the realm returns control and clears the unit flags.
+[Preview the rotation](gameplay/rotations.md) for the current reason.
+Manual spell commands remain available for abilities that break control.
 The ordinary fight timeout and stop conditions still apply.
 
 A Redstone Basilisk stunned the test character with spell 77576.

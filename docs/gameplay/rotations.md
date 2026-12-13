@@ -21,8 +21,16 @@ attacks, cooldowns and target selection alone.
 | --- | --- |
 | `selected` | The first eligible spell has status `selected`. Later alternatives are `eligible`. |
 | `none` | No spell passed the checks or the character has no learned starter spell. Regular attacks may still work. |
-| `waiting` | A stun, an active cast or a delay between casts pauses the rotation. Read `remaining_ms` when known. |
+| `waiting` | Loss of control, an active cast or a delay between casts pauses the rotation. Read `remaining_ms` when known. |
 | `unavailable` | Check the player, target and position before retrying. |
+
+For `waiting`, check `reason` for `stunned`, `fleeing` or `confused`.
+A change of movement control can reach the client before the unit flags.
+In that interval the reason can be `movement_locked`. Inspect
+[control-state](auras.md#wait-for-movement-control) and preview again
+once the unit recovers. Automatic combat keeps the target under observation
+and waits before approaching, attacking or starting a rotation spell.
+The usual combat timeout and stop conditions still apply.
 
 A skipped spell shows the first reason it failed the rotation's checks.
 For example, use `combo-points` for `combo_points`, `spell-cost` for
@@ -37,6 +45,14 @@ a resource can change the choice. Check hostility and line of sight
 separately. Use [combat events](../combat-state.md) for actual outcomes.
 
 ## Local checks
+
+On an isolated realm, Polymorph (118) produced `waiting` with
+`confused` and an empty action list. When it expired, the preview
+evaluated the learned spells again. In a separate duel a warrior
+selected Heroic Strike (78) against a Windroc, then received Fear
+(5782) and previewed `waiting` with `fleeing`. Starting a fight
+against that same Windroc during Fear yielded one confirmed kill
+after control returned. Heroic Strike executed without a cast failure.
 
 A rogue and a monk each previewed a nearby Windroc by target, focus
 and GUID. The first spell in each fight matched the preview, Mutilate
