@@ -24,11 +24,11 @@ class LogoutTests(unittest.TestCase):
             self.assertIsNone(world.logout_refusal)
             world.send_packet.assert_called_with(cli.CMSG_LOGOUT_REQUEST)
 
-    def _exit(self, confirmed, code=0):
+    def _exit(self, confirmed, code=0, map_id=0):
         args = SimpleNamespace(cmd="play", interactive=True, trace=False, host="realm", auth_port=3724,
                                account="sample", password="", char="Aster", invite=None, step=[], script=None,
                                reconnect=0)
-        world = Mock(map_id=0, pos=(1, 2, 3), logout_refusal=None)
+        world = Mock(map_id=map_id, pos=(1, 2, 3), logout_refusal=None)
         world.s.fileno.return_value = 5
         world.char_enum.return_value = [{"name": "Aster", "guid": 7, "level": 20}]
         world.player_login.return_value = True
@@ -40,11 +40,18 @@ class LogoutTests(unittest.TestCase):
                 patch.object(session, "run_interactive", return_value=code), redirect_stdout(io.StringIO()):
             result = cli._run_client(args)
         self.assertIsNone(cli._PUMP_CLIENT)
+        world.leave_bg.assert_not_called()
+        world.bg_queue_leave.assert_not_called()
+        world.bg_leave.assert_not_called()
+        world.pump.assert_called_once_with(3)
         world.s.close.assert_called_once()
         world.logout.assert_called_once()
         event = world.emit.call_args
         self.assertEqual(event.args[0], "session_logout")
         return result, json.loads(event.kwargs["data"])
+
+    def test_login_in_active_battleground_reaches_session_without_leaving_or_waiting_for_transfer(self):
+        self.assertEqual(self._exit(True, map_id=529)[0], 0)
 
     def test_exit_code_requires_both_clean_session_and_confirmed_logout(self):
         self.assertEqual(self._exit(True), (0, {"confirmed": True, "status": "complete"}))

@@ -137,7 +137,23 @@ An accepted invitation reports `entered` on the realm's active status.
 Leaving a queue reports `left` when its slot clears. If the response is
 `unconfirmed`, refresh the list before trying again.
 
+## Return to a match
+
+When the realm restores a character to a battleground, login keeps the
+character there. Check `state`, `pvp-status` and `bg-queues refresh` before
+choosing an action. Use `bg-leave` to return to the previous map.
+
+The realm can remove pending queue entries during logout. Even in a
+restored match, the original `queue_id` and `rated_battleground` may be
+unknown. Check the active slot and map instead of inferring a new queue
+from these fields.
+
 ## Live checks
+
+Four ordinary characters joined Arathi Basin on a reduced-size test
+realm. One logged out and started a fresh client. The realm restored
+map 529 with an active slot, the Alliance team and current objectives.
+All four left with `bg-leave` and returned to their original maps.
 
 In a ten-player raid, leaving queue 100 cleared the queue for all ten
 characters. When two full teams joined, all twenty received and accepted

@@ -326,7 +326,6 @@ SMSG_BATTLEFIELD_MGR_QUEUE_REQUEST_RESPONSE = 0x08BE
 
 SOTA_BG_TYPE = 9          # strand_of_the_ancients
 SOTA_MAP = 607
-BG_MAPS = {30, 489, 529, 566, 607, 628, 726}   # AV, WSG, AB, IoC, SotA, Gilneas, TP
 
 OPCODE_NAMES = {
     0x0ABA: "SMSG_AUTH_RESPONSE", 0x11C3: "SMSG_ENUM_CHARACTERS_RESULT",
@@ -3774,10 +3773,7 @@ class WorldClient:
         self.emit("bg", action="leave")
 
     def bg_queue_leave(self, slot=None):
-        """Drops this player's own battleground QUEUE slot before the pop - the existing
-        leave_bg() (CMSG_BATTLEFIELD_PORT action=0) already does exactly this; only used at login
-        until now. Named separately so the verb table matches the doc's "bg-leave (from inside)
-        and bg-queue-leave" distinction 1:1."""
+        """Cancel one queue slot or decline its invitation, leaving any active match alone."""
         self.leave_bg(slot=slot)
 
     def queue_bg_group(self, bg_type, join_as_group=False):
@@ -10856,13 +10852,6 @@ def _run_client(args, event_log=None):
     w.emit("pos", x="%.1f" % w.pos[0], y="%.1f" % w.pos[1], z="%.1f" % w.pos[2])
     w.pump(3)
 
-    if w.map_id in BG_MAPS:
-        log("character is inside battleground map %d - leaving first" % w.map_id)
-        w.leave_bg()
-        w.pump(30, stop_on=(SMSG_NEW_WORLD,))
-        w.pump(3)
-        log("now on map %s" % w.map_id)
-
     if args.invite:
         w.invite_to_group(args.invite)
         # The bot answers on its own AI tick via AcceptInvitationAction, which runs on the
@@ -10870,8 +10859,7 @@ def _run_client(args, event_log=None):
         log("invited %r, waiting 20s for the bot to accept..." % args.invite)
         w.pump(20)
 
-    # S1a: common --script/--step verb execution (issue #165). Runs after the
-    # legacy --invite/BG handling above so old runners keep working unchanged.
+    # Let the caller inspect any match restored by the realm before choosing an action.
     steps = list(args.step)
     if args.script:
         with open(args.script, "r", encoding="utf-8") as fh:
