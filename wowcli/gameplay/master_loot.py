@@ -11,7 +11,7 @@ MASTER_METHOD = 2
 AWARD_TIMEOUT = 5.0
 
 
-def _roster(world):
+def roster(world):
     group = world.party.group or {}
     master = group.get("looter_guid") if group.get("loot_method") == MASTER_METHOD else None
     names = {row["guid"]: row["name"] for row in group.get("members", ())}
@@ -29,7 +29,7 @@ class MasterLoot:
             self.candidates[loot] = recipients
             if len(self.candidates) > 128:
                 del self.candidates[next(iter(self.candidates))]
-            _, names = _roster(world)
+            _, names = roster(world)
             emit_data(world, "loot_master_candidates", {
                 "loot_guid": str(loot),
                 "candidates": self._candidate_rows(recipients, names),
@@ -44,7 +44,7 @@ class MasterLoot:
         return [{"guid": str(guid), "name": names.get(str(guid))} for guid in recipients]
 
     def _view(self, world, windows):
-        master, names = _roster(world)
+        master, names = roster(world)
         rows = []
         for window in windows:
             loot = window["loot_guid"]
@@ -68,7 +68,7 @@ class MasterLoot:
                      if row["slot"] == slot and row["slot_type"] == packets.MASTER_SLOT), None)
         if item is None:
             raise ValueError("slot has no item marked for master loot")
-        master, names = _roster(world)
+        master, names = roster(world)
         if master != str(world.char_guid):
             raise ValueError("the current character must be the group's assigned master looter")
         target = next((guid for guid, name in names.items()

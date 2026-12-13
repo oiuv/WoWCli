@@ -346,6 +346,7 @@ OPCODE_NAMES = {
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
     titles.EARNED: "SMSG_TITLE_EARNED", titles.LOST: "SMSG_TITLE_LOST",
+    loot.packets.ASSIGNMENT: "SMSG_LOOT_LIST",
     **pet_changes.MESSAGES,
     **spellbook.CHANGES,
     **character_stats.CLOCK_MESSAGES,

@@ -8,6 +8,63 @@ from wowcli.cli import BitWriter, ByteReader, run_verb
 from wowcli.gameplay import loot, loot_packets as packets
 
 
+class AssignmentTests(unittest.TestCase):
+    def setUp(self):
+        self.state = loot.LootSession()
+        self.me, self.friend = 0x0700000000000001, 0x0700000000000002
+        self.source = 0x0807060504030201
+        self.creature = bytes.fromhex("07 03 06 02 05 00 09 04")
+        self.world = SimpleNamespace(
+            emit=Mock(), loot_state=self.state, char_guid=self.me,
+            play=SimpleNamespace(objs={self.source: SimpleNamespace(entry=40)}),
+            party=SimpleNamespace(group={"loot_method": 2, "looter_guid": str(self.friend), "members": [
+                {"guid": str(self.me), "name": "A"}, {"guid": str(self.friend), "name": "B"}]}))
+
+    def receive(self, header):
+        self.state.receive(self.world, 0x1C3F, ByteReader, bytes.fromhex(header) + self.creature)
+        self.assertEqual(self.world.emit.call_args.args, ("loot_assignment",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_looters_master_and_undesignated_broadcasts(self):
+        master = self.receive("cc 2f c0 06 03")
+        self.assertEqual(master, {"source_guid": str(self.source), "entry": 40,
+                                  "looter_guid": None, "master_guid": str(self.friend),
+                                  "roster_master_guid": str(self.friend), "name": "B", "is_self": False})
+        self.world.party.group["loot_method"] = 1
+        me = self.receive("be 0b c0 06 00")
+        self.assertEqual((me["looter_guid"], me["name"], me["is_self"]), (str(self.me), "A", True))
+        self.assertIsNone(me["roster_master_guid"])
+        self.world.play.objs.clear()
+        self.world.party.group = None
+        solo = self.receive("af c0")
+        self.assertIsNone(solo["is_self"])
+        self.assertIsNone(solo["entry"])
+        self.assertIsNone(solo["looter_guid"])
+        self.assertIsNone(solo["master_guid"])
+        self.assertFalse(self.state.windows)
+        loot.execute(self.world, BitWriter, "loot-assignments", ["limit=2"], 0)
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"assignments": [me, solo]})
+        self.state.leave_map()
+        self.assertFalse(self.state.assignments)
+
+    def test_specific_corpse_matches_before_applying_the_limit(self):
+        original = self.receive("af c0")
+        self.state.assignments.append(dict(original, source_guid="9"))
+        loot.execute(self.world, BitWriter, "loot-assignments", [str(self.source), "limit=1"], 0)
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]), {"assignments": [original]})
+        self.assertEqual(len(self.state.assignments), 2)
+        for args in (["0"], ["bad"], [str(1 << 64)], ["9", "limit=51"]):
+            with self.assertRaises(ValueError):
+                loot.execute(self.world, BitWriter, "loot-assignments", args, 0)
+
+    def test_rejects_bad_notices_without_mutating_the_history(self):
+        for body in (bytes(2), bytes.fromhex("af c0") + self.creature + bytes(1)):
+            with self.assertRaises(ValueError):
+                self.state.receive(self.world, 0x1C3F, ByteReader, body)
+        self.assertFalse(self.state.assignments)
+        self.world.emit.assert_not_called()
+
+
 class LootTests(unittest.TestCase):
     def test_view_preserves_availability_slot_and_currency_separately(self):
         bits = BitWriter()

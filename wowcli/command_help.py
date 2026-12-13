@@ -112,7 +112,7 @@ COMMAND_HELP = {
         "auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT", "auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT",
         "black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]", "black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER",
     ],
-    "Loot": ["open-item BAG SLOT [timeout=SECONDS]", "loot-nearby [RADIUS]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
+    "Loot": ["open-item BAG SLOT [timeout=SECONDS]", "loot-nearby [RADIUS]", "loot-assignments [SOURCE_GUID] [limit=N]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
              "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]",
              "loot-rolls", "loot-auto-pass [on|off]", "loot-roll pass|need|greed|disenchant [LOOT_GUID SLOT]",
              "loot-master-list [LOOT_GUID]", "master-give LOOT_GUID SLOT NAME_OR_GUID",

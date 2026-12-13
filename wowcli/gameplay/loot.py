@@ -5,14 +5,15 @@ import struct
 from collections import Counter, deque
 
 from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets, master_loot
-from wowcli.session import emit_data
+from wowcli.session import emit_data, recent_events
 
 
 LOOTABLE = 0x02
 CORPSE_LOOT = 1
 HAS_LOOT, WRAPPED = 0x04, 0x08
-COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close"} | master_loot.COMMANDS
-REPLIES = {packets.RESPONSE, packets.REMOVED, packets.RELEASED, packets.RELEASE_ALL,
+COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close",
+            "loot-assignments"} | master_loot.COMMANDS
+REPLIES = {packets.ASSIGNMENT, packets.RESPONSE, packets.REMOVED, packets.RELEASED, packets.RELEASE_ALL,
            packets.MONEY_CLEARED, packets.MONEY_NOTIFY, packets.AREA_TARGETS, packets.MASTER_LIST, packets.ITEM_PUSH}
 
 
@@ -26,6 +27,7 @@ class LootSession:
         self.payouts = deque(maxlen=512)
         self.item_flags = {}
         self.master = master_loot.MasterLoot()
+        self.assignments = deque(maxlen=50)
 
     def receive_item_flags(self, reader):
         header = packets.decode_item_flags(reader)
@@ -41,6 +43,7 @@ class LootSession:
     def leave_map(self):
         self.clear_windows()
         self.master.candidates.clear()
+        self.assignments.clear()
 
     def request(self, source):
         self.requested = source
@@ -91,12 +94,26 @@ class LootSession:
         if self.source_guid == source:
             self.source_guid = next((window["source_guid"] for window in self.windows.values()), None)
 
+    def _assignment(self, world, reader):
+        source, looter, master = packets.decode_assignment(reader)
+        roster_master, names = master_loot.roster(world)
+        unit = world.play.objs.get(source)
+        who = master or looter
+        row = {"source_guid": str(source), "entry": unit.entry if unit else None,
+               "looter_guid": str(looter) if looter else None, "master_guid": str(master) if master else None,
+               "name": names.get(str(who)), "is_self": who == world.char_guid if who else None,
+               "roster_master_guid": roster_master}
+        self.assignments.append(row)
+        emit_data(world, "loot_assignment", row)
+
     def receive(self, world, opcode, reader_type, body):
         if opcode == packets.RESPONSE:
             self._opened(world, packets.decode_response(reader_type, body))
             return
         reader = reader_type(body)
-        if opcode in {packets.MASTER_LIST, packets.ITEM_PUSH}:
+        if opcode == packets.ASSIGNMENT:
+            self._assignment(world, reader)
+        elif opcode in {packets.MASTER_LIST, packets.ITEM_PUSH}:
             self.master.receive(world, opcode, reader)
         elif opcode == packets.REMOVED:
             source, loot, slot = packets.decode_removed(reader)
@@ -358,6 +375,16 @@ def open_item(world, writer_type, dynamic_field, args, options):
 
 def execute(world, writer_type, command, args, money_field):
     state = world.loot_state
+    if command == "loot-assignments":
+        rows = state.assignments
+        if args and not args[0].startswith("limit="):
+            if not args[0].isdecimal() or not 0 < int(args[0]) < 1 << 64:
+                raise ValueError("loot-assignments requires a valid source GUID")
+            source = str(int(args[0]))
+            rows = deque((row for row in rows if row["source_guid"] == source), maxlen=rows.maxlen)
+            args = args[1:]
+        emit_data(world, "loot_assignments", {"assignments": recent_events(rows, command, args)})
+        return
     if command in master_loot.COMMANDS:
         state.master.execute(world, writer_type, command, args)
         return

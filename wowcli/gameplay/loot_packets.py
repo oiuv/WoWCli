@@ -9,6 +9,7 @@ RESPONSE, REMOVED, RELEASED, RELEASE_ALL = 0x128A, 0x0C3E, 0x123F, 0x0E2B
 MONEY_CLEARED, MONEY_NOTIFY, AREA_TARGETS = 0x1632, 0x14C0, 0x0C32
 OPEN, RELEASE, STORE, MONEY = 0x1CE2, 0x0840, 0x0354, 0x02F6
 OPEN_ITEM = 0x1D10
+ASSIGNMENT = 0x1C3F
 MASTER_LIST, MASTER_GIVE, ITEM_PUSH = 0x02BF, 0x1DE1, 0x0E0A
 MASTER_SLOT = 2
 ITEM_SPARSE_HASH = 0x919BE54E
@@ -28,6 +29,28 @@ def _pair(reader, source, loot, order, *, masks=False):
 def _exact(reader):
     if reader.remaining():
         raise ValueError("unexpected bytes at the end of a loot packet")
+
+
+def decode_assignment(reader):
+    """Read Group::SendLooter and the no-player form broadcast by Unit::Kill."""
+    source, master, looter = PacketGuid(), PacketGuid(), PacketGuid()
+    source.masks(reader, (5,))
+    has_master = reader.read_bit()
+    if has_master:
+        master.masks(reader, (4, 6, 0, 7, 5, 2, 3, 1))
+    source.masks(reader, (1,))
+    has_looter = reader.read_bit()
+    source.masks(reader, (4, 3, 2))
+    if has_looter:
+        looter.masks(reader, (2, 3, 4, 5, 6, 0, 1, 7))
+    source.masks(reader, (7, 0, 6))
+    looter.seqs(reader, (7, 1, 0, 6, 5, 3, 4, 2))
+    master.seqs(reader, (4, 5, 6, 3, 2, 7, 0, 1))
+    source.seqs(reader, (5, 1, 6, 2, 3, 0, 7, 4))
+    _exact(reader)
+    if not source.value() or has_master != bool(master.value()) or has_looter != bool(looter.value()):
+        raise ValueError("invalid loot assignment GUID")
+    return source.value(), looter.value(), master.value()
 
 
 def _item(reader, slot_type):

@@ -27,6 +27,29 @@ through `slot_type`. Direct collection uses item slots marked
 `available: true`. The `currencies` list shows currency drops alongside the
 items and copper.
 
+## Who loots a corpse
+
+Use `loot-assignments [SOURCE_GUID] [limit=N]` to see recent `loot_assignment` notices
+on this map in arrival order. The default is 10, with at most 50 retained.
+To check one kill after an area attack, pass its creature GUID and
+`limit=1`. The limit applies after filtering by source.
+Under round robin, `looter_guid` names
+the designated player. Under master loot, compare `master_guid` from
+the notice with `roster_master_guid` from the party roster. `name` and
+`is_self` refer to the announced player.
+
+A solo kill can send a notice with no player to everyone nearby. A party
+can also clear its designation. In both cases `is_self` is null. Use
+`loot-nearby` and `loot-open` to check actual access and
+`loot-master-list` to inspect award candidates. An assignment alone
+does not grant loot, reserve a particular item or confirm a transfer.
+
+On a local realm, a solo kill sent both nearby players an unnamed
+notice. Only the killer saw the corpse in `loot-nearby`. Once grouped,
+the players saw matching round-robin assignments, including several
+corpses from one attack. Filtering by creature GUID recovered each
+assignment. With master loot, both notices named the designated player.
+
 ## Roll on group loot
 
 ```text
