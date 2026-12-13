@@ -43,6 +43,9 @@ class ItemTemplate:
     description: str = ""
     first_page: int = 0
     start_quest: int = 0
+    zone_id: int = 0
+    map_id: int = 0
+    holiday_id: int = 0
 
     @property
     def has_stats(self):
@@ -109,12 +112,17 @@ def decode_template(reader):
     start_quest = reader.read_u32()
     reader.skip(12)  # LockID, Material and Sheath.
     random_property, random_suffix = reader.read_i32(), reader.read_i32()
-    reader.skip(5 * 4)  # ItemSet through TotemCategory.
+    reader.skip(4)  # ItemSet.
+    zone_id, map_id = reader.read_u32(), reader.read_u32()
+    reader.skip(8)  # BagFamily and TotemCategory.
     colors = tuple(reader.read_u32() for _ in range(3))
     reader.skip(3 * 4)  # Socket content fields.
     bonus, gem_properties = reader.read_u32(), reader.read_u32()
     if reader.remaining() != 7 * 4:
         raise ValueError("unexpected Item-sparse hotfix layout")
+    reader.skip(12)  # ArmorDamageModifier, Duration and ItemLimitCategory.
+    holiday_id = reader.read_u32()
+    reader.skip(12)  # StatScalingFactor and currency substitution ID and count.
     return entry, ItemTemplate(strings[0].decode("utf-8", errors="replace"), colors, bonus, gem_properties, stats,
                                quality, flags2, price_variance, price_random, buy_count, sell_price, inventory_type,
                                item_level, random_property, random_suffix, flags, stack_size, use_spells,
@@ -123,7 +131,8 @@ def decode_template(reader):
                                required_faction=faction, required_reputation=reputation, max_count=max_count,
                                container_slots=container_slots, bonding=bonding,
                                description=strings[4].decode("utf-8", errors="replace"),
-                               first_page=first_page, start_quest=start_quest)
+                               first_page=first_page, start_quest=start_quest,
+                               zone_id=zone_id, map_id=map_id, holiday_id=holiday_id)
 
 
 class ItemTemplates:

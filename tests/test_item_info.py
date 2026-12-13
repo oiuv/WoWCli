@@ -3,7 +3,7 @@ import json
 import struct
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.gameplay import hotfixes, item_info, item_templates
@@ -53,12 +53,36 @@ class ItemInfoTests(unittest.TestCase):
         struct.pack_into("<14i", record, 44, -1, 3, 60, 50, 165, 55, 312, 0, 0, 72, 5, -1, 20, 6)
         struct.pack_into("<I", record, 396, 2)
         record += bytes(10 + 29 * 4)
+        struct.pack_into("<II", record, 410 + 10 * 4, 1584, 230)
+        struct.pack_into("<I", record, 410 + 25 * 4, 423)
         header = struct.pack("<4I", 100, 0, item_templates.ITEM_SPARSE_HASH, len(record))
         _, t = item_templates.decode_template(cli.ByteReader(header + record))
         self.assertEqual((t.class_mask, t.race_mask, t.item_level, t.required_level), (-1, 3, 60, 50))
         self.assertEqual((t.required_skill, t.required_skill_rank, t.required_spell), (165, 55, 312))
         self.assertEqual((t.required_faction, t.required_reputation), (72, 5))
         self.assertEqual((t.max_count, t.stack_size, t.container_slots, t.bonding), (-1, 20, 6, 2))
+
+        self.assertEqual((t.zone_id, t.map_id, t.holiday_id), (1584, 230, 423))
+
+    @patch.object(item_info.location, "current")
+    def test_item_location_and_holiday_conditions_preserve_unknown_values(self, current):
+        catalog = self.world.client_catalog
+        catalog.lookup = Mock(return_value=None)
+        catalog.holiday_text = Mock(return_value={"name": "Love is in the Air"})
+        self.assertEqual(self.info("100")["restrictions"]["location_status"], "unrestricted")
+        self.records[100] = replace(self.records[100], holiday_id=423)
+        condition = self.info("100")["restrictions"]
+        self.assertEqual((condition["holiday_id"], condition["holiday_name"]), (423, "Love is in the Air"))
+        current.assert_not_called()
+        self.records[100] = replace(self.records[100], zone_id=1584, map_id=230)
+        for map_id, zone_id, status in ((0, 0, "mismatch"), (230, 0, "unknown"), (230, 12, "mismatch"),
+                                        (230, 1584, "match")):
+            current.return_value = {"map_id": map_id, "zone_id": zone_id}
+            self.assertEqual(self.info("100")["restrictions"]["location_status"], status)
+        current.side_effect = ValueError("wait for the map")
+        self.assertEqual(self.info("100")["restrictions"]["location_status"], "unknown")
+        catalog.lookup.assert_any_call("area", 1584)
+        catalog.lookup.assert_any_call("map", 230)
 
     def test_entry_keeps_base_level_and_both_alternative_slots(self):
         info = self.info("100")

@@ -17,6 +17,26 @@ class ClientTableTests(unittest.TestCase):
         self.assertEqual(table.text(table.records[8], 1), "Sample")
 
 
+    def test_holiday_names_and_descriptions_have_independent_keys_and_can_be_missing(self):
+        def table(values, text=b""):
+            strings = b"\0" + text + b"\0"
+            row = struct.pack(f"<{len(values)}I", *values)
+            return struct.pack("<4s4I", b"WDBC", 1, len(values), len(row), len(strings)) + row + strings
+
+        with TemporaryDirectory() as data:
+            folder = Path(data) / "dbc"
+            folder.mkdir()
+            catalog = ClientCatalog(data)
+            self.assertEqual(catalog.holiday_text(141), {"name": None, "description": None})
+            values = [0] * 55
+            values[0], values[49], values[50] = 141, 14, 13
+            (folder / "Holidays.dbc").write_bytes(table(values))
+            (folder / "HolidayNames.dbc").write_bytes(table([14, 1], b"Feast of Winter Veil"))
+            self.assertEqual(catalog.holiday_text(141), {"name": "Feast of Winter Veil", "description": None})
+            (folder / "HolidayDescriptions.dbc").write_bytes(table([13, 1], b"A visitor"))
+            self.assertEqual(catalog.holiday_text(141)["description"], "A visitor")
+            self.assertIsNone(catalog.holiday_text(423)["name"])
+
     def test_lock_skill_requires_skill_key_type(self):
         fields = [0] * 33
         fields[0] = 77

@@ -69,6 +69,30 @@ class, race, faction, skill, spell and reputation restrictions. Unknown
 reputation stays null. The realm still checks proficiency, unique items and
 other equipment rules when you equip an item.
 
+### Check an item's map, zone and holiday
+
+```text
+item-info 11078
+item-info 25853
+item-info 22218
+```
+
+Check `restrictions.location_status` before carrying an item out of an
+instance. A restricted item can disappear when you leave its zone.
+`match` means all required location IDs agree. `mismatch` means at least
+one differs. `unknown` means a required location is unavailable.
+`unrestricted` means the realm template specifies neither a map nor a
+zone. A zone test uses the character's zone, even in a smaller subarea.
+
+`holiday_id` is a separate use condition. A holiday name comes from the
+local client tables when available. The realm decides if that event is
+active. Keep the ID if a local name is missing.
+
+On the local realm the key 11078 matched zone 1584 in Blackrock Depths
+and item 25853 matched map 560 in Old Hillsbrad. Each showed a mismatch
+before entry and after exit. Item 22218 required Love is in the Air
+(423). Snowball (17202) had no holiday requirement.
+
 On a local build 18414 realm, a warrior and a paladin each saw a six-level
 increase for item 10045 over their starting pants. Only the warrior saw a
 class restriction for White Tiger Legguards (85320). The GUID and slot

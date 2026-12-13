@@ -3,7 +3,7 @@
 import struct
 
 from wowcli.factions import FACTION_BY_RACE
-from wowcli.gameplay import equipment, inventory, item_upgrades, professions, reforging, reputation
+from wowcli.gameplay import equipment, inventory, item_upgrades, location, professions, reforging, reputation
 from wowcli.session import emit_data
 
 
@@ -34,6 +34,32 @@ def item_level(world, template, obj):
     except (OSError, ValueError, struct.error):
         return None
     return template.item_level + rule.bonus if rule else None
+
+
+def restrictions(world, template):
+    """Compare Item::IsLimitedToAnotherMapOrZone with the observed location."""
+    map_id = template.map_id or None
+    zone_id = template.zone_id or None
+    holiday = template.holiday_id or None
+    catalog = world.client_catalog
+    status = "unrestricted"
+    if map_id or zone_id:
+        try:
+            here = location.current(world)
+        except location.DATA_ERRORS:
+            here = {}
+        # Map 0 is a valid current map. A reported zone of zero means unknown.
+        checks = [(map_id, here.get("map_id")), (zone_id, here.get("zone_id") or None)]
+        if any(expected and actual is not None and expected != actual for expected, actual in checks):
+            status = "mismatch"
+        elif any(expected and actual is None for expected, actual in checks):
+            status = "unknown"
+        else:
+            status = "match"
+    return {"map_id": map_id, "map_name": location.entry_name(catalog, "map", map_id),
+            "zone_id": zone_id, "zone_name": location.entry_name(catalog, "area", zone_id),
+            "location_status": status, "holiday_id": holiday,
+            "holiday_name": catalog.holiday_text(holiday)["name"] if holiday else None}
 
 
 def requirements(world, template, skills_field):
@@ -137,6 +163,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
         "quality": template.quality, "quality_name": QUALITY[template.quality] if template.quality < len(QUALITY) else None,
         "inventory_type": template.inventory_type, "base_item_level": template.item_level, "item_level": level,
         "requirements": requirements(world, template, skills_field),
+        "restrictions": restrictions(world, template),
         "binding": BINDINGS.get(template.bonding), "stack_size": template.stack_size,
         "max_count": template.max_count, "container_slots": template.container_slots,
         "sell_price_copper": template.sell_price, "use_spell_ids": template.use_spells,

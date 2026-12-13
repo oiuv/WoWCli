@@ -34,6 +34,9 @@ TABLES = {
     "item-extended-cost": "ItemExtendedCost.db2",
 }
 LINKED_TABLES = {
+    "holidays": "Holidays.dbc",
+    "holiday-name": "HolidayNames.dbc",
+    "holiday-description": "HolidayDescriptions.dbc",
     "character-races": "ChrRaces.dbc",
     "character-classes": "ChrClasses.dbc",
     "character-pairs": "CharBaseInfo.dbc",
@@ -247,6 +250,28 @@ class ClientCatalog:
     def titles_by_index(self):
         table, _ = self._table("title")
         return {table.number(row, 4): self.lookup("title", key) for key, row in table.records.items()}
+
+    def holiday_text(self, holiday_id):
+        """Resolve the independent name and description links in Holidays.dbc."""
+        result = {"name": None, "description": None}
+        try:
+            holidays, _ = self._table("holidays")
+            row = holidays.records.get(holiday_id)
+            if row is None or holidays.fields != 55:
+                return result
+        except (OSError, ValueError, struct.error):
+            return result
+        for key, column in (("name", 49), ("description", 50)):
+            link = holidays.number(row, column)
+            if not link:
+                continue
+            try:
+                table, _ = self._table("holiday-" + key)
+                if link in table.records and table.fields == 2:
+                    result[key] = table.text(table.records[link], 1) or None
+            except (OSError, ValueError, struct.error):
+                continue
+        return result
 
     def character_data(self, kind):
         table, source = self._table("character-" + kind)
