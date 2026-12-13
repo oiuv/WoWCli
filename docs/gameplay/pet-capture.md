@@ -83,8 +83,23 @@ pet-battle-log 1
 
 A trap can fail. If the battle continues, check the next turn's
 commands. After a successful throw, look for `captured=1` in the final
-result and run `pet-lineup` again. Compare pet IDs with the starting
-list. To use the new pet, put its journal ID in an unlocked slot.
+`pet-battle-state` or `pet_battle_result` event. Check `capture.status`:
+
+- `reported` means the realm announced one new journal ID for the captured
+  species during the battle. Read `capture.pet_id`, `level` and `quality_name`.
+  Compare `wild_level`, `wild_quality_name` and `quality_changed` with the
+  opponent you saw at the start.
+- `unconfirmed` means no single new journal entry could be identified.
+  Run `pet-lineup` and compare IDs with the starting list.
+
+On the tested realm, `BattlePetMgr::Create` rolls a new quality when the
+incoming quality is 0 (`poor`). A poor Chicken entered the journal as rare.
+The client keeps both readings. In separate captures, a level-1 uncommon
+Rabbit and a common Squirrel kept their qualities. A second Squirrel changed from poor to
+common with `quality_changed=true`. The three reported IDs, levels and
+journal qualities matched `pet-lineup`.
+
+To use the new pet, put its journal ID in an unlocked slot.
 For example, if slot 3 is free, replace `PET_ID` below.
 
 ```text

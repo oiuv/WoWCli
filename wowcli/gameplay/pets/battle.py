@@ -297,6 +297,7 @@ class WildBattle:
     def __init__(self):
         self.packets = {}
         self.log = round_log.BattleLog()
+        self.journal_additions = {}
         self.pets = {}
         self.fronts = []
         self.round = 0
@@ -310,6 +311,11 @@ class WildBattle:
         self.location = None
         self.result = None
         self.error = None
+
+    def observe_journal(self, notice):
+        # PetBattle::EndBattle announces the new pet before the final round.
+        if self.active and notice["kind"] == "updated" and notice["notification"]:
+            self.journal_additions[notice["pet_id"]] = notice
 
     def receive(self, world, reader, op, body):
         if op in (FINALIZE_LOCATION, INITIAL_UPDATE, FIRST_ROUND, REQUEST_FAILED):
@@ -347,6 +353,8 @@ class WildBattle:
         elif op == FINAL_ROUND:
             self.result = battle_view.settlement(self, reader)
             self.result["location"] = self.location
+            if self.result["captured"]:
+                self.result["capture"] = capture.receipt(self.result["pets"], self.journal_additions)
             self.error = None
             self.active = False
             self.winner, self.captured = self.result["winner"], self.result["captured"]
@@ -393,6 +401,7 @@ class WildBattle:
         self.round, self.wild_guid = opening.round_number, opening.wild_guid
         self.trap_ability, self.forfeit_penalty = opening.trap_ability, opening.forfeit_penalty
         self.log.rounds.clear()
+        self.journal_additions.clear()
         self.result, self.error, self.winner, self.captured = None, None, None, 0
         self.pets = {pet["index"]: pet for pet in pets}
         if any(index not in self.pets for index in self.fronts):

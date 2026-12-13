@@ -1683,7 +1683,8 @@ class WorldClient:
                 log("companion name decode failed: %s" % exc)
         elif op in pet_changes.MESSAGES:
             try:
-                self.pet_changes.receive(self, op, ByteReader(body))
+                notice = self.pet_changes.receive(self, op, ByteReader(body))
+                self.wild_battle.observe_journal(notice)
             except (ValueError, IndexError, struct.error) as exc:
                 log("battle pet change decode failed for 0x%04X: %s" % (op, exc))
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:

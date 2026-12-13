@@ -89,6 +89,7 @@ class Changes:
         notice["pet_id"] = str(notice["pet_id"])
         self.history.append(notice)
         emit_data(world, "pet_change", notice)
+        return notice
 
     def query(self, args):
         return {"changes": recent_events(self.history, "pet-changes", args)}

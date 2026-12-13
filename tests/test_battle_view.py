@@ -275,6 +275,7 @@ class PetBattleViewTests(unittest.TestCase):
         row = battle_view.snapshot(self.world)
         self.assertEqual((row["status"], row["winner"], row["captured"]), ("finished", "player", 1))
         self.assertTrue(row["pets"][1]["captured"])
+        self.assertEqual(row["capture"]["status"], "unconfirmed")
         self.assertEqual(row["pets"][1]["quality_name"], "uncommon")
         pet = row["pets"][0]
         self.assertEqual((pet["level_before"], pet["level"], pet["health"], pet["xp"]), (1, 2, 190, 7))
@@ -288,6 +289,30 @@ class PetBattleViewTests(unittest.TestCase):
         self.assertEqual(battle_view.snapshot(self.world), {"status": "interrupted", "wild_guid": str(2**63 + 8)})
         self.world.wild_battle = battle.WildBattle()
         self.assertEqual(battle_view.snapshot(self.world), {"status": "idle"})
+
+    def test_capture_keeps_wild_quality_and_reports_new_journal_id(self):
+        self.game.pets[3]["quality"] = 0
+        notice = dict(kind="updated", notification=True, pet_id="77", level=1,
+                      species=378, quality=3, quality_name="rare")
+        self.game.observe_journal(dict(notice, pet_id="78", notification=False))
+        self.game.observe_journal(dict(notice, pet_id="79", species=45))
+        self.game.observe_journal(dict(notice, pet_id=str(2**54 + 5)))
+        self.game.observe_journal(notice)
+        self.game.observe_journal(notice)
+        self.observe(battle.FINAL_ROUND, final())
+        row = battle_view.snapshot(self.world)
+        self.assertEqual(row["pets"][1]["quality"], 0)
+        self.assertEqual(row["capture"], {"status": "reported", "pet_id": "77", "species": 378,
+                         "level": 1, "quality": 3, "quality_name": "rare", "wild_level": 1,
+                         "wild_quality": 0, "wild_quality_name": "poor", "quality_changed": True})
+
+    def test_multiple_matching_additions_cannot_identify_a_capture(self):
+        for guid in ("80", "81"):
+            self.game.observe_journal(dict(kind="updated", notification=True, pet_id=guid, species=378))
+        self.observe(battle.FINAL_ROUND, final())
+        receipt = self.game.result["capture"]
+        self.assertEqual(receipt["status"], "unconfirmed")
+        self.assertNotIn("pet_id", receipt)
 
     def test_reject_truncated_duplicate_and_unrecognized_final_slots(self):
         for payload in (final()[:-1], final(0), final(4), final() + b"x"):

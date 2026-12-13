@@ -12,6 +12,25 @@ def quality_name(value):
     return QUALITY[value] if 0 <= value < len(QUALITY) else None
 
 
+def receipt(pets, additions):
+    """Match one captured opponent to one new journal ID in the same battle."""
+    captured = [row for row in pets if row["side"] == "wild" and row["captured"]]
+    if len(captured) != 1:
+        return {"status": "unconfirmed"}
+    wild, = captured
+    result = {"status": "unconfirmed", "species": wild["species"], "wild_quality": wild["quality"],
+              "wild_quality_name": wild["quality_name"], "wild_level": wild["level_before"]}
+    team_ids = {row["pet_id"] for row in pets if row["side"] == "player"}
+    matches = [pet for guid, pet in additions.items()
+               if guid not in team_ids and pet["species"] == wild["species"]]
+    if len(matches) != 1:
+        return result
+    pet, = matches
+    return dict(result, status="reported", pet_id=pet["pet_id"], level=pet["level"],
+                quality=pet["quality"], quality_name=pet["quality_name"],
+                quality_changed=pet["quality"] != wild["quality"])
+
+
 def trap_chance(game, catalog):
     """Estimate the next legal throw using this battle's failed attempts on the same pet."""
     if game.trap != battle_moves.TRAP_READY or not game.trap_ability:
