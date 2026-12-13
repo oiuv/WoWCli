@@ -63,7 +63,8 @@ from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
-from wowcli.packet import read_raw_packed_guid
+from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
+                           read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, zanvess
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, caster_ready, finish_cast, power_ready, start_cooldown, target_ready
@@ -399,189 +400,6 @@ class WorldCrypt:
 
 
 # ---------------------------------------------------------------------------
-# bit writer (mirrors ByteBuffer: bits are MSB-first, partial byte pads to zero
-# and raw bytes always start on a byte boundary)
-# ---------------------------------------------------------------------------
-class BitWriter:
-    def __init__(self):
-        self.buf = bytearray()
-        self.cur = 0
-        self.pos = 8
-
-    def bit(self, value):
-        self.pos -= 1
-        if value:
-            self.cur |= 1 << self.pos
-        if self.pos == 0:
-            self.buf.append(self.cur)
-            self.cur = 0
-            self.pos = 8
-
-    def bits(self, value, count):
-        for i in range(count - 1, -1, -1):
-            self.bit((value >> i) & 1)
-
-    def flush(self):
-        if self.pos != 8:
-            self.buf.append(self.cur)
-            self.cur = 0
-            self.pos = 8
-        return bytes(self.buf)
-
-
-def packed_guid(guid, mask_order, byte_order):
-    bw = BitWriter()
-    b = guid.to_bytes(8, "little")
-    for off in mask_order:
-        bw.bit((b[off] != 0))
-    out = bytearray(bw.flush())
-    for off in byte_order:
-        if b[off]:
-            out.append(b[off] ^ 1)
-    return bytes(out)
-
-
-def guid_mask_bits(guid, mask_order, extra_bits=None):
-    """Like BitWriter-driven packed_guid(), but lets extra (value, nbits) fields
-    share the same bit-flush as the guid mask (several CMSG group packets pack
-    a length or a flag into the same run of bits as the guid mask, e.g.
-    CMSG_GROUP_UNINVITE_GUID's reasonLen)."""
-    bw = BitWriter()
-    b = guid.to_bytes(8, "little")
-    for off in mask_order:
-        bw.bit(b[off] != 0)
-    if extra_bits:
-        for value, nbits in extra_bits:
-            bw.bits(value, nbits)
-    return bw.flush()
-
-
-def guid_byte_seq(guid, byte_order):
-    b = guid.to_bytes(8, "little")
-    out = bytearray()
-    for off in byte_order:
-        if b[off]:
-            out.append(b[off] ^ 1)
-    return bytes(out)
-
-
-def player_guid(counter):
-    """Full raw player guid: HighGuid::Player(0x070) << 52 | counter.
-
-    ObjectAccessor::FindPlayer keys on the full raw value, so client packets
-    that reference a player must send the type bits, not the bare counter.
-    """
-    return (0x070 << 52) | (int(counter) & 0xFFFFFFFFFFFF)
-
-
-class ByteReader:
-    """Mirror of the server's ByteBuffer read side.
-
-    WriteByteSeq only emits a byte when the value is non-zero, so a packet's
-    field offsets are data-dependent. Decoding therefore has to replay the
-    writer's exact sequence, reading a seq byte only when the corresponding
-    guid byte was non-zero (the mask bit read earlier tells us that).
-    """
-
-    def __init__(self, data):
-        self.data = data
-        self.pos = 0
-        self.bitpos = 8
-        self.curbit = 0
-
-    def _reset_bits(self):
-        # Mirror ByteBuffer::ResetBitPos: a raw read discards pending bits.
-        self.bitpos = 8
-        self.curbit = 0
-
-    def read_u8(self):
-        self._reset_bits()
-        b = self.data[self.pos]
-        self.pos += 1
-        return b
-
-    def read_u32(self):
-        self._reset_bits()
-        v = struct.unpack_from("<I", self.data, self.pos)[0]
-        self.pos += 4
-        return v
-
-    def read_bit(self):
-        self.bitpos += 1
-        if self.bitpos > 7:
-            self.curbit = self.data[self.pos]
-            self.pos += 1
-            self.bitpos = 0
-        return (self.curbit >> (7 - self.bitpos)) & 1
-
-    def read_byte_seq(self, nonzero):
-        """Consume a byte-seq byte iff the guid byte was non-zero.
-
-        Bug fix (issue #172, found while verifying loot/resurrect/summon parses
-        against ByteBuffer.h): ReadByteSeq(uint8& b) is `if (b != 0) b ^= read<uint8>();`
-        with b initialised to the mask bit (0/1), i.e. WriteByteSeq's wire byte is
-        (actual_byte ^ 1) and must be XORed with 1 again here to recover it. The
-        pre-#172 version of this method returned the raw wire byte unXORed, which
-        was wrong for every guid reconstructed through it (SMSG_GROUP_LIST,
-        CHAR_ENUM, SMSG_MESSAGECHAT sender/receiver, PARTY_MEMBER_STATS pet guid).
-        """
-        return (self.read_u8() ^ 1) if nonzero else 0
-
-    # -- S1a additions: multi-bit fields and byte-aligned strings/floats ---
-    def read_bits(self, count):
-        v = 0
-        for _ in range(count):
-            v = (v << 1) | self.read_bit()
-        return v
-
-    def read_string(self, length):
-        """Byte-aligned, non-null-terminated string (ByteBuffer::ReadString);
-        the first call after a run of bits mirrors FlushBits by realigning."""
-        self._reset_bits()
-        s = bytes(self.data[self.pos:self.pos + length])
-        self.pos += length
-        return s
-
-    def read_f32(self):
-        self._reset_bits()
-        v = struct.unpack_from("<f", self.data, self.pos)[0]
-        self.pos += 4
-        return v
-
-    def read_i32(self):
-        self._reset_bits()
-        v = struct.unpack_from("<i", self.data, self.pos)[0]
-        self.pos += 4
-        return v
-
-    def read_u16(self):
-        self._reset_bits()
-        v = struct.unpack_from("<H", self.data, self.pos)[0]
-        self.pos += 2
-        return v
-
-    def read_u64(self):
-        self._reset_bits()
-        v = struct.unpack_from("<Q", self.data, self.pos)[0]
-        self.pos += 8
-        return v
-
-    def read_cstr(self):
-        self._reset_bits()
-        end = self.data.index(b"\x00", self.pos)
-        s = bytes(self.data[self.pos:end])
-        self.pos = end + 1
-        return s
-
-    def skip(self, n):
-        self._reset_bits()
-        self.pos += n
-
-    def remaining(self):
-        return len(self.data) - self.pos
-
-
-# ---------------------------------------------------------------------------
 # S1b (issue #172): table-driven MovementStatusElements encoder.
 #
 # 5.4.8 does not send a fixed MovementInfo layout: each MSG_MOVE_* opcode has
@@ -600,7 +418,7 @@ class ByteReader:
 # point). guid mask bits are inverted-free booleans; guid byte values use
 # WriteByteSeq, which XORs the wire byte with 1 (ByteBuffer.h:186-196) - the
 # same trick already used by packed_guid()/guid_mask_bits()/guid_byte_seq()
-# below for CMSG_GROUP_INVITE etc.
+# for CMSG_GROUP_INVITE etc.
 #
 # "Has*" bit polarity (from ReadMovementInfo's case list): MSEHasMovementFlags,
 # MSEHasMovementFlags2, MSEHasTimestamp, MSEHasOrientation, MSEHasPitch,
