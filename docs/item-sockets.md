@@ -35,6 +35,26 @@ local gem data can leave `matches` or the projected bonus null. The
 realm still checks item and character restrictions. Omit `preview=1`
 to send the request and add `replace=1` only for a deliberate replacement.
 
+## Check gem limits
+
+Inspect `projection.limits` before sending a socket request. `scope=item`
+covers the sockets on a carried item. `scope=equipped` also includes
+the other equipped slots. Only the proposed contents of the target
+count. Replacing a gem removes its old contribution.
+
+A `blocked` result lists the rule, ID, maximum, affected sockets and
+other slots in `checks`. The predicted rejection code is 76 for a
+conflict on one piece, 67 for the same unique gem elsewhere, or 75
+for a shared category on another equipped piece. `unknown` means
+information was missing for a relevant rule. `clear` covers these
+limits only. Check the actual response after socketing.
+
+On the isolated realm, both 69922 and 69923 belonged to category 148
+with a maximum of one. The preview predicted 76 for inserting both into
+leggings, then 75 for adding the second to worn gloves. Both codes
+matched the realm. The gloves accepted the gem in a bag. Equipping
+them alongside the leggings then returned 75.
+
 ## Live verification
 
 On the local realm a paladin previewed a red gem alone in robe 86180.

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import struct
 
-from wowcli.gameplay import equipment, inventory
+from wowcli.gameplay import equipment, inventory, socket_limits
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -73,6 +73,15 @@ def read_optional(method, *args):
         return method(*args)
     except (OSError, ValueError, struct.error):
         return None
+
+
+def gem_entries(catalog, item, field):
+    """Resolve enchantments in occupied sockets, preserving unknown gems as zero."""
+    for index in range(SOCKET_COUNT):
+        value = enchantment(item, field, FIRST_GEM_ENCHANTMENT + index)
+        if value:
+            info = read_optional(catalog.socket_enchantment, value)
+            yield info[0] if info and info[0] else 0
 
 
 class ItemSockets:
@@ -231,4 +240,9 @@ class ItemSockets:
                              *((guid, carried[guid]) for guid in selected.values())])
         result = self.socket(world, writer_type, field, target, selected, replace == "1", level,
                              preview=preview == "1")
+        if preview == "1":
+            projection = result["projection"]
+            projection["limits"] = socket_limits.preview(
+                world, self.templates, writer_type, inventory_field, target_guid, projection["sockets"],
+                lambda obj: gem_entries(world.client_catalog, obj, field))
         emit_data(world, "item_socket_result", result)
