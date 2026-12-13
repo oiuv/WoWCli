@@ -13,6 +13,9 @@ from wowcli.gameplay import knockback
 EAST = bytes.fromhex("2577644200000000000000c1000000000000803f600a06")
 WEST = bytes.fromhex("5cc2584200000000000000c100000000000080bf600c06")
 
+# Thunderstorm hitting a warrior during a duel in Durotar.
+STORM = bytes.fromhex("0000f041c0359e3e0000c0c000000000b978733f600006")
+
 
 class FlatFloor:
     def first_hit(self, map_id, a, b):
@@ -38,7 +41,8 @@ class KnockbackTests(unittest.TestCase):
     def setUp(self):
         self.world = SimpleNamespace(
             char_guid=0x070000000000000B, map_id=617, pos=(0, 2, 10), orientation=2.5, move_guid=None,
-            on_transport=False, _move_ts=lambda: 500, send_packet=Mock(), emit=Mock(), move_fall=Mock(),
+            on_transport=False, npc_services=SimpleNamespace(awaiting_taxi_spline=lambda: False),
+            _move_ts=lambda: 500, send_packet=Mock(), emit=Mock(), move_fall=Mock(),
         )
         self.play = cli.PlayState(self.world)
         self.world.play = self.play
@@ -46,8 +50,9 @@ class KnockbackTests(unittest.TestCase):
         self.clock = clock.start()
         self.addCleanup(clock.stop)
 
-    def receive(self, packet=EAST, floor=None):
-        with patch.object(cli, "nav_module", return_value=Mock()), \
+    def receive(self, packet=EAST, floor=None, data=None):
+        terrain = SimpleNamespace(default_data_dir=lambda: data)
+        with patch.object(cli, "nav_module", return_value=terrain), \
                 patch.object(knockback.flight_route, "model_data", return_value=floor):
             self.play._on_packet(knockback.START, packet)
 
@@ -82,15 +87,65 @@ class KnockbackTests(unittest.TestCase):
         self.play.tick_forced_movement()
         self.assertEqual(self.world.move_fall.call_count, 2)
 
-    def test_wrong_character_unknown_floor_and_other_maps_do_not_start_a_launch(self):
+    def test_wrong_character_and_unknown_floor_do_not_start_a_launch(self):
         self.receive(WEST, FlatFloor())
         self.world.emit.assert_not_called()
         self.receive()
         self.assertEqual(self.status(), "landing_unknown")
-        self.world.map_id = 559
-        self.receive(EAST, FlatFloor())
         self.world.send_packet.assert_not_called()
         self.assertFalse(self.play.knockback.active)
+
+    def test_thunderstorm_hits_sloping_terrain_before_a_lower_model(self):
+        self.world.char_guid = 0x0700000000000001
+        self.world.map_id = 1
+        self.world.pos = (1181.755, -4300.455, 22.055)
+
+        def ground(data, map_id, x, y):
+            return 21.28 - 0.005 * (x - 1181.755)
+
+        with patch.object(knockback.water, "ground_at", side_effect=ground), \
+                patch.object(knockback.water, "column_at", return_value=None):
+            self.receive(STORM, FlatFloor(), "data")
+        self.assertEqual(self.status(), "started")
+        motion = self.play.knockback
+        self.assertEqual((motion.launch.horizontal, motion.launch.vertical), (30, -6))
+        self.assertGreater(motion.duration, 0.7)
+        self.assertLess(motion.duration, 0.8)
+        x, y, z = motion.destination
+        self.assertAlmostEqual(z, ground("data", 1, x, y))
+        self.assertAlmostEqual(z, motion.launch.position(self.world.pos, motion.duration)[2], places=3)
+        self.clock.return_value = 101
+        self.play.tick_forced_movement()
+        self.assertEqual(self.status(), "landed")
+        self.assertEqual(self.world.move_fall.call_args.args[0], motion.destination)
+
+    def test_model_floors_above_and_below_terrain(self):
+        self.world.map_id = 559
+        for height in (-0.1, 50):
+            with self.subTest(height=height), patch.object(knockback.water, "ground_at", return_value=height), \
+                    patch.object(knockback.water, "column_at", return_value=None):
+                self.receive(EAST, FlatFloor(), "data")
+                self.assertTrue(self.play.knockback.active)
+                self.assertAlmostEqual(self.play.knockback.destination[2], 0)
+
+    def test_water_or_missing_support_does_not_report_a_dry_landing(self):
+        self.world.map_id = 1
+        empty = Mock()
+        empty.first_hit.return_value = None
+        for ground, column in ((0, (0, 4)), (None, None)):
+            with self.subTest(ground=ground), patch.object(knockback.water, "ground_at", return_value=ground), \
+                    patch.object(knockback.water, "column_at", return_value=column):
+                self.receive(EAST, empty, "data")
+                self.assertEqual(self.status(), "landing_unknown")
+                self.world.send_packet.assert_not_called()
+
+    def test_no_impulse_during_swimming_or_taxi_flight(self):
+        self.play.extra_move_flags = knockback.swimming.SWIMMING
+        self.receive(EAST, FlatFloor())
+        self.play.extra_move_flags = 0
+        self.play.taxi_spline = object()
+        self.receive(EAST, FlatFloor())
+        self.world.send_packet.assert_not_called()
 
     def test_character_correction_cancels_old_landing(self):
         self.receive(EAST, FlatFloor())

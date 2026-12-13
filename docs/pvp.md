@@ -619,8 +619,8 @@ extracted `vmaps/` to find the first floor on the arc. It pauses normal
 walking in the air and replans from the landing. `knockback_movement`
 reports `started`, `landed` or `interrupted` on a position correction.
 `landing_unknown` means no floor could be verified. Check that the
-matching VMAP files are installed. This response is scoped to Dalaran
-Sewers.
+matching VMAP files are installed. The same handler also covers
+[spell knockbacks on dry ground](travel/movement-forces.md#instant-knockbacks).
 
 In a Dalaran Sewers arena, `pvp-status` includes the central waterfall
 under `arena_hazards.waterfall`. Its `warning` phase means the water

@@ -57,7 +57,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
-from wowcli.gameplay import follow_member, group_combat, object_opening, pvp_sewers, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
+from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.spell_results import SPELL_FAILED_NAMES, failure_details as cast_failure_details
@@ -7474,7 +7474,7 @@ class PlayState:
             self._update_object(zlib.decompress(body[4:]))
         elif op in movement_force.UPDATES:
             self.movement_force.receive(w, op, ByteReader(body))
-        elif op == knockback.START and w.map_id == pvp_sewers.MAP_ID:
+        elif op == knockback.START:
             self.knockback.receive(ByteReader(body), nav_module(), build_movement_body)
         elif op == posture.UPDATE:
             self.posture.receive(w, body)

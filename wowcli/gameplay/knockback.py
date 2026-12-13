@@ -1,10 +1,11 @@
-"""Player-side knockback movement against an arena's extracted static collision."""
+"""Player-side knockback movement using extracted terrain and static collision."""
 
 from dataclasses import dataclass
 import math
 import time
 
-from wowcli.gameplay import flight_route
+from navpath import water
+from wowcli.gameplay import flight_route, swimming
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -59,7 +60,24 @@ def decode(reader):
     return Launch(guid.value(), counter, horizontal, vertical, sine, cosine)
 
 
-def landing(collision, map_id, origin, launch):
+def _terrain_contact(data, map_id, origin, launch, start, end):
+    """Refine a crossing of the extracted ground. Holes have no support."""
+    for _ in range(12):
+        middle = (start + end) / 2
+        x, y, z = launch.position(origin, middle)
+        ground = water.ground_at(data, map_id, x, y)
+        if ground is None or not math.isfinite(ground):
+            return None
+        if z > ground:
+            start = middle
+        else:
+            end = middle
+    if abs(z - ground) > 0.02:
+        return None
+    return middle, (x, y, ground)
+
+
+def landing(collision, map_id, origin, launch, data=None):
     """Stop at the first descending contact with a floor, never at a wall or ceiling."""
     for frame in range(1, 81):
         # Overlap the rays since first_hit excludes the first 0.02 yards.
@@ -67,16 +85,33 @@ def landing(collision, map_id, origin, launch):
         start = max(0.0, end - 0.055)
         a, b = launch.position(origin, start), launch.position(origin, end)
         hit = collision.first_hit(map_id, a, b)
+        if hit is not None:
+            fraction = math.dist(a, hit.point) / math.dist(a, b)
+            end = start + (end - start) * fraction
+            b = hit.point
+
+        x, y, z = b
+        if data:
+            # Only test as far as the first static obstacle. A bridge can
+            # cover lower terrain and a cave can run underneath it.
+            column = water.column_at(data, map_id, x, y)
+            if column and column[0] <= z < column[1]:
+                return None
+            ground = water.ground_at(data, map_id, x, y)
+            if ground is not None and z <= ground:
+                previous = water.ground_at(data, map_id, *a[:2])
+                if previous is not None and a[2] > previous:
+                    if z >= a[2] or column:
+                        return None
+                    return _terrain_contact(data, map_id, origin, launch, start, end)
         if hit is None:
             continue
-        if b[2] >= a[2]:
+        if z >= a[2]:
             return None
-        x, y, z = hit.point
         floor = collision.first_hit(map_id, (x, y, z + 0.2), (x, y, z - 0.2))
         if floor is None or abs(floor.point[2] - z) > 0.05:
             return None
-        fraction = math.dist(a, hit.point) / math.dist(a, b)
-        return start + (end - start) * fraction, hit.point
+        return end, hit.point
     return None
 
 
@@ -92,7 +127,8 @@ class Knockback:
 
     def _available(self):
         play, world = self.play, self.play.w
-        return (world.pos is not None and world.move_guid in (None, world.char_guid)
+        return (world.pos is not None and world.map_id is not None and world.move_guid in (None, world.char_guid)
+                and not play.on_taxi() and not play.extra_move_flags & swimming.SWIMMING
                 and not world.on_transport and not play.vehicle and not play.flight.airborne
                 and not play.is_dead() and play.pending_worldport is None and play.own_spline is None)
 
@@ -104,7 +140,7 @@ class Knockback:
         self.active = False
         try:
             collision = flight_route.model_data(terrain) if terrain is not None else None
-            target = landing(collision, world.map_id, world.pos, launch) if collision else None
+            target = landing(collision, world.map_id, world.pos, launch, terrain.default_data_dir()) if collision else None
         except flight_route.COLLISION_ERRORS:
             target = None
         if target is None:
