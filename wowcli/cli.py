@@ -57,7 +57,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
 from wowcli.gameplay import object_opening, pvp_sewers, reading, totems, vendor_refunds, vendor_sales
-from wowcli.gameplay import chess, culling, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
+from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
 from wowcli.packet import read_raw_packed_guid
@@ -162,10 +162,6 @@ SMSG_BATTLEFIELD_STATUS_NEEDCONFIRMATION = battleground_packets.INVITED
 SMSG_BATTLEFIELD_STATUS_ACTIVE = battleground_packets.ACTIVE
 SMSG_BATTLEFIELD_STATUS_FAILED = battleground_packets.FAILED
 SMSG_COMPRESSED_PACKET = 0x1568
-SMSG_DUEL_REQUESTED = 0x0022
-SMSG_DUEL_COMPLETE = 0x1C0A
-SMSG_DUEL_COUNTDOWN = 0x129F
-SMSG_DUEL_WINNER = 0x10E1
 SMSG_CAST_FAILED = 0x143A
 SMSG_SPELL_GO = 0x09D8                       # Opcodes.h:1091
 SMSG_INVENTORY_CHANGE_FAILURE = 0x0C1E      # Opcodes.h:804 (use-item rejected: ITEM_NOT_FOUND etc.)
@@ -1169,7 +1165,7 @@ class WorldClient:
         self.language = LANG_COMMON
         self.bg_slot = None
         self.bg_queues = battleground_queue.Queues()
-        self.duel_request = None
+        self.duels = duels.Duel(UF_PLAYER_DUEL_ARBITER, UF_PLAYER_DUEL_TEAM)
         self.events = []          # notable observation events for the runner
         self.world_states = {}    # field id -> latest value (battleground objectives)
         self.ws_log = []          # (seconds since login, name, value) on every change
@@ -1590,57 +1586,6 @@ class WorldClient:
             self.auto(op, body)
         return False
 
-    # --- observation helpers ---------------------------------------------
-    def _parse_duel_requested(self, body):
-        """Decode the caster (initiator) guid of SMSG_DUEL_REQUESTED.
-
-        Replays SpellEffects.cpp (Spell::EffectDuel): 16 mask bits (arbiter and
-        caster interleaved) then conditional byte seqs, in the exact write order.
-        """
-        try:
-            r = ByteReader(body)
-            # (guid, byte-index) in write order; arbiter=a, caster=c.
-            mask_order = [('a', 5), ('c', 4), ('c', 2), ('c', 7), ('a', 0), ('c', 5),
-                          ('a', 4), ('a', 6), ('c', 1), ('c', 3), ('c', 6), ('a', 7),
-                          ('a', 3), ('a', 2), ('a', 1), ('c', 0)]
-            mask = {'a': [0] * 8, 'c': [0] * 8}
-            for which, idx in mask_order:
-                mask[which][idx] = r.read_bit()
-            byte_order = [('a', 5), ('a', 3), ('c', 7), ('c', 4), ('a', 7), ('c', 3),
-                          ('c', 6), ('c', 0), ('a', 4), ('c', 2), ('c', 1), ('a', 0),
-                          ('a', 2), ('a', 6), ('a', 1), ('c', 5)]
-            raw = {'a': [0] * 8, 'c': [0] * 8}
-            for which, idx in byte_order:
-                if mask[which][idx]:
-                    raw[which][idx] = r.read_u8() ^ 1
-            return int.from_bytes(bytes(raw['c']), "little")
-        except (IndexError, struct.error):
-            return None
-
-    def _parse_duel_winner(self, body):
-        """Decode SMSG_DUEL_WINNER (Player.cpp:8124-8134): fled-bit,
-        opponent-name-length(6 bits), self-name-length(6 bits), then
-        [byte-phase] realm id(u32), opponent name string, realm id(u32), self
-        name string. There is no explicit FlushBits() between the 13 packed
-        bits and the following u32/string on the write side (unlike
-        SMSG_DUEL_COMPLETE); ByteReader.read_u32()/read_string() both call
-        _reset_bits() first (mirrors ByteBuffer::ResetBitPos), so this only
-        decodes correctly if the write side auto-aligns the same way every
-        other raw field in this file does - flagged as unverified against a
-        real capture in the issue #191 report."""
-        try:
-            r = ByteReader(body)
-            fled = r.read_bit()
-            opp_len = r.read_bits(6)
-            self_len = r.read_bits(6)
-            r.read_u32()  # realm id
-            opp_name = r.read_string(opp_len).decode("utf-8", errors="replace")
-            r.read_u32()  # realm id
-            self_name = r.read_string(self_len).decode("utf-8", errors="replace")
-            return fled, opp_name, self_name
-        except (IndexError, struct.error):
-            return None
-
     # --- housekeeping -----------------------------------------------------
     def auto(self, op, body):
         if op == SMSG_LOGOUT_COMPLETE:
@@ -1934,30 +1879,11 @@ class WorldClient:
                     self.instance_progress.observe_settlement(self, completion)
             except (ValueError, IndexError, struct.error) as exc:
                 log("LFG queue decode failed for 0x%04X: %s" % (op, exc))
-        elif op == SMSG_DUEL_REQUESTED:
-            # SMSG_DUEL_REQUESTED: bit-packed initiator guid then arbiter guid.
-            self.duel_request = self._parse_duel_requested(body)
-            log("SMSG_DUEL_REQUESTED from guid %s" % self.duel_request)
-            self.events.append(("duel_requested", self.duel_request))
-            self.emit("duel_requested", frm=self.duel_request)
-        elif op == SMSG_DUEL_COUNTDOWN:
-            self.events.append(("duel_countdown", None))
-            self.emit("duel_countdown")
-        elif op == SMSG_DUEL_COMPLETE:
-            log("SMSG_DUEL_COMPLETE")
-            self.events.append(("duel_complete", None))
-            # Player.cpp:8108-8122: WriteBit(type != DUEL_INTERRUPTED) then
-            # FlushBits() -> a single byte, nonzero iff completed normally.
-            self.emit("duel_complete", completed=1 if (body and body[0]) else 0)
-        elif op == SMSG_DUEL_WINNER:
-            log("SMSG_DUEL_WINNER")
-            self.events.append(("duel_winner", None))
-            parsed = self._parse_duel_winner(body)
-            if parsed:
-                fled, opp_name, self_name = parsed
-                self.emit("duel_winner", fled=fled, opponent=json.dumps(opp_name), self_name=json.dumps(self_name))
-            else:
-                self.emit("duel_winner", fled="?")
+        elif op in duels.PACKETS:
+            try:
+                self.duels.receive(self, op, ByteReader(body))
+            except (IndexError, ValueError, struct.error) as exc:
+                log("duel decode failed for 0x%04X: %s" % (op, exc))
         elif op == vehicles.PET_CAST_FAILED:
             self.casts.receive_failure(body, pet=True)
         elif op == SMSG_CAST_FAILED:
@@ -1966,6 +1892,7 @@ class WorldClient:
             # the result-specific trailing payload some failure codes append.
             try:
                 spell_id, result = struct.unpack("<II", body[0:8])
+                self.duels.cast_failed(spell_id, result)
                 # The server repeats an Auto Shot failure on every world tick (Unit::_UpdateAutoRepeatSpell),
                 # thousands per second: log a repeat of the same spell/result at most once a second.
                 now_cf = time.time()
@@ -2082,6 +2009,7 @@ class WorldClient:
             self.halion.reset()
             self.chess_progress.reset()
             self.joust_duel.reset()
+            self.duels = duels.Duel(UF_PLAYER_DUEL_ARBITER, UF_PLAYER_DUEL_TEAM)
             self.loot_rolls.leave_map()
             self.loot_state.leave_map()
             self.archaeology.leave_map()
@@ -2499,6 +2427,7 @@ class WorldClient:
         guid = player_guid(target_counter)
         body = packed_guid(guid, [1, 5, 4, 6, 3, 2, 7, 0], [4, 2, 5, 7, 1, 3, 6, 0])
         self.send_packet(CMSG_DUEL_PROPOSED, body)
+        self.duels.proposed = guid
         log("sent CMSG_DUEL_PROPOSED -> counter %d (raw %d)" % (target_counter, guid))
         self.emit("duel_sent", target=target_counter)
 
@@ -5034,20 +4963,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.board_natural(guid, lx, ly, lz, seat=seat)
     elif verb == "leave-transport":
         w.leave_transport_natural()
-    elif verb == "duel":
-        # duel <name|guid>: only usable under --cmd play (--duel-guid remains
-        # the botchecks-only flag). resolve() returns a full raw player guid;
-        # duel() takes the bare DB counter and re-derives the raw guid itself.
-        target = resolve(rest[0])
-        if target:
-            w.duel(target & 0xFFFFFFFFFFFF)
-    elif verb == "duel-accept":
-        # duel-accept [decline]: answer the last SMSG_DUEL_REQUESTED (bot -> player challenge, #201 T4); wave 29.
-        # HandleDuelResponseOpcode ignores the guid, the challenger's counter is sent as the client does.
-        if w.duel_request is None:
-            log("duel-accept: no SMSG_DUEL_REQUESTED seen yet")
-        else:
-            w.duel_response(w.duel_request & 0xFFFFFFFFFFFF, accepted=not (rest and rest[0].lower() == "decline"))
+    elif verb in ("duel", "duel-accept", "duel-cancel", "duel-forfeit", "duel-state"):
+        w.duels.execute(w, verb, rest)
     elif verb == "use-item-on":
         # use-item-on <bag> <slot> <targetBag> <targetSlot> guid=<N> targetguid=<N>
         # the two real ObjectGuids can't be derived from bag/slot alone - see
@@ -6767,6 +6684,8 @@ UF_UNIT_PET_NUMBER = UF_OBJECT_END + 0x045
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
 UF_UNIT_BYTES_2 = UF_OBJECT_END + 0x078
 UF_UNIT_END = UF_OBJECT_END + 0x098
+UF_PLAYER_DUEL_ARBITER = UF_UNIT_END + 0x000
+UF_PLAYER_DUEL_TEAM = UF_UNIT_END + 0x009
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_GUILD_RANK_ID = UF_UNIT_END + 0x003
 UF_PLAYER_GUILD_LEVEL = UF_UNIT_END + 0x005
@@ -10885,9 +10804,7 @@ def _run_client(args, event_log=None):
         # yet) from "check never ran".
         if args.duel_guid:
             w.duel(args.duel_guid)
-            # Wait for the bot's response: SMSG_DUEL_REQUESTED echoes back when
-            # the opponent proposes, or SMSG_DUEL_COUNTDOWN once it accepts.
-            w.pump(30, stop_on=(SMSG_DUEL_COUNTDOWN,))
+            w.pump(30, stop_on=(duels.COUNTDOWN, duels.COMPLETE))
 
         if args.queue:
             w.queue_bg(args.queue)
@@ -10910,7 +10827,7 @@ def _run_client(args, event_log=None):
             "map": w.map_id,
             "pos": w.pos,
             "bg_slot": w.bg_slot,
-            "duel_request": w.duel_request,
+            "duel_request": w.duels.last_initiator,
             "events": w.events,
         }
         out = json.dumps(summary, indent=2)
