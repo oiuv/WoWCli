@@ -178,6 +178,24 @@ The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
 
+## Check trap and forfeit rules
+
+During a battle, `pet-battle-state` reports the player's `trap_ability`
+from the opening packet. Only use `pet-battle-catch` when `trap_ready`
+is true. A trap can be equipped while the opponent is still too healthy.
+
+Before `pet-battle-forfeit`, check `forfeit.penalty_pct` and the
+`estimated_loss` and `estimated_health` of each pet in `forfeit.pets`.
+The estimate uses each pet's remaining health, rounded down for the
+loss. It includes pets that stayed on the back line. If the realm omits
+the penalty, `forfeit` is null. Read `pet-lineup` after settlement to
+confirm actual health.
+
+In a two-pet test, the opening packet reported Trap (427) and a
+10% penalty. With no damage taken that round, a fresh journal after
+forfeiting showed 150 → 135 health for the front pet and 142 → 128
+for the back pet. Both matched the preview.
+
 ## Check which team moves first
 
 Read `initiative` in an active `pet-battle-state` before choosing a move.

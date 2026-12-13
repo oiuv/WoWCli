@@ -2,6 +2,7 @@
 
 import math
 import struct
+from typing import NamedTuple
 
 from wowcli.gameplay.pets import battle_moves, battle_request, battle_view, capture, round_log
 from wowcli.gameplay.pets.battle_moves import REPLACE_FRONT, TRAP_READY
@@ -135,6 +136,15 @@ def _initial_pet(reader, header, team):
     }
 
 
+class Opening(NamedTuple):
+    pets: list
+    fronts: list
+    round_number: int
+    wild_guid: int | None
+    trap_ability: int | None
+    forfeit_penalty: int | None
+
+
 def decode_initial(reader):
     for _ in range(3):
         _expect_empty(reader, 21, "environment auras")
@@ -168,11 +178,14 @@ def decode_initial(reader):
         raise ValueError("expected a wild pet battle")
 
     pets, fronts = [], []
+    trap_ability = None
     for team, (trap, owner, pet_headers, front, round_time) in enumerate(headers):
         pets.extend(_initial_pet(reader, header, team) for header in pet_headers)
         if trap:
             reader.read_u32()
-        reader.read_u32()  # Trap ability
+        ability = reader.read_u32()
+        if team == 0:
+            trap_ability = ability or None
         _read_guid_bytes(reader, owner, (5, 7, 6, 1, 4, 0))
         fronts.append(team * 3 + reader.read_u8() if front else None)
         reader.read_u8()
@@ -180,8 +193,7 @@ def decode_initial(reader):
             reader.read_u16()
         _read_guid_bytes(reader, owner, (3, 2))
 
-    if penalty:
-        reader.read_u8()
+    forfeit_penalty = reader.read_u8() if penalty else None
     reader.read_u8()
     _read_guid_bytes(reader, wild_guid, (5, 4, 3, 2, 7, 0, 1, 6))
     if display:
@@ -195,7 +207,8 @@ def decode_initial(reader):
         reader.read_u32()
     if reader.pos != len(reader.data):
         raise ValueError("unexpected bytes at end of initial battle data")
-    return pets, fronts, round_number, int.from_bytes(wild_guid, "little") if has_wild_guid else None
+    guid = int.from_bytes(wild_guid, "little") if has_wild_guid else None
+    return Opening(pets, fronts, round_number, guid, trap_ability, forfeit_penalty)
 
 
 # Optional stats carried by each round effect target.
@@ -288,6 +301,7 @@ class WildBattle:
         self.fronts = []
         self.round = 0
         self.trap = 0
+        self.trap_ability = self.forfeit_penalty = None
         self.flags = 0
         self.active = False
         self.winner = None
@@ -374,7 +388,10 @@ class WildBattle:
             response = reader(body)
             response.read_bit()
             battle_request.reject(world, target, response.read_u8())
-        pets, self.fronts, self.round, self.wild_guid = decode_initial(reader(body))
+        opening = decode_initial(reader(body))
+        pets, self.fronts = opening.pets, opening.fronts
+        self.round, self.wild_guid = opening.round_number, opening.wild_guid
+        self.trap_ability, self.forfeit_penalty = opening.trap_ability, opening.forfeit_penalty
         self.log.rounds.clear()
         self.result, self.error, self.winner, self.captured = None, None, None, 0
         self.pets = {pet["index"]: pet for pet in pets}

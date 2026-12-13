@@ -180,4 +180,17 @@ class WildPetsTest(unittest.TestCase):
             data = bits.flush() + bytes(11)  # Two team records and one battle state byte
             data += bytes(octets[i] ^ 1 for i in (5, 4, 3, 2, 7, 0, 1, 6) if octets[i])
             data += struct.pack("<I", 1)
-            self.assertEqual(battle.decode_initial(ByteReader(data)), ([], [None, None], 1, guid or None))
+            opening = battle.decode_initial(ByteReader(data))
+            self.assertEqual(opening, ([], [None, None], 1, guid or None, None, None))
+
+    def test_opening_reads_our_trap_and_the_forfeit_penalty(self):
+        bits = BitWriter()
+        bits.bits(0, 126)
+        bits.bits(0b0000110000000, 13)
+        bits.bits(0b1000110000000, 13)
+        bits.bits(0b0001111, 7)
+        bits.bits(0, 8)
+        bits.bits(0b10, 2)
+        data = bits.flush() + struct.pack("<IIBIBBBI", 4, 427, 6, 88, 6, 10, 0, 1)
+        opening = battle.decode_initial(ByteReader(data))
+        self.assertEqual((opening.trap_ability, opening.forfeit_penalty), (427, 10))

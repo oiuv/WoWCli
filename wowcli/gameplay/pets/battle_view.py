@@ -15,6 +15,22 @@ def _identity(pet):
             "quality_name": capture.quality_name(pet["quality"])}
 
 
+def _forfeit(game):
+    """Use remaining health, including the back line, as in PetBattle::EndBattle."""
+    percent = game.forfeit_penalty
+    if percent is None or not 0 <= percent <= 100:
+        return None
+    pets = []
+    for index, pet in sorted(game.pets.items()):
+        if pet["team"]:
+            continue
+        hp = pet["health"]
+        loss = hp * percent // 100
+        pets.append({"slot": index + 1, "pet_id": str(pet["pet_id"]) if pet["pet_id"] else None,
+                     "health": hp, "estimated_loss": loss, "estimated_health": hp - loss})
+    return {"penalty_pct": percent, "pets": pets}
+
+
 def _initiative(game):
     """Compare the front pets' last reported speeds as PetBattle::GetFirstAttackingTeam does."""
     player, wild = (game.pets[slot] for slot in game.fronts)
@@ -47,7 +63,9 @@ def snapshot(world):
     families.enrich(world.client_catalog, pets)
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
             "location": game.location, "round": game.round, "input_flags": game.flags,
-            "initiative": _initiative(game),
+            "initiative": _initiative(game), "forfeit": _forfeit(game),
+            "trap_ability": ({"ability_id": game.trap_ability, "name": names.get(game.trap_ability)}
+                             if game.trap_ability else None),
             "must_replace": bool(game.flags & battle_moves.REPLACE_FRONT),
             "swap_locked": bool(game.flags & battle_moves.LOCK_SWAP),
             "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),

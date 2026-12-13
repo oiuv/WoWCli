@@ -54,6 +54,21 @@ class PetBattleViewTests(unittest.TestCase):
     def observe(self, code, payload):
         self.game.receive(self.world, ByteReader, code, payload)
 
+    def test_forfeit_estimates_and_trap_ability_are_separate_from_trap_readiness(self):
+        self.assertIsNone(battle_view.snapshot(self.world)["forfeit"])
+        self.game.pets[1] = dict(self.game.pets[0], index=1, health=9, pet_id=17)
+        self.game.forfeit_penalty, self.game.trap_ability, self.game.trap = 10, 427, 4
+        self.world.client_catalog.battle_pet_ability_names[427] = "Trap"
+        snap = battle_view.snapshot(self.world)
+        self.assertEqual(snap["trap_ability"], {"ability_id": 427, "name": "Trap"})
+        self.assertFalse(snap["trap_ready"])
+        self.assertEqual(snap["forfeit"], {"penalty_pct": 10, "pets": [
+            {"slot": 1, "pet_id": str(2**54 + 5), "health": 47, "estimated_loss": 4, "estimated_health": 43},
+            {"slot": 2, "pet_id": "17", "health": 9, "estimated_loss": 0, "estimated_health": 9}]})
+        self.game.forfeit_penalty = 110
+        self.assertIsNone(battle_view.snapshot(self.world)["forfeit"])
+        self.world.send_packet.assert_not_called()
+
     def test_initiative_uses_living_front_pets_and_observed_speed(self):
         def order():
             return battle_view.snapshot(self.world)["initiative"]
