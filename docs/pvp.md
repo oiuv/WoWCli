@@ -5,7 +5,7 @@
 | Goal | Start here |
 | --- | --- |
 | Enter a match | [Queues](instances/battlegrounds.md) · [Rated battlegrounds](instances/battlegrounds.md#queue-for-a-rated-battleground) · [Rejoin](instances/battlegrounds.md#return-to-a-match) |
-| Play in the open world | [PvP flag](#character-pvp-flag) · [Tol Barad](#tol-barad) · [Wintergrasp](#wintergrasp) · [Leave the battlefield](#leave-an-outdoor-battlefield) |
+| Play in the open world | [PvP flag](#character-pvp-flag) · [Honor](#honor-and-honorable-kills) · [Tol Barad](#tol-barad) · [Wintergrasp](#wintergrasp) · [Leave the battlefield](#leave-an-outdoor-battlefield) |
 | Control a zone | [Hellfire](#hellfire-peninsula) · [Halaa](#halaa) · [Zangarmarsh](#zangarmarsh) · [Terokkar](#terokkar-forest) · [Silithus](#silithus) |
 | Take objectives | [Capture points](#capture-point-battlegrounds) · [Eye of the Storm](#eye-of-the-storm) · [Kotmogu](#temple-of-kotmogu) · [Silvershard](#silvershard-mines) · [Deepwind](#deepwind-gorge) |
 | Fight a siege | [Isle of Conquest](#isle-of-conquest) · [Strand of the Ancients](#strand-of-the-ancients) · [Alterac Valley](#alterac-valley) |
@@ -83,6 +83,30 @@ include team ratings and any per-player rating change sent by the realm.
 Use `wait-for evt=pvp_completed` in a play script. After leaving a match,
 `pvp-status` keeps the most recent settlement under `last_result` for the
 current character session.
+
+## Honor and honorable kills
+
+Run `pvp-honor` before and after a fight. The `pvp_honor` snapshot reports
+today's, yesterday's and lifetime honorable kills from the character fields.
+`balance` is the last observed Honor Points balance (currency 392). It can be
+`null` until received.
+
+Each `pvp_credit` reports `honor` in points, `honor_raw` in hundredths, a
+sequence number for this login and the victim's rank and GUID when supplied.
+The realm can omit the GUID even for a player kill. Fixed rewards also generate
+credits. Check the kill counters separately. The wallet displays whole points
+and may update later or cap a gain.
+
+`pvp-honor limit=3` returns the last three credits in arrival order. The
+default is 10 and the range is 0 to 50. Use `limit=0` for just the summary.
+`session_awarded` sums all reported awards since entering the world, including
+those that have rolled out of the list. Relogging clears that history.
+
+On an isolated build 18414 realm, two level 90 characters enabled PvP.
+After the first kill, the attacker logged back in with 3 points, one honorable
+kill and no recent credits. The next kill yielded `honor_raw=300` and
+`honor=3`. The wallet then showed 6 points and the kill counters rose to 2.
+The other character received no credit.
 
 ## Character PvP flag
 

@@ -73,7 +73,7 @@ from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import pvp_record, raid_roster
+from wowcli.gameplay import pvp_honor, pvp_record, raid_roster
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
@@ -1078,6 +1078,7 @@ class WorldClient:
         self.proving_grounds = proving_grounds.ProvingGrounds()
         self.pvp_match = pvp.PvpMatch()
         self.pvp_record = pvp_record.PvpRecord()
+        self.honor = pvp_honor.HonorLog()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
         self.achievements = achievements.Achievements()
@@ -1634,6 +1635,11 @@ class WorldClient:
             # session (t6xx-ssb-w32-1818). The client's tick counter is a wrapping uint32, so mask it.
             ticks = int((time.time() - (self.login_time or time.time())) * 1000) & 0xFFFFFFFF
             self.send_packet(CMSG_TIME_SYNC_RESPONSE, struct.pack("<II", counter, ticks))
+        elif op == pvp_honor.CREDIT:
+            try:
+                self.honor.receive(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("PvP credit decode failed: %s" % exc)
         elif op in pvp_record.DECODERS:
             try:
                 self.pvp_record.receive(op, body)
@@ -4019,6 +4025,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in lfg_queue.COMMANDS:
         w.lfg_queue.execute(w, verb, rest)
+        return
+    if verb == "pvp-honor":
+        fields = (UF_PLAYER_DAILY_HONORABLE_KILLS, UF_PLAYER_LIFETIME_HONORABLE_KILLS)
+        session.emit_data(w, "pvp_honor", w.honor.query(w, fields, rest))
         return
     if verb == "pvp-record":
         w.pvp_record.execute(w, rest)
@@ -6579,6 +6589,8 @@ UF_PLAYER_MAX_LEVEL = UF_UNIT_END + 0x6F7
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
+UF_PLAYER_DAILY_HONORABLE_KILLS = UF_UNIT_END + 0x6C1
+UF_PLAYER_LIFETIME_HONORABLE_KILLS = UF_UNIT_END + 0x6C2
 UF_PLAYER_GLYPH_SLOTS = UF_UNIT_END + 0x700
 UF_PLAYER_GLYPH_SLOTS_ENABLED = UF_UNIT_END + 0x70C
 UF_PLAYER_LFG_BONUS_FACTION_ID = UF_UNIT_END + 0x71F
