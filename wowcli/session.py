@@ -78,18 +78,30 @@ def _command(line, number):
 
 
 def _read_commands(stream, pending, generation):
-    for number, raw in enumerate(stream, 1):
-        line = raw.strip()
-        if not line:
-            continue
-        try:
-            request_id, command = _command(line, number)
-        except ValueError as exc:
-            pending.put((number, None, str(exc), generation()))
-            continue
-        pending.put((request_id, command, None, generation()))
-        if command.lower() == "exit":
-            return
+    number = 0
+    try:
+        for number, raw in enumerate(stream, 1):
+            if number == 1:
+                raw = raw.removeprefix("\ufeff")
+            line = raw.strip()
+            if not line:
+                continue
+            try:
+                line.encode("utf-8")
+                request_id, command = _command(line, number)
+                # JSON escapes can also produce an unpaired surrogate.
+                command.encode("utf-8")
+            except UnicodeEncodeError:
+                pending.put((number, None, "invalid command encoding, send UTF-8", generation()))
+                continue
+            except ValueError as exc:
+                pending.put((number, None, str(exc), generation()))
+                continue
+            pending.put((request_id, command, None, generation()))
+            if command.lower() == "exit":
+                return
+    except UnicodeDecodeError as exc:
+        pending.put((number + 1, None, str(exc), generation()))
     pending.put(None)
 
 

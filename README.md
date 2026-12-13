@@ -292,6 +292,13 @@ Read `walk_speed_yards_per_second`, `run_speed_yards_per_second`,
 `runback_speed_yards_per_second` and `swim_speed_yards_per_second` before moving.
 Check `rooted` before treating an unchanged position as a navigation failure.
 
+Use UTF-8 when piping commands or reading redirected output. For example,
+pass `encoding="utf-8"` to Python's `subprocess.Popen`. An explicit
+`PYTHONIOENCODING` takes precedence. The first input line, a `--script`
+file and `wowcli.local.json` can start with a UTF-8 byte order mark.
+With the default pipe settings, a malformed line returns a
+`command_result` error and the session reads the next line.
+
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
 request ID in `command_result`. A `dispatched` result means the client processed the command.
 Use `nearby` to find visible objects, sorted by distance. It reports the total number

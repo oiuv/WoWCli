@@ -10639,7 +10639,7 @@ def _load_local_defaults():
     soap_pass, server_log. Missing or unreadable file = no local defaults."""
     path = os.environ.get("WOWCLI_CONFIG") or os.path.join(PROJECT_ROOT, "wowcli.local.json")
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8-sig") as fh:
             data = json.load(fh)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
@@ -10896,7 +10896,7 @@ def _run_client(args, event_log=None):
     # Let the caller inspect any match restored by the realm before choosing an action.
     steps = list(args.step)
     if args.script:
-        with open(args.script, "r", encoding="utf-8") as fh:
+        with open(args.script, "r", encoding="utf-8-sig") as fh:
             steps = [ln for ln in (l.split("#", 1)[0].strip() for l in fh) if ln] + steps
     if steps:
         run_steps(w, args, steps)
