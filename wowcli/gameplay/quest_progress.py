@@ -12,6 +12,7 @@ SET_BIT, CLEAR_BIT, CLEAR_BITS = 0x0354, 0x03EC, 0x0364
 REPLIES = {INITIAL_SETUP, SET_BIT, CLEAR_BIT, CLEAR_BITS}
 PLAYER_KILL_CREDIT = 0x0256
 REMOVE_QUEST = 0x0779
+ITEM = 1
 CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, PLAYER_KILLS, AREA_TRIGGER = 4, 5, 6, 7, 8, 9, 10
 LIVE_REQUIREMENTS = {CURRENCY, MIN_REPUTATION, MAX_REPUTATION, MONEY}
 META_CONQUEST_CATEGORY = 89  # This realm omits these currencies from the wallet packets.
@@ -93,6 +94,16 @@ def objective_progress(world, objective, log_entry):
     count = None
     source = None
     required = objective["amount"]
+    if kind == ITEM:
+        # A source item can already be in the bags while its log slot stays at zero.
+        # Match Player::CanRewardQuest -> GetItemCount without the personal bank.
+        entry = objective["object"]
+        carried = world.play.item_count(entry)
+        carried += sum(qty for _, _, _, item, qty in world.play.equipped_inventory() if item == entry)
+        raw = log_entry["counts"][index] if 0 <= index < len(log_entry["counts"]) else None
+        return {"progress": min(carried, required) if required > 0 else carried,
+                "progress_source": "inventory", "carried_count": carried, "quest_log_progress": raw,
+                "complete": carried >= required if required > 0 else None}
     if kind == LEARN_SPELL:
         count = int(objective["object"] in world.play.known_spells)
         source, required = "spellbook", 1

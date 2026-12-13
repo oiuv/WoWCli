@@ -134,6 +134,12 @@ were still ready to turn in after relogging. The realm rejected quest
   realm's completion data and the ID mapping in the extracted `QuestV2.dbc`. A
   null value means WoWCli could not determine the bit for that quest. A receipt
   is available when this session received the server's reward confirmation.
+- For an active item objective, `progress_source=inventory` uses the
+  quantity in bags and equipment. Banked items do not count for turn-in.
+  `carried_count` reports the full quantity. `progress` stops at the
+  required quantity. Compare `quest_log_progress` with the carried count
+  when a quest gives you the required item on acceptance. The quest slot
+  may still report zero. The realm decides the overall quest status.
 - Money, currency and faction requirements use the current character state.
   `quest-info` can show them before you accept a quest. `progress` is
   measured in copper, raw currency units, or absolute faction standing.
@@ -379,6 +385,21 @@ your requested target separate from the spell's hit list.
 `quest_use_result` includes the observed item result and snapshots of the
 quest before and after use. A spell can execute before an objective
 changes. Use `quest-journal` to check a later update.
+
+### Check an item received on acceptance
+
+```text
+quest-journal 25134
+quest-track 25134
+wait-quest 25134 objective=265117 count=1 timeout=1
+```
+
+On the local 18414 realm, accepting Lazy Peons put one item 16114 in the
+backpack. The journal showed 1/1 and the wait returned `reached` even
+though the raw slot was 0. Only the wake-up objective remained. On the next
+login the slot also read 1. On quest 25136, a second character collected
+Cactus Apples. The journal and tracker followed 0, 1, 3 and 6 out of 6,
+and the realm reported completion on the sixth apple.
 
 ## Share quests with the group
 

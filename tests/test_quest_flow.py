@@ -78,6 +78,42 @@ class QuestFlowTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 result(count=count)
 
+    def test_item_objectives_count_what_can_be_turned_in_and_keep_the_log_value(self):
+        world = Mock()
+        player = world.play
+        player.item_count.return_value = 1
+        player.equipped_inventory.return_value = [(255, 15, 771, 16114, 1), (255, 16, 772, 567, 1)]
+        player.bank_inventory.return_value = [(255, 40, 773, 16114, 5)]
+        objective = {"type": 1, "object": 16114, "storage": 1, "amount": 1}
+        log = {"counts": [3, 0], "state": 0}
+        self.assertEqual(quest_progress.objective_progress(world, objective, log),
+                         {"progress": 1, "progress_source": "inventory", "complete": True,
+                          "carried_count": 2, "quest_log_progress": 0})
+        player.item_count.assert_called_once_with(16114)
+        player.bank_inventory.assert_not_called()
+        self.assertIsNone(quest_progress.objective_progress(world, objective, None)["progress"])
+        player.equipped_inventory.return_value = []
+        player.item_count.return_value = 0
+        log["counts"][1] = 1
+        row = quest_progress.objective_progress(world, objective, log)
+        self.assertEqual((row["progress"], row["quest_log_progress"], row["complete"]), (0, 1, False))
+        objective["storage"] = -1
+        self.assertIsNone(quest_progress.objective_progress(world, objective, log)["quest_log_progress"])
+
+    def test_wait_for_item_uses_live_bags_with_unchanged_quest_slot(self):
+        world = Mock()
+        objective = {"type": 1, "id": 265117, "amount": 3, "object": 16114, "storage": 1}
+        world.quest_discovery.quest.return_value = {"found": True, "objectives": [objective]}
+        world.play.quest_log.return_value = {25134: {"counts": [0, 0], "state": 0}}
+        world.play.quest_status.return_value = "incomplete"
+        world.play.equipped_inventory.return_value = []
+        world.play.item_count.side_effect = [1, 2]
+        world.play._wait.side_effect = lambda check, timeout: check() or check()
+        result = quest_progress.wait_objective(world, ["25134"], {"objective": "265117", "count": "2"})
+        self.assertEqual((result["status"], result["initial_progress"]), ("reached", 1))
+        self.assertEqual(result["objective"]["progress"], 2)
+        self.assertFalse(result["objective"]["complete"])
+
     def test_area_objective_uses_live_flag_or_saved_counter(self):
         objective = {"type": 10, "object": 197, "storage": 3, "amount": 1}
         live = {"counts": [0, 0, 0, 0], "state": 0x100 << 3}
@@ -256,10 +292,12 @@ class QuestFlowTests(unittest.TestCase):
 
 
     def test_raid_warning_is_limited_to_unfinished_kill_credit_on_non_raid_quests(self):
-        world = SimpleNamespace(party=SimpleNamespace(group={"raid": True}))
+        world = SimpleNamespace(party=SimpleNamespace(group={"raid": True}), play=Mock())
+        world.play.item_count.return_value = 0
+        world.play.equipped_inventory.return_value = []
         log = {"counts": [0, 0, 0, 1, 0]}
         definition = {"quest": 30143, "flags": 0, "category": 0, "objectives": [
-            {"type": kind, "amount": 1, "storage": index} for index, kind in enumerate((0, 9, 1, 0, 3))
+            {"type": kind, "amount": 1, "storage": index, "object": 512} for index, kind in enumerate((0, 9, 1, 0, 3))
         ]}
 
         def warnings(status="incomplete", **overrides):
