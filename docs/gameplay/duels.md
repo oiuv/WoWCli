@@ -29,6 +29,18 @@ the latest `duel_state` with the opponent and flag GUIDs.
   winner announcement establishes `won` or `lost`. The realm uses the
   same flag for leaving the area and surrendering.
 
+### Stop attacking when the duel ends
+
+A finished duel includes `last_result.stop_requests`. If your character
+is still swinging at the opponent, WoWCli sends a melee stop. If the
+latest automatic shot was released at that opponent during this duel,
+it also requests a stop for Auto Shot or wand fire. Each request is
+listed as `melee` or `auto_repeat`. An empty list means neither was sent.
+
+Check [melee and ranged state](../combat-state.md#stop-ranged-auto-attacks)
+and the combat log for subsequent events. A stop request cannot recall
+a projectile in flight. The winner announcement alone never stops attacks.
+
 ## Live check
 
 On an isolated build 18414 realm, the Valley of Trials rejected the
@@ -37,3 +49,10 @@ accepted challenges. Both saw the countdown and distinct team numbers.
 One walked beyond the flag boundary and back, receiving both notices.
 Surrender produced matching winner and loser names for both players.
 A third character nearby kept an empty result.
+
+On a local realm, surrender left the winner swinging for ten seconds
+without a server stop. With the client safeguard, the attacker received
+a stop for the correct opponent. In a separate duel, the hunter saw
+`stop_requested` and the opponent saw `cancelled`. Both pairs left combat
+without further observed health loss. Decisive melee and ranged wins
+already stopped both players and produced empty `stop_requests` lists.

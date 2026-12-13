@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli import cli
-from wowcli.gameplay import duels
+from wowcli.gameplay import auto_repeat, duels, melee
 
 
 A = cli.player_guid(3)
@@ -33,6 +33,9 @@ class DuelTests(unittest.TestCase):
         w.send_packet, w.emit = Mock(), Mock()
         w.play = SimpleNamespace(objs={guid: cli.TrackedObject(guid, 4) for guid in (A, B)},
                                  _wait=lambda condition, timeout: condition())
+        w.play.melee = melee.Melee()
+        w.play.auto_repeat = auto_repeat.AutoRepeat()
+        w.play.auto_shot = set()
         w.duels = duels.Duel(cli.UF_PLAYER_DUEL_ARBITER, cli.UF_PLAYER_DUEL_TEAM)
         self.w = w
 
@@ -99,6 +102,41 @@ class DuelTests(unittest.TestCase):
         self.assertEqual(result["duel"]["last_result"]["winner"], "卡尔")
         self.receive(duels.WINNER, winner("Gorvash", "A"))
         self.assertEqual(self.execute("duel-state")["last_result"]["status"], "lost")
+
+    def test_stop_only_our_attacks_on_the_opponent_after_a_personal_completion(self):
+        w = self.w
+        self.receive(duels.REQUESTED, request())
+        self.receive(duels.COUNTDOWN, struct.pack("<I", 3000))
+        w.play.melee.latest[B] = melee.Swing(A, True)
+        w.play.auto_shot.update((A, FLAG))
+        w.play.auto_repeat.release(w, {"spell_id": 75, "caster_guid": str(B), "target_guid": str(A),
+                                       "server_time_ms": 100})
+        self.receive(duels.WINNER, winner("Gorvash", "Kargan", True))
+        w.send_packet.assert_not_called()
+        self.receive(duels.COMPLETE, b"\x80")
+        self.receive(duels.WINNER, winner("Gorvash", "Kargan", True))
+        result = self.execute("duel-state")["last_result"]
+        self.assertEqual((result["status"], result["stop_requests"]), ("won", ["melee", "auto_repeat"]))
+        self.assertEqual([call.args[0] for call in w.send_packet.call_args_list],
+                         [cli.CMSG_ATTACKSTOP, cli.CMSG_CANCEL_AUTO_REPEAT_SPELL])
+        self.assertEqual(w.play.auto_shot, {FLAG})
+        self.assertEqual(w.play.auto_repeat.latest[B][1]["status"], "stop_requested")
+        self.assertTrue(w.play.melee.latest[B].active)  # still needs a separate stop packet
+
+    def test_ignore_other_targets_old_releases_and_already_stopped_swings(self):
+        w = self.w
+        for target, active, shot_target, age in ((FLAG, True, FLAG, 1), (A, False, A, -1)):
+            self.receive(duels.REQUESTED, request())
+            self.receive(duels.COUNTDOWN, struct.pack("<I", 3000))
+            w.play.melee.latest[B] = melee.Swing(target, active)
+            w.play.auto_repeat.latest[B] = (w.duels.countdown_at + age,
+                                            {"status": "fired", "target_guid": str(shot_target)})
+            self.receive(duels.COMPLETE, b"\x80")
+            self.assertEqual(w.duels.last["stop_requests"], [])
+        self.receive(duels.REQUESTED, request())
+        w.play.melee.latest[B] = melee.Swing(A, True)
+        self.receive(duels.COMPLETE, b"\x00")
+        w.send_packet.assert_not_called()
 
     def test_visibility_validation_and_realm_rejection(self):
         self.assertEqual(self.execute("duel 4")["status"], "self")

@@ -68,7 +68,7 @@ class Duel:
         self.proposed = None
         self.failure = None
         self.initiator = self.opponent = self.arbiter = None
-        self.deadline = None
+        self.deadline = self.countdown_at = None
         self.out_of_bounds = False
         self.last = None
 
@@ -101,12 +101,31 @@ class Duel:
                 "arbiter_guid": str(self.arbiter), "team": team, "countdown_ms": remaining,
                 "out_of_bounds": self.out_of_bounds, "last_result": self.last}
 
+    def _stop_attacks(self, world):
+        # DUEL_SURRENDER can finish a duel without CombatStop on this realm.
+        # The personal completion packet precedes the spectator winner broadcast.
+        sent = []
+        if not self.opponent or self.countdown_at is None:
+            return sent
+        play = world.play
+        swing = play.melee.latest.get(world.char_guid)
+        if swing and swing.active and swing.target == self.opponent:
+            world.attack_stop()
+            sent.append("melee")
+        shot = play.auto_repeat.latest.get(world.char_guid)
+        if (shot and shot[0] >= self.countdown_at and shot[1]["status"] == "fired"
+                and shot[1]["target_guid"] == str(self.opponent)):
+            world.cancel_auto_repeat()
+            play.auto_shot.discard(self.opponent)
+            sent.append("auto_repeat")
+        return sent
+
     def receive(self, world, op, reader):
         if op == REQUESTED:
             self.initiator, self.arbiter = _request(reader)
             self.last_initiator = self.initiator
             self.opponent = self.proposed if self.initiator == world.char_guid else self.initiator
-            self.proposed = self.last = self.deadline = None
+            self.proposed = self.last = self.deadline = self.countdown_at = None
             self.out_of_bounds = False
             world.events.append(("duel_requested", self.initiator))
             world.emit("duel_requested", frm=self.initiator)
@@ -114,7 +133,8 @@ class Duel:
             duration = reader.read_u32()
             if not self.initiator:
                 return
-            self.deadline = time.monotonic() + duration / 1000
+            self.countdown_at = time.monotonic()
+            self.deadline = self.countdown_at + duration / 1000
             world.events.append(("duel_countdown", None))
             world.emit("duel_countdown", duration_ms=duration)
         elif op in (IN_BOUNDS, OUT_OF_BOUNDS):
@@ -125,7 +145,10 @@ class Duel:
             completed = bool(reader.read_bit())
             self.last = {"status": "completed" if completed else "interrupted",
                          "opponent_guid": str(self.opponent) if self.opponent else None}
-            self.initiator = self.arbiter = self.opponent = self.proposed = self.deadline = None
+            if completed:
+                self.last["stop_requests"] = self._stop_attacks(world)
+            self.initiator = self.arbiter = self.opponent = self.proposed = None
+            self.deadline = self.countdown_at = None
             self.out_of_bounds = False
             world.events.append(("duel_complete", None))
             world.emit("duel_complete", completed=int(completed))
