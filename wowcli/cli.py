@@ -51,7 +51,7 @@ import zlib
 import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
-from wowcli import character_rename, characters, command_help, session
+from wowcli import character_options, character_rename, characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
@@ -1244,6 +1244,7 @@ class WorldClient:
             code = body[1] if len(body) > 1 else 0xFF
             raise RuntimeError("AUTH_RESPONSE not OK (first byte 0x%02X, code %d %s) for account %r"
                                % (body[0] if body else 0xFF, code, _world_auth_fail_name(code), account))
+        self.character_availability = character_options.parse_auth(body)
         log("world auth OK (AUTH_OK bit set)")
 
     def character_reply(self, opcode, timeout):
@@ -3885,6 +3886,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in unit_references.COMMANDS:
         rest = unit_references.expand(w, UF_UNIT_TARGET, UF_UNIT_SUMMON, verb, rest)
+    if verb == "character-options":
+        character_options.execute(w, rest)
+        return
     if verb in characters.COMMANDS:
         characters.execute(w, verb, rest)
         return
@@ -10467,7 +10471,7 @@ def main():
     ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
                                  epilog="Browse game commands with python -m wowcli help. "
                                         "Explore client data with python -m wowcli data --help.")
-    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "rename"])
+    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options", "rename"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
     ap.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)))
@@ -10495,8 +10499,8 @@ def main():
                     help="botchecks: write a JSON summary of observed events to this path")
     ap.add_argument("--new-name", help="--cmd rename: new name for a character marked for rename (requires --char)")
     ap.add_argument("--create-name", default="", help="--cmd create: new character name")
-    ap.add_argument("--create-race", type=int, default=0, help="create or character-name: race ID (2=Orc, 24=Pandaren)")
-    ap.add_argument("--create-class", type=int, default=0, help="--cmd create: class id (1=Warrior)")
+    ap.add_argument("--create-race", type=int, default=0, help="race ID for create, character-name or character-options (2=Orc, 24=Pandaren)")
+    ap.add_argument("--create-class", type=int, default=0, help="class ID for create or character-options (1=Warrior, 10=Monk)")
     ap.add_argument("--create-gender", type=int, default=0, help="create or character-name: 0=male, 1=female")
     # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
@@ -10548,6 +10552,11 @@ def main():
         except ValueError as exc:
             log("ERROR: %s" % exc)
             return 1
+    if args.cmd == "character-options":
+        try:
+            character_options.validate(args.create_race, args.create_class)
+        except ValueError as exc:
+            ap.error(str(exc))
     if args.cmd == "character-name":
         try:
             characters.validate_name_request(args.create_race, args.create_gender)
@@ -10642,8 +10651,10 @@ def _run_client(args, event_log=None):
     if args.cmd == "login":
         w.pump(10)   # auth response burst; time syncs answered
         return 0
-    if args.cmd in ("characters", "character-name", "rename"):
+    if args.cmd in ("characters", "character-name", "character-options", "rename"):
         try:
+            if args.cmd == "character-options":
+                return character_options.run(w, args.create_race, args.create_class)
             if args.cmd == "rename":
                 return character_rename.run(w, args.char, args.new_name)
             if args.cmd == "character-name":

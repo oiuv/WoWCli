@@ -9,6 +9,7 @@ from wowcli.gameplay import unit_references
 COMMAND_HELP = {
     "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS [page=N]] [show=N]", "state", "wait SECONDS",
                 "characters [refresh]", "character-switch NAME_OR_GUID", "create NAME RACE CLASS [GENDER]",
+                "character-options [race=ID] [class=ID]",
                 "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
     "Quests": ["quest-nearby [RADIUS]", "quest-list NPC_ENTRY", "quest-info QUEST_ID",
@@ -282,7 +283,7 @@ _TOPIC_GUIDES = {
     "Social": "contacts", "Combat pets": "hunter-pets", "Battle pets": "battle-pet-journal",
 }
 _COMMAND_GUIDES = {
-    "client/characters": ("characters", "character-switch", "create"),
+    "client/characters": ("characters", "character-switch", "create", "character-options"),
     "session-recovery": ("resume", "relog", "exit"),
     "quest-discovery": ("creature-info", "object-info", "object-read"),
     "plugins": ("plugin", "plugins"),

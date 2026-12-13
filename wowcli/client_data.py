@@ -32,6 +32,9 @@ TABLES = {
     "item-extended-cost": "ItemExtendedCost.db2",
 }
 LINKED_TABLES = {
+    "character-races": "ChrRaces.dbc",
+    "character-classes": "ChrClasses.dbc",
+    "character-pairs": "CharBaseInfo.dbc",
     "area-trigger": "AreaTrigger.dbc",
     "world-map-area": "WorldMapArea.dbc",
     "world-map-overlay": "WorldMapOverlay.dbc",
@@ -183,10 +186,22 @@ class ClientCatalog:
             if path is None:
                 raise FileNotFoundError(f"{name} not found under {base}")
             # The extracted CriteriaTree rows can carry two extra words after the eight declared columns.
-            tail = 8 if kind == "criteria-tree" else 0
+            # CharBaseInfo stores the last two fields as packed bytes with padding.
+            tail = {"criteria-tree": 8, "character-pairs": -4}.get(kind, 0)
             table = ClientTable(path.read_bytes(), extra_record_bytes=tail)
             self.tables[kind] = table, path.relative_to(self.directory).as_posix()
         return self.tables[kind]
+
+    def character_data(self, kind):
+        table, source = self._table("character-" + kind)
+        if kind == "pairs":
+            if table.fields != 3 or table.record_size != 8:
+                raise ValueError("expected build 18414 CharBaseInfo.dbc")
+            return {struct.unpack_from("<BB", table.data, row + 4) for row in table.records.values()}, source
+        fields, column = {"races": (36, 14), "classes": (18, 3)}[kind]
+        if table.fields != fields:
+            raise ValueError("unexpected character table layout")
+        return {i: table.text(row, column) for i, row in table.records.items()}, source
 
     @cached_property
     def zone_maps(self):

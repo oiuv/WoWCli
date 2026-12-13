@@ -193,6 +193,9 @@ python -m wowcli --account TESTACC --password PASS --cmd play --hold 60
 # queue for Warsong Gulch (battleground type 2), accept the invite, stay 5 minutes
 python -m wowcli --cmd play --queue 2 --accept --hold 300
 
+# list the classes for a neutral Pandaren
+python -m wowcli --cmd character-options --create-race 24
+
 # preview a name without creating a character
 python -m wowcli --cmd character-name --create-race 24 --create-gender 1
 
@@ -208,8 +211,8 @@ python -m wowcli --cmd play --script steps.txt
 ```
 
 `--cmd` is one of `test` (auth only), `login` (auth + world handshake), `play` (log a character
-in), [`characters`, `character-name` or `create`](docs/client/characters.md) (list the roster,
-preview a name or create a character), [`rename`](docs/client/characters.md#complete-a-required-rename)
+in), [`characters`, `character-options`, `character-name` or `create`](docs/client/characters.md)
+(list the roster, check race and class choices, preview a name or create a character), [`rename`](docs/client/characters.md#complete-a-required-rename)
 (complete a rename required by the realm), or `botchecks` (record bot interactions with
 `--duel-guid` and `--events-out`). `--trace` logs every packet,
 `--invite NAME` invites a character before anything else, `--bf-accept` accepts Wintergrasp and

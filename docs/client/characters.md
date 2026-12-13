@@ -62,6 +62,31 @@ For `not_sent` or `rejected` (exit 1), check `reason` and the realm's
 `CHAR_CREATE_ERROR` code, which does not identify a unique cause.
 For `unconfirmed` (exit 2), check the roster before trying again.
 
+## Check race and class combinations
+
+```powershell
+python -m wowcli --cmd character-options --create-race 24
+python -m wowcli --cmd character-options --create-class 10
+```
+
+During play, use `character-options [race=ID] [class=ID]`. Omit both filters
+for the full list. Use `character-options race=24 class=10` to look up a
+Pandaren monk without creating one.
+
+The `character_options` event lists `races` with their `class_ids` and a
+`classes` table with names. Look for `meets_expansion` on both entries.
+The login reply supplies those expansion requirements. Account limits,
+realm settings and special class rules still apply at creation.
+
+- `CharBaseInfo.dbc` supplies the combinations. With this table present,
+  `combination_count=0` means the filter matched no local combination in
+  the realm's lists. Faction-specific Pandaren entries are excluded.
+- `ChrRaces.dbc` and `ChrClasses.dbc` supply names. If a table is missing
+  or unreadable, `status=partial` lists it under `missing_tables`. Missing
+  combination data leaves `class_ids` and `combination_count` at `null`.
+- If the login reply lacks a readable race and class list, the query returns
+  `unavailable`. Other gameplay commands remain usable.
+
 ## Preview a name
 
 ```powershell
