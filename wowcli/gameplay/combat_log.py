@@ -1,9 +1,10 @@
-"""Native damage, healing, summons, and credited kills from a player session."""
+"""Native damage, spell misses, healing, summons, and credited kills from a player session."""
 
 from collections import deque
 import struct
 import time
 
+from wowcli.gameplay.spell_results import MISS_NAMES
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -11,7 +12,8 @@ from wowcli.session import emit_data
 HEAL, PERIODIC, PARTY_KILL = 0x09FB, 0x0CF2, 0x048A
 SPELL_EXECUTE = 0x00D8
 ATTACK_STOP = 0x12AF
-TYPES = {"damage", "heal", "kill", "summon"}
+IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
+TYPES = {"damage", "heal", "kill", "summon", "miss"}
 
 
 def receive_attack_stop(world, reader):
@@ -40,6 +42,55 @@ def receive_attack_stop(world, reader):
     elif source == world.play.controlled_guid():
         world.pet_attack_stop = (source, victim.value(), dead)
     return source, victim.value(), dead
+
+
+def decode_immunity(reader):
+    """Unit::SendSpellDamageImmune includes no numeric SpellMissInfo."""
+    source, target = PacketGuid(), PacketGuid()
+    source.masks(reader, (5, 0))
+    target.masks(reader, (6,))
+    debug = bool(reader.read_bit())
+    source.masks(reader, (7,))
+    target.masks(reader, (5, 2))
+    source.masks(reader, (2, 1, 3))
+    target.masks(reader, (4,))
+    source.masks(reader, (4,))
+    target.masks(reader, (7,))
+    source.masks(reader, (6,))
+    target.masks(reader, (3, 1, 0))
+    target.seqs(reader, (4, 3))
+    source.seqs(reader, (2,))
+    target.seqs(reader, (6, 5))
+    source.seqs(reader, (3,))
+    target.seqs(reader, (7, 2, 0))
+    source.seqs(reader, (7, 5, 0, 1, 4))
+    spell = reader.read_u32()
+    target.seqs(reader, (1,))
+    source.seqs(reader, (6,))
+    return source.value(), target.value(), {
+        "type": "miss", "method": "immunity", "spell_id": spell,
+        "reason": None, "reason_name": "IMMUNE", "debug_format": debug,
+    }
+
+
+def decode_spell_miss(reader):
+    source, target = PacketGuid(), PacketGuid()
+    source.masks(reader, (5, 1, 4, 0, 7, 3, 2, 6))
+    # Unit::SendSpellMiss always writes one target and no optional floats.
+    if reader.read_bits(23) != 1:
+        raise ValueError("expected a single spell miss")
+    target.masks(reader, (0, 1, 6, 2, 5, 3, 4, 7))
+    if reader.read_bit():
+        raise ValueError("unexpected spell miss fields")
+    reason = reader.read_u8()
+    target.seqs(reader, (7, 5, 0, 6, 3, 2, 1, 4))
+    source.seqs(reader, (6, 4, 2, 0, 1))
+    spell = reader.read_u32()
+    source.seqs(reader, (3, 7, 5))
+    return source.value(), target.value(), {
+        "type": "miss", "method": "spell_miss", "spell_id": spell,
+        "reason": reason, "reason_name": MISS_NAMES.get(reason, "UNKNOWN"),
+    }
 
 
 def decode_heal(reader):
@@ -174,7 +225,8 @@ def decode_spell_summons(reader):
     return caster.value(), spell, summoned
 
 
-DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill}
+DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill,
+            IMMUNITY: decode_immunity, SPELL_MISS: decode_spell_miss}
 
 
 class CombatLog:
@@ -243,13 +295,13 @@ class CombatLog:
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
-            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]")
+            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss]")
         limit = int(options.get("limit", 25))
         if not 1 <= limit <= 200:
             raise ValueError("combat-log limit must be between 1 and 200")
         kind = options.get("type")
         if kind and kind not in TYPES:
-            raise ValueError("combat-log type must be damage, heal, kill, or summon")
+            raise ValueError("combat-log type must be damage, heal, kill, summon, or miss")
         scoped = not args or args[0].lower() != "all"
         guid = str(int(args[0], 0)) if scoped and args else str(world.char_guid) if scoped else None
         matches = [row for row in self.events

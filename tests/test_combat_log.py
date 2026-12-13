@@ -9,6 +9,30 @@ from wowcli.gameplay import combat_log
 
 
 class CombatLogTests(unittest.TestCase):
+    def test_immunity_and_late_spell_miss_preserve_distinct_targets_and_reasons(self):
+        caster, target = 0x0807060504030201, 0x1817161514131211
+        world = SimpleNamespace(char_guid=target, play=SimpleNamespace(objs={}), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+        journal = combat_log.CombatLog()
+        immune = bytes.fromhex("ef ff 80 14 15 02 16 17 05 19 12 10 09 07 00 03 04 ac000000 13 06")
+        late = bytes.fromhex("ff 000003 fe 07 19 17 10 16 15 12 13 14 06 04 02 00 03 85000000 05 09 07")
+        for op, data, spell, method, code in ((0x08FB, immune, 172, "immunity", None),
+                                             (0x1570, late, 133, "spell_miss", 7)):
+            row = journal.receive(world, op, ByteReader(data))
+            self.assertEqual((row["type"], row["method"], row["spell_id"]), ("miss", method, spell))
+            self.assertEqual((row["source_guid"], row["target_guid"]), (str(caster), str(target)))
+            self.assertEqual((row["reason"], row["reason_name"]), (code, "IMMUNE"))
+            self.assertNotIn("amount", row)
+        self.assertEqual(world.emit.call_count, 2)
+        journal.execute(world, [str(caster)], {"type": "miss"})
+        self.assertEqual(len(json.loads(world.emit.call_args.kwargs["data"])["events"]), 2)
+        journal.execute(world, [], {"type": "damage"})
+        self.assertFalse(json.loads(world.emit.call_args.kwargs["data"])["events"])
+        for bad in (late + b"x", bytes(4), late[:4] + b"\xff" + late[5:]):
+            with self.assertRaises(ValueError):
+                journal.receive(world, 0x1570, ByteReader(bad))
+        self.assertEqual(len(journal.events), 2)
+
     def test_direct_heal_has_independent_caster_target_and_effective_amount(self):
         healer = 0x0700000000011322
         target = 0x0700000011240003

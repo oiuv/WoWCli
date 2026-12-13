@@ -32,7 +32,7 @@ COMMAND_HELP = {
                   "profession-inspect NAME_OR_GUID SKILL_ID [spell=RECIPE_ID]",
                   "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N]", "combat-state [GUID]", "cooldowns [item=ID|spell=ID]",
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-info SPELL_ID [NAME_OR_GUID]",
-                  "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]",
+                  "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss]",
                   "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [loot=1] [timeout=SECONDS]",
                   "threat [GUID] [wait=SECONDS] | threat all", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state [NAME_OR_GUID] [wait=SECONDS]",

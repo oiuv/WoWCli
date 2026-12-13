@@ -246,7 +246,7 @@ remained. The dummy cleared its table after combat.
 
 ## Combat log
 
-Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon]` during play.
+Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss]` during play.
 Omitting the GUID selects events involving the current character.
 Use a [unit reference](#use-a-unit-reference) such as `@focus` to filter by a visible unit. The
 `all` selector reads any events the realm sent to this client's view.
@@ -277,6 +277,36 @@ through `SMSG_SPELL_EXECUTE_LOG`.
 The original damage, heal, and kill data come from `SMSG_ATTACKERSTATEUPDATE`,
 `SMSG_SPELLNONMELEEDAMAGELOG`, `SMSG_SPELLHEALLOG`,
 `SMSG_SPELL_PERIODIC_AURA_LOG` and `SMSG_PARTYKILLLOG`.
+
+### Check for a miss after launch
+
+```text
+cast-confirm 133 @target
+combat-log @target type=miss limit=5
+combat-log @target type=damage limit=5
+```
+
+A cast can finish while a projectile is still in flight. Compare the
+spell, caster, target and event sequence. The server supplies no cast
+sequence in either follow-up message. Repeated casts can overlap.
+
+- `method=spell_miss` reports a separate miss from `SMSG_SPELLLOGMISS`.
+  Check `reason` and `reason_name`.
+- `method=immunity` reports `SMSG_SPELL_OR_DAMAGE_IMMUNE`. It has
+  `reason_name=IMMUNE` and a null numeric reason. Periodic effects can
+  use a different spell ID from the cast.
+
+The `misses` in [cast results](#confirm-a-cast) remain the initial
+per-target results. A miss entry has no damage amount.
+
+Two players dueled on an isolated build 18414 realm with test spells
+provided for the scenario. During Cyclone, both saw immunity updates for
+Corruption's aura (146739), which differed from the cast ID (172).
+From 26 yards away, Fireball (133) initially listed the mage as a hit.
+The mage activated Ice Block 279 ms later, before impact. Both players
+received a separate miss with reason 7 (`IMMUNE`) and no Fireball damage
+for that target. A control cast against an unprotected target dealt 1,027
+points of damage.
 
 ## Character posture
 
