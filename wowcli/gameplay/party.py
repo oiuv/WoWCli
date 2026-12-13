@@ -2,17 +2,17 @@
 
 import struct
 
-from wowcli.gameplay import party_packets as packets, party_stats, raid_icons, raid_markers
+from wowcli.gameplay import minimap_ping, party_packets as packets, party_stats, raid_icons, raid_markers
 from wowcli.session import emit_data
 
 
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
-COMMANDS = {"raid-marker", "icon", "random-roll",
+COMMANDS = {"raid-marker", "icon", "random-roll", "minimap-ping",
             "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "leave", "disband", "raid", "ready-check", "ready"}
-REPLIES = {packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
+REPLIES = {minimap_ping.UPDATE, packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
            party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
 INVITE_OPERATION, UNINVITE_OPERATION, LEAVE_OPERATION = 0, 1, 2
@@ -28,6 +28,7 @@ class Party:
     def __init__(self):
         self.rosters = {}
         self.stats = party_stats.MemberStats()
+        self.pings = minimap_ping.MinimapPings()
         self.invitation = None
         self.last_decline = None
         self.results = {}
@@ -108,6 +109,7 @@ class Party:
             self.markers.pop(previous["guid"], None)
 
         group = self.group
+        self.pings.roster_changed(group)
         members = group["members"] if group else []
         world.group_members = {row["name"].lower(): int(row["guid"]) for row in members}
         world.group_guid = int(group["guid"]) if group else None
@@ -172,6 +174,8 @@ class Party:
     def receive(self, world, opcode, reader):
         if opcode == packets.ROSTER:
             self._set_roster(world, *packets.decode_roster(reader))
+        elif opcode == minimap_ping.UPDATE:
+            self.pings.receive(world, reader)
         elif opcode == packets.RANDOM_ROLL:
             self._rolled(world, packets.decode_random_roll(reader))
         elif opcode == raid_markers.UPDATE:
@@ -392,6 +396,9 @@ def _answer_check(world, state, args):
 
 def execute(world, command, args):
     state = world.party
+    if command == "minimap-ping":
+        emit_data(world, "minimap_ping_result", state.pings.run(world, args))
+        return
     if command == "random-roll":
         emit_data(world, "random_roll_result", state.random_roll(world, args))
         return

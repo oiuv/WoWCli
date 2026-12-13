@@ -24,6 +24,36 @@ still be grouped.
 Use `summon-accept` to accept a pending summon or `summon-accept decline`
 to refuse it. Check `location` for your arrival after accepting.
 
+## Read or send a minimap ping
+
+```text
+minimap-ping
+minimap-ping wait=10
+minimap-ping here
+minimap-ping 1177,-4302
+```
+
+With no argument the command reads the latest ping from a current
+teammate. `wait=10` waits up to ten seconds for a new ping. The result
+can be `observed`, `empty`, `timed_out`, `not_grouped` or `group_changed`.
+An incoming `minimap_ping` event identifies the sender. The
+`minimap_ping_result` observation also includes its age in milliseconds.
+
+Only `here` and an explicit world `X,Y` send a ping. The realm sends it
+to other group members. The sender reports `sent` without a receipt.
+The packet carries no map, height or object ID. When the sender is in
+view, the client records the current map and lists visible game objects
+within one horizontal yard under `possible_objects`. They may be on
+another floor. Verify the entry and position before approaching.
+
+PlayerBots can ping a gathering node using its world coordinates.
+See [RevealGatheringItemAction](https://github.com/oiuv/LoA-Pandaria-Playerbots/blob/oiuvbot/modules/mod_playerbots/src/strategy/actions/RevealGatheringItemAction.cpp).
+
+On an isolated 18414 realm, one ordinary client pinged a Peacebloom
+and both teammates matched the same object GUID and entry 1618. A
+cross-map ping had no map or candidates. The last ping cleared on
+the sender's departure. The test used three players and no bots.
+
 ## Target a party slot or role
 
 ```text
