@@ -2,16 +2,117 @@
 
 import struct
 
-from wowcli.session import emit_data
+from wowcli.session import emit_data, logout_result
 
 
-COMMANDS = {"characters", "character-switch"}
+COMMANDS = {"characters", "character-switch", "create"}
+CMSG_CHAR_CREATE = 0x0F1D
+SMSG_CHAR_CREATE = 0x1CAA
 CMSG_RANDOMIZE_CHAR_NAME = 0x0B1C
 SMSG_RANDOMIZE_CHAR_NAME = 0x169F
 # Build 18414 NameGen.dbc has rows for neutral Pandaren, not faction variants.
 CREATION_RACES = (*range(1, 12), 22, 24)
 COUNTER_MASK = 0xFFFFFFFFFFFF
 LOGIN_RESTRICTED = 0x00000004 | 0x00004000 | 0x01000000  # Transfer, pending rename, billing lock.
+
+
+# SharedDefines.h ResponseCodes (the SMSG_CHAR_CREATE result byte)
+CHAR_CREATE_CODES = {
+    46: "CHAR_CREATE_IN_PROGRESS", 47: "CHAR_CREATE_SUCCESS", 48: "CHAR_CREATE_ERROR", 49: "CHAR_CREATE_FAILED",
+    50: "CHAR_CREATE_NAME_IN_USE", 51: "CHAR_CREATE_DISABLED", 52: "CHAR_CREATE_PVP_TEAMS_VIOLATION",
+    53: "CHAR_CREATE_SERVER_LIMIT", 54: "CHAR_CREATE_ACCOUNT_LIMIT", 55: "CHAR_CREATE_SERVER_QUEUE",
+    56: "CHAR_CREATE_ONLY_EXISTING", 57: "CHAR_CREATE_EXPANSION", 58: "CHAR_CREATE_EXPANSION_CLASS",
+    59: "CHAR_CREATE_LEVEL_REQUIREMENT", 60: "CHAR_CREATE_UNIQUE_CLASS_LIMIT", 61: "CHAR_CREATE_CHARACTER_IN_GUILD",
+    62: "CHAR_CREATE_RESTRICTED_RACECLASS", 63: "CHAR_CREATE_CHARACTER_CHOOSE_RACE",
+    64: "CHAR_CREATE_CHARACTER_ARENA_LEADER", 65: "CHAR_CREATE_CHARACTER_DELETE_MAIL",
+    66: "CHAR_CREATE_CHARACTER_SWAP_FACTION", 67: "CHAR_CREATE_CHARACTER_RACE_ONLY",
+    68: "CHAR_CREATE_CHARACTER_GOLD_LIMIT", 69: "CHAR_CREATE_FORCE_LOGIN", 70: "CHAR_CREATE_TRIAL",
+    92: "CHAR_NAME_SUCCESS", 93: "CHAR_NAME_FAILURE", 94: "CHAR_NAME_NO_NAME", 95: "CHAR_NAME_TOO_SHORT",
+    96: "CHAR_NAME_TOO_LONG", 97: "CHAR_NAME_INVALID_CHARACTER", 98: "CHAR_NAME_MIXED_LANGUAGES",
+    99: "CHAR_NAME_PROFANE", 100: "CHAR_NAME_RESERVED", 101: "CHAR_NAME_INVALID_APOSTROPHE",
+    102: "CHAR_NAME_MULTIPLE_APOSTROPHES", 103: "CHAR_NAME_THREE_CONSECUTIVE", 104: "CHAR_NAME_INVALID_SPACE",
+    105: "CHAR_NAME_CONSECUTIVE_SPACES", 106: "CHAR_NAME_RUSSIAN_CONSECUTIVE_SILENT_CHARACTERS",
+    107: "CHAR_NAME_RUSSIAN_SILENT_CHARACTER_AT_BEGINNING_OR_END", 108: "CHAR_NAME_DECLENSION_DOESNT_MATCH_BASE_NAME",
+}
+
+
+def validate_creation(name, race, klass, gender):
+    if not name or not name.isprintable() or any(ch.isspace() for ch in name):
+        raise ValueError("supply a character name without spaces or control characters")
+    if len(name.encode("utf-8")) > 63:
+        raise ValueError("character names cannot exceed 63 UTF-8 bytes on the wire")
+    if race not in CREATION_RACES:
+        raise ValueError("creation race must be 1-11, 22 or 24 (neutral Pandaren)")
+    if not 1 <= klass <= 11:
+        raise ValueError("class ID must be in 1-11")
+    if gender not in (0, 1):
+        raise ValueError("gender must be 0 (male) or 1 (female)")
+
+
+def receive_creation(world, body):
+    code = body[0] if len(body) == 1 else 0xFF
+    world.char_create_result = code
+    world.emit("char_create", result=code, name=CHAR_CREATE_CODES.get(code, "unknown"))
+
+
+def _request_creation(world, result):
+    world.char_create_result = None
+    world.char_create(result["name"], result["race"], result["class"], result["gender"])
+    result["status"] = "unconfirmed"
+    world.pump(30, stop_on=(SMSG_CHAR_CREATE,))
+    code = world.char_create_result
+    result["code"] = code
+    result["reason"] = CHAR_CREATE_CODES.get(code, "NO_REPLY" if code is None else "unknown")
+    if code == 47:
+        result["status"] = "created"
+        try:
+            roster = world.char_enum(timeout=8)
+        except (TimeoutError, ValueError):
+            result["roster"] = "unconfirmed"
+        else:
+            chosen = select(roster, result["name"])
+            result["roster"] = "listed" if chosen else "not_listed"
+            if chosen:
+                result["character"] = describe(chosen, None)
+    elif code in CHAR_CREATE_CODES and code != 46:
+        result["status"] = "rejected"
+
+
+def create(world, name, race, klass, gender=0):
+    """Create only at character selection. Restore the previous character after a definitive reply."""
+    validate_creation(name, race, klass, gender)
+    previous = world.char_guid
+    result = {"name": name, "race": race, "class": klass, "gender": gender, "status": "not_sent",
+              "code": None, "reason": None, "character": None}
+    if previous is not None:
+        result["previous_guid"] = str(previous)
+        leave = logout_result(world)
+        if not leave["confirmed"] or world.char_guid is not None:
+            result.update(reason="logout_" + leave["status"] if not leave["confirmed"] else "still_in_world",
+                          logout=leave)
+            emit_data(world, "character_create_result", result)
+            return result
+
+    try:
+        roster = world.char_enum()
+        if previous is not None:
+            original = select(roster, str(previous))
+            if original is None or not can_enter(original):
+                raise ConnectionError("the previous character is unavailable")
+        _request_creation(world, result)
+        if previous is not None:
+            if result["status"] == "unconfirmed":
+                raise ConnectionError("creation not confirmed. Check the roster before retrying")
+            _enter(world, original)
+            result["previous_restored"] = True
+    except (OSError, ValueError, RuntimeError, struct.error) as exc:
+        if previous is not None:
+            result["previous_restored"] = False
+        emit_data(world, "character_create_result", dict(result, error=str(exc)))
+        world.s.close()
+        raise ConnectionError(str(exc)) from exc
+    emit_data(world, "character_create_result", result)
+    return result
 
 
 def validate_name_request(race, gender):
@@ -58,16 +159,25 @@ def select(roster, query):
 def describe(row, active):
     guid = row["guid"]
     return {"guid": str(guid), "counter": guid & COUNTER_MASK, "name": row["name"],
-            "level": row["level"], "race": row["race"], "class": row["class"], "map": row["map"],
+            "level": row["level"], "race": row["race"], "class": row["class"],
+            "gender": row.get("gender"), "map": row["map"],
             "zone": row["zone"], "slot": row["slot"], "active": guid == active,
             "can_enter": can_enter(row)}
 
 
-def switch(world, chosen):
+def _enter(world, target):
+    world.bind_character(target)
+    if not world.player_login(target["guid"]):
+        raise ConnectionError("the realm did not confirm entry for the selected character")
+    if not world.play._wait(lambda: world.play.me() is not None and world.play.me().kind == "player", 12):
+        raise ConnectionError("the selected character's world state did not arrive")
+
+
+def switch(world, chosen, *, refresh=False):
     previous = world.char_guid
     requested = chosen["guid"]
     result = {"requested_guid": str(requested), "previous_guid": str(previous) if previous else None}
-    if requested == previous:
+    if requested == previous and not refresh:
         return dict(result, status="already_active", character=describe(chosen, previous))
     if previous is not None and not world.logout():
         return dict(result, status="logout_unconfirmed")
@@ -81,11 +191,7 @@ def switch(world, chosen):
             status = "previous_restored"
         if target is None or not can_enter(target):
             return dict(result, status="character_unavailable")
-        world.bind_character(target)
-        if not world.player_login(target["guid"]):
-            raise ConnectionError("the realm did not confirm entry for the selected character")
-        if not world.play._wait(lambda: world.play.me() is not None and world.play.me().kind == "player", 12):
-            raise ConnectionError("the selected character's world state did not arrive")
+        _enter(world, target)
     except (OSError, ValueError, RuntimeError, struct.error) as exc:
         emit_data(world, "character_switch_result", dict(result, status="unconfirmed", error=str(exc)))
         world.s.close()
@@ -94,9 +200,21 @@ def switch(world, chosen):
 
 
 def execute(world, verb, args):
+    if verb == "create":
+        if len(args) not in (3, 4):
+            raise ValueError("usage: create NAME RACE CLASS [GENDER]")
+        create(world, args[0], *map(int, args[1:]))
+        return
     if verb == "characters":
-        if args:
-            raise ValueError("characters does not take arguments")
+        if args == ["refresh"]:
+            current = select(world.characters, str(world.char_guid))
+            if current is None:
+                raise ValueError("no active character to restore after refresh")
+            refreshed = switch(world, current, refresh=True)
+            if refreshed["status"] != "switched":
+                raise ValueError("could not refresh the roster: " + refreshed["status"])
+        elif args:
+            raise ValueError("usage: characters [refresh]")
         active = world.char_guid
         emit_data(world, "characters", {"characters": [describe(row, active) for row in world.characters]})
         return

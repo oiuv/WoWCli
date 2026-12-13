@@ -1,7 +1,7 @@
 # Choose a character
 
 Configure the [realm and account](../../README.md#pointing-it-at-a-server)
-first. Run the commands below from the project root, outside a play session.
+first. Run the PowerShell commands from the project root, outside a play session.
 Use `exit` to [log out](../session-recovery.md#exit-and-relog) before
 connecting again with the same account.
 
@@ -11,7 +11,7 @@ connecting again with the same account.
 python -m wowcli --cmd characters
 ```
 
-The `characters` event lists names, levels, race and class IDs, GUIDs and
+The `characters` event lists names, levels, gender, race and class IDs, GUIDs and
 `can_enter`. An empty list is valid for a new account. To play an existing
 character, pass its name or GUID as `--char`.
 
@@ -56,3 +56,37 @@ python -m wowcli --cmd play --char Testone --interactive
 Wait for `CHAR_CREATE_SUCCESS` before logging in. If creation times out,
 check the roster before retrying. During play, use `characters` and
 `character-switch NAME_OR_GUID` to [switch characters](../../README.md#interactive-gameplay).
+
+## Create during a session
+
+Run `create NAME RACE CLASS [GENDER]` while playing to add a character to
+the current account. The client logs out to character selection, waits for
+the creation reply and logs the original character back in. Outside a rest
+area this can take at least 20 seconds. Wait for `character_create_result`
+and check `previous_restored` before continuing.
+
+```text
+create Lyrielle 1 8 1
+characters
+character-switch Lyrielle
+```
+
+The example creates a female human mage. Only run the last command if
+`status` is `created` and `roster` is `listed`. Both creation commands
+report the same result fields.
+
+| Status | How to proceed |
+| --- | --- |
+| `created` | When `roster` is `listed`, use `character.name` or `character.guid` to switch. For `not_listed` or `unconfirmed`, use `characters refresh` to check the list again. |
+| `rejected` | Read `code` and `reason`. For example, code 50 means `CHAR_CREATE_NAME_IN_USE`. |
+| `not_sent` | Check `reason` and `logout`. A failed logout prevents the creation request. |
+| `unconfirmed` | The connection closes if the client cannot confirm creation before reentry. Check `--cmd characters` before retrying. |
+
+A failed reentry leaves the creation status intact. A `created` result with
+`previous_restored=false` means you should reconnect and check the roster.
+
+`characters` shows the cached list. `characters refresh` returns to selection,
+loads the roster and reenters the same character. Both mark the active
+character with `active=true`. If you switch away during a new character's
+introduction, the client finishes the pending cinematic or movie before it
+asks the realm to log out.

@@ -13,6 +13,7 @@ class LogoutTests(unittest.TestCase):
     def test_logout_refusal_reports_the_realm_reason_and_resets_on_success(self):
         world = cli.WorldClient.__new__(cli.WorldClient)
         world.s, world.char_guid = Mock(), 3
+        world.play = Mock()
         world.send_packet, world.read_packet, world.auto = Mock(), Mock(), Mock()
         with patch.object(cli.select, "select", return_value=([world.s], [], [])), patch.object(cli, "log"):
             for code, label in [(1, "combat"), (2, "duel_or_freeze"), (3, "falling"), (14, "unknown")]:
@@ -23,6 +24,26 @@ class LogoutTests(unittest.TestCase):
             self.assertEqual(session.logout_result(world), {"confirmed": True, "status": "complete"})
             self.assertIsNone(world.logout_refusal)
             world.send_packet.assert_called_with(cli.CMSG_LOGOUT_REQUEST)
+
+    def test_new_character_finishes_playback_before_leaving_even_during_the_first_tick(self):
+        for attr, opcode in (("cine_complete_at", cli.CMSG_COMPLETE_CINEMATIC),
+                             ("movie_complete_at", cli.CMSG_COMPLETE_MOVIE)):
+            with self.subTest(attr=attr), patch.object(cli, "log"):
+                world = cli.WorldClient.__new__(cli.WorldClient)
+                world.s, world.char_guid = Mock(), 3
+                world.send_packet, world.auto = Mock(), Mock()
+                world.read_packet = Mock(return_value=(cli.SMSG_LOGOUT_COMPLETE, b""))
+                world.play = cli.PlayState.__new__(cli.PlayState)
+                world.play.w = world
+                world.play.cine_complete_at = world.play.movie_complete_at = 0
+                setattr(world.play, attr, 103)
+                world.play.finish_playback(101)
+                world.send_packet.assert_not_called()
+                with patch.object(cli.select, "select", return_value=([world.s], [], [])):
+                    self.assertTrue(world.logout())
+                world.play.finish_playback(104)
+                self.assertEqual([call.args for call in world.send_packet.call_args_list],
+                                 [(opcode, b""), (cli.CMSG_LOGOUT_REQUEST,)])
 
     def _exit(self, confirmed, code=0, map_id=0):
         args = SimpleNamespace(cmd="play", interactive=True, trace=False, host="realm", auth_port=3724,

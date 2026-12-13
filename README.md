@@ -339,7 +339,9 @@ An interactive exit returns code 1 if the realm refuses logout or confirmation n
 Run `python -m wowcli --cmd characters` to list the account's characters
 without entering the world. Inside the interactive client, run
 `characters` to view the latest roster sent by the realm and see which
-character is active. Run `character-switch NAME_OR_GUID` to log out and enter
+character is active. Use [`characters refresh` or `create NAME RACE CLASS [GENDER]`](docs/client/characters.md#create-during-a-session)
+to fetch a new roster or add a character. Both log out to selection and reenter the previous character.
+Run `character-switch NAME_OR_GUID` to log out and enter
 another character on the same account while keeping the interactive session
 open. The command waits for the realm's logout confirmation and refreshes
 the roster before selecting the next character. Check `character_switch_result`
@@ -622,9 +624,9 @@ Optional read-only spawn hints: if `MOP_MYSQL_BIN` (path of the `mysql` client) 
 `SELECT` on the `creature` / `gameobject` table, and the verbs still act only on objects the client
 can see.
 
-`--cmd create` now waits for `SMSG_CHAR_CREATE` and prints
-`CREATE-RESULT code=<n> name=<ResponseCodes name>`. The exit code is 0 for
-`CHAR_CREATE_SUCCESS`, 1 for any other result, and 2 when no reply arrives.
+`--cmd create` reports [`character_create_result`](docs/client/characters.md#create-during-a-session)
+and prints `CREATE-RESULT code=<n> name=<ResponseCodes name>`. The exit code is 0 for
+`CHAR_CREATE_SUCCESS`, 1 for a rejection and 2 for an unconfirmed outcome.
 
 ## Logging out
 

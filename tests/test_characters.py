@@ -56,6 +56,110 @@ class CharacterNameTests(unittest.TestCase):
         world.s.settimeout.assert_called_with(20)
 
 
+class CreationTests(unittest.TestCase):
+    def setUp(self):
+        self.active = character(1, "First")
+        self.new = dict(character(2, "Lunara"), gender=1)
+        self.world = SimpleNamespace(characters=[self.active], char_guid=self.active["guid"],
+                                     char_create_result=47, emit=Mock(),
+                                     char_create=Mock(), char_enum=Mock(return_value=[self.active, self.new]),
+                                     s=Mock(), bind_character=Mock(), play=Mock())
+        def leave():
+            self.world.char_guid = None
+            return True
+
+        def login(guid):
+            self.world.char_guid = guid
+            return True
+
+        self.world.logout = Mock(side_effect=leave)
+        self.world.player_login = Mock(side_effect=login)
+        self.world.pump = Mock(side_effect=lambda *a, **kw: characters.receive_creation(self.world, bytes([47])))
+
+    def run_line(self, line):
+        run_verb(self.world, None, line, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("character_create_result",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_creation_waits_for_the_reply_and_reports_the_normalized_roster_name(self):
+        result = self.run_line("create lunara 1 2 1")
+        self.world.char_create.assert_called_once_with("lunara", 1, 2, 1)
+        self.world.pump.assert_called_once_with(30, stop_on=(0x1CAA,))
+        self.assertEqual(result["status"], "created")
+        self.assertTrue(result["previous_restored"])
+        self.world.logout.assert_called_once()
+        self.world.player_login.assert_called_once_with(self.active["guid"])
+        self.assertEqual(result["reason"], "CHAR_CREATE_SUCCESS")
+        self.assertEqual(result["roster"], "listed")
+        self.assertEqual(result["character"]["name"], "Lunara")
+        self.assertFalse(result["character"]["active"])
+        self.assertEqual(result["character"]["gender"], 1)
+
+    def test_rejection_does_not_replace_the_roster(self):
+        self.world.pump.side_effect = lambda *a, **kw: characters.receive_creation(self.world, b"2")
+        result = self.run_line("create Lunara 1 2")
+        self.assertEqual((result["status"], result["code"], result["reason"]),
+                         ("rejected", 50, "CHAR_CREATE_NAME_IN_USE"))
+        self.world.char_enum.assert_called_once_with()
+        self.assertTrue(result["previous_restored"])
+
+    def test_no_creation_before_an_acknowledged_logout(self):
+        self.world.logout = Mock(return_value=False)
+        self.world.logout_refusal = 1
+        result = self.run_line("create Lunara 1 2")
+        self.assertEqual((result["status"], result["logout"]["reason"]), ("not_sent", "combat"))
+        self.world.logout.return_value = True
+        self.assertEqual(self.run_line("create Lunara 1 2")["reason"], "still_in_world")
+        self.world.char_create.assert_not_called()
+        self.world.char_enum.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "selection"):
+            WorldClient.char_create(self.world, "Lunara", 1, 2)
+
+    def test_unconfirmed_creation_does_not_race_a_late_response_on_reentry(self):
+        self.world.pump.side_effect = None
+        with self.assertRaisesRegex(ConnectionError, "creation not confirmed"):
+            self.run_line("create Lunara 1 2")
+        result = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["code"], result["reason"]), ("unconfirmed", None, "NO_REPLY"))
+        self.world.player_login.assert_not_called()
+        self.world.s.close.assert_called_once()
+
+    def test_missing_roster_never_undoes_a_confirmed_creation(self):
+        self.world.char_enum.side_effect = [[self.active], TimeoutError(), [self.active], [self.active]]
+        self.assertEqual(self.run_line("create Lunara 1 2")["roster"], "unconfirmed")
+        result = self.run_line("create Other 1 2")
+        self.assertEqual((result["status"], result["roster"], result["character"]), ("created", "not_listed", None))
+
+    def test_failed_reentry_preserves_the_successful_creation(self):
+        self.world.player_login.side_effect = ConnectionError("lost")
+        with self.assertRaisesRegex(ConnectionError, "lost"):
+            self.run_line("create Lunara 1 2")
+        result = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(result["status"], "created")
+        self.assertFalse(result["previous_restored"])
+
+    def test_creation_at_selection_does_not_enter_the_world(self):
+        self.world.char_guid = None
+        self.world.char_enum.side_effect = [[], [self.new]]
+        result = characters.create(self.world, "Lunara", 1, 2, 1)
+        self.assertEqual(result["roster"], "listed")
+        self.world.logout.assert_not_called()
+        self.world.player_login.assert_not_called()
+
+    def test_refresh_restores_the_active_character_and_default_listing_uses_cache(self):
+        run_verb(self.world, None, "characters", strict=True)
+        self.world.char_enum.assert_not_called()
+        run_verb(self.world, None, "characters refresh", strict=True)
+        self.world.char_enum.assert_called_once()
+        self.world.player_login.assert_called_once_with(self.active["guid"])
+
+    def test_invalid_input_never_sends_a_request(self):
+        for args in ("", "A 1 1 0 x", "x 25 1", "x 1 0", "x 1 1 2", "云" * 22 + " 1 1"):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.run_line("create " + args)
+        self.world.char_create.assert_not_called()
+
+
 class CharacterSessionTests(unittest.TestCase):
     def setUp(self):
         self.first = character(17, "First")

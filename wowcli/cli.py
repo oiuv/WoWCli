@@ -206,8 +206,6 @@ CMSG_RAID_READY_CHECK = 0x0817
 CMSG_RAID_READY_CHECK_CONFIRM = 0x158B
 CMSG_REQUEST_PARTY_MEMBER_STATS = 0x0806
 
-CMSG_CHAR_CREATE = 0x0F1D
-SMSG_CHAR_CREATE = 0x1CAA
 
 # --- S1b additions (issue #172): movement, mount/taxi, quest, loot, trade,
 # LFG/BG group queue, death. Opcodes verified against src/server/game
@@ -1531,7 +1529,7 @@ class WorldClient:
                 guid[0] = r.read_byte_seq(guid_mask[0])
                 guid[2] = r.read_byte_seq(guid_mask[2])
                 r.read_u8()                        # hair color
-                r.read_u8()                        # gender
+                gender = r.read_u8()
                 r.read_u8()                        # facial hair
                 r.read_u32()                       # pet level
                 guid[4] = r.read_byte_seq(guid_mask[4])
@@ -1547,7 +1545,7 @@ class WorldClient:
 
                 full_guid = int.from_bytes(bytes(guid), "little")
                 result.append({"guid": full_guid, "name": name, "level": level,
-                                "race": race, "class": klass, "map": map_id,
+                                "race": race, "class": klass, "gender": gender, "map": map_id,
                                 "zone": zone, "pos": (x, y, z), "slot": slot,
                                 "flags": flags, "customization_flags": customization_flags})
         except (IndexError, struct.error) as exc:
@@ -2143,11 +2141,8 @@ class WorldClient:
                 self.party.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("group decode failed for 0x%04X: %s" % (op, exc))
-        elif op == SMSG_CHAR_CREATE:
-            code = body[0] if body else 0xFF
-            self.char_create_result = code
-            log("SMSG_CHAR_CREATE result=%d (%s)" % (code, CHAR_CREATE_CODES.get(code, "unknown")))
-            self.emit("char_create", result=code, name=CHAR_CREATE_CODES.get(code, "unknown"))
+        elif op == characters.SMSG_CHAR_CREATE:
+            characters.receive_creation(self, body)
         elif op in fishing.REPLIES:
             try:
                 self.fishing.receive(self, op, ByteReader(body))
@@ -2249,6 +2244,9 @@ class WorldClient:
         if self.char_guid is None:
             return True
         try:
+            # A newly selected character can still be watching its introduction.
+            # The logout wait reads packets directly and does not tick playback.
+            self.play.finish_playback()
             self.send_packet(CMSG_LOGOUT_REQUEST)
             deadline = time.time() + timeout
             while time.time() < deadline:
@@ -3097,6 +3095,8 @@ class WorldClient:
         """CMSG_CHAR_CREATE (CharacterHandler.cpp:365-378): u8 outfitId,
         hairStyle, class, skin, face, race, facialHair, gender, hairColor,
         bits [nameLen(6), unk(1)], name."""
+        if self.char_guid is not None:
+            raise ValueError("character creation requires the character selection screen")
         name_b = name.encode("utf-8")
         body = struct.pack("<BBBBBBBBB", outfit, hair_style, klass, skin, face,
                             race, facial_hair, gender, hair_color)
@@ -3104,7 +3104,7 @@ class WorldClient:
         bw.bits(len(name_b), 6)
         bw.bit(0)
         body += bw.flush() + name_b
-        self.send_packet(CMSG_CHAR_CREATE, body)
+        self.send_packet(characters.CMSG_CHAR_CREATE, body)
         log("sent CMSG_CHAR_CREATE name=%r race=%d class=%d" % (name, race, klass))
 
     def ping(self):
@@ -4906,10 +4906,6 @@ def run_verb(w, args_cli, line, *, strict=False):
     elif verb in guild_members.COMMANDS:
         fields = (UF_OBJECT_DATA, UF_PLAYER_GUILD_RANK_ID, UF_PLAYER_GUILD_LEVEL)
         w.guild_members.execute(w, BitWriter, packed_guid, fields, verb, line)
-    elif verb == "create":
-        # create <name> <race> <class> [gender]
-        w.char_create(rest[0], int(rest[1]), int(rest[2]),
-                       int(rest[3]) if len(rest) > 3 else 0)
     # --- S1b (issue #172) ---------------------------------------------------
     elif verb == "setpos":
         # S9 (#206) elevator tooling gap: neither SMSG_MOVE_TELEPORT (near teleport, the
@@ -6687,25 +6683,6 @@ CMSG_COMPLETE_CINEMATIC = 0x1F34
 CMSG_COMPLETE_MOVIE = 0x1362
 SMSG_PET_SPELLS_MESSAGE = 0x095A
 CINEMATIC_WATCH_S = 3.0          # seconds a cinematic / movie "plays" before this client reports it complete
-
-# SharedDefines.h ResponseCodes (the SMSG_CHAR_CREATE result byte)
-CHAR_CREATE_CODES = {
-    46: "CHAR_CREATE_IN_PROGRESS", 47: "CHAR_CREATE_SUCCESS", 48: "CHAR_CREATE_ERROR", 49: "CHAR_CREATE_FAILED",
-    50: "CHAR_CREATE_NAME_IN_USE", 51: "CHAR_CREATE_DISABLED", 52: "CHAR_CREATE_PVP_TEAMS_VIOLATION",
-    53: "CHAR_CREATE_SERVER_LIMIT", 54: "CHAR_CREATE_ACCOUNT_LIMIT", 55: "CHAR_CREATE_SERVER_QUEUE",
-    56: "CHAR_CREATE_ONLY_EXISTING", 57: "CHAR_CREATE_EXPANSION", 58: "CHAR_CREATE_EXPANSION_CLASS",
-    59: "CHAR_CREATE_LEVEL_REQUIREMENT", 60: "CHAR_CREATE_UNIQUE_CLASS_LIMIT", 61: "CHAR_CREATE_CHARACTER_IN_GUILD",
-    62: "CHAR_CREATE_RESTRICTED_RACECLASS", 63: "CHAR_CREATE_CHARACTER_CHOOSE_RACE",
-    64: "CHAR_CREATE_CHARACTER_ARENA_LEADER", 65: "CHAR_CREATE_CHARACTER_DELETE_MAIL",
-    66: "CHAR_CREATE_CHARACTER_SWAP_FACTION", 67: "CHAR_CREATE_CHARACTER_RACE_ONLY",
-    68: "CHAR_CREATE_CHARACTER_GOLD_LIMIT", 69: "CHAR_CREATE_FORCE_LOGIN", 70: "CHAR_CREATE_TRIAL",
-    92: "CHAR_NAME_SUCCESS", 93: "CHAR_NAME_FAILURE", 94: "CHAR_NAME_NO_NAME", 95: "CHAR_NAME_TOO_SHORT",
-    96: "CHAR_NAME_TOO_LONG", 97: "CHAR_NAME_INVALID_CHARACTER", 98: "CHAR_NAME_MIXED_LANGUAGES",
-    99: "CHAR_NAME_PROFANE", 100: "CHAR_NAME_RESERVED", 101: "CHAR_NAME_INVALID_APOSTROPHE",
-    102: "CHAR_NAME_MULTIPLE_APOSTROPHES", 103: "CHAR_NAME_THREE_CONSECUTIVE", 104: "CHAR_NAME_INVALID_SPACE",
-    105: "CHAR_NAME_CONSECUTIVE_SPACES", 106: "CHAR_NAME_RUSSIAN_CONSECUTIVE_SILENT_CHARACTERS",
-    107: "CHAR_NAME_RUSSIAN_SILENT_CHARACTER_AT_BEGINNING_OR_END", 108: "CHAR_NAME_DECLENSION_DOESNT_MATCH_BASE_NAME",
-}
 
 # SharedDefines.h SpellCastResult (the ones a fight loop reacts to)
 SPELL_FAILED_OUT_OF_RANGE = 100
@@ -9399,11 +9376,15 @@ class PlayState:
                                                timestamp_ms=w._move_ts())
                 w.send_packet(CMSG_MOVE_SPLINE_DONE, struct.pack("<I", spline) + movement)
                 session.emit_data(w, "taxi_spline_done", {"map": map_id, "position": position, "spline_id": spline})
-        if self.cine_complete_at and now >= self.cine_complete_at:
+        self.finish_playback(now)
+
+    def finish_playback(self, now=None):
+        """Complete due cinematics and movies, or skip the remaining playback before logout."""
+        if self.cine_complete_at and (now is None or now >= self.cine_complete_at):
             self.cine_complete_at = 0.0
             self.w.send_packet(CMSG_COMPLETE_CINEMATIC, b"")
             log("[CINEMATIC] sent CMSG_COMPLETE_CINEMATIC")
-        if self.movie_complete_at and now >= self.movie_complete_at:
+        if self.movie_complete_at and (now is None or now >= self.movie_complete_at):
             self.movie_complete_at = 0.0
             self.w.send_packet(CMSG_COMPLETE_MOVIE, b"")
             log("[CINEMATIC] sent CMSG_COMPLETE_MOVIE")
@@ -10689,10 +10670,6 @@ def main():
                     help="botchecks: send a duel request to this character guid (raw counter)")
     ap.add_argument("--events-out", default="",
                     help="botchecks: write a JSON summary of observed events to this path")
-    # S9 (#206) task 2: create a second (Horde) character on the test account from
-    # the char-select screen, before any character is selected/logged in - CMSG_CHAR_CREATE is
-    # only valid there, so this is a separate --cmd rather than a --step (the "play" path always
-    # does char_enum + player_login first).
     ap.add_argument("--create-name", default="", help="--cmd create: new character name")
     ap.add_argument("--create-race", type=int, default=0, help="create or character-name: race ID (2=Orc, 24=Pandaren)")
     ap.add_argument("--create-class", type=int, default=0, help="--cmd create: class id (1=Warrior)")
@@ -10734,6 +10711,12 @@ def main():
     ap.add_argument("--server-log", default=_default("MOP_SERVER_LOG", "server_log", "Server.log", local),
                     help="Server.log path to read [PROBE] lines from for wait-for-server-pos")
     args = ap.parse_args()
+    if args.cmd == "create":
+        try:
+            characters.validate_creation(args.create_name, args.create_race, args.create_class, args.create_gender)
+        except ValueError as exc:
+            log("ERROR: %s" % exc)
+            return 1
     if args.cmd == "character-name":
         try:
             characters.validate_name_request(args.create_race, args.create_gender)
@@ -10840,25 +10823,16 @@ def _run_client(args, event_log=None):
             w.s.close()
         return 0
     if args.cmd == "create":
-        # Char-select screen state (right after world handshake, before char_enum/player_login) -
-        # the only place CMSG_CHAR_CREATE is valid.
-        if not args.create_name or not args.create_race or not args.create_class:
-            log("ERROR: --cmd create needs --create-name/--create-race/--create-class")
-            return 1
-        # a real client lists the characters first, then creates; the server answers SMSG_CHAR_CREATE after its async
-        # name / account-limit / realm-limit queries (CharacterHandler.cpp HandleCharCreateOpcode)
-        existing = w.char_enum()
-        log("account %s has %d character(s) before create" % (args.account, len(existing)))
-        w.char_create(args.create_name, args.create_race, args.create_class, args.create_gender)
-        w.pump(30, stop_on=(SMSG_CHAR_CREATE,))
-        code = w.char_create_result
-        name = CHAR_CREATE_CODES.get(code, "NO_REPLY" if code is None else "unknown")
+        try:
+            result = characters.create(w, args.create_name, args.create_race, args.create_class, args.create_gender)
+        finally:
+            w.s.close()
+        code = result["code"]
         print("CREATE-RESULT code=%s name=%s char=%s race=%d class=%d"
-              % ("-" if code is None else code, name, args.create_name, args.create_race, args.create_class), flush=True)
+              % ("-" if code is None else code, result["reason"], args.create_name,
+                 args.create_race, args.create_class), flush=True)
         print("CREATE-DONE", flush=True)
-        if code == 47:                          # CHAR_CREATE_SUCCESS
-            return 0
-        return 2 if code is None else 1
+        return {"created": 0, "rejected": 1, "unconfirmed": 2}[result["status"]]
     # --- play ---
     chars = w.char_enum()
     for c in chars:
