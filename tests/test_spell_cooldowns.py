@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from wowcli import cli
-from wowcli.gameplay import casting, combat_state
+from wowcli.gameplay import casting, combat_state, control_bar, vehicles
 
 
 class SpellCooldownTests(unittest.TestCase):
@@ -50,6 +50,38 @@ class SpellCooldownTests(unittest.TestCase):
         self.assertEqual(spell["estimated_cooldown"], row)
         self.assertIsNone(spell["cooldown"])
         self.clock.return_value = 115
+        self.assertFalse(self.current())
+
+    def test_vehicle_release_estimates_are_scoped_and_yield_to_a_reported_timer(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            w = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        w.emit, w.char_guid = Mock(), 1
+        w.play.combat, w.client_catalog = self.state, self.catalog
+        self.catalog.lookup.return_value = {"name": "Ram"}
+        self.catalog.spell_category_recovery.return_value = None
+        self.catalog.spell_recovery_ms.return_value = 4000
+        w.play.vehicle, w.play.vehicle_guid = True, 2
+        bar = vehicles.ControlBar(2, ((67441, 9),), 0x800)
+        w.play.control_bar = bar
+        with patch.object(casting, "decode_spell_go", return_value=dict(self.cast, spell_id=67441)):
+            w.auto(cli.SMSG_SPELL_GO, bytes(40))
+        self.clock.return_value = 101
+        self.assertFalse(self.state.cooldown_snapshot(1)["estimated_spells"])
+        w.play._wait = lambda predicate, timeout: predicate()
+        w.send_packet = Mock(side_effect=lambda *args: setattr(w.play, "control_bar", bar._replace(flags=0x800)))
+        cli.run_verb(w, None, "vehicle-cooldowns 67441", strict=True)
+        result = json.loads(w.emit.call_args.kwargs["data"])
+        row, = result["estimated_spells"]
+        self.assertEqual((row["remaining_ms"], row["name"]), (3000, "Ram"))
+        self.assertEqual(result["cooldowns"], [])
+        self.assertFalse(vehicles.cooldowns(w, ["67440"])["estimated_spells"])
+        self.assertIsNone(self.state.blocking_cooldown(2, spell_id=67441))
+        timer = control_bar.ControlCooldown(0, 67441, 0, 2200)
+        bar = bar._replace(cooldowns=(timer,))
+        reported = vehicles.cooldowns(w, [])
+        self.assertEqual(reported["cooldowns"][0]["remaining_ms"], 2200)
+        self.assertFalse(reported["estimated_spells"])
+        self.clock.return_value = 104
         self.assertFalse(self.current())
 
     def test_only_source_player_releases_without_charges_start_timers(self):

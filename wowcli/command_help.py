@@ -91,6 +91,7 @@ COMMAND_HELP = {
                  "vehicle-flight-state", "vehicle-fly X,Y,Z [timeout=SECONDS]",
                  "joust status|lance|mount [GUID]|defend", "joust challenge ENTRY_OR_GUID [timeout=SECONDS]",
                  "joust strike thrust|shield-breaker|charge [duel|charge]",
+                 "vehicle-cooldowns [SPELL_ID]",
                  "vehicle-cast SLOT|SPELL [target=ENTRY|vehicle] [at=X,Y,Z] [wait=SECONDS]", "vehicle-exit",
                  "vehicle-wait [on|off] [timeout=SECONDS]"],
     "Food and drink": ["refreshments [food|drink]", "eat [ITEM_ID_OR_NAME]", "drink [ITEM_ID_OR_NAME]"],

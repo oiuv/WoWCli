@@ -12,7 +12,7 @@ from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SMS
                         SPLINEFLAG_TRANSPORT_ENTER,
                         SPLINEFLAG_TRANSPORT_EXIT, _MvSpline, packed_guid, run_play_verb)
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import casting, vehicles
+from wowcli.gameplay import casting, control_bar, vehicles
 
 
 GUID = 0xF130007068018012
@@ -46,6 +46,48 @@ class VehicleTests(unittest.TestCase):
         self.world = SimpleNamespace(char_guid=1, move_guid=None, emit=Mock(), client_catalog=SimpleNamespace(
             lookup=lambda kind, spell: {"name": "Ram"} if spell == SPELL else None))
         self.play = self.world.play = PlayState(self.world)
+
+    def test_cooldowns_use_new_vehicle_bar_and_filter_by_spell(self):
+        self.world.send_packet = Mock()
+        self.play.vehicle, self.play.vehicle_guid, self.play.vehicle_seat = True, GUID, 0
+        self.play.control_bar = vehicles.ControlBar(GUID, (), 0x800)
+
+        def ready(predicate, timeout):
+            self.play.control_bar = vehicles.decode_control_bar(ByteReader(bar_packet(GUID)))
+            return predicate()
+
+        self.play._wait = ready
+        result = vehicles.cooldowns(self.world, [str(SPELL)])
+        self.world.send_packet.assert_called_once_with(control_bar.REQUEST_PET_INFO, b"")
+        self.assertEqual(result, {"status": "ok", "vehicle_guid": str(GUID), "spell_id": SPELL,
+                                  "request_sent": True, "estimated_spells": [], "cooldowns": [
+                                      {"spell_id": SPELL, "category": 42, "spell_remaining_ms": 300,
+                                       "category_remaining_ms": 851, "remaining_ms": 851, "name": "Ram"}]})
+        self.assertEqual(vehicles.cooldowns(self.world, ["42"])["cooldowns"], [])
+        self.play._wait = lambda predicate, timeout: predicate()
+        stale = vehicles.cooldowns(self.world, [])
+        self.assertEqual(stale["status"], "unconfirmed")
+        self.assertIsNone(stale["cooldowns"])
+
+    def test_vehicle_cooldowns_require_matching_bar_and_same_seat(self):
+        self.world.send_packet = Mock()
+        self.assertEqual(vehicles.cooldowns(self.world, [])["status"], "no_vehicle")
+        self.play.vehicle, self.play.vehicle_guid, self.play.vehicle_seat = True, GUID, 0
+        self.play.control_bar = vehicles.ControlBar(GUID + 1, (), 0x800)
+        self.assertEqual(vehicles.cooldowns(self.world, [])["status"], "no_bar")
+        for args in (["0"], ["-1"], ["1", "2"]):
+            with self.assertRaises(ValueError):
+                vehicles.cooldowns(self.world, args)
+        self.world.send_packet.assert_not_called()
+
+        def changed(predicate, timeout):
+            self.play.vehicle_seat = 2
+            self.play.control_bar = vehicles.decode_control_bar(ByteReader(bar_packet(GUID)))
+            return predicate()
+
+        self.play.control_bar = vehicles.ControlBar(GUID, (), 0x800)
+        self.play._wait = changed
+        self.assertEqual(vehicles.cooldowns(self.world, [])["status"], "vehicle_changed")
 
     def test_vehicle_vitals_belong_to_the_current_vehicle_only(self):
         def vitals():

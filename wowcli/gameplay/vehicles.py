@@ -4,6 +4,7 @@ import math
 import struct
 import time
 
+from wowcli.gameplay import control_bar
 from wowcli.gameplay.control_bar import SLOT_COUNT, ControlBar, decode_control_bar
 from wowcli.gameplay.spell_costs import POWER_NAMES
 from wowcli.packet import PacketGuid
@@ -85,6 +86,32 @@ def state(world, unit_start):
         "max_power_slots": [unit.fields.get(unit_start + 0x020 + i) for i in range(5)],
     }
     return view
+
+
+def cooldowns(world, args):
+    spell = control_bar.cooldown_filter("vehicle-cooldowns", args)
+    play = world.play
+    guid = play.vehicle_guid if play.vehicle else None
+    result = {"vehicle_guid": str(guid) if guid else None, "spell_id": spell,
+              "request_sent": False, "cooldowns": None, "estimated_spells": None}
+    if not guid:
+        return dict(result, status="no_vehicle")
+    if _current_bar(play) is None:
+        return dict(result, status="no_bar")
+    seat = play.vehicle_seat
+    result["request_sent"] = True
+    bar = control_bar.refresh(world, guid)
+    if not play.vehicle or play.vehicle_guid != guid or play.vehicle_seat != seat:
+        return dict(result, status="vehicle_changed")
+    if bar is None or _current_bar(play) is not bar:
+        return dict(result, status="unconfirmed")
+    rows = control_bar.active_cooldowns(bar, spell)
+    reported = {row["spell_id"] for row in rows}
+    timers = play.combat.cooldown_snapshot(guid, spell_id=spell)
+    estimates = [row for row in timers["estimated_spells"] if row["spell_id"] not in reported]
+    for row in rows + estimates:
+        row["name"] = _spell_name(world, row["spell_id"])
+    return dict(result, status="ok", cooldowns=rows, estimated_spells=estimates)
 
 
 def observe_vehicle_record(world, reader, opcode):

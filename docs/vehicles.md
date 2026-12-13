@@ -158,6 +158,31 @@ Use `vehicle-exit` to dismount. `vehicle_changed` events track control, seat,
 and action-bar changes during normal play. They are also written to an enabled
 JSONL event log.
 
+## Check vehicle cooldowns
+
+With an action bar, use `vehicle-cooldowns` to refresh all reported
+timers or `vehicle-cooldowns 67441` to check Ram on a Demolisher.
+Use the `spell_id` from `vehicle-state`.
+
+The `vehicle_cooldowns` result includes the vehicle GUID. Each active row
+shows the spell and category timers in milliseconds and their maximum as
+`remaining_ms`. An empty list with `status=ok` means the fresh bar reported
+no active timer for the query. Resource, target and range requirements
+still apply. Leaving, changing seats or missing the response leaves
+`cooldowns` null. A passenger without a bar sends no request.
+
+Some realms leave vehicle timers out of the action bar. Check
+`estimated_spells` as well. WoWCli starts those estimates only after an
+observed cast by that vehicle, using local client data. A reported timer
+takes precedence. Estimates never block a cast.
+
+On an isolated realm Ram (67441 on 34775 and 60206 on 28781)
+executed, but fresh bars showed no timers. Retrying after 1.4 seconds
+timed out. With build 18414 data, both vehicles showed a decreasing
+four-second estimate and both cast again after it expired.
+`Player::VehicleSpellInitialize` reads `m_CreatureSpellCooldowns`,
+while ordinary casts start timers in `SpellHistory`.
+
 ## Flying vehicles
 
 Use `vehicle-flight-state` while driving a flying vehicle. The event shows

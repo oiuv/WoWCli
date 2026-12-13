@@ -228,7 +228,7 @@ class CombatState:
         self.spell_estimates.pop(guid, None)
 
     def observe_spell_cast(self, guid, cast, catalog):
-        """Estimate ordinary spell recovery from the player's own release packet."""
+        """Estimate spell recovery from the unit's own release packet."""
         if (cast["caster_guid"] != str(guid) or cast.get("cast_source_guid") != str(guid)
                 or not cast["cast_sequence"] or cast["flags"] & 1):
             return

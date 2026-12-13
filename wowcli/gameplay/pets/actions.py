@@ -11,7 +11,6 @@ SET_ACTION = 0x12E9
 STOP_ATTACK = 0x065B
 CANCEL_AURA = 0x12DA
 SET_AUTOCAST = 0x06F0
-REQUEST_PET_INFO = 0x135B
 SPELL_CHANGES = {0x0282: "learned", 0x1CAE: "removed"}
 PASSIVE, DISABLED, ENABLED = 0x01, 0x81, 0xC1
 SPELL_TYPES = {PASSIVE, DISABLED, ENABLED}
@@ -102,19 +101,12 @@ def refresh(world, fields, *, timeout=4.):
     guid = int(pet["guid"])
     if play.vehicle or play.controlled_guid() != guid:
         return "not_controlled", pet, None
-    before = play.control_bar
-    world.send_packet(REQUEST_PET_INFO, b"")
-
-    def updated():
-        bar = play.control_bar
-        return bar is not None and bar is not before and bar.owner == guid
-
-    received = play._wait(updated, timeout)
+    bar = control_bar.refresh(world, guid, timeout=timeout)
     pet = world.hunter_pets.active(world, fields)
-    if (not received or pet.get("guid") != str(guid) or pet["status"] != "active"
+    if (bar is None or pet.get("guid") != str(guid) or pet["status"] != "active"
             or play.vehicle or play.controlled_guid() != guid):
         return "unconfirmed", pet, None
-    return "ok", pet, play.control_bar
+    return "ok", pet, bar
 
 
 def describe(world, bar, query):

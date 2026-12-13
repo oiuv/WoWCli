@@ -1843,6 +1843,8 @@ class WorldClient:
                 self.play.auto_repeat.release(self, reply)
                 self.play.death_gate.observe(self.char_guid, reply)
                 self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
+                if self.play.vehicle and self.play.vehicle_guid:
+                    self.play.combat.observe_spell_cast(self.play.vehicle_guid, reply, self.client_catalog)
                 if "runes" in reply:
                     self.play.runes.observe_cast(self, reply)
                 if self.play.cast_control.observe_success(self.char_guid, reply):
@@ -4506,6 +4508,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         if rest:
             raise ValueError("vehicle-state does not take arguments")
         session.emit_data(w, "vehicle_state", vehicles.state(w, UF_OBJECT_END))
+        return
+    if verb == "vehicle-cooldowns":
+        session.emit_data(w, "vehicle_cooldowns", vehicles.cooldowns(w, rest))
         return
     if verb == "vehicle-seats":
         vehicles.seat_layout(w, rest)

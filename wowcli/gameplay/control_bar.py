@@ -6,6 +6,7 @@ from wowcli.packet import PacketGuid
 
 
 SLOT_COUNT = 10
+REQUEST_PET_INFO = 0x135B
 
 
 def _actions(reader, count):
@@ -29,6 +30,19 @@ class ControlBar(NamedTuple):
     cooldowns: tuple = ()
     reaction: int | None = None
     command: int | None = None
+
+
+def refresh(world, guid, *, timeout=4.):
+    """Request a new bar for the same unit. The caller must recheck control after pumping."""
+    play = world.play
+    before = play.control_bar
+    world.send_packet(REQUEST_PET_INFO, b"")
+
+    def updated():
+        bar = play.control_bar
+        return bar is not None and bar is not before and bar.owner == guid
+
+    return play.control_bar if play._wait(updated, timeout) else None
 
 
 def cooldown_filter(verb, args):

@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from wowcli import cli
-from wowcli.gameplay import combat_log
+from wowcli.gameplay import combat_log, control_bar
 from wowcli.gameplay.combat_state import CombatState
 from wowcli.gameplay.control_bar import ControlBar, ControlCooldown
 from wowcli.gameplay.pets import actions, hunter
@@ -160,7 +160,7 @@ class PetActionTests(unittest.TestCase):
         cached = self.command("combat-pet")
         self.assertEqual(cached["control"], row["control"])
         self.assertEqual(cached["refresh_status"], "not_requested")
-        self.world.send_packet.assert_called_once_with(actions.REQUEST_PET_INFO, b"")
+        self.world.send_packet.assert_called_once_with(control_bar.REQUEST_PET_INFO, b"")
         self.world.send_packet.side_effect = None
         missing = self.command("combat-pet refresh")
         self.assertIsNone(missing["control"])
