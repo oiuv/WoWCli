@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import flight_journey, travel
+from wowcli.gameplay import flight_journey, flight_launch, travel
 from wowcli.gameplay.area_triggers import AreaTrigger
 from wowcli.portal_data import Portal
 
@@ -72,15 +72,20 @@ class FlightJourneyTests(unittest.TestCase):
             world.pos = actual
             return "ok"
 
-        world.play = SimpleNamespace(pending_worldport=None,
+        world.play = SimpleNamespace(pending_worldport=None, ground_speed=lambda: 7.0,
                                      nav_path=Mock(return_value=([start, goal], "ok")),
                                      walk_to=Mock(side_effect=walk))
         plan = {"status": "planned", "departure": actual}
-        with patch.object(flight_journey, "plan_local", side_effect=[{"status": "planned"}, plan]) as local:
-            takeoff, result = flight_journey._walk_to_launch(world, flight, 530, destination, None, None,
-                                                            lambda: 40.0, {"status": "takeoff_surface_unavailable"})
-        self.assertEqual(takeoff, actual)
-        self.assertEqual(result, plan)
+        flight._readiness.return_value = None
+        flight._follow_plan.return_value = "landed"
+        with patch.object(flight_launch, "RADII", (12.,)), patch.object(flight_launch, "BEARINGS", (0.,)), \
+                patch.object(flight_journey, "plan_local", side_effect=[
+                    {"status": "takeoff_surface_unavailable"}, {"status": "planned"}, plan]) as local:
+            result = flight_journey.follow(world, flight, 530, destination, None, travel.TravelDeadline(40),
+                                           lambda: {"mounted": True}, Mock(), None)
+        self.assertEqual(result["ground_takeoff"], actual)
+        self.assertEqual(result["flight_plan"], plan)
+        self.assertEqual(result["status"], "landed")
         self.assertAlmostEqual(math.dist(world.play.nav_path.call_args.args[1], goal), 0.0)
         self.assertFalse(world.play.nav_path.call_args.kwargs["allow_partial"])
         self.assertEqual(local.call_args.args[2], actual)

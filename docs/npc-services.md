@@ -101,6 +101,10 @@ Acherus (5128) stopped at their same-map destinations. Descending through
 6215 also triggered the transfer. Entering the Halls of Stone (5010)
 reported map 599 and the dungeon entrance coordinates.
 
+At an inn, [preview a walk to an outdoor takeoff point](travel/indoor-takeoff.md).
+Use `mount=SPELL_ID` to summon there. The preview shows `ground_distance`
+and `ground_takeoff` when a walk is needed.
+
 On map 0, [fly back to the roof of Acherus](travel/acherus.md) from
 the four wings. `fly-route` includes the walk to an open balcony.
 

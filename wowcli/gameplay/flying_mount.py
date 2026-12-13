@@ -5,7 +5,7 @@ import math
 import time
 
 from wowcli.gameplay import flight_packets as packets
-from wowcli.gameplay import acherus_roof, flight_journey, flight_route, jikun_wings, movement_root, transports, travel
+from wowcli.gameplay import flight_journey, flight_route, jikun_wings, movement_root, transports, travel
 from wowcli.gameplay.flight_route import GROUND_CLEARANCE, LANDING_LIFT, MAP_COORD_LIMIT, _clear_route, _surface, plan_flight
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -173,39 +173,20 @@ class Flight:
         target_map, destination, spell, timeout = flight_journey.arguments(verb, args)
         if target_map is None:
             target_map = world.map_id
-        roof = target_map == world.map_id and acherus_roof.applies(world, destination, self.airborne)
-        if target_map != world.map_id or spell is not None or roof:
-            if verb == "fly-route":
-                if roof:
-                    plan = acherus_roof.preview(world, destination, terrain, collision)
-                else:
-                    plan = flight_journey.preview(world, target_map, destination, terrain, collision)
-                emit_data(world, "flight_plan", plan)
-            else:
-                budget = travel.TravelDeadline(timeout, default=DEFAULT_TIMEOUT, allowance=DEFAULT_TIMEOUT)
-                result = flight_journey.follow(world, self, target_map, destination, spell, budget,
-                                               observe_mount, terrain, collision)
-                emit_data(world, "flight_result", dict(self.snapshot(world, observe_mount),
-                                                       command=verb, timeout_seconds=budget.seconds, **result))
-            return
-
-        status = self._readiness(world, observe_mount) if verb == "fly-travel" else None
-        if status:
-            plan = {"status": status}
-        elif world.map_id is None or world.pos is None:
-            plan = {"status": "position_unavailable"}
-        else:
-            plan = flight_journey.plan_local(terrain, world.map_id, world.pos, destination, collision,
-                                             airborne=self.airborne)
         if verb == "fly-route":
+            if target_map == world.map_id:
+                plan = flight_journey.departure(world, self.airborne, destination, terrain, collision)
+            else:
+                plan = flight_journey.preview(world, target_map, destination, terrain, collision)
             emit_data(world, "flight_plan", plan)
             return
 
-        timeout = DEFAULT_TIMEOUT if timeout is None else timeout
-        status = plan["status"]
-        if status == "planned":
-            status = self._follow_plan(world, plan, timeout)
-        report = dict(self.snapshot(world, observe_mount), status=status, command=verb)
+        budget = travel.TravelDeadline(timeout, default=DEFAULT_TIMEOUT, allowance=DEFAULT_TIMEOUT)
+        result = flight_journey.follow(world, self, target_map, destination, spell, budget,
+                                       observe_mount, terrain, collision)
+        report = dict(self.snapshot(world, observe_mount), command=verb, timeout_seconds=budget.seconds, **result)
+        # Keep the original top-level preview details for direct flights.
+        plan = result.get("flight_plan", {})
         for field in ("waypoints", "collision", "avoided_model", "avoidance", "obstacle"):
             if field in plan:
                 report[field] = plan[field]

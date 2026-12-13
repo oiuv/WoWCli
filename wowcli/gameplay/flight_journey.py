@@ -2,13 +2,11 @@
 
 import math
 
-from wowcli.gameplay import acherus_roof, flight_route, mounts, travel
+from wowcli.gameplay import acherus_roof, flight_launch, flight_route, mounts, travel
 
 
 APPROACH_MIN_DISTANCE = 100.0
 APPROACH_DISTANCE = 15.0
-LAUNCH_RADII = (12.0, 24.0, 48.0, 72.0)
-LAUNCH_TURNS = (0, math.pi / 4, -math.pi / 4, math.pi / 2, -math.pi / 2, math.pi)
 
 
 def arguments(verb, args):
@@ -104,38 +102,24 @@ def _approach_plan(world, edge, terrain, collision, *, airborne):
     return None
 
 
-def _walk_to_launch(world, flight, target_map, destination, terrain, collision, remaining, direct):
-    """Leave a roofed or obstructed arrival using only a complete ground path."""
-    if flight.airborne or direct["status"] not in {"takeoff_surface_unavailable", "model_clearance"}:
-        return None, direct
-    start = world.pos
-    heading = math.atan2(destination[1] - start[1], destination[0] - start[0])
-    for radius in LAUNCH_RADII:
-        for turn in LAUNCH_TURNS:
-            if not remaining():
-                return None, {"status": "timed_out"}
-            angle = heading + turn
-            x, y = start[0] + radius * math.cos(angle), start[1] + radius * math.sin(angle)
-            if max(abs(x), abs(y)) > flight_route.MAP_COORD_LIMIT:
-                continue
-            path, _ = world.play.nav_path(start, (x, y, start[2]), allow_partial=False)
-            if not path or math.hypot(x - path[-1][0], y - path[-1][1]) > 2.0:
-                continue
-            goal = path[-1]
-            candidate = plan_local(terrain, target_map, goal, destination, collision)
-            if candidate["status"] != "planned":
-                continue
-            if not remaining():
-                return None, {"status": "timed_out"}
-            outcome = world.play.walk_to(lambda: goal, 0.3, "fly-travel", [], timeout=remaining(),
-                                         abort_fn=lambda: not remaining() or not flight.available(world),
-                                         fail="return", require_path=True)
-            if world.map_id != target_map or world.play.pending_worldport is not None:
-                return None, {"status": "unexpected_arrival"}
-            if outcome != "ok":
-                return None, {"status": "launch_unreachable" if remaining() else "timed_out"}
-            return world.pos, plan_local(terrain, target_map, world.pos, destination, collision)
-    return None, direct
+def departure(world, airborne, destination, terrain, collision, remaining=None):
+    """Preview both the approach and flight before summoning a mount or walking."""
+    if world.map_id is None or world.pos is None or world.play.pending_worldport is not None:
+        return {"status": "position_unavailable"}
+    if acherus_roof.applies(world, destination, airborne):
+        return acherus_roof.preview(world, destination, terrain, collision)
+    direct = plan_local(terrain, world.map_id, world.pos, destination, collision, airborne=airborne)
+    if airborne:
+        return direct
+    return flight_launch.nearby(
+        world, direct, lambda p: plan_local(terrain, world.map_id, p, destination, collision), remaining)
+
+
+def _readiness(world, flight, observe_mount, remaining):
+    if flight._readiness(world, observe_mount) == "flight_unavailable" and remaining():
+        world.play._wait(lambda: flight._readiness(world, observe_mount) != "flight_unavailable",
+                         min(2.0, remaining()))
+    return flight._readiness(world, observe_mount)
 
 
 def follow(world, flight, target_map, destination, spell, budget, observe_mount, terrain, collision):
@@ -184,51 +168,50 @@ def follow(world, flight, target_map, destination, spell, budget, observe_mount,
         world.play._wait(lambda: observe_mount()["mounted"] is not None, min(2.0, remaining()))
     if world.map_id != target_map or not flight.available(world):
         return dict(report, status="character_unavailable")
-    # In the Heart of Acherus, leave the covered wing before summoning.
-    if acherus_roof.applies(world, destination, flight.airborne):
-        current = observe_mount()
-        mounted = current["mounted"]
-        if mounted is None:
-            return dict(report, status="character_unavailable")
-        if not mounted and spell is None:
-            return dict(report, status="not_mounted")
-        if not mounted and not world.play.spellbook_seen:
-            return dict(report, status="spellbook_unavailable")
-        if not mounted and spell not in world.play.known_spells:
-            return dict(report, status="not_mounted", mount_result=dict(current, spell_id=spell, status="not_known"))
-        if mounted and (reason := flight._readiness(world, observe_mount)):
+    current = observe_mount()
+    mounted = current["mounted"]
+    if mounted is None:
+        return dict(report, status="character_unavailable")
+    if mounted:
+        if reason := _readiness(world, flight, observe_mount, remaining):
             return dict(report, status=reason)
-        plan = acherus_roof.preview(world, destination, terrain, collision)
-        if plan["status"] != "planned":
-            return dict(report, status=plan["status"], flight_plan=plan)
-        if reason := acherus_roof.approach(world, flight, plan["ground_takeoff"], remaining):
+    elif spell is None:
+        return dict(report, status="not_mounted")
+    elif world.play.spellbook_seen and spell not in world.play.known_spells:
+        return dict(report, status="not_mounted", mount_result=dict(current, spell_id=spell, status="not_known"))
+
+    plan = departure(world, flight.airborne, destination, terrain, collision, remaining)
+    if plan["status"] != "planned":
+        return dict(report, status=plan["status"], flight_plan=plan)
+    if "ground_takeoff" in plan:
+        if not mounted:
+            if not world.play.spellbook_seen:
+                return dict(report, status="spellbook_unavailable")
+            catalog = mounts.collection(world)
+            if not catalog["catalog_error"] and not any(row["spell_id"] == spell for row in catalog["mounts"]):
+                return dict(report, status="not_mounted", mount_result=dict(current, spell_id=spell, status="not_mount"))
+        if reason := flight_launch.approach(world, flight, plan, remaining):
             return dict(report, status=reason, stage="ground_takeoff")
         report.update(ground_start=plan["ground_start"], ground_takeoff=world.pos,
                       ground_distance=plan["ground_distance"], flight_start=world.pos)
+
+    if not remaining():
+        return dict(report, status="timed_out")
     if observe_mount()["mounted"] is False and spell is not None:
         # A transport arrival can delay the first mount spell confirmation after disembarking.
         boarded = any(leg["kind"] == "transport" for leg in report["legs"])
         mount_timeout = min(30.0 if boarded else 10.0, remaining())
         report["mount_result"] = mounts.summon(world, spell, observe_mount, mount_timeout)
-    if flight._readiness(world, observe_mount) == "flight_unavailable" and remaining():
-        world.play._wait(lambda: flight._readiness(world, observe_mount) != "flight_unavailable",
-                         min(2.0, remaining()))
-    if world.map_id != target_map:
+    readiness = _readiness(world, flight, observe_mount, remaining)
+    if world.map_id != target_map or world.play.pending_worldport is not None:
         return dict(report, status="unexpected_arrival")
-    readiness = flight._readiness(world, observe_mount)
     if readiness is not None:
         return dict(report, status=readiness)
-    plan = plan_local(terrain, target_map, world.pos, destination, collision, airborne=flight.airborne)
-    if plan["status"] != "planned" and "ground_takeoff" not in report:
-        moved, plan = _walk_to_launch(world, flight, target_map, destination, terrain, collision, remaining, plan)
-        if moved is not None:
-            report["ground_takeoff"] = moved
+    if "ground_takeoff" in report or world.pos != report["flight_start"]:
+        plan = plan_local(terrain, target_map, world.pos, destination, collision, airborne=flight.airborne)
     report["flight_plan"] = plan
     if plan["status"] != "planned":
         return dict(report, status=plan["status"])
     if not remaining():
         return dict(report, status="timed_out")
-    readiness = flight._readiness(world, observe_mount)
-    if readiness is not None:
-        return dict(report, status=readiness)
     return dict(report, status=flight._follow_plan(world, plan, remaining()))

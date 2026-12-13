@@ -13,7 +13,9 @@ WINGS = [(2472.67, -5530.10, 420.642), (2397.37, -5581.06, 420.643),
 class AcherusRoofTests(unittest.TestCase):
     def setUp(self):
         self.play = Mock(pending_worldport=None, spellbook_seen=True, known_spells={32235})
-        self.world = SimpleNamespace(play=self.play, pos=WINGS[0], map_id=0)
+        self.play.ground_speed.return_value = 7.
+        self.world = SimpleNamespace(play=self.play, pos=WINGS[0], map_id=0, client_catalog=Mock())
+        self.world.client_catalog.known_mount_spells.return_value = [{"spell_id": 32235}]
         self.flight = Mock(airborne=False)
         self.flight.available.return_value = True
         self.flight._readiness.return_value = None

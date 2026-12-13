@@ -40,22 +40,3 @@ def preview(world, destination, terrain, collision):
         plan.update(ground_start=world.pos, ground_takeoff=path[-1],
                     ground_distance=sum(math.dist(a, b) for a, b in zip(path, path[1:])))
     return plan
-
-
-def approach(world, flight, point, remaining):
-    if not remaining():
-        return "timed_out"
-    result = world.play.walk_to(lambda: point, 0.25, "fly-travel", [], timeout=remaining(),
-                                abort_fn=lambda: not remaining() or not flight.available(world),
-                                pathfinder=lambda a, b: world.play.nav_path(a, b, allow_partial=False),
-                                fail="return", require_path=True, allow_ground_links=False,
-                                stop_on_transfer=True)
-    if result == "transfer" or world.map_id != 0 or world.play.pending_worldport is not None:
-        return "unexpected_arrival"
-    if not remaining():
-        return "timed_out"
-    if result != "ok" or math.dist(world.pos, point) > 0.75:
-        return "launch_unreachable"
-    if not flight.available(world):
-        return "character_unavailable"
-    return None
