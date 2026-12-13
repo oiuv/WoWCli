@@ -74,6 +74,48 @@ class VendorPageTests(unittest.TestCase):
         self.world.send_packet.assert_not_called()
         purchase.assert_not_called()
 
+    def test_search_filters_and_pages_the_same_inventory_by_original_slot(self):
+        page = self.receive()
+        first = page["offers"][0]
+        page["offers"].extend((dict(first, slot=12, type=2), dict(first, slot=16, entry=159),
+                               dict(first, slot=20), dict(first, slot=25, entry=117)))
+        self.world.client_catalog.lookup.side_effect = lambda kind, key: {
+            ("item", 2595): {"name": "Ale"}, ("currency", 2595): {"name": "Token"},
+            ("item", 159): {"name": "Spring Water"}}.get((kind, key))
+
+        def search(line):
+            return self.shop.vendor_list(self.world, packed_guid, 1, line.split())
+
+        item = search("item=2595 limit=1")
+        self.assertEqual((item["total"], item["matched"], item["next_page"]), (5, 2, 2))
+        self.assertEqual(item["offers"][0]["slot"], 5)
+        self.world.client_catalog.lookup.assert_called_once_with("item", 2595)
+        other = search("item=2595 limit=1 page=2")
+        self.assertEqual(other["offers"][0]["slot"], 20)
+        self.assertIsNone(other["next_page"])
+        self.assertEqual(search("currency=2595")["offers"][0]["slot"], 12)
+        water = search('name="ring WAT" limit=2')
+        self.assertEqual((water["matched"], water["unnamed"], water["offers"][0]["slot"]), (1, 1, 16))
+        self.assertEqual(search("item=117")["matched"], 1)
+        self.assertEqual(search("name=missing")["offers"], [])
+        self.assertEqual(search("page=2")["page_size"], 20)
+        self.assertEqual(search("page=2")["offers"], [])
+        self.assertEqual(search("")["revision"], 1)
+        self.assertEqual(len(page["offers"]), 5)
+        self.assertNotIn("name", first)
+        self.world.play.goto_object.assert_not_called()
+        self.world.send_packet.assert_not_called()
+
+    def test_invalid_filters_do_not_approach_or_replace_the_page(self):
+        page = self.receive()
+        for query in ("limit=0", "page=-1", "name=", 'name=""', "item=1 currency=2",
+                      "item=2 item=2", "currency=4294967296", "slot=1", "limit=2 1", "2"):
+            with self.subTest(query=query), self.assertRaises(ValueError):
+                self.shop.vendor_list(self.world, packed_guid, 1, ["295", *query.split()])
+        self.assertIs(self.shop.replies[services.VENDOR_LIST], page)
+        self.world.play.goto_object.assert_not_called()
+        self.world.send_packet.assert_not_called()
+
     @patch.object(merchant, "purchase", return_value={"status": "unconfirmed"})
     def test_explicit_vendor_and_ordinary_buy_each_request_the_default_page(self, purchase):
         self.receive()

@@ -121,10 +121,13 @@ def extended_price(world, entry):
     return dict(price, items=items, currencies=currencies)
 
 
-def describe_offer(world, offer):
+def offer_name(world, offer):
     kind = {1: "item", 2: "currency"}.get(offer["type"])
-    record = client_record(world, kind, offer["entry"]) if kind else {}
-    return dict(offer, name=record.get("name"), cost=extended_price(world, offer.get("extended_cost")))
+    return client_record(world, kind, offer["entry"]).get("name") if kind else None
+
+
+def describe_offer(world, offer):
+    return dict(offer, name=offer_name(world, offer), cost=extended_price(world, offer.get("extended_cost")))
 
 
 def spending_snapshot(world, price):

@@ -123,6 +123,35 @@ and the claws, then bought the two stacks back for the same amount.
 Separate entry and exclusion checks sold and recovered three claws and four
 pieces of cloth. Final counts and the copper balance matched the initial state.
 
+## Find an offer
+
+```text
+vendor-list 295 limit=5
+vendor-list limit=5 page=2
+vendor-list name=Spring Water
+vendor-list item=159
+```
+
+Include the vendor entry once to open a shop. Leave it out to search
+the current list without walking or opening a different shop. Use
+`item=ID` for items or `currency=ID` for a currency sold by the vendor.
+For example, `vendor-list 73305 currency=752` looks for a Mogu Rune of
+Fate. A name matches part of the local name, ignoring case. Missing
+names are skipped and counted in `unnamed` during a text search. Use
+an ID to find those offers.
+
+`total` counts the whole shop and `matched` counts all matches before
+pagination. With no pagination options you get all matches. Pages
+start at 1 and use 20 results when only `page` is set. Repeat your
+filters and limit with `page` set to `next_page` until it is null.
+Filtering preserves the original `slot`, `revision` and full offer list
+used by `buy` and `vendor-exchange`.
+
+On the isolated realm, three pages of 5, 5 and 2 offers reproduced all
+12 slots in Farley's shop. Searching by name and by item 159 returned
+the same water. On the Timeless Isle, currency 752 was in slot 13 of 24
+and `item=752` matched nothing. The exchange preview still used slot 13.
+
 ## Preview a purchase
 
 ```text

@@ -5,7 +5,7 @@ import struct
 import time
 
 from wowcli.gameplay import auction, auction_buyer, auction_sales, auction_scan, bank, flight_routes
-from wowcli.gameplay import mail, merchant, npc_directory, vendor_refunds
+from wowcli.gameplay import mail, merchant, npc_directory, offer_query, vendor_refunds
 from wowcli.gameplay.npc_directory import FLIGHT_MASTER_FLAG, INNKEEPER_FLAG, TRAINER_FLAG
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -264,16 +264,16 @@ class NpcServices:
         return npc, page
 
     def vendor_list(self, world, encode, npc_flags, args):
-        if not args:
+        entry, options = offer_query.vendor_args(args)
+        if entry is None:
             npc, page = self.current_vendor(world, npc_flags)
         else:
-            if len(args) != 1 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
-                raise ValueError("usage: vendor-list [NPC_ENTRY]")
-            npc = world.play.goto_object("vendor-list", args, int(args[0]), ("unit",), 3.5, 90.0, 15.0,
+            npc = world.play.goto_object("vendor-list", args, entry, ("unit",), 3.5, 90.0, 15.0,
                                          pred=lambda obj: obj.alive() and bool(obj.u32(npc_flags) & merchant.VENDOR_FLAG))
             page = self.open_vendor(world, encode, npc)
-        return dict(page, entry=npc.entry, source="requested" if args else "observed",
-                    offers=[merchant.describe_offer(world, offer) for offer in page["offers"]])
+        rows, summary = offer_query.vendor_offers(page["offers"], options, lambda row: merchant.offer_name(world, row))
+        return dict(page, entry=npc.entry, source="requested" if entry is not None else "observed",
+                    total=len(page["offers"]), offers=[merchant.describe_offer(world, row) for row in rows], **summary)
 
     def taxi_status(self, world, encode, npc_flags, entry):
         # Opening the ordinary taxi menu can learn a node. Query the visible
