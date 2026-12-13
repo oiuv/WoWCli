@@ -1,4 +1,4 @@
-"""Account roster and in-session character selection."""
+"""Character selection, name suggestions and in-session roster changes."""
 
 import struct
 
@@ -6,8 +6,41 @@ from wowcli.session import emit_data
 
 
 COMMANDS = {"characters", "character-switch"}
+CMSG_RANDOMIZE_CHAR_NAME = 0x0B1C
+SMSG_RANDOMIZE_CHAR_NAME = 0x169F
+# Build 18414 NameGen.dbc has rows for neutral Pandaren, not faction variants.
+CREATION_RACES = (*range(1, 12), 22, 24)
 COUNTER_MASK = 0xFFFFFFFFFFFF
 LOGIN_RESTRICTED = 0x00000004 | 0x00004000 | 0x01000000  # Transfer, pending rename, billing lock.
+
+
+def validate_name_request(race, gender):
+    if race not in CREATION_RACES:
+        raise ValueError("--cmd character-name needs --create-race 1-11, 22 or 24 (neutral Pandaren)")
+    if gender not in (0, 1):
+        raise ValueError("--create-gender must be 0 (male) or 1 (female)")
+
+
+def _name_result(body):
+    if body is None:
+        return "unconfirmed", None
+    # HandleRandomizeCharNameOpcode writes success, a 6-bit UTF-8 byte count, then padding.
+    if not body or len(body) != 1 + ((body[0] >> 1) & 0x3F):
+        return "invalid_reply", None
+    if not body[0] & 0x80 or len(body) == 1:
+        return "unavailable", None
+    try:
+        return "suggested", body[1:].decode("utf-8")
+    except UnicodeDecodeError:
+        return "invalid_reply", None
+
+
+def suggest_name(world, race, gender):
+    validate_name_request(race, gender)
+    world.send_packet(CMSG_RANDOMIZE_CHAR_NAME, bytes((gender, race)))
+    status, name = _name_result(world.character_reply(SMSG_RANDOMIZE_CHAR_NAME, 10))
+    emit_data(world, "character_name", {"status": status, "race": race, "gender": gender, "name": name})
+    return {"suggested": 0, "unavailable": 1}.get(status, 2)
 
 
 def can_enter(row):

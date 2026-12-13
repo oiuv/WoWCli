@@ -12,6 +12,50 @@ def character(counter, name, flags=0):
             "map": 0, "zone": 12, "slot": 0, "flags": flags, "customization_flags": 0}
 
 
+class CharacterNameTests(unittest.TestCase):
+    def test_preview_uses_the_realm_and_preserves_utf8(self):
+        world = Mock()
+        name = "云岚".encode()
+        world.character_reply.return_value = bytes([0x80 | len(name) << 1]) + name
+        self.assertEqual(characters.suggest_name(world, 24, 1), 0)
+        world.send_packet.assert_called_once_with(0x0B1C, b"\x01\x18")
+        world.character_reply.assert_called_once_with(0x169F, 10)
+        self.assertEqual(world.emit.call_args.args, ("character_name",))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]),
+                         {"race": 24, "gender": 1, "name": "云岚", "status": "suggested"})
+        world.char_create.assert_not_called()
+        world.player_login.assert_not_called()
+
+    def test_no_request_for_unknown_race_faction_pandaren_or_invalid_gender(self):
+        world = Mock()
+        for race, gender in ((0, 0), (12, 0), (25, 0), (26, 1), (2, 2), (1, -1)):
+            with self.subTest(race=race, gender=gender), self.assertRaises(ValueError):
+                characters.suggest_name(world, race, gender)
+        world.send_packet.assert_not_called()
+
+    def test_missing_empty_or_invalid_suggestions_have_no_name(self):
+        for body, code, status in ((None, 2, "unconfirmed"), (b"", 2, "invalid_reply"),
+                                   (b"\x00", 1, "unavailable"), (b"\x80", 1, "unavailable"),
+                                   (b"\x84x", 2, "invalid_reply"), (b"\x82\xff", 2, "invalid_reply")):
+            with self.subTest(body=body):
+                world = Mock()
+                world.character_reply.return_value = body
+                self.assertEqual(characters.suggest_name(world, 1, 0), code)
+                result = json.loads(world.emit.call_args.kwargs["data"])
+                self.assertIsNone(result["name"])
+                self.assertEqual(result["status"], status)
+
+    def test_selection_wait_processes_other_packets_and_restores_timeout(self):
+        world = Mock()
+        world.s.gettimeout.return_value = 20
+        world.read_packet.side_effect = [(18, b"unrelated"), (19, b"reply"), TimeoutError()]
+        self.assertEqual(WorldClient.character_reply(world, 19, 1), b"reply")
+        world.auto.assert_called_once_with(18, b"unrelated")
+        world.s.settimeout.assert_called_with(20)
+        self.assertIsNone(WorldClient.character_reply(world, 19, 1))
+        world.s.settimeout.assert_called_with(20)
+
+
 class CharacterSessionTests(unittest.TestCase):
     def setUp(self):
         self.first = character(17, "First")

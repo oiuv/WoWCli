@@ -1430,26 +1430,31 @@ class WorldClient:
                                % (body[0] if body else 0xFF, code, _world_auth_fail_name(code), account))
         log("world auth OK (AUTH_OK bit set)")
 
-    def char_enum(self, timeout=60.0):
-        # w15: under wave load the MoP world thread ran 1-2 s ticks and the enum answer took longer than the 20 s
-        # socket timeout (two headless legs died in recv). A real client waits; widen the socket timeout like
-        # player_login does.
-        self.send_packet(CMSG_ENUM_CHARACTERS)
-        deadline = time.time() + timeout
-        _old_to = self.s.gettimeout()
+    def character_reply(self, opcode, timeout):
+        """Wait at character selection, still processing unrelated world packets."""
+        deadline = time.monotonic() + timeout
+        previous = self.s.gettimeout()
         try:
-            while time.time() < deadline:
-                self.s.settimeout(max(0.001, deadline - time.time()))
+            while time.monotonic() < deadline:
+                self.s.settimeout(max(0.001, deadline - time.monotonic()))
                 op, body = self.read_packet()
-                if op == SMSG_ENUM_CHARACTERS_RESULT:
-                    self.characters = self.parse_chars(body)
-                    return self.characters
+                if op == opcode:
+                    return body
                 self.auto(op, body)
         except socket.timeout:
             pass
         finally:
-            self.s.settimeout(_old_to)
-        raise TimeoutError("the realm did not send the character list")
+            self.s.settimeout(previous)
+        return None
+
+    def char_enum(self, timeout=60.0):
+        # On a busy realm the roster can take longer than the normal socket timeout.
+        self.send_packet(CMSG_ENUM_CHARACTERS)
+        body = self.character_reply(SMSG_ENUM_CHARACTERS_RESULT, timeout)
+        if body is None:
+            raise TimeoutError("the realm did not send the character list")
+        self.characters = self.parse_chars(body)
+        return self.characters
 
     def parse_chars(self, body):
         """SMSG_ENUM_CHARACTERS_RESULT parse (5.4.8, bit-packed).
@@ -10658,7 +10663,7 @@ def main():
     ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
                                  epilog="Browse game commands with python -m wowcli help. "
                                         "Explore client data with python -m wowcli data --help.")
-    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters"])
+    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name"])
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
     ap.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)))
@@ -10689,9 +10694,9 @@ def main():
     # only valid there, so this is a separate --cmd rather than a --step (the "play" path always
     # does char_enum + player_login first).
     ap.add_argument("--create-name", default="", help="--cmd create: new character name")
-    ap.add_argument("--create-race", type=int, default=0, help="--cmd create: race id (2=Orc)")
+    ap.add_argument("--create-race", type=int, default=0, help="create or character-name: race ID (2=Orc, 24=Pandaren)")
     ap.add_argument("--create-class", type=int, default=0, help="--cmd create: class id (1=Warrior)")
-    ap.add_argument("--create-gender", type=int, default=0, help="--cmd create: 0=male, 1=female")
+    ap.add_argument("--create-gender", type=int, default=0, help="create or character-name: 0=male, 1=female")
     # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
     ap.add_argument("--interactive", action="store_true", help="read commands from stdin in the active play session")
@@ -10729,6 +10734,11 @@ def main():
     ap.add_argument("--server-log", default=_default("MOP_SERVER_LOG", "server_log", "Server.log", local),
                     help="Server.log path to read [PROBE] lines from for wait-for-server-pos")
     args = ap.parse_args()
+    if args.cmd == "character-name":
+        try:
+            characters.validate_name_request(args.create_race, args.create_gender)
+        except ValueError as exc:
+            ap.error(str(exc))
     if args.interactive and args.cmd != "play":
         ap.error("--interactive requires --cmd play")
     if args.reconnect < 0 or args.reconnect and not args.interactive:
@@ -10820,8 +10830,10 @@ def _run_client(args, event_log=None):
     if args.cmd == "login":
         w.pump(10)   # auth response burst; time syncs answered
         return 0
-    if args.cmd == "characters":
+    if args.cmd in ("characters", "character-name"):
         try:
+            if args.cmd == "character-name":
+                return characters.suggest_name(w, args.create_race, args.create_gender)
             w.char_enum()
             characters.execute(w, "characters", [])
         finally:

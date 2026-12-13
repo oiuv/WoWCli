@@ -19,6 +19,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 
 ## Client and plugins
 
+- [Choose a character](client/characters.md) · [Preview a name](client/characters.md#preview-a-name)
 - [Interactive commands](../README.md#interactive-gameplay) · [Script steps](../README.md#step-verbs) · [Connection recovery](session-recovery.md)
 - [Plugin development](plugins.md) · [个人插件入门与示例](../plugins_local/README.md)
 - [Static client data](../README.md#static-client-data) · [Navigation data](../README.md#prepare-navigation-data) · [Detour tools](../navpath/README.md)

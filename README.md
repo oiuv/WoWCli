@@ -193,6 +193,9 @@ python -m wowcli --account TESTACC --password PASS --cmd play --hold 60
 # queue for Warsong Gulch (battleground type 2), accept the invite, stay 5 minutes
 python -m wowcli --cmd play --queue 2 --accept --hold 300
 
+# preview a name without creating a character
+python -m wowcli --cmd character-name --create-race 24 --create-gender 1
+
 # create a character from the character-select screen
 python -m wowcli --cmd create --create-name Testone --create-race 2 --create-class 1
 
@@ -205,8 +208,9 @@ python -m wowcli --cmd play --script steps.txt
 ```
 
 `--cmd` is one of `test` (auth only), `login` (auth + world handshake), `play` (log a character
-in), `create` (create a character) and `botchecks` (log in and record bot interactions; with
-`--duel-guid` and `--events-out`). Other useful options: `--trace` logs every packet,
+in), [`characters`, `character-name` or `create`](docs/client/characters.md) (list the roster,
+preview a name or create a character), or `botchecks` (record bot interactions with
+`--duel-guid` and `--events-out`). `--trace` logs every packet,
 `--invite NAME` invites a character before anything else, `--bf-accept` accepts Wintergrasp and
 Tol Barad battlefield invites, `--max-session N` caps a scripted session at N seconds, and
 `--log-movement all|units|names` logs every movement packet received for other units as
