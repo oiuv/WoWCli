@@ -86,6 +86,7 @@ from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
 from wowcli.gameplay.pets import learning as pet_learning
+from wowcli.gameplay.pets import orders as pet_orders
 from wowcli.gameplay.pets import wild as wild_pets
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -4634,9 +4635,11 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pet-stop":
         session.emit_data(w, "pet_stop", pet_actions.stop_attack(w, packed_guid, UF_UNIT_TARGET, rest))
         return
-    if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS or verb in pet_actions.COMMANDS:
+    if verb in hunter_pets.COMMANDS or verb in hunter_care.COMMANDS or verb in pet_actions.COMMANDS or verb == "pet-move":
         fields = (UF_UNIT_SUMMON, UF_UNIT_PET_NUMBER, UF_UNIT_LEVEL, UF_UNIT_NPC_FLAGS)
-        if verb in pet_actions.COMMANDS:
+        if verb == "pet-move":
+            session.emit_data(w, "pet_move_result", pet_orders.move(w, fields, rest))
+        elif verb in pet_actions.COMMANDS:
             pet_actions.execute(w, fields, packed_guid, verb, rest)
         elif verb in hunter_care.COMMANDS:
             w.hunter_care.execute(w, packed_guid, BitWriter, fields, UF_UNIT_BYTES_2, verb, line)

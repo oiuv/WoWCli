@@ -94,7 +94,7 @@ def control_state(bar):
             "command": ORDERS.get(bar.command, "unknown"), "command_id": bar.command}
 
 
-def refresh(world, fields):
+def refresh(world, fields, *, timeout=4.):
     play = world.play
     pet = world.hunter_pets.active(world, fields)
     if pet["status"] != "active":
@@ -109,7 +109,7 @@ def refresh(world, fields):
         bar = play.control_bar
         return bar is not None and bar is not before and bar.owner == guid
 
-    received = play._wait(updated, 4.0)
+    received = play._wait(updated, timeout)
     pet = world.hunter_pets.active(world, fields)
     if (not received or pet.get("guid") != str(guid) or pet["status"] != "active"
             or play.vehicle or play.controlled_guid() != guid):

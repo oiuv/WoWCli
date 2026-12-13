@@ -113,6 +113,36 @@ class PetActionTests(unittest.TestCase):
         self.assertEqual(self.command("pet-stop")["status"], "unconfirmed")
         self.world.send_packet.assert_called_once()
 
+    def test_move_acceptance_and_position_are_separate(self):
+        self.play.pet_action = Mock()
+        pet = SimpleNamespace(alive=lambda: True, spline=None, position=lambda: (1., 2., 3.))
+        self.play.objs = {21: pet}
+        self.bar = self.bar._replace(command=4, reaction=0)
+        row = self.command("pet-move 1,2,3 timeout=2")
+        self.assertEqual((row["status"], row["distance"], row["control"]["command"]), ("arrived", 0., "move_to"))
+        self.play.pet_action.assert_called_once_with(21, 0x07000004, pos=(1., 2., 3.))
+        self.assertEqual(self.command("pet-move 1,2,10")["status"], "timed_out")
+        pet.spline = SimpleNamespace(end_t=lambda: float("inf"))
+        self.assertEqual(self.command("pet-move 1,2,3")["status"], "timed_out")
+        pet.spline = None
+        self.bar = self.bar._replace(command=1)
+        self.assertEqual(self.command("pet-move 1,2,3")["status"], "unconfirmed")
+        self.world.send_packet.side_effect = lambda *_: self.play.objs.clear()
+        self.assertEqual(self.command("pet-move 1,2,3")["status"], "control_lost")
+
+    def test_pet_destination_validates_input_and_does_not_control_a_vehicle(self):
+        self.play.pet_action = Mock()
+        for args in ("", "1,2", "3,4,inf", "-18000,0,0", "0,17070,0", "1,2,3 timeout=nan", "1,2,3 4"):
+            with self.assertRaises(ValueError):
+                self.command("pet-move " + args)
+        self.play.vehicle = True
+        self.assertFalse(self.command("pet-move 0,0,0")["request_sent"])
+        self.play.vehicle = False
+        self.pet["alive"] = False
+        self.assertEqual(self.command("pet-move 1,2,3")["status"], "not_active")
+        self.world.send_packet.assert_not_called()
+        self.play.pet_action.assert_not_called()
+
     def test_combat_pet_refresh_separates_last_order_from_reaction(self):
         self.world.hunter_pets = hunter.HunterPets()
         self.bar = self.bar._replace(reaction=3, command=0)

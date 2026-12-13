@@ -11,6 +11,7 @@ name and slot come from the observed pet roster.
 | `pet-cast-confirm SLOT\|SPELL [NAME_OR_GUID]` | Check a specific spell request against the realm's reply. |
 | `pet-auras` | Show the controlled pet's observed effects, slots and remaining time. |
 | `pet-aura-cancel SPELL_ID_OR_NAME` | Request removal of a beneficial pet effect. |
+| `pet-move X,Y,Z\|NAME_OR_GUID` | Send the pet to a point and check its observed position. |
 | `pet-stop` | Stop the pet's current attack without changing its reaction mode. |
 | `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
 | `pet-autocast SPELL_ID on\|off` | Enable or disable automatic casting for a learned pet spell. |
@@ -73,6 +74,28 @@ use `pet-passive` and `pet-follow`. On an isolated 18414 realm a hunter
 ordered a passive boar to attack training dummy 31146, then ran `pet-stop`.
 The reply identified the boar and the living dummy. A second call returned
 `idle`. A warrior without a pet received `no_pet`.
+
+## Move a combat pet
+
+Use `pet-move X,Y,Z [timeout=SECONDS]` on the current map, or
+`pet-move @focus` to send the pet to a visible unit's current position.
+The latter captures a single point and does not follow a moving target.
+Choose nearby, reachable ground. Use `pet-follow` to call the pet back.
+
+In `pet_move_result`, check `control.command` for `move_to` and read
+`position` and `distance` separately. The client reports `arrived` when
+the order is visible on a fresh bar, any observed movement has finished
+and the pet is within 1.5 yards of the destination. A spline position
+comes from the movement path and time supplied by the realm. The default
+timeout is ten seconds. An unconfirmed order, timeout or loss of control
+does not establish arrival.
+
+A local hunter and a second observer saw the same boar reach a point
+10 yards ahead, then the monk's position via `pet-move @focus`. The
+hunter stayed in place. A 0.45-second wait on a longer move timed out
+with 15.28 yards still to travel. The observer later saw the boar within
+0.64 yards of that point. `pet-move @self` returned it to the hunter
+and `pet-follow` restored the follow order.
 
 ## Read pet orders
 
