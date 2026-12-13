@@ -3,32 +3,12 @@
 import math
 
 from navpath import water
-from wowcli.gameplay import flight_route, knockback, mounts
+from wowcli.gameplay import flight_route, foot_path, knockback
 
 
 USAGE = "usage: jump [forward] [preview=1]"
 JUMP_SPEED = 7.955547
 MAX_DROP = 2.0
-
-
-def _blocked(world):
-    play = world.play
-    player = play.me()
-    if (not player or world.pos is None or world.map_id is None
-            or play.pending_worldport is not None or world._mguid() != world.char_guid):
-        return "character_unavailable"
-    if play.is_dead():
-        return "dead"
-    if play.rooted:
-        return "rooted"
-    if play.vehicle or world.on_transport or play.on_taxi() or play.flight.airborne:
-        return "not_on_foot"
-    if player.unit_flags & mounts.UNIT_FLAG_MOUNT:
-        return "mounted"
-    if (play.own_spline is not None or play.roll.active or play.knockback.active
-            or play.extra_move_flags or play.movement_force.active):
-        return "movement_busy"
-    return None
 
 
 def _walkable(terrain, map_id, point):
@@ -47,7 +27,6 @@ def _supported(data, collision, map_id, point):
         return True
     ground = water.ground_at(data, map_id, x, y)
     return ground is not None and -0.15 <= z - ground <= 1.0
-
 
 
 def clear_arc(collision, map_id, start, end, heading, duration):
@@ -107,7 +86,7 @@ def execute(world, args, terrain):
     heading = world.orientation
     result = {"map_id": map_id, "start": origin, "orientation": heading, "preview": preview,
               "mode": "forward" if mode else "in_place", "movement_sent": False}
-    if reason := _blocked(world):
+    if reason := foot_path.blocked(world):
         return dict(result, status=reason)
     speed = min(7.0, play.run_speed()) if mode else 0.0
     if mode and speed <= 0:
@@ -129,7 +108,7 @@ def execute(world, args, terrain):
     previous = 0.0
     for elapsed, point in samples:
         world.pump(elapsed - previous)
-        if world.map_id != map_id or play.pos_corrected != correction or _blocked(world):
+        if world.map_id != map_id or play.pos_corrected != correction or foot_path.blocked(world):
             return dict(result, status="interrupted", position=world.pos)
         world.move_fall(point, heading, round(elapsed * 1000), speed,
                         landed=elapsed == duration, vertical_speed=JUMP_SPEED)

@@ -287,7 +287,9 @@ observations before sending its next action.
 ```
 
 `state` includes the character's current experience, the next-level threshold,
-the live balance in copper, `run_speed_yards_per_second`, `rooted` and `in_combat`.
+the live balance in copper, `orientation` in radians, `rooted` and `in_combat`.
+Read `walk_speed_yards_per_second`, `run_speed_yards_per_second`,
+`runback_speed_yards_per_second` and `swim_speed_yards_per_second` before moving.
 Check `rooted` before treating an unchanged position as a navigation failure.
 
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
@@ -355,6 +357,7 @@ verb in `wowcli/cli.py`.
 | Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/contacts.md#inspect-a-nearby-player) |
 | Contacts | `contacts`, `friend-add NAME`, `friend-remove NAME_OR_GUID`, `ignore-add NAME`, `ignore-remove NAME_OR_GUID`, `contact-note NAME_OR_GUID "NOTE"`. [Contacts guide](docs/contacts.md) |
 | Exploration | `exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]`, `area-info AREA_ID`. [Check exploration progress](docs/travel/locations.md#check-exploration-progress) |
+| Step | [`step left\|right\|back\|forward YARDS [preview=1]`](docs/travel/movement-forces.md#step-without-turning) moves up to 20 yards while keeping your facing. |
 | Jump | [`jump [forward] [preview=1]`](docs/travel/movement-forces.md#jump-on-foot) checks clearance and jumps in place or along the current heading. |
 | Movement forces | [`movement-force [wait=SECONDS\|wait-gone=SECONDS]`](docs/travel/movement-forces.md) checks sustained pushes or pulls. [Instant knockbacks](docs/travel/movement-forces.md#instant-knockbacks) report their own landing. |
 | Map coordinates | `location`, `map-zones [NAME_OR_ID]`, `map-point ZONE_ID X,Y [map=ID]`. [Find a zone and translate a pin](docs/travel/locations.md) |

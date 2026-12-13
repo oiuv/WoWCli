@@ -60,7 +60,7 @@ class SessionCommandTests(unittest.TestCase):
         me = TrackedObject(guid=55, typeid=4)
         me.fields.update({UF_PLAYER_XP: 345, UF_PLAYER_NEXT_XP: 2200,
                           UF_PLAYER_COINAGE: 17, UF_PLAYER_COINAGE + 1: 1})
-        world = SimpleNamespace(char_name="Tester", char_guid=55, map_id=0, pos=(1, 2, 3), emit=Mock())
+        world = SimpleNamespace(char_name="Tester", char_guid=55, map_id=0, pos=(1, 2, 3), orientation=1., emit=Mock())
         world.npc_services = SimpleNamespace(awaiting_taxi_spline=lambda: False)
         world.play = PlayState(world)
         world.play.objs[55] = me
@@ -68,6 +68,8 @@ class SessionCommandTests(unittest.TestCase):
         payload = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual(payload["experience"], {"current": 345, "next_level_at": 2200})
         self.assertEqual(payload["money_copper"], (1 << 32) + 17)
+        self.assertEqual(payload["orientation"], 1.)
+        self.assertEqual(payload["runback_speed_yards_per_second"], 4.5)
 
 
 class InteractiveRecoveryTests(unittest.TestCase):

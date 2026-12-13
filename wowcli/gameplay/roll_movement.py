@@ -2,35 +2,13 @@
 
 import math
 import time
-from bisect import bisect_left
 
 from wowcli import session
+from wowcli.gameplay.foot_path import forward_track, sample
 
 
 AURA_ID = 107427
 HEARTBEAT = 0.10
-SIDE_TOLERANCE = 0.20
-
-
-def forward_track(origin, heading, path):
-    """Keep the forward portion of a sampled navmesh path, before its first detour."""
-    if not path or math.dist(origin[:2], path[0][:2]) > SIDE_TOLERANCE:
-        return [0.0], [origin]
-    if abs(path[0][2] - origin[2]) > 1.0:
-        return [0.0], [origin]
-
-    cos, sin = math.cos(heading), math.sin(heading)
-    distances, points = [0.0], [origin]
-    for x, y, z in path[1:]:
-        dx, dy = x - origin[0], y - origin[1]
-        forward = dx * cos + dy * sin
-        step = forward - distances[-1]
-        if (step <= 0.0 or abs(dy * cos - dx * sin) > SIDE_TOLERANCE
-                or abs(z - points[-1][2]) > step + 0.5):
-            break
-        distances.append(forward)
-        points.append((x, y, z))
-    return distances, points
 
 
 class RollMovement:
@@ -117,10 +95,7 @@ class RollMovement:
 
         distance = min(self._distances[-1],
                        self._distance + self.play.run_speed() * (now - self._last_at))
-        i = bisect_left(self._distances, distance, lo=1)
-        left, right = self._distances[i - 1:i + 1]
-        fraction = (distance - left) / (right - left)
-        pos = tuple(a + (b - a) * fraction for a, b in zip(self._points[i - 1], self._points[i]))
+        pos = sample(self._distances, self._points, distance)
         self.play.w.move_forward(pos, self._heading)
         self._position = pos
         self.play.w._observe_walk_area_triggers()

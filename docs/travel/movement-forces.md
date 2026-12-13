@@ -27,6 +27,47 @@ The source point may be far from the player. Use the character's actual
 position for navigation. The client reports the force without simulating
 drift.
 
+## Step without turning
+
+Use `step left|right|back|forward YARDS [preview=1]` for a short move
+while keeping the same facing. Left and right are relative to your
+character. The distance is horizontal, in yards, up to 20.
+
+```text
+face-target @target
+step left 4 preview=1
+step left 4
+step right 4
+step back 3
+step forward 3
+```
+
+A preview returns `step_result` with `status=ready`, the destination,
+starting speed in yards per second and estimated duration in milliseconds.
+It leaves your position and posture unchanged. Use `state` to read the
+current `orientation` in radians. The move keeps this angle fixed even
+if the target moves. Use `face-target @target` again to turn toward it.
+
+- `moved` reports the distance sent in `moved_yards` and the client's
+  final `position`. There is no separate server receipt for each step.
+- `interrupted` means the motion stopped early or control changed.
+  Check `state` before continuing after a correction or a transfer.
+- `no_path`, `no_straight_path`, `obstacle` and `in_water` leave you
+  in place. Choose a shorter distance or use [ground navigation](../travel.md)
+  for a detour. A step needs the local navigation and static collision data.
+- Dismount before stepping. A root, knockback or active movement force
+  can also prevent a step. The client follows speed changes during the move.
+
+### Check the movement from a second client
+
+On an isolated build 18414 realm, a second character observed an ordinary
+hunter move 5.5 yards left, right, back and forward. Each move kept a
+facing of 0.4 radians and ended with the movement flags cleared. The
+observer's final positions agreed within 0.001 yard. The preview sent
+no movement. In a duel, Concussive Shot reduced the warrior's backward
+speed from 4.5 to 2.25 yards per second. The preview for a 4.5-yard
+backstep showed two seconds. The speed returned to 4.5 when the effect expired.
+
 ## Jump on foot
 
 Run `jump` to jump in place or `jump forward` to move in the direction

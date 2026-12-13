@@ -7,6 +7,9 @@ from wowcli.packet import PacketGuid
 
 SET_RUN_SPEED = 0x184C
 ACK_RUN_SPEED = 0x10F3
+SET_RUN_BACK_SPEED = 0x0A83
+ACK_RUN_BACK_SPEED = 0x0158
+DEFAULT_RUN_BACK_SPEED = 4.5
 SET_SWIM_SPEED = 0x0817
 ACK_SWIM_SPEED = 0x1853
 DEFAULT_SWIM_SPEED = 4.722222
@@ -32,6 +35,25 @@ RUN_SPEED_ACK_FIELDS = (
     "TransportTime2", "TransportGuidByte5", "TransportTime", "TransportGuidByte4",
     "FallSinAngle", "FallCosAngle", "FallHorizontalSpeed", "FallVerticalSpeed",
     "FallTime", "Orientation", "Timestamp", "Pitch",
+)
+
+
+# MovementStructures.cpp: MovementForceRunBackSpeedChangeAck.
+RUN_BACK_SPEED_ACK_FIELDS = (
+    "ExtraElement", "Count", "PositionY", "PositionX", "PositionZ", "ZeroBit", "HasGuidByte7", "ZeroBit",
+    "HasGuidByte1", "ForcesCount", "HasSplineElevation", "HasMovementFlags", "HasMovementFlags2",
+    "HasGuidByte3", "HasGuidByte6", "HasGuidByte5", "HasGuidByte4", "ZeroBit", "HasOrientation", "HasFallData",
+    "HasPitch", "HasCounter", "HasTimestamp", "HasTransportData", "HasGuidByte2", "HasGuidByte0",
+    "HasTransportTime2", "HasTransportGuidByte5", "HasTransportGuidByte2", "HasTransportGuidByte1",
+    "HasTransportGuidByte3", "HasTransportGuidByte4", "HasTransportGuidByte0", "HasTransportGuidByte6",
+    "HasTransportGuidByte7", "HasTransportTime3", "MovementFlags", "MovementFlags2", "HasFallDirection",
+    "GuidByte4", "Forces", "GuidByte2", "GuidByte0", "GuidByte7", "GuidByte5", "GuidByte1", "GuidByte3",
+    "GuidByte6", "TransportTime2", "TransportPositionZ", "TransportGuidByte3", "TransportGuidByte6",
+    "TransportGuidByte2", "TransportSeat", "TransportGuidByte7", "TransportTime", "TransportOrientation",
+    "TransportGuidByte0", "TransportPositionX", "TransportGuidByte5", "TransportGuidByte4",
+    "TransportPositionY", "TransportGuidByte1", "TransportTime3", "FallCosAngle", "FallSinAngle",
+    "FallHorizontalSpeed", "FallVerticalSpeed", "FallTime", "Pitch", "SplineElevation", "Counter",
+    "Orientation", "Timestamp",
 )
 
 
@@ -109,6 +131,19 @@ def decode_run_speed(reader):
     guid.seqs(reader, (2, 4, 6, 5))
     if reader.remaining() or not math.isfinite(speed) or speed < 0:
         raise ValueError("invalid run speed update")
+    return guid.value(), counter, speed
+
+
+def decode_run_back_speed(reader):
+    """Read MovementStructures.cpp's MoveSetRunBackSpeed sequence."""
+    guid = PacketGuid()
+    guid.masks(reader, (7, 1, 0, 2, 4, 3, 6, 5))
+    counter = reader.read_u32()
+    guid.seqs(reader, (0, 3, 7, 5, 2, 4, 1))
+    speed = reader.read_f32()
+    guid.seqs(reader, (6,))
+    if reader.remaining() or not math.isfinite(speed) or speed < 0:
+        raise ValueError("invalid backward speed update")
     return guid.value(), counter, speed
 
 

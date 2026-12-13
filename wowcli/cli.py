@@ -55,6 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
+from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
@@ -1607,6 +1608,8 @@ class WorldClient:
             self.pvp_match.observe_arena_objects(self, UF_GO_BYTES_1)
         if self.play.pending_run_speeds:
             self.play.apply_run_speeds()
+        if self.play.pending_run_back_speeds:
+            self.play.apply_run_back_speeds()
         if self.play.pending_swim_speeds:
             self.play.apply_swim_speeds()
         if self.play.flight.pending:
@@ -3245,15 +3248,23 @@ class WorldClient:
         return self.play.flight.flags
 
     def move_forward(self, position, orientation, *, start=False, pitch=None):
+        self.move_direction("forward", position, orientation, start=start, pitch=pitch)
+
+    def move_direction(self, direction, position, orientation, *, start=False, pitch=None):
+        if direction == "forward":
+            opcode, fields, flag = MSG_MOVE_START_FORWARD, MSE_START_FORWARD, MOVEMENTFLAG_FORWARD
+        else:
+            opcode, fields, flag = step_packets.STARTS[direction]
         if start:
             self.play.posture.stand_for_movement(self)
             if self.play.extra_move_flags & movement_speed.WALKING:
                 movement_speed.set_walk_mode(self, build_movement_body, True)
         self.pos, self.orientation = position, orientation
-        opcode, fields = (MSG_MOVE_START_FORWARD, MSE_START_FORWARD) if start else (MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT)
+        if not start:
+            opcode, fields = MSG_MOVE_HEARTBEAT, MSE_HEARTBEAT
         self.send_packet(opcode, build_movement_body(
             fields, self._mguid(), *position, orientation,
-            movement_flags=MOVEMENTFLAG_FORWARD | self.play.extra_move_flags | self._movement_flight_flags(),
+            movement_flags=flag | self.play.extra_move_flags | self._movement_flight_flags(),
             timestamp_ms=self._move_ts(), transport=self._transport_tuple(), pitch=pitch))
 
     def move_fall(self, position, orientation, elapsed_ms, speed, *,
@@ -3279,14 +3290,17 @@ class WorldClient:
         ))
         self._observe_walk_area_triggers()
 
-    def move_stop(self):
+    def move_stop(self, *, strafe=False):
         x, y, z = self.pos
         persistent = swimming.SWIMMING | death_recovery.WATER_WALKING | movement_speed.WALKING
         flags = self._movement_flight_flags() | (self.play.extra_move_flags & persistent)
-        body = build_movement_body(MSE_STOP, self._mguid(), x, y, z, self.orientation,
-                                    movement_flags=flags, timestamp_ms=self._move_ts(),
-                                    transport=self._transport_tuple())
-        self.send_packet(MSG_MOVE_STOP, body)
+        opcode, fields = MSG_MOVE_STOP, MSE_STOP
+        if strafe:
+            opcode, fields = step_packets.STOP_STRAFE, step_packets.STOP_STRAFE_FIELDS
+        body = build_movement_body(fields, self._mguid(), x, y, z, self.orientation,
+                                   movement_flags=flags, timestamp_ms=self._move_ts(),
+                                   transport=self._transport_tuple())
+        self.send_packet(opcode, body)
         if flags & movement_speed.WALKING:
             movement_speed.set_walk_mode(self, build_movement_body, False)
 
@@ -4057,6 +4071,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise ValueError("wait duration must be finite and non-negative")
         w.pump(duration)
         return
+    if verb == "step":
+        session.emit_data(w, "step_result", directional_step.execute(w, rest, nav_module()))
+        return
     if verb == "jump":
         session.emit_data(w, "jump_result", jumping.execute(w, rest, nav_module()))
         return
@@ -4078,8 +4095,10 @@ def run_verb(w, args_cli, line, *, strict=False):
             "money_copper": w.play.money_copper(),
             **posture.describe(w.play.posture.current(w)),
             "rooted": w.play.rooted, "in_combat": w.play.in_combat(),
-            "movement_force": w.play.movement_force.active,
+            "movement_force": w.play.movement_force.active, "orientation": w.orientation,
+            "walk_speed_yards_per_second": round(w.play.walk_speed(), 4),
             "run_speed_yards_per_second": round(w.play.run_speed(), 4),
+            "runback_speed_yards_per_second": round(w.play.run_back_speed(), 4),
             "swim_speed_yards_per_second": round(w.play.swim_speed(), 4),
             "power_slots": [me.fields.get(UF_UNIT_POWER + index) for index in range(5)],
             "max_power_slots": [me.fields.get(UF_UNIT_MAX_POWER + index) for index in range(5)],
@@ -7021,6 +7040,7 @@ class PlayState:
         self.w = w
         self.objs = {}
         self.pending_run_speeds = []
+        self.pending_run_back_speeds = []
         self.pending_swim_speeds = []
         self.known_spells = set()
         self.spellbook_seen = False
@@ -7122,6 +7142,9 @@ class PlayState:
     def run_speed(self):
         return self._movement_speed("run", 7.0)
 
+    def run_back_speed(self):
+        return self._movement_speed("runback", movement_speed.DEFAULT_RUN_BACK_SPEED)
+
     def walk_speed(self):
         return min(self.run_speed(), self._movement_speed("walk", movement_speed.DEFAULT_WALK_SPEED))
 
@@ -7134,6 +7157,10 @@ class PlayState:
     def apply_run_speeds(self):
         self._apply_speed_updates("run", self.pending_run_speeds, movement_speed.ACK_RUN_SPEED,
                                   movement_speed.RUN_SPEED_ACK_FIELDS)
+
+    def apply_run_back_speeds(self):
+        self._apply_speed_updates("runback", self.pending_run_back_speeds, movement_speed.ACK_RUN_BACK_SPEED,
+                                  movement_speed.RUN_BACK_SPEED_ACK_FIELDS)
 
     def apply_swim_speeds(self):
         self._apply_speed_updates("swim", self.pending_swim_speeds, movement_speed.ACK_SWIM_SPEED,
@@ -7504,6 +7531,10 @@ class PlayState:
             guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
             if guid == w.char_guid:
                 self.pending_run_speeds.append((counter, speed))
+        elif op == movement_speed.SET_RUN_BACK_SPEED:
+            guid, counter, speed = movement_speed.decode_run_back_speed(ByteReader(body))
+            if guid == w.char_guid:
+                self.pending_run_back_speeds.append((counter, speed))
         elif op == movement_speed.SET_SWIM_SPEED:
             guid, counter, speed = movement_speed.decode_swim_speed(ByteReader(body))
             if guid == w.char_guid:
