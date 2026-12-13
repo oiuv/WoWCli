@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import json
 import struct
 import unittest
@@ -24,6 +25,8 @@ class ItemUseTests(unittest.TestCase):
 
     def entry_world(self):
         world = self.build_world()
+        world.action_budget = lambda seconds: nullcontext()
+        world.check_action_budget = Mock()
         p = world.play
         p.find_item = Mock(return_value=(255, 28, ITEM_GUID))
         p.char_class = 1
@@ -138,6 +141,36 @@ class ItemUseTests(unittest.TestCase):
             self.assertEqual((result["status"], result["sent"]), ("target_changed", False))
             world.play.use_item_target.assert_not_called()
             world.play.face.assert_not_called()
+
+    def test_guid_pins_a_target_even_when_previously_tried_and_retains_ground_aim(self):
+        for how in ("on=npc:10556", "at=npc:10556 lift=0"):
+            world = self.entry_world()
+            p = world.play
+            obj = SimpleNamespace(kind="unit", alive=lambda: True, guid=516, position=lambda: (1., 2., 3.))
+            p.goto_object.return_value = obj
+            p.used_targets[("use-item-failed", 10556)] = {516}
+            p._wait = lambda *_: world.casts.receive_failure(struct.pack("<IIB", 19938, 13, 2))
+            run_verb(world, None, f"use-item 117 {how} guid=0x204 fail=ok", strict=True)
+            kwargs = p.goto_object.call_args.kwargs
+            self.assertEqual(kwargs["target_guid"], 516)
+            self.assertIsNone(kwargs["fresh_key"])
+            result = json.loads(world.emit.call_args.kwargs["data"])
+            self.assertEqual(result["approach_guid"], "516")
+            use = p.use_item_target.call_args.kwargs
+            if how.startswith("on"):
+                self.assertTrue(kwargs["pred"](obj))
+                self.assertEqual(use["target_guid"], 516)
+            else:
+                self.assertIsNone(use["target_guid"])
+                self.assertEqual(use["dest"], obj.position())
+
+    def test_guid_requires_an_unambiguous_object_selector(self):
+        world = self.entry_world()
+        for bad in ("guid=1", "self guid=2", "at=1,2,3 guid=1", "on=1 guid=0", "on=1 guid=4 guid=3"):
+            with self.subTest(args=bad), self.assertRaises(ValueError):
+                run_verb(world, None, "use-item 117 " + bad, strict=True)
+        world.play.goto_object.assert_not_called()
+        world.play.use_item_target.assert_not_called()
 
     def test_invalid_aura_selectors_stop_before_item_or_movement(self):
         for args in ("self aura=1", "on=go:10556 aura=1", "at=npc:10556 aura=1", "on=10556 aura=1",

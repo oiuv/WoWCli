@@ -175,6 +175,35 @@ In an isolated test on the Westguard Zeppelin, item 33098 produced an
 two objective counts in `quest-journal 11153` each increased by one after
 the first cast. Check the journal separately for quest credit.
 
+## Choose one target for a quest item
+
+```text
+nearby 95 kind=unit entry=42940 aura=80175
+use-item 58362 on=npc:42940 guid=GUID aura=80175 range=3 quest=26391 wait=5 timeout=30
+quest-info 26391
+```
+
+Replace `GUID` with a value from the current scan. The character
+approaches that exact object and checks the filter again on arrival.
+With `on=npc:ENTRY` or `on=go:ENTRY`, it sends a target GUID. With
+`at=npc:ENTRY` or `at=go:ENTRY`, it uses the object's position to aim
+at the ground. The default aim point is two yards above the object's
+origin. Set `lift=0` to aim at its origin.
+
+`approach_guid` identifies the requested object. Check
+`requested_target_guid` or `requested_destination` to see how the item
+was aimed. A previous attempt does not exclude an explicitly chosen
+GUID. A missing match never selects a different object. `timeout`
+covers search, movement and response together. After a timeout check
+the quest, cooldown and inventory before using another item.
+
+On the isolated realm a warrior selected the second of eleven burning
+targets. It lost aura 80175 and progress reached 1/8. Using the next
+fire as a ground reference reached 2/8. The final approach began
+61 yards away. That spray took the objective from 6/8 to 8/8. Spell
+80199 lists the caster as its hit, so use the objective to verify the
+effect on nearby fires.
+
 ## Recovery food and drink
 
 Use `refreshments [food|drink]` to find carried food and drink. The list

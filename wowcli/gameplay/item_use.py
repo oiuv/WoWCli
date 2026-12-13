@@ -2,7 +2,7 @@
 
 import math
 
-from wowcli.gameplay import auras, inventory, targeting
+from wowcli.gameplay import auras, inventory, npc_approach, targeting
 from wowcli.gameplay.casting import ground_destination
 from wowcli.gameplay.flight_route import MAP_COORD_LIMIT
 from wowcli.session import emit_data
@@ -120,7 +120,11 @@ def _aura_filter(args, options):
     return spell, without
 
 
-def _approach(world, args, options, timeout, stuck, quest, item, aura_filter):
+def approaches_object(options):
+    return "on" in options or options.get("at", "").startswith(("go:", "npc:"))
+
+
+def _approach(world, args, options, timeout, stuck, quest, item, aura_filter, requested):
     """Approach one spawn by entry, either as a direct target or a ground marker."""
     play = world.play
     ground = "at" in options
@@ -130,9 +134,12 @@ def _approach(world, args, options, timeout, stuck, quest, item, aura_filter):
     if kind not in kinds:
         raise ValueError("expected an entry, npc:ENTRY or go:ENTRY")
     entry = int(entry)
+    radius = float(options.get("range", 5.0))
+    if not 0 < entry < 1 << 32 or not math.isfinite(radius) or radius <= 0:
+        raise ValueError("expected a positive entry and range")
     key = ("use-item", "at", entry) if ground else ("use-item", entry)
     # A previously rejected NPC may now have the required aura.
-    failed = play.used_targets.get(("use-item-failed", entry), set()) if not aura_filter else ()
+    failed = play.used_targets.get(("use-item-failed", entry), set()) if not aura_filter and not requested else ()
     metadata = {}
     dead = options.get("dead") == "1"
     max_dz = float(options["maxdz"]) if "maxdz" in options else None
@@ -147,14 +154,14 @@ def _approach(world, args, options, timeout, stuck, quest, item, aura_filter):
     fresh = options.get("fresh", "0" if aura_filter else "1") != "0"
     play.gone_ok = not ground and options.get("fail") == "ok"
     try:
-        obj = play.goto_object("use-item", args, entry, kinds[kind], float(options.get("range", 5.0)),
-                               timeout, stuck, quest=quest, pred=None if ground else eligible,
-                               fresh_key=key if fresh else None)
+        obj = play.goto_object("use-item", args, entry, kinds[kind], radius, timeout, stuck, quest=quest,
+                               pred=None if ground else eligible, target_guid=requested,
+                               fresh_key=key if fresh and not requested else None)
     finally:
         play.gone_ok = False
     if obj is None:
         return None, None
-    if aura_filter and not eligible(obj):
+    if (requested and obj.guid != requested) or (not ground and (requested or aura_filter) and not eligible(obj)):
         emit_data(world, "item_use_result", {"status": "target_changed", "requested_target_guid": str(obj.guid),
                                               "item_id": item, "target_entry": entry, "sent": False})
         if options.get("fail") == "ok":
@@ -186,6 +193,9 @@ def use_carried(world, args, positional, options, timeout, stuck, quest):
     if not positional or len(positional) - 1 + len(options.keys() & {"on", "at", "self"}) > 1:
         raise ValueError("usage: use-item ITEM_ENTRY [TARGET|self|on=ENTRY|at=X,Y,Z] [wait=SECONDS]")
     aura_filter = _aura_filter(args, options)
+    requested = npc_approach.exact_guid(args, options)
+    if requested and not approaches_object(options):
+        raise ValueError("guid requires on=ENTRY or at=npc:ENTRY or at=go:ENTRY")
     entry = int(positional[0])
     wait = float(options.get("wait", 1.5))
     if not math.isfinite(wait) or wait <= 0:
@@ -194,8 +204,8 @@ def use_carried(world, args, positional, options, timeout, stuck, quest):
     if not found:
         play.stuck("use-item", args, f"item-not-in-bags item={entry}", quest)
     bag, slot, guid = found
-    if "on" in options or options.get("at", "").startswith(("go:", "npc:")):
-        target, dest = _approach(world, args, options, timeout, stuck, quest, entry, aura_filter)
+    if approaches_object(options):
+        target, dest = _approach(world, args, options, timeout, stuck, quest, entry, aura_filter, requested)
         if target is None and dest is None:
             play.ok("use-item", args, "target-unavailable" if aura_filter else "target-gone")
             return
@@ -206,6 +216,8 @@ def use_carried(world, args, positional, options, timeout, stuck, quest):
             play.walk_to(lambda: dest, float(options.get("range", 5.0)), "use-item", args,
                          timeout=timeout, stuck_s=stuck, quest=quest)
     result = confirm(world, bag, slot, guid, entry, timeout=wait, target_guid=target, dest=dest)
+    if requested:
+        result["approach_guid"] = str(requested)
     if aura_filter:
         result["aura_filter"] = {"spell_id": aura_filter[0], "without": aura_filter[1]}
     emit_data(world, "item_use_result", result)

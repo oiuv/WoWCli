@@ -134,6 +134,17 @@ class NpcApproachTests(unittest.TestCase):
                 cli.run_verb(self.world, None, "goto-npc 32972 " + bad, strict=True)
         self.play.goto_object.assert_not_called()
 
+    def test_targeted_item_timeout_includes_search_and_leaves_the_item_untouched(self):
+        self.play.find_item = Mock(return_value=(255, 25, 17))
+        self.play.use_item_target = Mock()
+        self.world.pump = Mock(side_effect=cli.session.ActionDeadlineExceeded)
+        for how in ("on=npc:32972", "at=go:32972"):
+            with self.subTest(how=how), self.assertRaises(cli.session.GameplayStopped) as caught:
+                cli.run_verb(self.world, None, f"use-item 117 {how} guid=9 timeout=.4 wait=8", strict=True)
+            self.assertEqual(caught.exception.details["reason"], "timeout entry=117 guid=9")
+            self.assertIsNone(self.world._action_deadline)
+        self.play.use_item_target.assert_not_called()
+
     def test_search_deadline_is_shared_and_restored_for_each_command(self):
         world = self.world
         world._action_deadline = 80

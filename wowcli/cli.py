@@ -9417,7 +9417,8 @@ def run_play_verb(w, args_cli, verb, rest):
             raise ValueError(f"usage: {verb} ENTRY QUEST_ID [guid=GUID] [wait=S] [timeout=S]")
         with npc_approach.interaction_budget(w, verb, rest, pos[:1], kv, quest=int(pos[1])):
             return _run_play_verb(w, args_cli, verb, rest, pos, kv)
-    if verb in ("goto-npc", "goto-go", "use-go", "talk"):
+    if verb in ("goto-npc", "goto-go", "use-go", "talk") or (
+            verb == "use-item" and len(pos) == 1 and item_use.approaches_object(kv)):
         with npc_approach.interaction_budget(w, verb, rest, pos, kv):
             return _run_play_verb(w, args_cli, verb, rest, pos, kv)
     return _run_play_verb(w, args_cli, verb, rest, pos, kv)
