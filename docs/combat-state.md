@@ -1043,6 +1043,24 @@ budget, including pursuit, waiting, corpse recovery and optional looting.
 `collect ITEM count=N from=ENTRY timeout=SECONDS` uses the same budget.
 `stuck=SECONDS` separately controls how long to wait without local progress.
 
+When choosing a target automatically, the character normally rests if
+health falls below 60% between fights. Recovery ends at 90% health, on
+attack or after 45 seconds by default. Set `rest=SECONDS` to cap each
+pause for one command. Repeated searches for the same pull share
+one pause. For example, `kill 25482 rest=3 timeout=30` allows
+up to three seconds of recovery within a 30-second total budget.
+`rest=0` skips the pause, even at low health.
+
+The same option works with `collect ITEM count=N from=ENTRY`.
+Specific targets (`guid=`), careful pulls (`careful=1`) and object
+collection (`go=`) use their own behavior and reject this option.
+
+`combat_rest` reports health, maximum health, the recovery target and
+the per-pause limit. If the overall deadline expires while resting,
+`combat_timeout` includes `phase: resting`, `health`, `max_health` and
+`resume_health`. Check these values before deciding whether to wait,
+heal or try another action.
+
 At the deadline the client stops its active swing and ranged auto-repeat,
 emits `combat_timeout` with the command, target entry, confirmed kill count
 and time budget, and returns to the interactive session. The character can

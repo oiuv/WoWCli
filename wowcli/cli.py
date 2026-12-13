@@ -68,7 +68,7 @@ from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import care as pet_care
 from wowcli.gameplay.pets import collection as pet_collection
-from wowcli.gameplay import calendar, calendar_packets, far_sight, game_error, instance_history, scenes, transfer_abort
+from wowcli.gameplay import calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -8997,11 +8997,13 @@ class PlayState:
             pass
 
     def kill_loop(self, verb, args, entry, done_fn, loot, timeout, stuck_s, quest=None, progress_fn=None,
-                  *, leave_vehicle=False, target_guid=None):
+                  *, leave_vehicle=False, target_guid=None, rest_limit=None):
         """Kill units of `entry` until done_fn(). Fights back when attacked; runs back to the corpse after a death."""
         w = self.w
         kills = 0
         deaths = 0
+        resting = False
+        rested = False
         last_prog = time.time()
         black = {}
         prog_val = progress_fn() if progress_fn else None
@@ -9038,6 +9040,7 @@ class PlayState:
                         elif kills - kills_at_prog >= self.max_dry_kills:
                             self.stuck(verb, args, "no-item-progress after %d kills have=%s" % (kills - kills_at_prog, v), quest)
                     if self.is_dead():
+                        rested = False
                         deaths += 1
                         if deaths > self.max_deaths:
                             self.stuck(verb, args, "died-%d-times kills=%d" % (deaths, kills), quest)
@@ -9093,17 +9096,13 @@ class PlayState:
                             w.pump(0.2)                  # never spin without reading the socket
                             continue
                     else:
-                        # like a player: rest out of combat before the next pull when health is low (crowded camps killed
-                        # a low-level character pull after pull, then again right after each corpse run)
-                        me_ = self.me()
-                        if me_ is not None and me_.max_health > 0 and me_.health * 10 < me_.max_health * 6 and self.rest_s > 0:
-                            log("%s: resting (hp=%d/%d)" % (verb, me_.health, me_.max_health))
-                            t_rest = time.time()
-                            while time.time() - t_rest < self.rest_s and not self.attackers() and not self.is_dead():
-                                m2 = self.me()
-                                if m2 is None or m2.health * 10 >= m2.max_health * 9:
-                                    break
-                                w.pump(1.0)
+                        # An absent target can take many searches. Allow one pause per pull.
+                        seconds = 0 if rested else combat_rest.duration(self, rest_limit)
+                        if seconds > 0:
+                            resting = True
+                            combat_rest.recover(self, verb, entry, seconds)
+                            resting = False
+                            rested = True
                             last_prog = time.time()
                             if self.attackers() or self.is_dead():
                                 continue
@@ -9122,6 +9121,7 @@ class PlayState:
                                                  abort_fn=lambda: bool(self.objects_of(entry, ("unit",))), fail="return")
                         w.pump(1.0)
                         continue
+                    rested = False
                     log("%s: engaging %s" % (verb, tgt.short()))
                     qsum0 = self._quest_count_sum(quest)
                     res = self.fight(verb, args, tgt.guid, stuck_s, quest)
@@ -9170,6 +9170,8 @@ class PlayState:
                 pass
             self.auto_shot.clear()
             detail = {"verb": verb, "entry": entry, "kills": kills, "timeout": timeout}
+            if resting:
+                detail.update(phase="resting", **combat_rest.health(self.me()))
             if target_guid is not None:
                 detail["guid"] = str(target_guid)
                 focused_combat.report(w, entry, target_guid, "timed_out", kills, since=since)
@@ -9615,6 +9617,8 @@ def run_play_verb(w, args_cli, verb, rest):
             pass
     # Automatic combat handles initial death recovery inside its own deadline.
     automatic_combat = verb == "kill" or (verb == "collect" and "from" in kv)
+    if verb in ("kill", "collect"):
+        rest_limit = combat_rest.parse_limit(verb, args, kv, ps.careful)
     if not preview and ps.is_dead() and not automatic_combat and verb not in (
             "spirit-healer", "quest-log", "inventory", "destroy", "objects", "relog", "wait-quest",
             "wait-map", "wait-level", "vehicle-wait"):
@@ -9681,7 +9685,8 @@ def run_play_verb(w, args_cli, verb, rest):
         try:
             # The server ignores melee from a passenger. vehicle=1 opts into staying aboard.
             n = ps.kill_loop(verb, args, entry, done, loot, float(kv.get("timeout", 900)), stuck_s, quest,
-                             leave_vehicle=kv.get("vehicle", "0") != "1", target_guid=target_guid)
+                             leave_vehicle=kv.get("vehicle", "0") != "1", target_guid=target_guid,
+                             rest_limit=rest_limit)
         except SystemExit as e_:
             # optional=1: no target in reach / a STUCK is not fatal (e.g. clearing the tigers on a road: none may be left)
             if kv.get("optional", "0") != "1" or e_.code != 3:
@@ -10090,7 +10095,7 @@ def run_play_verb(w, args_cli, verb, rest):
         last_cnt, last_prog = ps.item_count(item), time.time()
         if "from" in kv:
             ps.kill_loop(verb, args, int(kv["from"]), lambda k: ps.item_count(item) >= need, True, tmo, stuck_s, quest,
-                         progress_fn=lambda: ps.item_count(item))
+                         progress_fn=lambda: ps.item_count(item), rest_limit=rest_limit)
         elif "go" in kv:
             ge = int(kv["go"])
             while ps.item_count(item) < need:
