@@ -50,7 +50,7 @@ COMMAND_HELP = {
                   "action-cast SLOT [GUID] [timeout=SECONDS]",
                   "spec [TAB]", "target NAME_OR_GUID|self|clear", "target-state [NAME_OR_GUID]",
                   "assist [NAME_OR_GUID]", "focus [NAME_OR_GUID|@target|clear]", "select-nearest ENTRY",
-                  "attack GUID", "attack-stop", "attack-state [NAME_OR_GUID] [wait=SECONDS]",
+                  "attack GUID", "attack-stop [wait=SECONDS]", "attack-state [NAME_OR_GUID] [wait=SECONDS]",
                   "attack-confirm NAME_OR_GUID [timeout=SECONDS]",
                   "auto-repeat-state [NAME_OR_GUID] [wait=SECONDS]", "auto-repeat-stop",
                   "cast-on SPELL_ID ENTRY [range=R] [min=M] [go=1]", "cast-at SPELL_ID X,Y,Z",

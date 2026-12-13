@@ -2167,11 +2167,6 @@ class WorldClient:
             self._parse_resurrect_request(body)
         elif op == SMSG_SUMMON_REQUEST:
             self._parse_summon_request(body)
-        elif op in melee.OPCODES and body:
-            try:
-                self.play.melee.receive(self, op, ByteReader(body))
-            except (IndexError, ValueError, struct.error) as exc:
-                log("melee decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_SPELLNONMELEEDAMAGELOG:
             # a spell hit on (or by) this character - logged, and counted as a hit in melee_log so attackers() /
             # hit_by() see a caster whose target field never showed this character (four Smashes, no pull-back)
@@ -4481,11 +4476,8 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in auto_repeat.COMMANDS:
         w.play.auto_repeat.execute(w, verb, rest)
         return
-    if verb == "attack-confirm":
-        session.emit_data(w, "attack_result", w.play.melee.confirm(w, rest))
-        return
-    if verb == "attack-state":
-        w.play.melee.execute(w, rest)
+    if verb in melee.COMMANDS:
+        w.play.melee.execute(w, verb, rest)
         return
     if verb == "threat":
         w.play.threat.execute(w, rest, UF_UNIT_TARGET)
@@ -5208,8 +5200,6 @@ def run_verb(w, args_cli, line, *, strict=False):
             log("attack: need <npc|rawguid>")
             return
         w.attack(g)
-    elif verb == "attack-stop":
-        w.attack_stop()
     elif verb == "spellclick":
         g = w.obj_guid(rest[0] if rest else "npc")
         if not g:
@@ -6628,7 +6618,6 @@ SMSG_MOVE_UPDATE_TELEPORT = 0x15A9
 SMSG_INITIAL_SPELLS = 0x045A
 SMSG_LEARNED_SPELL = 0x129A
 SMSG_REMOVED_SPELL = 0x14C3
-SMSG_ATTACK_SWING_ERROR = 0x11E1
 SMSG_QUESTGIVER_QUEST_FAILED = 0x12DE
 SMSG_QUESTGIVER_QUEST_INVALID = 0x027D
 SMSG_QUESTGIVER_QUEST_LIST = 0x02D4
@@ -7039,7 +7028,6 @@ class PlayState:
         self.roll = roll_movement.RollMovement(self)
         self.knockback = knockback.Knockback(self)
         self.cast_fail = []             # (t, spell, result)
-        self.swing_error = None         # (t, code)
         self.death = death_recovery.DeathRecovery()
         self.battleground_revive = battleground_revive.BattlegroundRevive()
         self.vehicle = False
@@ -7555,7 +7543,7 @@ class PlayState:
             x, mapid, y, z, o = struct.unpack("<fIfff", body[:20])
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
-            self.melee.latest.clear()
+            self.melee.reset()
             self.auto_repeat.latest.clear()
             self.threat.tables.clear()
             self.vehicle_flight.reset()
@@ -7618,8 +7606,8 @@ class PlayState:
             self.quest_window_t = time.time()     # a quest-giver answer to a hello (talk on a quest-only NPC)
         elif op == auto_repeat.CANCEL:
             self.auto_repeat.cancelled(w, ByteReader(body))
-        elif op == SMSG_ATTACK_SWING_ERROR and body:
-            self.swing_error = (time.time(), body[0] >> 6)
+        elif op in melee.OPCODES:
+            self.melee.receive(w, op, ByteReader(body))
         elif op == quest_sharing.DETAILS and len(body) >= 92:
             if self.w.quest_sharing.receive_details(self.w, ByteReader(body)):
                 return
@@ -8733,9 +8721,8 @@ class PlayState:
                     self.pet_attack(guid)
                 swing_sent = True
                 swing_t = time.time()
-            if self.swing_error and now - self.swing_error[0] < 1.0:
-                code = self.swing_error[1]
-                self.swing_error = None
+            code = self.melee.take_recent_error()
+            if code is not None:
                 if code == 0 and engage > 2.0:
                     engage = max(2.0, engage - 2.0)
                 elif code == 1:
@@ -10661,7 +10648,7 @@ def main():
                          "faction-select <horde|alliance> (confirm a neutral Pandaren faction choice); "
                          "gameobject-use|gameobject-report-use <rawguid|entry:spawnId> (CMSG_GAMEOBJ_USE/REPORT_USE; "
                          "entry:spawnId builds the static GO guid); "
-                         "attack <npc|rawguid> / attack-stop (CMSG_ATTACKSWING / CMSG_ATTACKSTOP); "
+                         "attack <npc|rawguid> / attack-stop [wait=SECONDS] (CMSG_ATTACKSWING / CMSG_ATTACKSTOP); "
                          "spellclick <npc|rawguid> (CMSG_SPELLCLICK). 'npc' = guid cached by the npcguid verb. "
                          "pump SECONDS to process gameplay updates.")
     ap.add_argument("--log-movement", default="",

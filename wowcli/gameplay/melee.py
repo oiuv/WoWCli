@@ -1,6 +1,7 @@
 """Melee auto-attacks observed on the current map, separate from selection and damage."""
 
 import math
+import time
 from dataclasses import dataclass
 
 from wowcli.gameplay import combat_log, targeting
@@ -8,6 +9,7 @@ from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
+COMMANDS = {"attack-state", "attack-confirm", "attack-stop"}
 ATTACK_START = 0x1A9E
 SWING_ERROR = 0x11E1
 OPCODES = {ATTACK_START, combat_log.ATTACK_STOP, SWING_ERROR}
@@ -50,8 +52,20 @@ class Swing:
 
 class Melee:
     def __init__(self):
+        self.reset()
+
+    def reset(self):
         self.latest = {}
         self.last_error = None
+        self.error_at = None
+
+    def take_recent_error(self):
+        """The automatic fight loop reacts once, within one second of a warning."""
+        observed = self.error_at
+        self.error_at = None
+        if observed is not None and time.monotonic() - observed < 1.0:
+            return self.last_error["code"]
+        return None
 
     def receive(self, world, opcode, reader):
         if opcode == SWING_ERROR:
@@ -59,6 +73,7 @@ class Melee:
             if reader.remaining() != 1:
                 raise ValueError("invalid swing error")
             code = reader.read_bits(2)
+            self.error_at = time.monotonic()
             self.last_error = {"code": code, "reason": ERRORS[code]}
             emit_data(world, "attack_error", self.last_error)
             return
@@ -158,5 +173,39 @@ class Melee:
             result["status"] = "unconfirmed"
         return result
 
-    def execute(self, world, args):
-        emit_data(world, "attack_state", self.snapshot(world, args))
+    def stop(self, world, args):
+        if not args:
+            world.attack_stop()
+            return
+        if len(args) != 1 or not args[0].startswith("wait="):
+            raise ValueError("usage: attack-stop [wait=SECONDS]")
+        timeout = float(args[0].split("=", 1)[1])
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("wait must be finite and positive")
+        actor = world.char_guid
+        previous = self.latest.get(actor)
+        expected = previous.target if previous and previous.active else None
+        result = {"status": "unconfirmed", "request_sent": True,
+                  "target_guid": str(expected) if expected else None, "target_dead": None}
+
+        def stopped():
+            swing = self.latest.get(actor)
+            if swing is None or swing is previous or swing.active:
+                return False
+            if expected and swing.target != expected:
+                return False
+            result.update(status="stopped", target_guid=str(swing.target) if swing.target else None,
+                          target_dead=swing.target_dead)
+            return True
+
+        world.attack_stop()
+        world.play._wait(stopped, timeout, step=0.05)
+        emit_data(world, "attack_stop_result", result)
+
+    def execute(self, world, verb, args):
+        if verb == "attack-confirm":
+            emit_data(world, "attack_result", self.confirm(world, args))
+        elif verb == "attack-stop":
+            self.stop(world, args)
+        else:
+            emit_data(world, "attack_state", self.snapshot(world, args))

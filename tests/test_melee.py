@@ -139,6 +139,50 @@ class MeleeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             w.play.melee.receive(w, melee.SWING_ERROR, cli.ByteReader(b"xx"))
 
+    def test_stop_wait_matches_actor_and_live_target_and_requires_fresh_evidence(self):
+        w = self.world
+        w.auto(melee.ATTACK_START, FIRST)
+        w.auto(melee.ATTACK_START, SECOND)
+
+        def wait(check, seconds, step):
+            self.assertEqual(seconds, 2)
+            w.auto(combat_log.ATTACK_STOP, STOP_TWO)
+            self.assertFalse(check())
+            w.auto(combat_log.ATTACK_STOP, STOP_ONE)
+            self.assertTrue(check())
+            return True
+
+        w.play._wait = wait
+        cli.run_verb(w, None, "attack-stop wait=2", strict=True)
+        self.assertEqual(w.emit.call_args.args, ("attack_stop_result",))
+        self.assertEqual(json.loads(w.emit.call_args.kwargs["data"]), {
+            "status": "stopped", "request_sent": True, "target_guid": str(DUMMY), "target_dead": False})
+        w.play._wait = lambda check, *a, **kw: check()
+        cli.run_verb(w, None, "attack-stop wait=.1", strict=True)
+        self.assertEqual(json.loads(w.emit.call_args.kwargs["data"])["status"], "unconfirmed")
+
+    def test_plain_stop_is_immediate_and_invalid_options_cannot_stop(self):
+        w = self.world
+        w.play._wait = Mock()
+        for args in ("wait=0", "wait=inf", "bad=2", "1 2"):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                cli.run_verb(w, None, "attack-stop " + args, strict=True)
+        cli.run_verb(w, None, "attack-stop", strict=True)
+        w.play._wait.assert_not_called()
+        w.send_packet.assert_called_once_with(cli.CMSG_ATTACKSTOP, b"")
+        self.assertEqual(w.emit.call_args.args, ("attack_stop",))
+
+    def test_fight_loop_consumes_each_fresh_swing_error_once(self):
+        w = self.world
+        with patch("wowcli.gameplay.melee.time.monotonic", return_value=17):
+            w.auto(melee.SWING_ERROR, b"\x00")
+            self.assertEqual(w.play.melee.take_recent_error(), 0)
+            self.assertIsNone(w.play.melee.take_recent_error())
+            w.auto(melee.SWING_ERROR, b"\x40")
+        with patch("wowcli.gameplay.melee.time.monotonic", return_value=19):
+            self.assertIsNone(w.play.melee.take_recent_error())
+        self.assertFalse(w.play.errors)
+
     def test_invalid_inputs_and_worldport(self):
         w = self.world
         for wire in (FIRST[:-1], BACK + b"!", b"\x00\x00", b"\xff" * 18):

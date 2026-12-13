@@ -1289,14 +1289,19 @@ of visibility returns `stopped` or `left_view`. A timeout returns
 An ordinary warrior on an isolated 18414 realm faced away from Training
 Dummy 31144 and received `BAD_FACING`. Turning around produced two
 distinct melee records without new attack requests. Starting from 13 yards
-away produced `NOT_IN_RANGE`.
+away produced `NOT_IN_RANGE`. Both the close and out-of-range stops
+returned `stopped` for that dummy. Repeating the stop while idle returned
+`unconfirmed`.
 
 ## Select a unit and aim a spell
 
 - `select-nearest ENTRY` selects the nearest visible matching creature
   or game object. Check `target-state` before taking an action.
-- `attack-stop` requests an end to melee auto-attacks. A creature can
-  keep attacking you after you stop swinging.
+- `attack-stop` requests an end to melee auto-attacks and returns immediately.
+  Use `attack-stop wait=2` to wait up to two seconds for a new stop for
+  your character and its observed target. Read `attack_stop_result` for
+  `stopped` or `unconfirmed`. The server can stay silent when you are
+  already idle. A creature can keep attacking you after you stop swinging.
 - `cast-on SPELL_ID ENTRY [range=R] [min=M] [go=1]` approaches a matching
   unit, faces it and casts. The default approach range is 20 yards.
   Use `min=8` for an ability that needs a gap or `go=1` for a game object.
