@@ -266,7 +266,8 @@ COMMAND_HELP = {
                     "pet-ability PET_ID ABILITY_ID", "pet-companion", "pet-summon PET_ID", "pet-dismiss",
                     "pet-learn-items", "pet-learn ITEM_GUID",
                     "pet-cages", "pet-cage PET_ID confirm=1", "pet-uncage ITEM_GUID",
-                    "pet-release PET_ID confirm=1", "pet-battle-start [CREATURE_ENTRY]",
+                    "pet-release PET_ID confirm=1", "pet-battle-find [RADIUS] [entry=ID] [limit=N]",
+                    "pet-battle-start [CREATURE_ENTRY|guid=GUID]",
                     "pet-journal", "pet-battle-cast ABILITY_ID", "pet-battle-swap SLOT", "pet-battle-pass",
                     "pet-battle-catch", "pet-battle-forfeit"],
 }

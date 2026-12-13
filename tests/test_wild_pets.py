@@ -1,0 +1,105 @@
+import struct
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli.cli import BitWriter, ByteReader
+from wowcli.client_data import ClientCatalog
+from wowcli.gameplay.pets import battle, wild
+
+
+def rabbit(guid, x):
+    return SimpleNamespace(kind="unit", guid=guid, entry=61080, alive=lambda: True,
+                           position=lambda: (x, 0, 0), npc_flags=battle.WILD_PET_FLAG,
+                           u32=lambda field: 2 if field == 157 else 1)
+
+
+class WildPetsTest(unittest.TestCase):
+    def setUp(self):
+        self.near, self.far = rabbit(7, 4), rabbit(9, 11)
+        self.play = SimpleNamespace(objs={9: self.far, 7: self.near}, is_dead=lambda: False,
+                                    walk_to=Mock(return_value="ok"))
+        catalog = ClientCatalog()
+        table = SimpleNamespace(fields=9, records={378: (378, 61080, 0, 0, 4)}, number=lambda row, i: row[i])
+        catalog.tables["pet"] = (table, "test")
+        self.world = SimpleNamespace(play=self.play, wild_battle=battle.WildBattle(), client_catalog=catalog,
+                                     map_id=0, pos=(0, 0, 0), quest_discovery=Mock())
+        self.world.quest_discovery.creature.return_value = {"name": "Rabbit"}
+
+    def test_filter_before_limit_and_report_battle_level(self):
+        self.play.objs[10] = rabbit(10, 1)
+        self.play.objs[10].entry = 62664
+        self.play.objs[11] = rabbit(11, 2)
+        self.play.objs[11].npc_flags = 0
+        self.play.objs[12] = rabbit(12, 3)
+        self.play.objs[12].alive = lambda: False
+        data = wild.find(self.world, 157, ["11"], {"entry": "61080", "limit": "1"})
+        self.assertEqual(data, {"map": 0, "matched": 2, "pets": [
+            {"guid": "7", "entry": 61080, "species": 378, "family": 4, "name": "Rabbit",
+             "level": 2, "position": (4, 0, 0), "distance": 4.0}]})
+        self.play.walk_to.assert_not_called()
+
+    def test_missing_data_preserves_known_fields(self):
+        self.world.client_catalog._table = Mock(side_effect=FileNotFoundError)
+        self.world.quest_discovery.creature.return_value = None
+        data = wild.find(self.world, 157, ["5"], {})
+        self.assertEqual(data["matched"], 1)
+        row = data["pets"][0]
+        self.assertEqual((row["guid"], row["name"], row["species"], row["family"]), ("7", None, None, None))
+
+    def test_reject_bad_search_and_stale_ids_before_moving(self):
+        for args, options in [(["nan"], {}), (["0"], {}), ([], {"limit": "-1"}), ([], {"entry": "0"}),
+                              ([], {"quality": "3"}), (["10", "20"], {})]:
+            with self.assertRaises(ValueError):
+                wild.find(self.world, 157, args, options)
+        for args in (["guid=8"], ["guid=0"], ["guid=18446744073709551616"], ["0"], ["7", "9"]):
+            with self.assertRaises(ValueError):
+                wild.approach(self.world, args)
+        self.play.walk_to.assert_not_called()
+
+    def test_defaults_and_specific_wandering_creature(self):
+        self.assertEqual(wild.approach(self.world, [])[0], 7)
+        self.assertEqual(wild.approach(self.world, ["61080"])[0], 7)
+
+        def moved(goal, *args, **kwargs):
+            self.assertEqual(goal(), (11, 0, 0))
+            self.far.position = lambda: (12, 1, 0)
+            return "ok"
+
+        self.play.walk_to.side_effect = moved
+        self.assertEqual(wild.approach(self.world, ["guid=0x9"]), (9, (12, 1, 0)))
+
+    def test_no_retarget_when_selected_pet_leaves_or_loses_flag(self):
+        def vanished(goal, *args, **kwargs):
+            self.play.objs.pop(9)
+            self.assertIsNone(goal())
+            return "gone"
+
+        self.play.walk_to.side_effect = vanished
+        with self.assertRaisesRegex(ValueError, "selected"):
+            wild.approach(self.world, ["guid=9"])
+
+        def occupied(*args, **kwargs):
+            self.near.npc_flags = 0
+            return "ok"
+
+        self.play.walk_to.side_effect = occupied
+        with self.assertRaisesRegex(ValueError, "selected"):
+            wild.approach(self.world, [])
+
+    def test_world_guid_in_initial_packet(self):
+        for guid in (0, 0xF13000EE98000001):
+            bits = BitWriter()
+            bits.bits(0, 126)  # Three empty environments
+            for _ in range(2):
+                bits.bits(0b1000110000000, 13)  # Empty team, no trap, front or timer
+            bits.bits(0b100111, 6)
+            bits.bit(not guid)
+            octets = guid.to_bytes(8, "little")
+            for i in (2, 4, 5, 1, 3, 6, 7, 0):
+                bits.bit(bool(octets[i]))
+            bits.bits(0b10, 2)
+            data = bits.flush() + bytes(11)  # Two team records and one battle state byte
+            data += bytes(octets[i] ^ 1 for i in (5, 4, 3, 2, 7, 0, 1, 6) if octets[i])
+            data += struct.pack("<I", 1)
+            self.assertEqual(battle.decode_initial(ByteReader(data)), ([], [None, None], 1, guid or None))

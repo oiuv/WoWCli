@@ -494,7 +494,8 @@ its last position, so a later verb for the same entry walks back there.
 | `pet-cages`, `pet-cage`, `pet-uncage`, `pet-release` | Manage cages and release eligible pets. |
 | `pet-training`, `pet-train NPC_ENTRY` | Check and unlock account-wide battle pet training. [Training and healing](docs/wild-pet-battle.md#training-and-healing) |
 | `pet-heal`, `pet-bandage [ITEM_GUID]`, `pet-stable-heal NPC_ENTRY` | Revive and heal the collection with the spell, a carried bandage, or a paid NPC service. |
-| `pet-battle-start [ENTRY]` | Approach and challenge a visible wild pet. [Wild battle protocol](docs/wild-pet-battle.md) |
+| `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets, battle levels and world GUIDs. |
+| `pet-battle-start [ENTRY]` or `pet-battle-start guid=GUID` | Challenge the nearest match or a specific [wild pet](docs/wild-pet-battle.md#choose-a-wild-pet). |
 | `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
 | `pet-battle-catch`, `pet-battle-forfeit` | Use the trap when enabled or request a standard forfeit. |
 | `combat-pet`, [`pet-spells [SPELL_ID\|NAME]`](docs/hunter-pets.md#inspect-pet-spells), `hunter-pets`, [`hunter-spec`](docs/hunter-pets.md#choose-a-pet-specialization), `hunter-tame ENTRY`, `hunter-call SLOT`, `hunter-dismiss` | Inspect, tame, call, and dismiss hunter pets. [Hunter pet commands](docs/hunter-pets.md) |

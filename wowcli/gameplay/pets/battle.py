@@ -3,6 +3,8 @@
 import math
 import struct
 
+from wowcli.session import emit_data
+
 REQUEST_WILD = 0x06C5
 SET_FRONT_PET = 0x1A07
 BATTLE_INPUT = 0x17BA
@@ -153,7 +155,7 @@ def decode_initial(reader):
     display = not reader.read_bit()
     creature = not reader.read_bit()
     waiting = not reader.read_bit()
-    reader.read_bit()  # No wild pet GUID
+    has_wild_guid = not reader.read_bit()
     wild_guid = bytearray(8)
     for index in (2, 4, 5, 1, 3, 6, 7, 0):
         wild_guid[index] = reader.read_bit()
@@ -190,7 +192,7 @@ def decode_initial(reader):
         reader.read_u32()
     if reader.pos != len(reader.data):
         raise ValueError("unexpected bytes at end of initial battle data")
-    return pets, fronts, round_number
+    return pets, fronts, round_number, int.from_bytes(wild_guid, "little") if has_wild_guid else None
 
 
 # Optional stats carried by each round effect target.
@@ -283,6 +285,7 @@ class WildBattle:
         self.active = False
         self.winner = None
         self.captured = 0
+        self.wild_guid = None
 
     def receive(self, op, body):
         self.packets[op] = body
@@ -314,14 +317,14 @@ class WildBattle:
             raise ValueError("a wild pet battle is already in progress")
         self.packets.clear()
         self.pets.clear()
-        self.winner, self.captured = None, 0
+        self.winner, self.captured, self.wild_guid = None, 0, None
         world.send_packet(REQUEST_WILD, wild_request(writer(), target, world.pos, position))
         opcode, body = self._wait(world, INITIAL_UPDATE, REQUEST_FAILED)
         if opcode == REQUEST_FAILED:
             response = reader(body)
             response.read_bit()
             raise ValueError("wild pet battle refused by server (code %d)" % response.read_u8())
-        pets, self.fronts, self.round = decode_initial(reader(body))
+        pets, self.fronts, self.round, self.wild_guid = decode_initial(reader(body))
         self.pets = {pet["index"]: pet for pet in pets}
         if any(index not in self.pets for index in self.fronts):
             raise ValueError("initial battle data did not identify both front pets")
@@ -331,6 +334,9 @@ class WildBattle:
         _, self.trap, self.flags, _, _, _, initial = struct.unpack_from("<HBBHBBI", body)
         self.round = initial + 1
         self.active = True
+        status = "confirmed" if self.wild_guid == target else "different" if self.wild_guid else "unconfirmed"
+        emit_data(world, "pet_battle_target", {"requested_guid": str(target), "status": status,
+                                               "wild_guid": str(self.wild_guid) if self.wild_guid else None})
         for pet in pets:
             world.emit("pet_battle_entry", side="player" if pet["team"] == 0 else "wild",
                        slot=pet["index"] + 1, species=pet["species"], level=pet["level"],

@@ -8,7 +8,8 @@ the account's existing Pet Journal loadout.
 
 | Step | Behavior |
 | --- | --- |
-| `pet-battle-start [CREATURE_ENTRY]` | Select the nearest visible wild pet, approach it, request a battle, and confirm the server-selected front pet. |
+| `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
+| `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
 | `pet-battle-cast ABILITY_ID` | Submit a skill from the active pet's ability list. |
 | `pet-battle-pass` | Pass the turn. |
 | `pet-battle-swap SLOT` | Swap to a living player-side pet. Use the one-based battle slot from the team event. |
@@ -17,6 +18,32 @@ the account's existing Pet Journal loadout.
 | `pet-journal` | Re-read the collection after a capture or a new login. |
 | `pet-lineup` | Read owned pets and unlocked loadout slots as JSON. |
 | `pet-equip SLOT PET_ID` | Assign an owned pet to an unlocked slot and confirm the change in the journal. Slots are numbered 1 to 3. |
+
+## Choose a wild pet
+
+```text
+pet-battle-find
+pet-battle-find 100 entry=61080 limit=5
+pet-battle-start guid=17379653298625186141
+```
+
+Use a current `guid` from `pet_battle_find.pets` in the last line. It identifies
+one creature in the world. A journal pet ID and a species ID serve different
+purposes. The example filters for Rabbits. The default radius is 100 yards
+and the limit is 20. `matched` counts all matches within view and radius
+before the limit. A search leaves the character in place.
+
+Each row shows the creature entry, name, distance, position and **battle**
+level. Species and family IDs come from `BattlePetSpecies.db2` and can be
+null without local data. Check `wild_quality` after the opening round.
+The creature's visible fields do not reveal its battle quality.
+
+The client follows the selected creature as it wanders. If it disappears
+or loses its wild flag on approach, search again. The client will not
+switch to another individual. Compare `pet_battle_target.requested_guid`
+with `wild_guid` from the initial server packet. A match reports `confirmed`.
+A missing or different ID reports `unconfirmed` or `different` respectively.
+The battle can already be active in either case.
 
 ## Training and healing
 
@@ -71,6 +98,16 @@ Protocol reference from LoA-Pandaria-Playerbots at the migration revision.
 [Pet Journal reference](battle-pet-journal.md)
 
 On the same level 11 test character, swapping the two occupied slots and restoring the original lineup both produced the expected journal state.
+
+## Wild target live check
+
+Two ordinary characters on an isolated 18414 realm searched near Goldshire.
+The first selected the Rabbit 83.77 yards away while another was 70.41 yards
+away. The server returned the requested individual, species 378, level 1.
+The second character could still challenge a Chicken by entry 62664.
+In a separate run the second character walked 21 yards toward a Rabbit
+before the first started a battle with it. The walk stopped without starting
+a different encounter. Both players used the normal forfeit action.
 
 ## Training and healing live check
 

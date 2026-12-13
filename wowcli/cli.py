@@ -78,6 +78,7 @@ from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
 from wowcli.gameplay.pets import learning as pet_learning
+from wowcli.gameplay.pets import wild as wild_pets
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -4679,28 +4680,15 @@ def run_verb(w, args_cli, line, *, strict=False):
         fields = (UF_PLAYER_BYTES_2, UF_PLAYER_INV_SLOTS, UF_CONTAINER_NUM_SLOTS)
         bank.execute(w, packed_guid, UF_UNIT_NPC_FLAGS, verb, rest, fields)
         return
+    if verb == "pet-battle-find":
+        result = wild_pets.find(w, UF_UNIT_WILD_BATTLE_PET_LEVEL, *_kv_split(rest))
+        session.emit_data(w, "pet_battle_find", result)
+        return
     if verb in pet_battle.COMMANDS:
         try:
             if verb == "pet-battle-start":
-                if len(rest) > 1:
-                    raise ValueError("usage: pet-battle-start [creature-entry]")
-                if w.play.is_dead():
-                    raise ValueError("the player must be alive")
-                if w.wild_battle.active:
-                    raise ValueError("a wild pet battle is already in progress")
-                entry = int(rest[0]) if rest else None
-                candidates = [
-                    obj for obj in w.play.objs.values()
-                    if obj.kind == "unit" and obj.alive() and obj.position()
-                    and obj.u32(UF_UNIT_NPC_FLAGS) & pet_battle.WILD_PET_FLAG
-                    and (entry is None or obj.entry == entry)
-                ]
-                if not candidates:
-                    raise ValueError("no matching wild battle pet in sight")
-                target = min(candidates, key=lambda obj: _d3(obj.position(), w.pos))
-                if w.play.walk_to(target.position, 8.0, verb, rest, timeout=45, stuck_s=12) != "ok":
-                    raise ValueError("could not approach the wild battle pet")
-                w.wild_battle.start(w, ByteReader, BitWriter, target.guid, target.position())
+                guid, position = wild_pets.approach(w, rest)
+                w.wild_battle.start(w, ByteReader, BitWriter, guid, position)
             else:
                 w.wild_battle.move(w, ByteReader, BitWriter, verb, rest)
         except (ValueError, struct.error, IndexError) as exc:
@@ -6755,6 +6743,7 @@ UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
 UF_UNIT_PET_NUMBER = UF_OBJECT_END + 0x045
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
 UF_UNIT_BYTES_2 = UF_OBJECT_END + 0x078
+UF_UNIT_WILD_BATTLE_PET_LEVEL = UF_OBJECT_END + 0x095
 UF_UNIT_END = UF_OBJECT_END + 0x098
 UF_PLAYER_DUEL_ARBITER = UF_UNIT_END + 0x000
 UF_PLAYER_DUEL_TEAM = UF_UNIT_END + 0x009
