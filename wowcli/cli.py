@@ -4461,7 +4461,7 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "vehicle-state":
         if rest:
             raise ValueError("vehicle-state does not take arguments")
-        session.emit_data(w, "vehicle_state", vehicles.snapshot(w))
+        session.emit_data(w, "vehicle_state", vehicles.state(w, UF_OBJECT_END))
         return
     if verb == "vehicle-seats":
         vehicles.seat_layout(w, rest)

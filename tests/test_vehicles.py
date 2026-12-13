@@ -7,6 +7,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from wowcli import cli
 from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_MONSTER_MOVE, SMSG_MOVE_TELEPORT,
                         SPLINEFLAG_TRANSPORT_ENTER,
                         SPLINEFLAG_TRANSPORT_EXIT, _MvSpline, packed_guid, run_play_verb)
@@ -45,6 +46,27 @@ class VehicleTests(unittest.TestCase):
         self.world = SimpleNamespace(char_guid=1, move_guid=None, emit=Mock(), client_catalog=SimpleNamespace(
             lookup=lambda kind, spell: {"name": "Ram"} if spell == SPELL else None))
         self.play = self.world.play = PlayState(self.world)
+
+    def test_vehicle_vitals_belong_to_the_current_vehicle_only(self):
+        def vitals():
+            return vehicles.state(self.world, cli.UF_OBJECT_END)["vitals"]
+
+        self.play.vehicle, self.play.vehicle_guid = True, GUID
+        self.assertIsNone(vitals())
+        unit = self.play.objs[GUID] = cli.TrackedObject(GUID, 3)
+        unit.fields.update({cli.UF_OBJECT_END + 0x017: 3,
+                            cli.UF_UNIT_HEALTH: 447, cli.UF_UNIT_MAX_HEALTH: 500,
+                            cli.UF_UNIT_POWER: 0, cli.UF_UNIT_MAX_POWER: 100})
+        self.assertEqual(vitals(), {
+            "health": 447, "max_health": 500, "display_power_type": 3, "display_resource": "energy",
+            "power_slots": [0, None, None, None, None], "max_power_slots": [100, None, None, None, None],
+        })
+        before = vehicles.snapshot(self.world)
+        unit.fields[cli.UF_UNIT_POWER] = 35
+        self.assertEqual(vitals()["power_slots"][0], 35)
+        self.assertEqual(before, vehicles.snapshot(self.world))
+        self.play.vehicle = False
+        self.assertIsNone(vitals())
 
     def test_bar_identifies_owner_across_cooldown_and_spell_lists(self):
         bar = vehicles.decode_control_bar(ByteReader(bar_packet(GUID, spec=81)))

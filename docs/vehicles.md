@@ -11,6 +11,21 @@ The `actions` list contains the numbered buttons sent for the vehicle or
 controlled unit. A matching action bar is indicated by `action_bar_received`.
 Names come from the extracted client spell table when available.
 
+`vehicle-state` also reads the current vehicle's `vitals`. Use `health`
+and `max_health` for its condition. `display_power_type` and
+`display_resource` identify its displayed resource when reported.
+`power_slots` and `max_power_slots` contain the five raw unit slots.
+A missing field is null. A confirmed zero stays zero. Do not index the
+slots by the power type. No visible vehicle means `vitals` is null.
+The `vehicle_changed` event remains limited to control, seat and action
+bar changes.
+
+On an isolated realm, drake 30161 showed 467004 health. Casting
+Revivify on the drake took its first energy slot from 100 to 90,
+then regeneration returned it to 100. Quest drake 32535 displayed
+energy but reported neither a value nor a maximum. Both entries
+returned to `vitals: null` after the rider exited.
+
 Run `vehicle-seats` while riding, or pass a visible vehicle GUID from
 `nearby` to inspect it before boarding. When a vehicle record is known,
 `nearby` also includes its `vehicle_id`. The `vehicle_seats` event reports
