@@ -326,6 +326,27 @@ and `remaining` with status `reached`, `stopped` or `timed_out`. For objects,
 `wait=S` limits each search within that budget. If a timeout interrupts
 looting, check `loot-state` and your bags before retrying.
 
+WoWCli tries the requested drop first, one slot per request, before
+taking the remaining loot. This lets an item use the last free slot
+or join an existing stack. A rejected incidental item cannot stop a
+collection. A full inventory alone does not establish that a drop
+will fail.
+
+If the realm rejects the requested item for lack of space or an item
+limit, check `collect_result.reason` and `rejected_drop` for the
+source GUID, loot slot, item entry, quantity and `inventory_error`.
+The possible reasons are `inventory_full`, `bag_full`, `item_limit`
+and `carried_category_limit`. Review `inventory-state`, free space or
+check the item limit, then repeat the same command. The client checks
+the carried total again. A rejected object can be retried immediately
+if it is still available.
+
+A player with all 16 slots in use stopped on the first rejected
+scorpid tail (quest 25127) and cactus apple (25136) with error 50.
+One free slot was enough to collect all eight tails in one stack.
+After freeing a slot again, the same object command collected two
+apples. Repeating the completed tail request took no more loot.
+
 On the isolated realm, a search for an absent object with `wait=4` and
 `timeout=0.4` stopped in about 0.51 seconds with four items and one still
 needed. `collect 11583 count=6 go=171938 quest=25136` then took the carried

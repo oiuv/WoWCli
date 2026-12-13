@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import object_opening, world_view
+from wowcli.gameplay import loot, object_opening, world_view
 from wowcli.session import ActionDeadlineExceeded, GameplayStopped, emit_data
 
 
@@ -46,7 +46,11 @@ def _objects(world, args, options, item, goal, entry, timeout, stuck, quest):
                                wait_s=wait, pred=available)
         world.check_action_budget()
         play.use_gameobject(obj, use_wait)
-        status, _, _ = object_opening.collect_loot(world, obj, auto_loot=True)
+        try:
+            status, _, _ = object_opening.collect_loot(world, obj, auto_loot=True, priority_entry=item)
+        except loot.CollectionBlocked:
+            play.used_go.pop(obj.guid, None)
+            raise
         if status in ("other_source", "loot_pending"):
             play.stuck("collect", args, f"{status} guid={obj.guid}", quest)
         if status == "unconfirmed":
@@ -70,10 +74,10 @@ def execute(world, args, positional, options, stuck, quest, rest_limit):
     play = world.play
     initial = play.item_count(item)
 
-    def report(status, reason=None):
+    def report(status, reason=None, *, rejected=None):
         count = play.item_count(item)
         emit_data(world, "collect_result", {
-            "status": status, "reason": reason, "item_id": item, "quest": quest,
+            "status": status, "reason": reason, "item_id": item, "quest": quest, "rejected_drop": rejected,
             "source_kind": "unit" if source == "from" else "go", "source_entry": entry,
             "initial_count": initial, "requested_count": goal, "count": count,
             "count_delta": count - initial, "remaining": max(0, goal - count),
@@ -82,12 +86,18 @@ def execute(world, args, positional, options, stuck, quest, rest_limit):
     try:
         if initial < goal and source == "from":
             play.kill_loop("collect", args, entry, lambda _: play.item_count(item) >= goal, True,
-                           timeout, stuck, quest, progress_fn=lambda: play.item_count(item), rest_limit=rest_limit)
+                           timeout, stuck, quest, progress_fn=lambda: play.item_count(item), rest_limit=rest_limit,
+                           loot_entry=item)
         elif initial < goal:
             with world.action_budget(timeout):
                 _objects(world, args, options, item, goal, entry, timeout, stuck, quest)
         if play.item_count(item) < goal:
             play.stuck("collect", args, f"have={play.item_count(item)} need={goal}", quest)
+    except loot.CollectionBlocked as exc:
+        if play.item_count(item) < goal:
+            reason = exc.item["inventory_reason"]
+            report("stopped", reason, rejected=exc.item)
+            play.stuck("collect", args, f"{reason} item={item} have={play.item_count(item)} need={goal}", quest)
     except ActionDeadlineExceeded:
         if play.item_count(item) < goal:
             play.stop_automatic_combat()

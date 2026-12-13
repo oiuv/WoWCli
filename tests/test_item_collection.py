@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli import cli, session
-from wowcli.gameplay import item_collection
+from wowcli.gameplay import item_collection, loot
 
 
 class ItemCollectionTests(unittest.TestCase):
@@ -57,12 +57,13 @@ class ItemCollectionTests(unittest.TestCase):
         self.assertEqual(self.world.play.stop_automatic_combat.call_count, 4)
 
     def test_result_counts_stacks_and_skips_actions_for_an_already_met_goal(self):
-        def loot(wait):
+        def take(wait, *, priority_entry):
+            self.assertEqual(priority_entry, 11583)
             self.count += 2
             return 1
 
         self.world.loot_state.windows = {7: {"source_guid": 8}}
-        self.world.loot_all = Mock(side_effect=loot)
+        self.world.loot_all = Mock(side_effect=take)
         self.invoke(go="171938", count="2")
         result = self.result()
         self.assertEqual((result["initial_count"], result["count"], result["count_delta"],
@@ -84,8 +85,76 @@ class ItemCollectionTests(unittest.TestCase):
         self.world.play.kill_loop.side_effect = lambda *args, **kwargs: setattr(self, "count", 2)
         self.invoke(**{"from": "3098", "timeout": "3", "count": "2"})
         self.assertEqual(self.world.play.kill_loop.call_args.args[5], 3.)
+        self.assertEqual(self.world.play.kill_loop.call_args.kwargs["loot_entry"], 11583)
         self.assertEqual(self.result()["source_kind"], "unit")
         self.assertEqual(self.result()["count_delta"], 1)
+
+    def active_window(self, reject):
+        world = self.world
+        window = {"loot_guid": 7, "source_guid": 8, "money_copper": 0, "removed": set(),
+                  "items": [{"entry": item, "slot": slot, "count": 1, "available": True}
+                            for slot, item in enumerate((36, 11583))]}
+        world.loot_state.windows = {7: window}
+        world.loot_release = Mock(side_effect=lambda guid: world.loot_state.windows.clear())
+        world.play.inventory.side_effect = lambda: [(255, 23, 66, 11583, self.count)]
+        world.play._wait.side_effect = lambda condition, wait: condition()
+        sent = []
+
+        def store(opcode, packet):
+            self.assertEqual(opcode, loot.packets.STORE)
+            slot = packet[-1]
+            self.assertEqual(packet, loot.packets.take_packet(cli.BitWriter, [(7, slot)]))
+            sent.append(slot)
+            if slot in reject:
+                world.inventory_failure = (reject[slot], (0, 0))
+            elif slot == 1:
+                window["removed"].add(slot)
+                self.count += 1
+
+        world.send_packet = store
+        return sent
+
+    def test_object_rejection_stops_with_details_and_allows_retry(self):
+        sent = self.active_window({1: 50})
+        self.world.play.used_go[8] = 1.
+        with self.assertRaises(session.GameplayStopped):
+            self.invoke(go="171938", count="3")
+        self.assertEqual(sent, [1])
+        result = self.result()
+        self.assertEqual((result["status"], result["reason"], result["remaining"]), ("stopped", "inventory_full", 2))
+        rejected = result["rejected_drop"]
+        self.assertEqual((rejected["entry"], rejected["inventory_error"], rejected["source_guid"]), (11583, 50, "8"))
+        self.assertNotIn(8, self.world.play.used_go)
+        self.world.loot_release.assert_called_once_with(8)
+
+    def test_requested_stack_before_incidental_drop_and_its_rejection_does_not_stop_collection(self):
+        sent = self.active_window({0: 50})
+        self.invoke(go="171938", count="2")
+        self.assertEqual(sent, [1, 0])
+        self.assertEqual(self.result()["status"], "reached")
+        self.assertIsNone(self.result()["rejected_drop"])
+
+    def test_creature_with_item_limit_reports_partial_total(self):
+        sent = self.active_window({1: 17})
+        self.world.play.kill_loop.side_effect = lambda *a, **kw: self.world.loot_all(
+            3., priority_entry=kw["loot_entry"])
+        with self.assertRaises(session.GameplayStopped):
+            self.invoke(**{"from": "3098", "count": "4"})
+        self.assertEqual(sent, [1])
+        row = self.result()
+        self.assertEqual((row["reason"], row["source_kind"], row["count"]), ("item_limit", "unit", 1))
+
+    def test_ordinary_loot_remains_batched_and_unavailable_slots_are_skipped(self):
+        self.active_window({})
+        with patch.object(loot, "_take", return_value=[]) as take:
+            self.world.loot_all()
+            self.assertEqual([item["entry"] for _, item in take.call_args.args[2]], [36, 11583])
+            take.assert_called_once()
+        self.active_window({})
+        self.world.loot_state.windows[7]["items"][1]["available"] = False
+        with patch.object(loot, "_take", return_value=[]) as take:
+            self.world.loot_all(priority_entry=11583)
+            self.assertEqual([item["entry"] for _, item in take.call_args.args[2]], [36])
 
     def test_rejects_ambiguous_sources_and_invalid_goals_before_interaction(self):
         for options in ({}, {"go": "1", "from": "2"}, {"go": "-1"}, {"go": "2", "timeout": "nan"},

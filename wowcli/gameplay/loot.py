@@ -260,14 +260,44 @@ def _nearby(world, args):
     return {"sources": sorted(sources, key=lambda source: source["distance"])}
 
 
-def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False):
+def _collect_items(world, writer_type, selections, priority_entry):
+    # Inventory failures carry no loot slot. Isolate each requested drop so a rejection
+    # for an incidental item cannot end collection or consume the last free slot first.
+    if priority_entry is None:
+        return _take(world, writer_type, selections) if selections else []
+    results = []
+    other = []
+    for window, item in selections:
+        if item["entry"] != priority_entry:
+            other.append((window, item))
+            continue
+        row, = _take(world, writer_type, [(window, item)])
+        results.append(row)
+        if _capacity_error(row):
+            return results
+    if other:
+        results.extend(_take(world, writer_type, other))
+    return results
+
+
+def _capacity_error(row):
+    return row.get("inventory_reason") in ("inventory_full", "bag_full", "item_limit", "carried_category_limit")
+
+
+class CollectionBlocked(Exception):
+    def __init__(self, item):
+        self.item = item
+        super().__init__(item["inventory_reason"])
+
+
+def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False, priority_entry=None):
     state = world.loot_state
     if not math.isfinite(wait) or wait < 0:
         raise ValueError("loot wait must be finite and non-negative")
     world.play._wait(lambda: bool(state.windows) and not state.pending_windows, wait)
     windows = list(state.windows.values())
     selections = [(window, item) for window in windows for item in window["items"] if item["available"]]
-    items = _take(world, writer_type, selections) if selections else []
+    items = _collect_items(world, writer_type, selections, priority_entry)
     money = _money(world, money_field)
     incomplete = any(row["status"] != "taken" for row in items) or money["status"] == "unconfirmed"
     status = "open" if keep_incomplete and incomplete else _close(
@@ -280,8 +310,11 @@ def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False)
     return result
 
 
-def take_all(world, writer_type, wait, money_field):
-    result = collect_all(world, writer_type, wait, money_field)
+def take_all(world, writer_type, wait, money_field, *, priority_entry=None):
+    result = collect_all(world, writer_type, wait, money_field, priority_entry=priority_entry)
+    for row in result["items"]:
+        if row["entry"] == priority_entry and _capacity_error(row):
+            raise CollectionBlocked(row)
     return sum(row["status"] == "taken" for row in result["items"])
 
 
