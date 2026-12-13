@@ -4618,6 +4618,10 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise ValueError("usage: pet-battle-state")
         session.emit_data(w, "pet_battle_snapshot", pet_battle_view.snapshot(w))
         return
+    if verb == "pet-battle-preview":
+        result = wild_pets.preview(w, ByteReader, UF_UNIT_WILD_BATTLE_PET_LEVEL, rest)
+        session.emit_data(w, "pet_battle_preview", result)
+        return
     if verb == "pet-battle-find":
         result = wild_pets.find(w, UF_UNIT_WILD_BATTLE_PET_LEVEL, *_kv_split(rest))
         session.emit_data(w, "pet_battle_find", result)

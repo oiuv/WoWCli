@@ -2,7 +2,7 @@ import json
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader
 from wowcli.client_data import ClientCatalog
@@ -39,6 +39,45 @@ class WildPetsTest(unittest.TestCase):
             {"guid": "7", "entry": 61080, "species": 378, "family": 4, "family_name": "critter", "name": "Rabbit",
              "level": 2, "position": (4, 0, 0), "distance": 4.0}]})
         self.play.walk_to.assert_not_called()
+
+    def test_preview_uses_equipped_choices_and_direct_damage_only(self):
+        cat = self.world.client_catalog
+        cat.battle_pet_species_families = {40: 7, 378: 4}
+        cat.battle_pet_abilities = {40: {0: [(429, 1), (430, 10)], 1: [(431, 2)], 2: [(432, 4)]}}
+        cat.battle_pet_ability_names = {429: "Claw"}
+        cat.battle_pet_effect_properties = {429: {24}, 431: {31}}
+        cat.battle_pet_skill_types = {429: (7, 0), 431: (7, 2)}
+        cat.battle_pet_damage_modifiers = {(4, 7): 1.5}
+        pet = {"pet_id": 99, "level": 2, "nickname": "Moon", "flags": 16,
+               "health": 110, "max_health": 120, "species": 40}
+        slots = [{"slot": 1, "pet_id": 99, "unlocked": 1}, {"slot": 2, "pet_id": 17, "unlocked": 0}]
+        with patch.object(wild.journal, "read", return_value=([pet, dict(pet, pet_id=17)], slots)):
+            result = wild.preview(self.world, ByteReader, 157, ["guid=9"])
+        self.assertEqual((result["map"], result["wild"]["guid"]), (0, "9"))
+        player, = result["lineup"]
+        self.assertEqual((player["slot"], player["pet_id"], player["family_name"]), (1, "99", "beast"))
+        claw, other = player["abilities"]
+        self.assertEqual(claw["ability_id"], 429)
+        self.assertEqual(claw["damage_vs_wild"], {"matchup": "strong", "multiplier": 1.5})
+        self.assertIsNone(other["damage_vs_wild"])
+        self.play.walk_to.assert_not_called()
+
+    def test_preview_keeps_target_identity_while_reading_the_journal(self):
+        def swap(*_):
+            self.play.objs[7] = rabbit(7, 3)
+            return [], []
+        with patch.object(wild.journal, "read", side_effect=swap):
+            with self.assertRaisesRegex(ValueError, "no longer in sight"):
+                wild.preview(self.world, ByteReader, 157, ["61080"])
+        self.play.walk_to.assert_not_called()
+
+    def test_preview_works_without_pet_data_or_lineup(self):
+        self.world.client_catalog._table = Mock(side_effect=FileNotFoundError)
+        with patch.object(wild.journal, "read", return_value=([], [])):
+            result = wild.preview(self.world, ByteReader, 157, [])
+        self.assertEqual(result["wild"]["guid"], "7")
+        self.assertIsNone(result["wild"]["family"])
+        self.assertEqual(result["lineup"], [])
 
     def test_missing_data_preserves_known_fields(self):
         self.world.client_catalog._table = Mock(side_effect=FileNotFoundError)

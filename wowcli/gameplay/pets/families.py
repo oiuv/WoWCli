@@ -24,18 +24,29 @@ def skill(abilities, ability):
     return {"family": family, "family_name": name(family), "base_cooldown": cooldown}
 
 
+def damage_matchup(catalog, ability, family, defending):
+    """Compare a direct damage ability's family with a defender's family."""
+    if defending is None or family is None:
+        return None
+    try:
+        effects = catalog.battle_pet_effect_properties.get(ability, ())
+        if not DAMAGE_EFFECTS.intersection(effects):
+            return None
+        value = catalog.battle_pet_damage_modifiers.get((defending, family))
+    except (OSError, ValueError):
+        return None
+    if value is None:
+        return None
+    relation = "strong" if value > 1 else "weak" if value < 1 else "neutral"
+    return {"matchup": relation, "multiplier": value}
+
+
 def enrich(catalog, rows):
     abilities = skill_types(catalog)
     try:
         species = catalog.battle_pet_species_families
     except (OSError, ValueError):
         species = {}
-    try:
-        effects = catalog.battle_pet_effect_properties
-        modifiers = catalog.battle_pet_damage_modifiers
-    except (OSError, ValueError):
-        effects, modifiers = {}, {}
-
     fronts = {pet["side"]: pet for pet in rows if pet["front"]}
     for pet in rows:
         family = species.get(pet["species"])
@@ -43,10 +54,6 @@ def enrich(catalog, rows):
         opponent = fronts["wild" if pet["side"] == "player" else "player"]
         defending = species.get(opponent["species"])
         for move in pet["abilities"]:
-            move.update(skill(abilities, move["id"]), damage_vs_front=None)
-            if not DAMAGE_EFFECTS.intersection(effects.get(move["id"], ())):
-                continue
-            value = modifiers.get((defending, move["family"]))
-            if value is not None:
-                relation = "strong" if value > 1 else "weak" if value < 1 else "neutral"
-                move["damage_vs_front"] = {"slot": opponent["slot"], "matchup": relation, "multiplier": value}
+            move.update(skill(abilities, move["id"]))
+            damage = damage_matchup(catalog, move["id"], move["family"], defending)
+            move["damage_vs_front"] = dict(damage, slot=opponent["slot"]) if damage else None

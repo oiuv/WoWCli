@@ -10,6 +10,7 @@ verify a new journal entry, see [Catch a rare wild pet](gameplay/pet-capture.md)
 | Step | Behavior |
 | --- | --- |
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
+| `pet-battle-preview [CREATURE_ENTRY\|guid=GUID]` | Compare your equipped pets and selected attacks with a visible opponent. |
 | `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
 | `pet-battle-log [N]` | Read recent [round effects](#read-the-battle-log) in order. |
 | `pet-battle-state` | Review the current round or the latest settlement in this session. |
@@ -47,6 +48,30 @@ switch to another individual. Compare `pet_battle_target.requested_guid`
 with `wild_guid` from the initial server packet. A match reports `confirmed`.
 A missing or different ID reports `unconfirmed` or `different` respectively.
 The battle can already be active in either case.
+
+## Compare attacks before moving
+
+Use `pet-battle-preview 61080` to check the nearest Rabbit or pass
+`guid=GUID` from `pet-battle-find`. Without arguments the command picks
+the nearest visible wild pet. It reads your journal without changing
+your lineup, moving the character or starting a battle.
+
+The `pet_battle_preview` event pairs `wild` with the equipped pets in
+`lineup`. Check the pet's health, level and slot. Each selected ability
+with a known direct damage effect has a `damage_vs_wild` matchup and
+family multiplier. Other abilities have a null matchup. Missing client
+data can leave ability lists or families unknown. A multiplier describes
+the damage type only. The target's quality and actual health become
+available in battle.
+
+Use `pet-battle-start guid=GUID` with the same `wild.guid` to approach
+that individual, even if another wild pet has wandered closer.
+
+On an isolated realm, previewing a Rabbit left the character in place,
+the journal unchanged and the battle state idle. Claw (429) on a level 2
+Bombay Cat showed a strong 1.5 multiplier. The battle snapshot for the
+same Rabbit agreed, and the round log marked Claw as strong. The cat
+won in three rounds.
 
 ## Read the battlefield layout
 

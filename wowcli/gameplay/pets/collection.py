@@ -76,7 +76,7 @@ def _record(world, species):
     return pet
 
 
-def _abilities(world, pet):
+def abilities(world, pet):
     try:
         choices = world.client_catalog.battle_pet_abilities.get(pet["species"], {})
         names = world.client_catalog.battle_pet_ability_names
@@ -223,7 +223,7 @@ def _edit(world, reader, pack, writer, pet, verb, value):
             result = {"favorite": enabled}
         else:
             ability = int(value)
-            choice = next((row for row in _abilities(world, pet) if row["ability_id"] == ability), None)
+            choice = next((row for row in abilities(world, pet) if row["ability_id"] == ability), None)
             if not choice or not choice["unlocked"]:
                 raise ValueError("ability is not unlocked for this pet. Run pet-abilities PET_ID.")
             flag, enabled = 0x10 << (choice["slot"] - 1), choice["alternative"]
@@ -267,7 +267,7 @@ def execute(world, reader, pack, writer, fields, verb, line):
         pet = _pet(pets, _guid(args[0]))
         if verb == "pet-abilities":
             emit_data(world, "pet_abilities", {"pet_id": str(pet["pet_id"]), "species": pet["species"],
-                                               "level": pet["level"], "abilities": _abilities(world, pet)})
+                                               "level": pet["level"], "abilities": abilities(world, pet)})
             return
         if verb == "pet-summon":
             if not pet["health"]:

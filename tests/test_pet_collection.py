@@ -17,7 +17,7 @@ class PetCollectionTest(unittest.TestCase):
         catalog = SimpleNamespace(battle_pet_abilities={75: {0: [(110, 1), (152, 10)]}},
                                   battle_pet_ability_names={110: "Bite"}, battle_pet_skill_types={110: (7, 0)})
         world = SimpleNamespace(client_catalog=catalog)
-        rows = collection._abilities(world, {"species": 75, "level": 4, "flags": 16})
+        rows = collection.abilities(world, {"species": 75, "level": 4, "flags": 16})
         self.assertEqual(rows[0]["name"], "Bite")
         self.assertEqual(rows[0]["family_name"], "beast")
         self.assertEqual(rows[0]["base_cooldown"], 0)
