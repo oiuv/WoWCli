@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.gameplay import targeting
+from wowcli.packet import ByteReader, guid_byte_seq, guid_mask_bits
 
 
 ME, ALLY, NPC = cli.player_guid(3), cli.player_guid(5), 0xF130000001000007
@@ -20,6 +21,7 @@ class TargetingTests(unittest.TestCase):
         w.social = SimpleNamespace(names={ALLY: "Gorvash"})
         w.play = SimpleNamespace(objs={g: cli.TrackedObject(g, 4 if g != NPC else 3) for g in (ME, ALLY, NPC)},
                                  _wait=lambda condition, timeout: condition())
+        w.play.selection = targeting.Selection()
         w.play.objs[NPC].pos = (3, 4, 0)
         w.set_selection, w.emit = Mock(), Mock()
         self.world = w
@@ -116,6 +118,47 @@ class TargetingTests(unittest.TestCase):
         world.unit_focus_guid = ALLY
         world.reset_character_state()
         self.assertIsNone(world.unit_focus_guid)
+
+    def test_dismiss_only_matching_target_once_and_preserve_focus(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            w = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        w.char_guid, w.unit_focus_guid = ME, NPC
+        w.emit, w.send_packet = Mock(), Mock()
+        me = w.play.objs[ME] = cli.TrackedObject(ME, 4)
+        me.fields.update({FIELD: NPC & 0xFFFFFFFF, FIELD + 1: NPC >> 32})
+        first = guid_mask_bits(NPC, (2, 3, 7, 5, 4, 6, 0, 1)) + guid_byte_seq(NPC, (2, 1, 3, 0, 7, 4, 6, 5))
+        second = guid_mask_bits(NPC, (6, 2, 0, 4, 7, 1, 3, 5)) + guid_byte_seq(NPC, (4, 0, 3, 5, 2, 7, 6, 1))
+        w.set_selection(ALLY)
+        w.send_packet.reset_mock()
+        w.auto(targeting.BREAK_TARGET, first)
+        w.send_packet.assert_not_called()
+        w.play.selection.observe(ALLY)
+        w.auto(targeting.BREAK_TARGET, first)
+        w.auto(targeting.CLEAR_TARGET, second)
+        w.send_packet.assert_called_once_with(cli.CMSG_SET_SELECTION, bytes(1))
+        self.assertEqual(w.play.selection.last_break["reason"], "break_target")
+        self.assertEqual(w.unit_focus_guid, NPC)
+        self.assertEqual(me.u64(FIELD), NPC)
+        w.play.selection.observe(0)
+        w.auto(targeting.CLEAR_TARGET, second)
+        self.assertEqual(w.play.selection.last_break["reason"], "clear_target")
+        self.assertEqual(w.send_packet.call_count, 2)
+        self.assertFalse(w.play.errors)
+
+    def test_dismissal_ignores_other_selections_and_invalid_messages(self):
+        w = self.world
+        self.select(ME, ALLY)
+        packet = bytes.fromhex("ff 02 03 05 00 09 04 06 07")
+        w.play.selection.receive(w, FIELD, targeting.BREAK_TARGET, ByteReader(packet))
+        w.set_selection.assert_not_called()
+        with self.assertRaises(ValueError):
+            w.play.selection.receive(w, FIELD, targeting.CLEAR_TARGET, ByteReader(bytes(1)))
+        with self.assertRaises(ValueError):
+            w.play.selection.receive(w, FIELD, targeting.BREAK_TARGET, ByteReader(packet + b"x"))
+        self.assertNotIn("last_break", self.run_command("target-state"))
+        w.play.selection.last_break = {"target_guid": str(NPC)}
+        self.assertEqual(self.run_command("target-state")["last_break"]["target_guid"], str(NPC))
+        self.assertNotIn("last_break", self.run_command("target-state Gorvash"))
 
     def test_confirmation_uses_the_local_selection_field(self):
         self.select(ALLY, NPC)

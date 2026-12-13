@@ -241,6 +241,18 @@ In a live check with both target and focus set to self, `step back 4`
 and a subsequent transfer to Stormwind kept both positions aligned with
 `state` and both distances at zero.
 
+A realm `break_target` or `clear_target` notice can refer to any nearby
+unit. When it matches your selection, the client requests a clear and
+emits `target_break` with the unit GUID and reason. Check `target-state`
+for `no_target` to confirm that the realm cleared the selection. Its
+`last_break` records the last matching notice on this map. An unrelated
+selection and your saved focus are left alone.
+
+In an isolated two-player test, a forced deselection spell cleared
+both players' selections while preserving their focus. Boarding a
+Wyrmrest Skytalon cleared the observer's selection only when it was
+the rider. Selecting the observer's own character survived boarding.
+
 ## Keep a focus
 
 Save a teammate while you select someone else. For example, a paladin

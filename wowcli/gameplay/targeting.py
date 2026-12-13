@@ -1,11 +1,55 @@
 """Read public unit selections and copy a visible target without attacking."""
 
 import math
+import time
 
+from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
 COMMANDS = {"target", "target-state", "assist", "focus"}
+
+
+BREAK_TARGET, CLEAR_TARGET = 0x021A, 0x1061
+_DISMISS = {
+    BREAK_TARGET: ((2, 3, 7, 5, 4, 6, 0, 1), (2, 1, 3, 0, 7, 4, 6, 5)),
+    CLEAR_TARGET: ((6, 2, 0, 4, 7, 1, 3, 5), (4, 0, 3, 5, 2, 7, 6, 1)),
+}
+
+
+class Selection:
+    def __init__(self):
+        self.pending = None
+        self.deadline = 0.
+        self.last_break = None
+
+    def requested(self, guid):
+        self.pending = guid
+        self.deadline = time.monotonic() + 2.
+
+    def observe(self, guid):
+        if guid == self.pending:
+            self.pending = None
+
+    def receive(self, world, field, opcode, reader):
+        masks, order = _DISMISS[opcode]
+        target = PacketGuid()
+        target.masks(reader, masks)
+        target.seqs(reader, order)
+        guid = target.value()
+        if not guid or reader.remaining():
+            raise ValueError("invalid forced target change")
+        # Nearby players also receive these packets. An explicit change in
+        # flight takes precedence over an older selection in the unit fields.
+        selected = _selection(world, field, world.char_guid)
+        if self.pending is not None and time.monotonic() < self.deadline:
+            selected = self.pending
+        if selected != guid:
+            return
+        world.set_selection(0)
+        self.last_break = {"target_guid": str(guid), "request_sent": True,
+                           "reason": "break_target" if opcode == BREAK_TARGET else "clear_target"}
+        emit_data(world, "target_break", self.last_break)
 
 
 def resolve(world, token):
@@ -141,7 +185,10 @@ def execute(world, field, command, args):
         raise ValueError("usage: target NAME_OR_GUID|self|clear | target-state [NAME_OR_GUID] | assist [NAME_OR_GUID]")
     if command == "target-state":
         source = resolve(world, args[0]) if args else world.char_guid
-        emit_data(world, "target_state", _snapshot(world, field, source))
+        view = _snapshot(world, field, source)
+        if source == world.char_guid and world.play.selection.last_break:
+            view["last_break"] = world.play.selection.last_break
+        emit_data(world, "target_state", view)
         return
     if command == "assist":
         source = resolve(world, args[0]) if args else _selection(world, field, world.char_guid)

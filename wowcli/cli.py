@@ -338,6 +338,7 @@ OPCODE_NAMES = {
     0x1F9A: "SMSG_MOVE_WATER_WALK", 0x086A: "SMSG_MOVE_LAND_WALK",
     0x0C60: "SMSG_MOVE_FEATHER_FALL", 0x08E0: "SMSG_MOVE_NORMAL_FALL",
     0x1802: "SMSG_MOVE_SET_HOVER", 0x02D3: "SMSG_MOVE_UNSET_HOVER",
+    targeting.BREAK_TARGET: "SMSG_BREAK_TARGET", targeting.CLEAR_TARGET: "SMSG_CLEAR_TARGET",
     runes.CONVERT: "SMSG_CONVERT_RUNE", runes.RESYNC: "SMSG_RESYNC_RUNES",
     combo_points.PLAYER: "SMSG_UPDATE_COMBO_POINTS", combo_points.MOVER: "SMSG_PET_UPDATE_COMBO_POINTS",
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
@@ -3623,6 +3624,7 @@ class WorldClient:
             bw.bit(gb[idx] != 0)
         body = bw.flush() + guid_byte_seq(g, (0, 7, 3, 5, 1, 4, 6, 2))
         self.send_packet(CMSG_SET_SELECTION, body)
+        self.play.selection.requested(g)
         log("sent CMSG_SET_SELECTION guid=%d" % g)
 
     def release_spirit(self):
@@ -6900,6 +6902,7 @@ class PlayState:
         self.control = control.ControlState()
         self.combo_points = combo_points.ComboPoints()
         self.runes = runes.Runes(UF_PLAYER_RUNE_REGEN)
+        self.selection = targeting.Selection()
         self.melee = melee.Melee()
         self.auto_repeat = auto_repeat.AutoRepeat()
         self.threat = threat.Threat()
@@ -7401,6 +7404,8 @@ class PlayState:
             obj = self.objs.get(item)
             event = self.combat.observe_equip(w.char_guid, item, obj.entry if obj else 0, spell)
             session.emit_data(w, "item_equip_cooldown", event)
+        elif op in (targeting.BREAK_TARGET, targeting.CLEAR_TARGET):
+            self.selection.receive(w, UF_UNIT_TARGET, op, ByteReader(body))
         elif op in (runes.CONVERT, runes.RESYNC):
             self.runes.receive(w, op, ByteReader(body))
         elif op in (combo_points.PLAYER, combo_points.MOVER):
@@ -7463,6 +7468,7 @@ class PlayState:
             w.pos, w.orientation = (x, y, z), o
             self.cast_control.reset()
             self.combo_points = combo_points.ComboPoints()
+            self.selection = targeting.Selection()
             self.melee.reset()
             self.movement_force = movement_force.MovementForce()
             self.movement_effects = movement_effects.MovementEffects()
@@ -7895,6 +7901,8 @@ class PlayState:
             old_lvl = o.u32(UF_UNIT_LEVEL)
             old_focus = o.u64(far_sight.FOCUS)
         o.fields.update(vals)
+        if me and (UF_UNIT_TARGET in vals or UF_UNIT_TARGET + 1 in vals):
+            self.selection.observe(o.u64(UF_UNIT_TARGET))
         if transports.is_world_transport(o.guid) and UF_DYNAMIC_FLAGS in vals:
             fraction = vals[UF_DYNAMIC_FLAGS] >> 16
             if fraction != 0xFFFF:
