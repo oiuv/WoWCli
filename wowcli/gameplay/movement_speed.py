@@ -5,6 +5,8 @@ import math
 from wowcli.packet import PacketGuid
 
 
+SET_WALK_SPEED = 0x0469
+ACK_WALK_SPEED = 0x00DB
 SET_RUN_SPEED = 0x184C
 ACK_RUN_SPEED = 0x10F3
 SET_RUN_BACK_SPEED = 0x0A83
@@ -13,6 +15,24 @@ DEFAULT_RUN_BACK_SPEED = 4.5
 SET_SWIM_SPEED = 0x0817
 ACK_SWIM_SPEED = 0x1853
 DEFAULT_SWIM_SPEED = 4.722222
+
+# MovementStructures.cpp: MovementForceWalkSpeedChangeAck.
+WALK_SPEED_ACK_FIELDS = (
+    "Count", "ExtraElement", "PositionX", "PositionY", "PositionZ", "ZeroBit", "HasGuidByte0",
+    "HasCounter", "HasOrientation", "HasSplineElevation", "HasPitch", "HasMovementFlags", "HasGuidByte3",
+    "ForcesCount", "HasFallData", "HasMovementFlags2", "HasTimestamp", "HasGuidByte2", "HasGuidByte1",
+    "HasGuidByte7", "HasGuidByte4", "ZeroBit", "ZeroBit", "HasTransportData", "HasGuidByte5",
+    "HasGuidByte6", "MovementFlags2", "HasTransportGuidByte7", "HasTransportGuidByte3",
+    "HasTransportTime3", "HasTransportGuidByte5", "HasTransportTime2", "HasTransportGuidByte2",
+    "HasTransportGuidByte0", "HasTransportGuidByte4", "HasTransportGuidByte1", "HasTransportGuidByte6",
+    "MovementFlags", "HasFallDirection", "GuidByte1", "GuidByte0", "GuidByte7", "GuidByte5", "GuidByte3",
+    "GuidByte4", "Forces", "GuidByte2", "GuidByte6", "SplineElevation", "TransportGuidByte5",
+    "TransportPositionX", "TransportGuidByte3", "TransportOrientation", "TransportSeat",
+    "TransportPositionZ", "TransportGuidByte1", "TransportTime", "TransportGuidByte7",
+    "TransportGuidByte2", "TransportGuidByte6", "TransportPositionY", "TransportGuidByte0",
+    "TransportGuidByte4", "TransportTime2", "TransportTime3", "Timestamp", "FallHorizontalSpeed",
+    "FallSinAngle", "FallCosAngle", "FallTime", "FallVerticalSpeed", "Orientation", "Counter", "Pitch",
+)
 
 # MovementStructures.cpp: MovementForceRunSpeedChangeAck. The optional
 # transport and fall fields retain their positions in the shared encoder.
@@ -158,3 +178,26 @@ def decode_swim_speed(reader):
     if reader.remaining() or not math.isfinite(speed) or speed < 0:
         raise ValueError("invalid swim speed update")
     return guid.value(), counter, speed
+
+
+def decode_walk_speed(reader):
+    """Read MovementStructures.cpp's MoveSetWalkSpeed sequence."""
+    guid = PacketGuid()
+    guid.masks(reader, (6, 7, 3, 1, 2, 0, 4, 5))
+    guid.seqs(reader, (5, 6))
+    counter = reader.read_u32()
+    guid.seqs(reader, (4,))
+    speed = reader.read_f32()
+    guid.seqs(reader, (2, 3, 0, 1, 7))
+    if reader.remaining() or not math.isfinite(speed) or speed < 0:
+        raise ValueError("invalid walk speed update")
+    return guid.value(), counter, speed
+
+
+# Keep the matching acknowledgement with each incoming packet layout.
+UPDATES = {
+    SET_WALK_SPEED: ("walk", ACK_WALK_SPEED, WALK_SPEED_ACK_FIELDS, decode_walk_speed),
+    SET_RUN_SPEED: ("run", ACK_RUN_SPEED, RUN_SPEED_ACK_FIELDS, decode_run_speed),
+    SET_RUN_BACK_SPEED: ("runback", ACK_RUN_BACK_SPEED, RUN_BACK_SPEED_ACK_FIELDS, decode_run_back_speed),
+    SET_SWIM_SPEED: ("swim", ACK_SWIM_SPEED, SWIM_SPEED_ACK_FIELDS, decode_swim_speed),
+}

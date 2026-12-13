@@ -185,6 +185,18 @@ toward a point at the Borean Tundra tower. Walking into a portal can take you
 to a different floor, even on the same map. The client stops following the
 old path when the server transfers the character.
 
+A realm update to walking speed produces `walk_speed_changed` with the
+movement counter and speed in yards per second. Check the current
+`walk_speed_yards_per_second` in `state`. The client acknowledges walk,
+run, backward run and swim changes in arrival order, including changes
+received before the first player position.
+
+In an isolated check, a monk walked the Durotar route below at a reduced
+pace, then returned at the normal pace. Previews reported 1.5 and 2.5
+yards per second. A second player measured 1.48 and 2.51, respectively.
+A separate backward speed change from 4.5 to 2.25 left walking speed at
+2.5. All speed settings were restored.
+
 Add `walk=1` to move at the character's walking speed for one ground
 route. A preview reports `mode=walk` and the initial `yards_per_second`.
 The default pace is running. Use this option on foot, separately from

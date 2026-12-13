@@ -144,7 +144,7 @@ class DirectionalStepTests(unittest.TestCase):
     def test_backward_speed_update_and_acknowledgement(self):
         body = bytes.fromhex("e00500000053060600001040")
         self.w.play._on_packet(movement_speed.SET_RUN_BACK_SPEED, body)
-        self.w.play.apply_run_back_speeds()
+        self.w.play.apply_speeds()
         op, data = self.w.send_packet.call_args.args
         self.assertEqual(op, 0x0158)
         self.assertEqual(struct.unpack_from("<fI", data), (2.25, 5))

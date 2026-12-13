@@ -1484,12 +1484,8 @@ class WorldClient:
             self.loot_rolls.check_receipts(self)
             self.bonus_rolls.check_receipt(self)
             self.pvp_match.observe_arena_objects(self, UF_GO_BYTES_1)
-        if self.play.pending_run_speeds:
-            self.play.apply_run_speeds()
-        if self.play.pending_run_back_speeds:
-            self.play.apply_run_back_speeds()
-        if self.play.pending_swim_speeds:
-            self.play.apply_swim_speeds()
+        if self.play.pending_speeds:
+            self.play.apply_speeds()
         if self.play.movement_effects.pending:
             self.play.movement_effects.acknowledge(self)
         if self.play.flight.pending:
@@ -6950,9 +6946,7 @@ class PlayState:
     def __init__(self, w):
         self.w = w
         self.objs = {}
-        self.pending_run_speeds = []
-        self.pending_run_back_speeds = []
-        self.pending_swim_speeds = []
+        self.pending_speeds = []
         self.known_spells = set()
         self.spellbook_seen = False
         self.talent_layout = None
@@ -7071,24 +7065,13 @@ class PlayState:
     def swim_speed(self):
         return self._movement_speed("swim", movement_speed.DEFAULT_SWIM_SPEED)
 
-    def apply_run_speeds(self):
-        self._apply_speed_updates("run", self.pending_run_speeds, movement_speed.ACK_RUN_SPEED,
-                                  movement_speed.RUN_SPEED_ACK_FIELDS)
-
-    def apply_run_back_speeds(self):
-        self._apply_speed_updates("runback", self.pending_run_back_speeds, movement_speed.ACK_RUN_BACK_SPEED,
-                                  movement_speed.RUN_BACK_SPEED_ACK_FIELDS)
-
-    def apply_swim_speeds(self):
-        self._apply_speed_updates("swim", self.pending_swim_speeds, movement_speed.ACK_SWIM_SPEED,
-                                  movement_speed.SWIM_SPEED_ACK_FIELDS)
-
-    def _apply_speed_updates(self, mode, updates, opcode, fields):
+    def apply_speeds(self):
         player = self.me()
         world = self.w
         if player is None or world.pos is None:
             return
-        for counter, speed in updates:
+        for update, counter, speed in self.pending_speeds:
+            mode, opcode, fields, _ = movement_speed.UPDATES[update]
             player.speeds[mode] = speed
             body = build_movement_body(
                 fields, world.char_guid, *world.pos, world.orientation,
@@ -7100,7 +7083,7 @@ class PlayState:
             session.emit_data(world, f"{mode}_speed_changed", {
                 "yards_per_second": round(speed, 4), "counter": counter,
             })
-        updates.clear()
+        self.pending_speeds.clear()
 
     def is_dead(self):
         me = self.me()
@@ -7448,18 +7431,11 @@ class PlayState:
             self.flight.receive(w, ByteReader(body), op, on_vehicle=self.vehicle_flight.receive_direct)
         elif op in vehicle_flight.SPLINE_LAYOUTS:
             self.vehicle_flight.receive_spline(w, ByteReader(body), op)
-        elif op == movement_speed.SET_RUN_SPEED:
-            guid, counter, speed = movement_speed.decode_run_speed(ByteReader(body))
+        elif op in movement_speed.UPDATES:
+            _, _, _, decode = movement_speed.UPDATES[op]
+            guid, counter, speed = decode(ByteReader(body))
             if guid == w.char_guid:
-                self.pending_run_speeds.append((counter, speed))
-        elif op == movement_speed.SET_RUN_BACK_SPEED:
-            guid, counter, speed = movement_speed.decode_run_back_speed(ByteReader(body))
-            if guid == w.char_guid:
-                self.pending_run_back_speeds.append((counter, speed))
-        elif op == movement_speed.SET_SWIM_SPEED:
-            guid, counter, speed = movement_speed.decode_swim_speed(ByteReader(body))
-            if guid == w.char_guid:
-                self.pending_swim_speeds.append((counter, speed))
+                self.pending_speeds.append((op, counter, speed))
         elif op in spell_charges.REPLIES:
             if w.spell_charges.receive(w.char_guid, op, ByteReader(body)):
                 session.emit_data(w, "spell_charges_changed", w.spell_charges.snapshot())
