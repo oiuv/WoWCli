@@ -5,7 +5,7 @@
 | Goal | Start here |
 | --- | --- |
 | Inspect a character | [Character sheet](#character-sheet) · [Experience](#experience-and-level-gains) · [Spellbook](#spellbook-and-action-bar) · [Auras](gameplay/auras.md) |
-| Plan a spell | [Range](#inspect-a-spell-and-its-range) · [Resource cost](#check-a-spells-resource-cost) · [Combo points](#check-combo-points) · [Cooldowns](#check-spell-and-item-cooldowns) · [Charges](#check-skill-charges) |
+| Plan a spell | [Range](#inspect-a-spell-and-its-range) · [Resource cost](#check-a-spells-resource-cost) · [Combo points](#check-combo-points) · [Runes](#death-knight-runes) · [Cooldowns](#check-spell-and-item-cooldowns) · [Charges](#check-skill-charges) |
 | Cast or interrupt | [Targets](#use-a-unit-reference) · [Aim](#select-a-unit-and-aim-a-spell) · [Cast result](#confirm-a-cast) · [Interrupt](#confirm-an-interrupt) · [Stop casting](#stop-a-cast-or-channel) |
 | Fight a creature | [One target](#fight-one-specific-creature) · [Melee swings](#confirm-a-melee-swing) · [Ranged attacks](#stop-ranged-auto-attacks) · [Threat](#read-creature-threat) · [Combat log](#combat-log) |
 | Fight with a group | [Teammates](group.md#check-the-group-in-combat) · [Dispels](gameplay/auras.md#confirm-a-dispel-or-spell-steal) · [Footwork](travel/movement-forces.md#step-without-turning) |
@@ -62,6 +62,40 @@ base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
 For a focused view of buffs and debuffs, see [aura filters and waits](gameplay/auras.md).
+
+## Death knight runes
+
+```text
+runes
+cast-confirm 45477 @target
+runes limit=2
+combat-state
+```
+
+The six slots are numbered from 1. The three pairs start as blood,
+unholy and frost. A death rune keeps its original slot. Read `type` for
+its current use and `base_type` for the pair it recharges with.
+
+`reported_ready` and `readiness` (0–255) describe the last full report.
+`age_ms` measures how long ago it arrived. Two depleted runes in one pair
+recover in sequence. `estimated_remaining_ms` uses the reported progress
+and regeneration rate. The countdown can reach zero before another report
+arrives. A null estimate means the rate or the recharge order is unknown.
+The realm decides whether a cast succeeds.
+
+`runes` shows `not_applicable` for another class and `not_observed` before
+the first full report. `combat-state` includes the current rune view for
+your own death knight. `rune_update` events record casts, conversions
+and resyncs. The last ten appear in `recent` by default. Use `limit=0`
+through `limit=50` to change that count.
+
+In an isolated duel, choosing Frost converted slots 1 and 2 to death
+runes. A missed Icy Touch left all six ready. On a miss the realm can
+send a zero `before_mask`, so use `after_mask` for availability. Two hits
+spent frost slots 5 and 6. The next hit after slot 5 recovered confirmed
+that only slot 5 had been ready in this pair and slot 6 was now ahead
+in the queue. Empower Rune Weapon (47568), supplied for the test, also
+produced full resyncs and restored all six.
 
 ## Check combo points
 

@@ -221,11 +221,9 @@ def decode_spell_go(reader):
     cast_source.seqs(reader, (4,))
     caster.seqs(reader, (1,))
     power = {"type": reader.read_u8(), "current": reader.read_i32()} if power_count else None
-    if has_runes_after:
-        reader.read_u8()
-    reader.skip(rune_cooldowns)
-    if has_runes_before:
-        reader.read_u8()
+    after = reader.read_u8() if has_runes_after else None
+    progress = [reader.read_u8() for _ in range(rune_cooldowns)]
+    before = reader.read_u8() if has_runes_before else None
     cast_source.seqs(reader, (0,))
     if has_destination_byte:
         reader.read_u8()
@@ -242,7 +240,7 @@ def decode_spell_go(reader):
     cast_source.seqs(reader, (7,))
     if reader.remaining():
         raise ValueError("unexpected spell result trailer")
-    return {
+    reply = {
         "caster_guid": str(caster.value()), "cast_source_guid": str(cast_source.value()),
         "target_guid": str(target.value()), "spell_id": spell, "cast_sequence": sequence,
         "server_time_ms": timestamp, "flags": flags, "power_after": power,
@@ -250,6 +248,9 @@ def decode_spell_go(reader):
         "misses": [miss_details(miss.value(), reason, reflected)
                    for miss, (reason, reflected) in zip(misses, miss_codes)],
     }
+    if has_runes_after or has_runes_before or rune_cooldowns:
+        reply["runes"] = {"before_mask": before, "after_mask": after, "readiness": progress}
+    return reply
 
 
 def record_spell_go(world, reply, size):

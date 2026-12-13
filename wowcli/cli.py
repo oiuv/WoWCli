@@ -57,7 +57,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
-from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets, titles
+from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -338,6 +338,7 @@ OPCODE_NAMES = {
     0x1F9A: "SMSG_MOVE_WATER_WALK", 0x086A: "SMSG_MOVE_LAND_WALK",
     0x0C60: "SMSG_MOVE_FEATHER_FALL", 0x08E0: "SMSG_MOVE_NORMAL_FALL",
     0x1802: "SMSG_MOVE_SET_HOVER", 0x02D3: "SMSG_MOVE_UNSET_HOVER",
+    runes.CONVERT: "SMSG_CONVERT_RUNE", runes.RESYNC: "SMSG_RESYNC_RUNES",
     combo_points.PLAYER: "SMSG_UPDATE_COMBO_POINTS", combo_points.MOVER: "SMSG_PET_UPDATE_COMBO_POINTS",
     control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
     control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
@@ -1814,6 +1815,8 @@ class WorldClient:
                 self.play.auto_repeat.release(self, reply)
                 self.play.death_gate.observe(self.char_guid, reply)
                 self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
+                if "runes" in reply:
+                    self.play.runes.observe_cast(self, reply)
                 if self.play.cast_control.observe_success(self.char_guid, reply):
                     finish_cast(self.play, reply["spell_id"], time.time())
                 if watches_cast:
@@ -4411,6 +4414,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in ("dispel", "dispels"):
         w.dispels.execute(w, verb, rest)
         return
+    if verb == "runes":
+        w.play.runes.execute(w, rest)
+        return
     if verb == "combo-points":
         w.play.combo_points.execute(w, rest)
         return
@@ -4433,6 +4439,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         if guid == w.char_guid:
             result["last_cast_failure"] = w.play.combat.last_cast_failure
             result["combo_points"] = w.play.combo_points.snapshot(w)
+            if w.play.char_class == runes.DEATH_KNIGHT:
+                result["runes"] = w.play.runes.snapshot(w)
         session.emit_data(w, "combat_state", result)
         return
     if verb == "quest-choice":
@@ -6601,6 +6609,7 @@ UF_PLAYER_NEXT_XP = UF_UNIT_END + 0x3E0
 UF_PLAYER_EXPLORED_ZONES = UF_UNIT_END + 0x5BB
 UF_PLAYER_REST_XP = UF_UNIT_END + 0x683
 UF_PLAYER_MAX_LEVEL = UF_UNIT_END + 0x6F7
+UF_PLAYER_RUNE_REGEN = UF_UNIT_END + 0x6F8
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
@@ -6889,6 +6898,7 @@ class PlayState:
         self.combat = combat_state.CombatState()
         self.control = control.ControlState()
         self.combo_points = combo_points.ComboPoints()
+        self.runes = runes.Runes(UF_PLAYER_RUNE_REGEN)
         self.melee = melee.Melee()
         self.auto_repeat = auto_repeat.AutoRepeat()
         self.threat = threat.Threat()
@@ -7390,6 +7400,8 @@ class PlayState:
             obj = self.objs.get(item)
             event = self.combat.observe_equip(w.char_guid, item, obj.entry if obj else 0, spell)
             session.emit_data(w, "item_equip_cooldown", event)
+        elif op in (runes.CONVERT, runes.RESYNC):
+            self.runes.receive(w, op, ByteReader(body))
         elif op in (combo_points.PLAYER, combo_points.MOVER):
             self.combo_points.receive(w, op, ByteReader(body))
         elif op in control.OPCODES:

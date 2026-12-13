@@ -8,7 +8,7 @@ from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay.casting import CastConfirmation, decode_spell_go, decode_spell_start
 
 
-def spell_hit(source_byte=0, caster_byte=0):
+def spell_hit(source_byte=0, caster_byte=0, rune_data=b''):
     # Caster GUID 7 launches spell 1234, sequence 9, at target GUID 8.
     bits = BitWriter()
     for mask in (0, 1, 0, 0, 0, 1, 0):
@@ -19,20 +19,20 @@ def spell_hit(source_byte=0, caster_byte=0):
     bits.bits(0b0001, 4)
     bits.bits(0, 9)  # Empty item GUID and cast source byte 7
     bits.bits(0b10000000, 8)  # Target byte 0
-    bits.bit(1)  # no runes before
+    bits.bit(not rune_data)  # no runes before
     bits.bits(1, 21)
     bits.bits(0b0100 | bool(caster_byte), 4)  # Cast source byte 1, no predicted heal type, target mask, caster byte 3
     bits.bits(0b101000, 6)
     bits.bits(0, 8)  # Empty reserved GUID
-    bits.bits(0b110001, 6)
+    bits.bits(0b111101 if rune_data else 0b110001, 6)  # six progress bytes or none
     bits.bits(2, 20)  # Unit target
-    bits.bits(0b110100, 6)
+    bits.bits(0b100100 if rune_data else 0b110100, 6)  # no runes after
     bits.bits(1, 24)
     bits.bit(0)  # Caster byte 4
     bits.bits(0b00000010, 8)  # Hit target byte 0
     bits.bit(bool(source_byte))  # Cast source byte 3
 
-    body = bytes((9, 9)) + struct.pack("<IIBiBB", 123, 0, 0, 12, 6, 9)
+    body = bytes((9, 9)) + struct.pack("<IIBi", 123, 0, 0, 12) + rune_data + bytes((6, 9))
     if source_byte:
         body += bytes((source_byte ^ 1,))
     body += struct.pack("<IB", 1234, 6)
@@ -68,6 +68,18 @@ class SpellEventTests(unittest.TestCase):
         self.assertEqual(data["caster_guid"], str((0x7B << 24) | 7))
         self.assertEqual(data["target_guid"], "8")
         self.assertEqual(data["hits"], ["8"])
+
+    def test_runes_between_power_and_sequence_are_kept_for_the_actual_caster(self):
+        self.world.play.char_class = 6
+        raw = bytes((15, 255, 255, 255, 255, 30, 0, 47))
+        self.observe(spell_hit(caster_byte=3, rune_data=raw))
+        self.assertIsNone(self.world.play.runes.latest)
+        row = self.observe(spell_hit(rune_data=raw))["data"]
+        self.assertEqual((row["spell_id"], row["cast_sequence"]), (1234, 9))
+        self.assertEqual(row["runes"], {"before_mask": 47, "after_mask": 15,
+                                        "readiness": [255, 255, 255, 255, 30, 0]})
+        self.assertEqual(self.world.play.runes.latest["after_mask"], 15)
+        self.assertNotIn("runes", self.observe(spell_hit())["data"])
 
     def test_truncation_gives_no_guess_and_does_not_consume_the_pending_cast(self):
         self.world.casts.pending = (1234, 9)
