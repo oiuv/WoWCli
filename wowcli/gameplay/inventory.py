@@ -10,6 +10,7 @@ BACKPACK = 255
 REFUNDABLE = 0x1000
 PACK_SLOTS = range(23, 39)
 SWAP_ITEM = 0x035D
+ITEM_TIME_UPDATE = 0x18C1
 CARRIED_BAG_SLOTS = range(19, 23)
 GEAR_NAMES = (
     "head", "neck", "shoulders", "shirt", "chest", "waist", "legs", "feet", "wrists",
@@ -119,12 +120,28 @@ def swap_packet(source, destination):
     return bytes((source_slot, source_bag, destination_bag, destination_slot, 0b10111100))
 
 
-def describe_item(world, guid, entry, count):
+def decode_item_time(reader):
+    item = PacketGuid()
+    item.masks(reader, (5, 3, 4, 1, 2, 6, 0, 7))
+    item.seqs(reader, (2, 6, 7, 4, 0, 3, 5, 1))
+    seconds = reader.read_u32()
+    if reader.remaining() or not item.value():
+        raise ValueError("invalid item time update")
+    return {"item_guid": str(item.value()), "expiration_seconds": seconds}
+
+
+def describe_item(world, guid, entry, count, expiration_field=None):
     try:
         record = world.client_catalog.lookup("item", entry)
     except (OSError, ValueError, struct.error):
         record = None
-    return {"guid": str(guid), "entry": entry, "count": count, "name": record["name"] if record else None}
+    row = {"guid": str(guid), "entry": entry, "count": count, "name": record["name"] if record else None}
+    if expiration_field is not None:
+        obj = world.play.objs.get(guid)
+        seconds = obj.u32(expiration_field) if obj is not None else None
+        if seconds:
+            row["expiration_seconds"] = seconds
+    return row
 
 
 def find_carried(player, args, *, allow_entry=False):
@@ -186,7 +203,7 @@ def carried_space(player, carried, equipped):
     return dict(totals, containers=containers)
 
 
-def snapshot(world, inventory_field, durability_fields):
+def snapshot(world, inventory_field, durability_fields, expiration_field=None, *, expiring=False):
     player = world.play
     if player.me() is None:
         raise ValueError("player state has not arrived yet")
@@ -195,13 +212,13 @@ def snapshot(world, inventory_field, durability_fields):
     slots = equipment_slots(player, inventory_field)
     space = carried_space(player, carried, slots)
     capacities = {row["bag"]: row["capacity"] for row in space["containers"]}
-    bags = [dict(describe_item(world, guid, entry, count), bag=bag, slot=slot)
+    bags = [dict(describe_item(world, guid, entry, count, expiration_field), bag=bag, slot=slot)
             for bag, slot, guid, entry, count in carried]
     equipped, equipped_bags = [], []
     durability_field, max_durability_field = durability_fields
     for slot, guid in slots.items():
         obj = player.objs.get(guid)
-        item = dict(describe_item(world, guid, obj.entry if obj else 0, 1),
+        item = dict(describe_item(world, guid, obj.entry if obj else 0, 1, expiration_field),
                     slot=slot, slot_name=SLOT_NAMES[slot])
         if slot in CARRIED_BAG_SLOTS:
             equipped_bags.append(dict(item, capacity=capacities[slot] or 0))
@@ -210,4 +227,9 @@ def snapshot(world, inventory_field, durability_fields):
             item["durability"] = obj.u32(durability_field) if maximum else None
             item["max_durability"] = maximum or None
             equipped.append(item)
-    return {"bags": bags, "equipped": equipped, "equipped_bags": equipped_bags, "bag_space": space}
+    groups = {"bags": bags, "equipped": equipped, "equipped_bags": equipped_bags}
+    if expiring:
+        for key, items in groups.items():
+            timed = (row for row in items if "expiration_seconds" in row)
+            groups[key] = sorted(timed, key=lambda row: row["expiration_seconds"])
+    return {**groups, "bag_space": space}

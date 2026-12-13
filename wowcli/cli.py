@@ -4264,10 +4264,11 @@ def run_verb(w, args_cli, line, *, strict=False):
                              (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY), UF_PLAYER_COINAGE)
         return
     if verb == "inventory-state":
-        if rest:
-            raise ValueError("inventory-state does not take arguments")
+        if rest and rest != ["expiring"]:
+            raise ValueError("usage: inventory-state [expiring]")
         durability = (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
-        session.emit_data(w, "inventory_state", inventory.snapshot(w, UF_PLAYER_INV_SLOTS, durability))
+        result = inventory.snapshot(w, UF_PLAYER_INV_SLOTS, durability, UF_ITEM_EXPIRATION, expiring=bool(rest))
+        session.emit_data(w, "inventory_state", result)
         return
     if verb in bags.COMMANDS:
         bags.execute(w, verb, rest)
@@ -7590,6 +7591,8 @@ class PlayState:
         elif op == SMSG_TRIGGER_MOVIE:
             self.movie_complete_at = time.time() + CINEMATIC_WATCH_S
             log("[CINEMATIC] movie started (complete in %.0fs)" % CINEMATIC_WATCH_S)
+        elif op == inventory.ITEM_TIME_UPDATE:
+            session.emit_data(w, "item_time_update", inventory.decode_item_time(ByteReader(body)))
         elif op in pet_actions.SPELL_CHANGES:
             pet_actions.spell_change(w, op, ByteReader(body))
         elif op == SMSG_PET_SPELLS_MESSAGE:

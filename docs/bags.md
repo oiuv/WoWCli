@@ -15,6 +15,25 @@ slot 32. The `inventory_move` event reports what the realm actually changed,
 including source and destination contents before and after. On a confirmed split,
 `destinations` lists the positions and quantities that received items.
 
+## Check expiring items
+
+`inventory-state` includes `expiration_seconds` on items with a positive
+remaining lifetime. Run `inventory-state expiring` to see only those items,
+soonest first within `bags`, `equipped` and `equipped_bags`. The `bag_space`
+totals still cover the entire inventory. Compare copies by GUID across moves.
+
+The realm sends `item_time_update` with the item GUID and remaining seconds
+when it starts or resends a timer. This event can precede the item itself.
+The snapshot reads the current item fields as the realm updates them. It
+never removes items based on a local clock. Check the snapshot again before
+using a short-lived item.
+
+On an isolated 18414 realm, the character received timers of 9 seconds
+for item 36748 and 30 seconds for item 38340. Moving the second item from
+slot 24 to 38 kept its GUID and the timer continued from 27 to 24 seconds.
+The first item disappeared while the other had 16 seconds left. Once both
+were gone, the original bag space was restored.
+
 ## Read a book or letter
 
 Use `item-read 889` to read a carried copy of A Dusty Unsent Letter.
