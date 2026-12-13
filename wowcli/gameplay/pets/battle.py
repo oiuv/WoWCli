@@ -3,7 +3,8 @@
 import math
 import struct
 
-from wowcli.gameplay.pets import battle_view
+from wowcli.gameplay.pets import battle_moves, battle_view
+from wowcli.gameplay.pets.battle_moves import REPLACE_FRONT, TRAP_READY
 from wowcli.session import emit_data
 
 REQUEST_WILD = 0x06C5
@@ -19,8 +20,6 @@ REQUEST_FAILED = 0x022F
 REPLIES = (INITIAL_UPDATE, FIRST_ROUND, ROUND_RESULT, FINAL_ROUND, FINISHED, REQUEST_FAILED)
 
 WILD_PET_FLAG = 0x40000000
-TRAP_READY = 1
-REPLACE_FRONT = 0x08
 MOVE_LEAVE = 0
 MOVE_CAST = 1
 MOVE_SWAP_OR_PASS = 2
@@ -394,29 +393,7 @@ class WildBattle:
             "pet-battle-pass": MOVE_SWAP_OR_PASS, "pet-battle-catch": MOVE_CATCH,
             "pet-battle-forfeit": MOVE_LEAVE,
         }
-        if len(args) != int(verb in ("pet-battle-cast", "pet-battle-swap")):
-            raise ValueError("invalid arguments for " + verb)
-        ability, front = None, None
-        if verb == "pet-battle-cast":
-            ability = int(args[0])
-            available = self.pets[self.fronts[0]]["abilities"]
-            if not any(option["id"] == ability for option in available):
-                raise ValueError("ability is not on the active pet")
-        elif verb == "pet-battle-swap":
-            front = int(args[0]) - 1
-            pet = self.pets.get(front)
-            if not pet or pet["team"] or not pet["health"] or front == self.fronts[0]:
-                raise ValueError("choose a living player pet on the bench")
-        elif verb == "pet-battle-catch" and self.trap != TRAP_READY:
-            raise ValueError("the server has not enabled the trap")
-        if self.flags & REPLACE_FRONT and front is None and verb != "pet-battle-forfeit":
-            raise ValueError("the server requires a replacement pet")
-
-        if verb == "pet-battle-pass":
-            # Build 18414 models a pass as choosing the same living pet again.
-            front = self.fronts[0]
-            if not self.pets[front]["health"]:
-                raise ValueError("a defeated pet cannot pass")
+        ability, front = battle_moves.select(self, world, verb, args)
         if front is not None and self.flags & REPLACE_FRONT:
             world.send_packet(SET_FRONT_PET, struct.pack("<B", front))
         else:

@@ -11,7 +11,7 @@ the account's existing Pet Journal loadout.
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
 | `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
 | `pet-battle-state` | Review the current round or the latest settlement in this session. |
-| `pet-battle-cast ABILITY_ID` | Submit a skill from the active pet's ability list. |
+| `pet-battle-cast ABILITY_ID_OR_NAME` | Use a skill by ID or its full name on your front pet. |
 | `pet-battle-pass` | Keep the active pet in front and skip its action. An opponent can still deal damage. |
 | `pet-battle-swap SLOT` | Swap to a living player-side pet. Use the one-based battle slot from the team event. |
 | `pet-battle-catch` | Attempt a capture while the server allows the trap. |
@@ -97,6 +97,39 @@ Reading the snapshot consumes no turn and sends no battle request.
 The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
+
+## Choose a move
+
+```text
+pet-battle-state
+pet-battle-cast Rake
+pet-battle-state
+pet-battle-cast 429
+```
+
+An active `pet_battle_snapshot` includes `commands`. Each string is one
+candidate input for this turn. Choose one, then check the next state.
+This list uses the observed pet health, input flags, cooldowns, lockdowns
+and trap status. The realm has the final say. The list has no preferred
+action. Forfeiting can cost pet health.
+
+For example, a cat with Claw (429) and Rake (492) can start with either.
+While Rake cools down only Claw is offered for casting. A premature
+`pet-battle-cast Rake` returns a local error without submitting a move.
+Use the full ability name from your local `BattlePetAbility.db2` in the
+current language. Names are case-insensitive and can contain spaces.
+The numeric IDs in `commands` also work without local ability names.
+
+During an automatic multi-turn cast the list can be empty. Use
+`wait 0.5` and read the state again. When a new pet is required, the
+list includes only living replacements and the option to forfeit.
+
+On an isolated 18414 realm, two players cast `rAkE`. Repeating
+`Rake` or `492` during cooldown left the whole snapshot unchanged.
+For one player the skill reappeared on turn four and worked again.
+In a separate encounter, a defeated front pet left only a swap and
+forfeit in the list. The replacement weakened the Rabbit and the
+trap appeared among the choices. A capture was confirmed in the journal.
 
 ## Pass a turn
 

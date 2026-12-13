@@ -1,5 +1,7 @@
 """Read-only views of a build 18414 wild pet encounter."""
 
+from wowcli.gameplay.pets import battle_moves
+
 TRAP_STATUS = {
     0: "disabled", 1: "ready", 3: "dead_pet", 4: "health_too_high",
     5: "collection_limit", 6: "not_capturable", 7: "npc_pet", 8: "already_trapped",
@@ -18,10 +20,7 @@ def snapshot(world):
         return game.result or {"status": "idle"}
     if game.error:
         return {"status": "invalid", "error": game.error}
-    try:
-        names = world.client_catalog.battle_pet_ability_names
-    except (OSError, ValueError):
-        names = {}
+    names = battle_moves.ability_names(world)
     pets = []
     for index, pet in sorted(game.pets.items()):
         abilities = [{"id": skill["id"], "name": names.get(skill["id"]), "slot": skill["slot"] + 1,
@@ -30,10 +29,13 @@ def snapshot(world):
         pets.append(dict(_identity(pet), front=index in game.fronts, level=pet["level"], xp=pet["xp"],
                          health=pet["health"], max_health=pet["max_health"], abilities=abilities))
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
-            "round": game.round, "input_flags": game.flags, "must_replace": bool(game.flags & 0x08),
-            "swap_locked": bool(game.flags & 0x04), "abilities_locked": bool(game.flags & 0x03),
+            "round": game.round, "input_flags": game.flags,
+            "must_replace": bool(game.flags & battle_moves.REPLACE_FRONT),
+            "swap_locked": bool(game.flags & battle_moves.LOCK_SWAP),
+            "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),
             "trap_code": game.trap, "trap_status": TRAP_STATUS.get(game.trap, "unknown"),
-            "trap_ready": game.trap == 1, "pets": pets}
+            "trap_ready": game.trap == battle_moves.TRAP_READY, "pets": pets,
+            "commands": battle_moves.commands(game, world)}
 
 
 def final_header(reader):

@@ -497,7 +497,7 @@ its last position, so a later verb for the same entry walks back there.
 | `pet-battle-state` | Check the [current round or final result](docs/wild-pet-battle.md#check-a-round-or-result), including health, level and XP. |
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets, battle levels and world GUIDs. |
 | `pet-battle-start [ENTRY]` or `pet-battle-start guid=GUID` | Challenge the nearest match or a specific [wild pet](docs/wild-pet-battle.md#choose-a-wild-pet). |
-| `pet-battle-cast ABILITY`, `pet-battle-pass`, `pet-battle-swap SLOT` | Submit a pet battle action using the current battle state. |
+| `pet-battle-cast ABILITY_ID_OR_NAME`, `pet-battle-pass`, `pet-battle-swap SLOT` | Choose a move from [available commands](docs/wild-pet-battle.md#choose-a-move) or cast by name. |
 | `pet-battle-catch`, `pet-battle-forfeit` | Use the trap when enabled or request a standard forfeit. |
 | `combat-pet`, [`pet-spells [SPELL_ID\|NAME]`](docs/hunter-pets.md#inspect-pet-spells), `hunter-pets`, [`hunter-spec`](docs/hunter-pets.md#choose-a-pet-specialization), `hunter-tame ENTRY`, `hunter-call SLOT`, `hunter-dismiss` | Inspect, tame, call, and dismiss hunter pets. [Hunter pet commands](docs/hunter-pets.md) |
 | `hunter-rename NAME`, `hunter-mend`, `hunter-revive`, `hunter-abandon PET_ID confirm=1` | Rename, heal, revive, or permanently abandon the active hunter pet. |

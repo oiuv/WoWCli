@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay.pets import battle, battle_view
+from wowcli.gameplay.pets import battle, battle_moves, battle_view
 
 
 def final(index=3):
@@ -70,6 +70,56 @@ class PetBattleViewTests(unittest.TestCase):
         self.assertEqual(row["pets"][0]["abilities"][0]["cooldown"], 2)
         self.observe(battle.ROUND_RESULT, turn(3, 0))
         self.assertEqual(battle_view.snapshot(self.world)["pets"][0]["abilities"][0]["cooldown"], 0)
+
+    def test_name_matches_only_one_ability_on_current_front(self):
+        self.world.client_catalog.battle_pet_ability_names = {429: "Quick Strike", 2: "Other"}
+        self.assertEqual(battle_moves.select(self.game, self.world, "pet-battle-cast", ["quick", "STRIKE"]),
+                         (429, None))
+        for label in ("Quick", "Other", "222"):
+            with self.assertRaises(ValueError):
+                self.game.move(self.world, ByteReader, BitWriter, "pet-battle-cast", [label])
+        self.world.send_packet.assert_not_called()
+
+    def test_cast_by_id_without_local_names(self):
+        self.world.client_catalog.battle_pet_ability_names = {}
+        self.assertEqual(battle_moves.select(self.game, self.world, "pet-battle-cast", ["429"]), (429, None))
+        with self.assertRaisesRegex(ValueError, "exact ability name"):
+            battle_moves.select(self.game, self.world, "pet-battle-cast", ["Claw"])
+
+    def test_legal_commands_follow_cooldowns_and_trap(self):
+        self.assertEqual(battle_view.snapshot(self.world)["commands"],
+                         ["pet-battle-cast 429", "pet-battle-pass", "pet-battle-forfeit"])
+        self.observe(battle.ROUND_RESULT, turn(1, 2))
+        self.assertEqual(battle_view.snapshot(self.world)["commands"],
+                         ["pet-battle-catch", "pet-battle-pass", "pet-battle-forfeit"])
+        with self.assertRaisesRegex(ValueError, "cooldown=2"):
+            self.game.move(self.world, ByteReader, BitWriter, "pet-battle-cast", ["Claw"])
+        self.world.send_packet.assert_not_called()
+        self.observe(battle.ROUND_RESULT, turn(2, 0))
+        self.assertIn("pet-battle-cast 429", battle_view.snapshot(self.world)["commands"])
+        self.game.pets[0]["abilities"][0]["lockdown"] = 1
+        self.assertNotIn("pet-battle-cast 429", battle_view.snapshot(self.world)["commands"])
+
+    def test_swap_locks_and_mandatory_replacement(self):
+        self.game.pets[1] = dict(self.game.pets[0], index=1, pet_id=300)
+        self.game.pets[2] = dict(self.game.pets[0], index=2, pet_id=301, health=0)
+        initial = battle_view.snapshot(self.world)["commands"]
+        self.assertIn("pet-battle-swap 2", initial)
+        self.assertNotIn("pet-battle-swap 3", initial)
+        self.game.flags = 4
+        with self.assertRaisesRegex(ValueError, "locked"):
+            self.game.move(self.world, ByteReader, BitWriter, "pet-battle-swap", ["2"])
+        self.game.flags = 12
+        self.game.pets[0]["health"] = 0
+        self.assertEqual(battle_view.snapshot(self.world)["commands"], ["pet-battle-swap 2", "pet-battle-forfeit"])
+        self.world.send_packet.assert_not_called()
+
+    def test_automatic_turn_waits_for_server(self):
+        self.game.flags = 7
+        self.assertFalse(battle_view.snapshot(self.world)["commands"])
+        with self.assertRaisesRegex(ValueError, "multi-turn"):
+            self.game.move(self.world, ByteReader, BitWriter, "pet-battle-pass", [])
+        self.world.send_packet.assert_not_called()
 
     def test_late_final_result_keeps_post_level_health_and_xp(self):
         self.world.pump = lambda _: self.observe(battle.ROUND_RESULT, turn(1))
