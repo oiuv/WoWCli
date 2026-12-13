@@ -32,7 +32,7 @@ Check `added_to_log` and `quest_status` before sending `accept` or
 The `quest_details` event also arrives when opening a giver, selecting
 a quest or seeing a follow-up. Match both `giver_guid` and `quest`.
 Area triggers can open a dialog with the player's own GUID. Explicit
-party shares use a separate [invitation event](../quest-discovery.md#share-quests-with-the-group).
+party shares use a separate [invitation event](quest-progress.md#share-quests-with-the-group).
 
 ## Live check
 

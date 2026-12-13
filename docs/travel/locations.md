@@ -104,7 +104,7 @@ nearby 40 kind=player without-aura=6673
 
 The first command finds the nearest visible sleeping peon. Use its
 `position` to approach it and its `guid` to select the same individual.
-For [Lazy Peons](../quest-discovery.md#check-an-item-received-on-acceptance)
+For [Lazy Peons](../gameplay/quest-items.md#check-an-item-received-on-acceptance)
 use `quest-use 25134 @target` within range. The second command finds nearby
 players known to lack Battle Shout.
 

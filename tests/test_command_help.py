@@ -67,6 +67,13 @@ class CommandHelpTests(unittest.TestCase):
         self.assertEqual(self.ask("pet-heal")["guides"], ["docs/wild-pet-battle.md"])
         self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/death-recovery.md"])
 
+    def test_quest_commands_link_to_their_workflows(self):
+        for verb in ("quest-from-item", "quest-item", "quest-use", "object-read", "collect"):
+            self.assertEqual(self.ask(verb)["guides"], ["docs/gameplay/quest-items.md"])
+        for verb in ("quest-track", "quest-share-accept", "wait-quest", "quest-choice", "scene"):
+            self.assertEqual(self.ask(verb)["guides"], ["docs/gameplay/quest-progress.md"])
+        self.assertEqual(self.ask("quest-list")["guides"], ["docs/quest-discovery.md"])
+
     def test_travel_commands_link_directly_to_the_right_instances(self):
         for verb in ("gate-signal", "raigonn", "culling-crates", "violet-hold"):
             self.assertEqual(self.ask(verb)["guides"], ["docs/instances/dungeon-travel.md"])

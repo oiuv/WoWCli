@@ -18,7 +18,7 @@ wait (defaults of 8 and 10 seconds respectively). `timeout=` limits the
 whole operation, including walking.
 
 Read `spellclick_result` for the requested GUID, selected `guid`, `sent`
-and observed `vehicle`. For a [quest map](quest-discovery.md#choose-an-isle-of-thunder-assignment),
+and observed `vehicle`. For a [quest map](gameplay/quest-progress.md#choose-an-isle-of-thunder-assignment),
 `sent` confirms only that WoWCli issued the click. Check `quest-choice`
 separately. With `vehicle=1`, `boarded` requires a vehicle GUID and a valid
 seat. A quest NPC can put the character on a different unit. Compare
