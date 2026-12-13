@@ -120,6 +120,25 @@ class CombatObservationTests(unittest.TestCase):
         self.assertEqual(active["observed_cooldowns"], [])
         self.assertEqual(expired["estimated_global_cooldowns"], [])
 
+    def test_global_timer_is_filtered_by_target_spell_category_and_never_blocks_manual_casts(self):
+        combat = combat_state.CombatState()
+        catalog = Mock()
+        catalog.spell_global_category.side_effect = {35395: 133, 6673: 133, 78: None, 879: 124}.get
+        combat.global_cooldowns[7] = {133: (20217, 100.5), 100: (4, 102.)}
+        with patch.object(combat_state.time, "monotonic", return_value=100) as clock:
+            def timers(spell):
+                return combat.cooldown_snapshot(7, spell_id=spell, catalog=catalog)["estimated_global_cooldowns"]
+            self.assertEqual(timers(35395), [{"spell_id": 20217, "category": 133, "remaining_ms": 500}])
+            self.assertEqual(timers(78), [])
+            self.assertEqual(timers(879), [])
+            self.assertEqual(combat.cooldown_snapshot(7, item_id=42)["estimated_global_cooldowns"], [])
+            self.assertIsNone(combat.blocking_cooldown(7, spell_id=35395, catalog=catalog))
+            self.assertIsNone(combat.blocking_cooldown(8, spell_id=35395, catalog=catalog, include_spell_estimates=True))
+            clock.return_value = 100.5
+            self.assertEqual(timers(6673), [])
+            catalog.spell_global_category.side_effect = FileNotFoundError
+            self.assertEqual(timers(35395), [])
+
     def test_aura_baseline_add_remove_and_forget(self):
         combat = combat_state.CombatState()
 

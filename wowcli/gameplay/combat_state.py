@@ -336,6 +336,22 @@ class CombatState:
                 for key, value in sorted(self.category_modifiers.items()) if category_id in (None, key)]
         return dict(result, status="received", modifiers=rows)
 
+    def _global_timers(self, guid, now, spell_id=None, catalog=None):
+        timers = [
+            {"spell_id": source, "category": category, "remaining_ms": max(1, int((end - now) * 1000))}
+            for category, (source, end) in sorted(self.global_cooldowns.get(guid, {}).items())
+            if end > now
+        ]
+        if not timers or spell_id is None:
+            return timers
+        if catalog is None:
+            return []
+        try:
+            category = catalog.spell_global_category(spell_id)
+        except (OSError, ValueError, struct.error):
+            return []
+        return [row for row in timers if row["category"] == category]
+
     def cooldown_snapshot(self, guid, *, item_id=None, spell_id=None, catalog=None):
         now = time.monotonic()
         history = dict(self.history.get(guid, {}))
@@ -375,7 +391,9 @@ class CombatState:
                         active[-1].update(source="equip", item_guid=str(row.equipped_guid))
             return active
 
+        global_timers = [] if item_id is not None else self._global_timers(guid, now, spell_id, catalog)
         return {"history_received": guid in self.history, "observed": rows(history),
+                "estimated_global_cooldowns": global_timers,
                 "estimated_spells": rows(self.spell_estimates.get(guid, {})),
                 "estimated_items": rows(self.item_estimates.get(guid, {}))}
 
@@ -386,6 +404,8 @@ class CombatState:
         if include_spell_estimates and snapshot["estimated_spells"]:
             timer = max(snapshot["estimated_spells"], key=lambda row: row["remaining_ms"])
             return dict(timer, estimated=True)
+        if include_spell_estimates and filters.get("spell_id") and snapshot["estimated_global_cooldowns"]:
+            return dict(snapshot["estimated_global_cooldowns"][0], estimated=True, global_cooldown=True)
         return None
 
     def observe_cast_start(self, guid, cast, catalog):
@@ -473,13 +493,8 @@ class CombatState:
             {"spell_id": spell, "remaining_ms": max(0, int((until - now) * 1000))}
             for spell, until in sorted(self.cooldowns.get(guid, {}).items()) if until > now
         ]
-        estimated_global_cooldowns = [
-            {"spell_id": spell_id, "category": category, "remaining_ms": int((until - now) * 1000)}
-            for category, (spell_id, until) in sorted(self.global_cooldowns.get(guid, {}).items())
-            if until > now
-        ]
         return {"guid": str(guid), "power_by_type": self.power.get(guid, {}),
-                "estimated_global_cooldowns": estimated_global_cooldowns,
+                "estimated_global_cooldowns": self._global_timers(guid, now),
                 "aura_baseline_received": guid in self.complete_auras,
                 "auras": auras, "observed_cooldowns": cooldowns}
 

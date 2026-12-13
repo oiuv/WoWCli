@@ -206,6 +206,8 @@ def recovery(play, spell, now):
     timer = play.combat.blocking_cooldown(play.w.char_guid, spell_id=spell,
                                           catalog=play.w.client_catalog, include_spell_estimates=True)
     if timer:
+        if timer.get("global_cooldown"):
+            return "global_cooldown", timer["remaining_ms"]
         return ("estimated_cooldown" if timer.get("estimated") else "cooldown"), timer.get("remaining_ms")
     return None
 

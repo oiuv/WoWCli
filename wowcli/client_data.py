@@ -862,6 +862,9 @@ class ClientCatalog:
                     return category, spell_ms, category_ms
         return None
 
+    def spell_global_category(self, spell_id):
+        return self._spell_category(spell_id, 8)
+
     def spell_cooldown_category(self, spell_id):
         return self._spell_category(spell_id, 3)
 

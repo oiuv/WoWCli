@@ -53,6 +53,12 @@ estimate from a confirmed cast. `spell_delay` is the rotation's own
 delay. The rotation can choose a different action during these waits.
 You can still manually try a spell when only an estimate exists.
 
+A `global_cooldown` skip applies to spells sharing a start recovery
+category with a recent cast. Use `cooldowns spell=35395` to see which
+spell started the delay. Other categories stay eligible. Durations
+are estimates from the spell start and base duration. Haste and other
+modifiers can change the realm's timing.
+
 The [starter rotation](../combat-state.md#automatic-combat-and-spell-requirements)
 runs after approach, facing, warrior Charge and starting normal attacks.
 The preview covers spell selection only. Moving into range or generating
@@ -60,6 +66,12 @@ a resource can change the choice. Check hostility and line of sight
 separately. Use [combat events](../combat-state.md) for actual outcomes.
 
 ## Local checks
+
+When a paladin started combat immediately after Blessing of Kings
+(20217), Crusader Strike and Exorcism previously failed with `NOT_READY`.
+With the category check, they ran 1.638 and 3.250 seconds after the
+blessing. A warrior used Heroic Strike only 871 ms after Battle Shout.
+Heroic Strike was outside the shout's global cooldown.
 
 After manually using Commanding Shout, a warrior charged once from
 13 yards and finished the fight without trying Battle Shout. A second

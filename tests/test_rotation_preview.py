@@ -158,6 +158,21 @@ class RotationPreviewTests(unittest.TestCase):
         self.assertIsNone(rotation.warrior_opener(play, self.target, 3., opening=False))
         self.assertEqual(rotation.warrior_opener(play, self.target, 3., opening=True), 6673)
 
+    def test_global_recovery_only_defers_actions_in_the_same_group(self):
+        play, w = self.play, self.world
+        play.char_class, play.known_spells = 1, {6343, 78, 6673}
+        play.me().fields[cli.UF_UNIT_POWER] = 310
+        play.attackers = lambda: [self.target, self.focus]
+        w.client_catalog.spell_global_category = {6343: 133, 6673: 133}.get
+        play.combat.global_cooldowns[w.char_guid] = {133: (469, time.monotonic() + 1.5)}
+        self.assertIsNone(rotation.warrior_opener(play, self.target, 3., opening=True))
+        result = self.preview()
+        self.assertEqual(result["actions"][0]["reason"], "global_cooldown")
+        self.assertTrue(0 < result["actions"][0]["remaining_ms"] <= 1500)
+        self.assertEqual(result["selected_spell_id"], 78)
+        self.assertEqual(play.rotation_step(self.target, 3.), ("cast", 78))
+        w.cast.assert_called_once_with(78, self.target.guid)
+
     def test_warrior_area_priority_and_fallback(self):
         self.play.char_class, self.play.known_spells = 1, {6343, 78}
         self.play.me().fields[cli.UF_UNIT_POWER] = 310

@@ -1543,6 +1543,12 @@ An estimate alone never blocks a manual request. The [starter rotation](gameplay
 can wait or choose a different spell. Explicit timer updates, clears
 and login history take priority.
 
+The `estimated_global_cooldowns` list uses the same spell start events
+as `combat-state`. In a spell query it shows only the matching start
+recovery category. Its `spell_id` identifies the spell that started the
+timer. For example, `cooldowns spell=35395` can show Blessing of Kings
+(20217) in category 133. Item queries exclude these global timers.
+
 With the extracted tables, `cooldowns spell=ID` also checks timers started
 by other spells in the same category. `spell_id` stays set to the requested
 spell. `shared_from_spell_id` identifies the spell that started the timer.
