@@ -9,7 +9,7 @@ auras
 auras @focus helpful mine
 auras @target harmful dispel=magic
 auras @self harmful dispel=poison wait=5
-auras @self spell=1978 wait-gone=10
+auras @self spell=118253 wait-gone=10
 ```
 
 - `helpful` and `harmful` use the realm's positive and negative flags.
@@ -37,9 +37,42 @@ is `data_unavailable`. A wait can also report `timed_out` or `left_view`.
 To drop one of your own benefits, see [combat observations](../combat-state.md)
 and use `aura-cancel SPELL_ID_OR_NAME`.
 
+## Confirm a dispel or spell steal
+
+```text
+dispels
+auras @self harmful dispel=poison
+dispel 4987 @self if-aura=118253
+auras @self spell=118253 wait-gone=3
+```
+
+`dispels` lists learned single-target dispels and spell steals from the base
+effects in `SpellEffect.dbc`. Check the displayed ally or enemy target and
+the dispel categories. Specialization, immunities and scripts can affect
+the result. Area and indirect dispels fall outside this list.
+
+Use `dispel SPELL_ID NAME_OR_GUID [if-aura=ID]` to attempt one cast. With
+`if-aura`, an unobserved effect skips the request. Use the aura ID on the
+target. The realm decides which eligible effect to remove. Each
+`spell_dispel` event includes the caster, target, ability and affected
+aura IDs. `dispel_result` retains the matching logs and cast result.
+
+- `dispelled` or `stolen` confirms a successful log, including the specified
+  aura when you give one. Check `auras` afterwards for remaining stacks.
+- `other_aura` indicates a successful removal of a different effect.
+- `failed`, `missed`, `rejected` and `unconfirmed` distinguish a failure
+  log, a target miss, cast rejection and missing confirmation.
+
 ## Live check
 
 On an isolated 18414 realm, a warrior and paladin both saw Blessing of
 Might (19740) on the warrior. Only the paladin matched `mine`. During
 a duel both players saw Hammer of Justice (853) as harmful magic. The
 warrior's wait for removal ended when the stun expired.
+
+A hunter used Tranquilizing Shot (19801) to remove Blessing of Kings
+(20217). An earlier guard for a missing enrage skipped the cast. The
+hunter's Serpent Sting (1978) applied poison **118253**, which the paladin
+removed with Cleanse (4987). In a second duel, Spellsteal (30449) removed
+Blessing of Might (19740) from the paladin and gave it to the mage for
+about two minutes. The failed-dispel packet is covered by offline tests.

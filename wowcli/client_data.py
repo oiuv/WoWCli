@@ -1090,6 +1090,26 @@ class ClientCatalog:
             return False
 
     @cached_property
+    def direct_dispels(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected build 18414 SpellEffect.dbc")
+        rows = {}
+        for row in effects.records.values():
+            effect = effects.number(row, 2)
+            if effect not in (38, 126) or effects.number(row, 1):
+                continue
+            # Directly selected enemy (6) or ally (21), with no area target.
+            target = effects.number(row, 25)
+            if target not in (6, 21) or effects.number(row, 26):
+                continue
+            category = effects.number(row, 13)
+            if category in (1, 2, 3, 4, 7, 9):
+                spell = effects.number(row, 27)
+                rows.setdefault(spell, set()).add((effect, target, category))
+        return {key: sorted(values) for key, values in rows.items()}
+
+    @cached_property
     def direct_interrupt_spells(self):
         effects, _ = self._table("spell-effects")
         if effects.fields != 30:
