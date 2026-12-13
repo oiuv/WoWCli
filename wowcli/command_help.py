@@ -58,7 +58,7 @@ COMMAND_HELP = {
                   "cast-on SPELL_ID ENTRY [range=R] [min=M] [go=1]", "cast-at SPELL_ID X,Y,Z",
                   "probe-attack ENTRY at=X,Y,Z [seconds=S]", "react SECONDS map=KEY:SPELL,... [until=COND]",
                   "rest [full=F] [max=S]"],
-    "Navigation": ["location", "map-zones [NAME_OR_ID]", "map-point ZONE_ID X,Y [map=ID]",
+    "Navigation": ["location", "environment [limit=N]", "map-zones [NAME_OR_ID]", "map-point ZONE_ID X,Y [map=ID]",
                    "exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]", "area-info AREA_ID",
                    "nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N] [from=player|focus]", "goto-path X,Y,Z [map=ID] [range=R] [preview=1] [timeout=S] [stuck=S] [walk=1|swim=1]",
                    "faction-select horde|alliance", "travel-route MAP_ID [X,Y,Z|checkpoint|window|throne]", "travel-to MAP_ID [X,Y,Z|checkpoint|window|throne] [timeout=SECONDS]", "transports [ENTRY]", "transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board|depart [timeout=SECONDS]", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
@@ -317,6 +317,7 @@ _COMMAND_GUIDES = {
                      "tayak", "shekzeer", "vojak"),
     "travel/movement-forces": ("jump", "step", "movement-force"),
     "travel/death-gate": ("death-gate",),
+    "travel/environment": ("environment",),
     "travel/locations": ("location", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }
 

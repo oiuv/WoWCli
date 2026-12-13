@@ -1648,6 +1648,7 @@ after normal logout.
 
 ## Open-water movement
 
+Check [breath and fatigue](travel/environment.md) with `environment` during a dive.
 Use `swim-to X,Y,Z [timeout=SECONDS]` when the character and destination
 are both submerged. The client checks the direct segment against
 `data/maps/` terrain and water levels and the static models in

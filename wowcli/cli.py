@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
-from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_force, npc_approach
+from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
@@ -334,6 +334,7 @@ OPCODE_NAMES = {
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    environment.START: "SMSG_START_MIRROR_TIMER", environment.STOP: "SMSG_STOP_MIRROR_TIMER",
     location.PHASE_SHIFT: "SMSG_SET_PHASE_SHIFT",
     area_triggers.DENIED: "SMSG_AREA_TRIGGER_DENIED",
     game_error.OPCODE: "SMSG_DISPLAY_GAME_ERROR",
@@ -982,6 +983,7 @@ class WorldClient:
         self.map_id = None
         self.zone_id = None
         self.phase_shift = None
+        self.environment = environment.Environment()
         self.pos = None
         self.orientation = 0.0
         self.in_bg_map = False
@@ -1879,6 +1881,7 @@ class WorldClient:
             self.quest_choice.offer = None
             self.zone_id = None
             self.phase_shift = None
+            self.environment.timers.clear()
             self.map_id = struct.unpack("<I", body[4:8])[0]
             log("SMSG_NEW_WORLD map=%d -> ack worldport" % self.map_id)
             self.send_packet(MSG_MOVE_WORLDPORT_ACK)
@@ -3918,6 +3921,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in exploration.COMMANDS:
         exploration.execute(w, UF_PLAYER_EXPLORED_ZONES, verb, rest)
+        return
+    if verb == "environment":
+        session.emit_data(w, "environment", w.environment.query(rest))
         return
     if verb in location.COMMANDS:
         location.execute(w, verb, rest)
@@ -7395,6 +7401,8 @@ class PlayState:
                 self.entry_error = record
             w.challenge_mode.observe_game_error(code)
             session.emit_data(w, "game_error", record)
+        elif op in (environment.START, environment.STOP):
+            w.environment.receive(w, op, ByteReader(body))
         elif op == location.PHASE_SHIFT:
             location.receive_phase_shift(w, ByteReader(body))
         elif op == area_triggers.DENIED:
