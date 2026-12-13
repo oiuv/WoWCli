@@ -21,11 +21,40 @@ class WildPetsTest(unittest.TestCase):
         self.play = SimpleNamespace(objs={9: self.far, 7: self.near}, is_dead=lambda: False, in_combat=lambda: False,
                                     walk_to=Mock(return_value="ok"))
         catalog = ClientCatalog()
-        table = SimpleNamespace(fields=9, records={378: (378, 61080, 0, 0, 4)}, number=lambda row, i: row[i])
+        table = SimpleNamespace(fields=9, records={378: (378, 61080, 0, 0, 4, 0, 0, 0, 0)}, number=lambda row, i: row[i])
         catalog.tables["pet"] = (table, "test")
         self.world = SimpleNamespace(play=self.play, emit=Mock(), wild_battle=battle.WildBattle(), client_catalog=catalog,
                                      map_id=0, pos=(0, 0, 0), quest_discovery=Mock())
         self.world.quest_discovery.creature.return_value = {"name": "Rabbit"}
+
+    def test_filter_collection_before_limit_and_keep_best_owned_quality(self):
+        self.world.client_catalog.battle_pet_species_by_creature = {61080: (378, 4), 62664: (646, 2)}
+        self.world.client_catalog.battle_pet_species_flags = {378: 0, 646: 0x40}
+        self.near.entry = 62664
+        roster = [{"species": 646, "quality": 3}]
+        with patch.object(wild.journal, "read", return_value=(roster, [])) as read:
+            data = wild.find(self.world, 157, [], {"collection": "missing", "limit": "1"})
+            row, = data["pets"]
+            self.assertEqual((data["matched"], row["guid"]), (1, "9"))
+            self.assertEqual(row["collection"], {"owned": 0, "species_limit": 3, "remaining": 3,
+                                                 "best_quality": None, "best_quality_name": None})
+            read.assert_called_once()
+            full = wild.find(self.world, 157, [], {"collection": "full"})["pets"]
+            self.assertEqual([row["guid"] for row in full], ["7"])
+            self.assertEqual(full[0]["collection"]["remaining"], 0)
+            roster.extend([{"species": 378, "quality": 0}, {"species": 378, "quality": 2}])
+            room, = wild.find(self.world, 157, [], {"collection": "room"})["pets"]
+            self.assertEqual((room["collection"]["owned"], room["collection"]["best_quality_name"]), (2, "uncommon"))
+            self.assertEqual(wild.find(self.world, 157, [], {"collection": "owned"})["matched"], 2)
+        self.play.walk_to.assert_not_called()
+
+    def test_unknown_species_do_not_appear_as_missing(self):
+        self.world.client_catalog._table = Mock(side_effect=FileNotFoundError)
+        with patch.object(wild.journal, "read", return_value=([], [])):
+            self.assertEqual(wild.find(self.world, 157, [], {"collection": "missing"})["matched"], 0)
+            self.assertIsNone(wild.find(self.world, 157, [], {"collection": "all"})["pets"][0]["collection"])
+        with self.assertRaises(ValueError):
+            wild.find(self.world, 157, [], {"collection": "rare"})
 
     def test_filter_before_limit_and_report_battle_level(self):
         self.play.objs[10] = rabbit(10, 1)

@@ -1409,10 +1409,20 @@ class ClientCatalog:
         return result
 
     @cached_property
-    def battle_pet_species_by_creature(self):
+    def _pet_species_table(self):
         table, _ = self._table("pet")
         if table.fields != 9:
             raise ValueError("expected the nine-column BattlePetSpecies.db2 from build 18414")
+        return table
+
+    @cached_property
+    def battle_pet_species_flags(self):
+        table = self._pet_species_table
+        return {species: table.number(row, 6) for species, row in table.records.items()}
+
+    @cached_property
+    def battle_pet_species_by_creature(self):
+        table = self._pet_species_table
         return {table.number(row, 1): (species, table.number(row, 4))
                 for species, row in table.records.items() if table.number(row, 1)}
 
@@ -1462,9 +1472,7 @@ class ClientCatalog:
 
     @cached_property
     def battle_pet_species_families(self):
-        table, _ = self._table("pet")
-        if table.fields != 9:
-            raise ValueError("expected the nine-column BattlePetSpecies.db2 from build 18414")
+        table = self._pet_species_table
         return {species: table.number(row, 4) for species, row in table.records.items()}
 
     @cached_property

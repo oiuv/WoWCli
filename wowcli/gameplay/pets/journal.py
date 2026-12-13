@@ -13,6 +13,26 @@ SMSG_BATTLE_PET_JOURNAL = 0x1542
 COMMANDS = {"pet-journal", "pet-lineup", "pet-equip"}
 
 
+def species_limit(flags):
+    return 1 if flags & 0x40 else 3  # BATTLE_PET_FLAG_UNIQUE
+
+
+def species_summary(catalog, species, pets):
+    """Describe the journal copies of one species, independent of the wild pet's quality."""
+    if species is None:
+        return None
+    try:
+        flags = catalog.battle_pet_species_flags.get(species)
+    except (OSError, ValueError):
+        flags = None
+    owned = [row for row in pets if row["species"] == species]
+    best = max((pet["quality"] for pet in owned), default=None)
+    limit = species_limit(flags) if flags is not None else None
+    return {"owned": len(owned), "species_limit": limit,
+            "remaining": max(0, limit - len(owned)) if limit is not None else None,
+            "best_quality": best, "best_quality_name": quality_name(best) if best is not None else None}
+
+
 def _read_pet_header(reader):
     guid = bytearray(8)
     has_flags = not reader.read_bit()

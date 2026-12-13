@@ -4,6 +4,7 @@ import math
 
 from wowcli.gameplay.pets import battle_request, collection, families, journal
 from wowcli.gameplay.pets.battle import WILD_PET_FLAG
+from wowcli.packet import ByteReader
 
 
 def _wild(obj):
@@ -27,8 +28,10 @@ def _matches(world, entry=None, guid=None, radius=math.inf):
 
 
 def find(world, level_field, args, options):
-    if len(args) > 1 or options.keys() - {"entry", "limit"}:
-        raise ValueError("usage: pet-battle-find [RADIUS] [entry=ID] [limit=N]")
+    selection = options.get("collection")
+    if (len(args) > 1 or options.keys() - {"entry", "limit", "collection"}
+            or selection not in (None, "all", "missing", "owned", "room", "full")):
+        raise ValueError("usage: pet-battle-find [RADIUS] [entry=ID] [collection=all|missing|owned|room|full] [limit=N]")
     radius = float(args[0]) if args else 100.0
     limit = int(options.get("limit", "20"))
     entry = int(options["entry"]) if "entry" in options else None
@@ -37,9 +40,35 @@ def find(world, level_field, args, options):
     if entry is not None and not 0 < entry <= 0xFFFFFFFF:
         raise ValueError("entry must be a positive creature ID")
 
+    pets = journal.read(world, ByteReader)[0] if selection else None
     map_id = world.map_id
     hits = _matches(world, entry, radius=radius)
-    return {"map": map_id, "matched": len(hits), "pets": _describe(world, level_field, hits[:limit])}
+    rows = _describe(world, level_field, hits if selection else hits[:limit])
+    if pets is not None:
+        summaries = {}
+        for row in rows:
+            species = row["species"]
+            if species not in summaries:
+                summaries[species] = journal.species_summary(world.client_catalog, species, pets)
+            row["collection"] = summaries[species]
+        rows = [row for row in rows if _include(selection, row["collection"])]
+    matched = len(rows) if selection else len(hits)
+    return {"map": map_id, "matched": matched, "pets": _names(world, rows[:limit])}
+
+
+def _include(selection, summary):
+    if selection == "all":
+        return True
+    if summary is None:
+        return False
+    if selection == "missing":
+        return summary["owned"] == 0
+    if selection == "owned":
+        return summary["owned"] > 0
+    left = summary["remaining"]
+    if left is None:
+        return False
+    return left == 0 if selection == "full" else left > 0
 
 
 def _describe(world, level_field, hits):
@@ -53,6 +82,10 @@ def _describe(world, level_field, hits):
         rows.append({"guid": str(obj.guid), "entry": obj.entry, "species": species_id, "family": family,
                      "family_name": families.name(family), "level": obj.u32(level_field) or None,
                      "position": position, "distance": round(distance, 2)})
+    return rows
+
+
+def _names(world, rows):
     # Resolve names only after taking the snapshot. Template requests can pump world updates.
     for row in rows:
         row["name"] = (world.quest_discovery.creature(world, row["entry"]) or {}).get("name")
@@ -90,7 +123,8 @@ def preview(world, reader, level_field, args):
     if not hits or hits[0][1] is not target:
         raise ValueError("the selected wild pet is no longer in sight")
     map_id = world.map_id
-    opponent, = _describe(world, level_field, hits)
+    opponent, = _names(world, _describe(world, level_field, hits))
+    opponent["collection"] = journal.species_summary(world.client_catalog, opponent["species"], pets)
     try:
         kinds = world.client_catalog.battle_pet_species_families
     except (OSError, ValueError):

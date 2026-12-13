@@ -6,7 +6,6 @@ from wowcli.session import emit_data
 
 LEARN_ITEM = 0x1540
 COMMANDS = {"pet-learn-items", "pet-learn"}
-UNIQUE_SPECIES = 0x40
 
 
 def _items(world, stack_field):
@@ -30,7 +29,7 @@ def _learn(world, reader, pack, stack_field, level_field, guid):
         raise ValueError("select a carried teaching item from pet-learn-items")
 
     species = item["species"]
-    limit = 1 if item["species_flags"] & UNIQUE_SPECIES else 3
+    limit = journal.species_limit(item["species_flags"])
     owned = sum(pet["species"] == species for pet in before)
     result = {"item": item, "owned_before": owned, "species_limit": limit, "consumed": False}
     if owned >= limit:

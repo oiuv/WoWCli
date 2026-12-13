@@ -9,7 +9,7 @@ verify a new journal entry, see [Catch a rare wild pet](gameplay/pet-capture.md)
 
 | Step | Behavior |
 | --- | --- |
-| `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets nearest first. |
+| `pet-battle-find [RADIUS] [entry=ID] [collection=MODE] [limit=N]` | List visible wild pets nearest first. |
 | `pet-battle-preview [CREATURE_ENTRY\|guid=GUID]` | Compare your equipped pets and selected attacks with a visible opponent. |
 | `pet-battle-start [CREATURE_ENTRY]` or `pet-battle-start guid=GUID` | Approach the nearest match or the selected individual and start a battle. |
 | `pet-battle-log [N]` | Read recent [round effects](#read-the-battle-log) in order. |
@@ -48,6 +48,32 @@ switch to another individual. Compare `pet_battle_target.requested_guid`
 with `wild_guid` from the initial server packet. A match reports `confirmed`.
 A missing or different ID reports `unconfirmed` or `different` respectively.
 The battle can already be active in either case.
+
+## Find species missing from the journal
+
+```text
+pet-battle-find 100 collection=missing limit=5
+pet-battle-find 100 entry=62664 collection=owned
+pet-battle-find 100 collection=room
+```
+
+With `collection=all`, the client requests a fresh journal and adds the
+number owned, best owned quality, species limit and remaining spaces to
+each known species. The other modes filter those results before applying
+`limit`. Use `missing` for species with zero copies, `owned` for species
+you have, and `room` or `full` to check the per-species limit. Unknown
+species are kept only in `all`. Omitting the option skips the journal
+request. `pet-battle-preview` includes the same summary in `wild.collection`.
+
+`best_quality_name` describes the pets already in your journal. The wild
+opponent's quality becomes visible when the battle starts. Species space
+does not guarantee a capture. Check `trap_status` in battle.
+
+In an isolated Elwynn Forest session, five of six visible pets belonged
+to species missing from the journal. At a farm, capturing a third Chicken
+left nine visible Chickens in `full` and eight Rabbits in `room`. Preview
+reported three owned Chickens, no free species slots and a best owned
+quality of `rare`.
 
 ## Compare attacks before moving
 
