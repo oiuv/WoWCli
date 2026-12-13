@@ -1466,8 +1466,10 @@ observer's wait with `left_view`. The traveler saw `unobserved` on arrival.
 The realm can also send a personal `attack_cancelled` event. Check
 `last_cancel_age_ms` in your own `attack-state` for the most recent one
 on this map. It stops an active swing but carries no target, death flag or
-reason. A separate stop with those details remains visible. Other units'
-attacks and your selected target are tracked independently. Check `state`
+reason. A separate stop with those details remains visible. Orders
+received at character selection have no active recipient and are ignored.
+Other units' attacks and your selected target are tracked independently.
+Check `state`
 for the current combat flag.
 
 On a local realm, two duels that ended with a decisive hit each sent

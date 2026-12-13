@@ -57,6 +57,18 @@ class MeleeTests(unittest.TestCase):
         self.assertFalse(w.play.errors)
         w.send_packet.assert_not_called()
 
+    def test_personal_stop_at_character_selection_has_no_recipient(self):
+        w = self.world
+        w.char_guid = None
+        w.auto(melee.CANCEL_COMBAT, b"")
+        self.assertFalse(w.play.errors)
+        self.assertIsNone(w.play.melee.last_cancel)
+        w.emit.assert_not_called()
+        w.char_guid = TWO
+        self.assertNotIn("last_cancel_age_ms", self.read())
+        w.auto(melee.CANCEL_COMBAT, b"")
+        self.assertIn("last_cancel_age_ms", self.read())
+
     def test_empty_personal_cancellation_keeps_incoming_and_other_players(self):
         w = self.world
         for body in (FIRST, BACK, SECOND):

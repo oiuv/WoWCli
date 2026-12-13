@@ -73,9 +73,12 @@ class Melee:
         if opcode == CANCEL_COMBAT:
             # CombatStop and StopAttackFaction send a personal, empty packet.
             # A preceding target-specific stop may already have recorded a death.
-            if reader.remaining() or not world.char_guid:
+            if reader.remaining():
                 raise ValueError("invalid combat cancellation")
             actor = world.char_guid
+            if not actor:
+                # The realm can still send this after logout, at character selection.
+                return
             self.last_cancel = (actor, time.monotonic())
             previous = self.latest.get(actor)
             if previous and previous.active:
