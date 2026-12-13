@@ -70,6 +70,5 @@ def execute(world, reader, pack, stack_field, level_field, verb, args):
         raise ValueError("usage: pet-learn ITEM_GUID")
     if world.play.is_dead():
         raise ValueError("the player must be alive")
-    if world.wild_battle.active:
-        raise ValueError("finish the active pet battle first")
+    journal.require_editable(world)
     emit_data(world, "pet_learn_result", _learn(world, reader, pack, stack_field, level_field, int(args[0], 0)))

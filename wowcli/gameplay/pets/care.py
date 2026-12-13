@@ -181,8 +181,7 @@ def execute(world, reader, encode, player_flags, npc_flags, verb, args):
         return
     if world.play.is_dead():
         raise ValueError("the player must be alive")
-    if world.wild_battle.active:
-        raise ValueError("finish the active pet battle first")
+    journal.require_editable(world)
     if verb == "pet-train":
         emit_data(world, "pet_training", _train(world, reader, encode, player_flags, npc_flags, args))
     else:

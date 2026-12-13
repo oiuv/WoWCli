@@ -10,6 +10,9 @@ from wowcli.session import emit_data
 CMSG_BATTLE_PET_REQUEST_JOURNAL = 0x0A23
 CMSG_BATTLE_PET_SET_BATTLE_SLOT = 0x0163
 SMSG_BATTLE_PET_JOURNAL = 0x1542
+LOCK_ACQUIRED = 0x1A0F
+LOCK_DENIED = 0x0203
+LOCK_STATES = {LOCK_ACQUIRED: "acquired", LOCK_DENIED: "denied"}
 COMMANDS = {"pet-journal", "pet-lineup", "pet-equip"}
 
 
@@ -135,36 +138,63 @@ def read(w, reader):
         raise SystemExit("could not decode pet-journal reply") from None
 
 
+def require_editable(world):
+    if world.wild_battle.active:
+        raise ValueError("finish the active pet battle first")
+    if getattr(world, "battle_pet_journal_lock", None) == "denied":
+        raise ValueError("the realm denied access to edit the battle pet journal")
+
+
+def _equip(world, reader, pack, slot, pet_id):
+    require_editable(world)
+    pets, slots = read(world, reader)
+    by_slot = {row["slot"]: row["pet_id"] for row in slots if row["unlocked"]}
+    if slot not in by_slot:
+        raise ValueError("battle pet slot is not unlocked")
+    pet = next((pet for pet in pets if pet["pet_id"] == pet_id), None)
+    if pet is None:
+        raise ValueError("battle pet is not in the journal")
+    previous = by_slot[slot]
+    source = next((key for key, value in by_slot.items() if value == pet_id), None)
+    result = {"slot": slot, "pet_id": str(pet_id), "previous_pet_id": str(previous), "source_slot": source}
+    if previous == pet_id:
+        return dict(result, status="already_equipped", request_sent=False)
+
+    try:
+        flags = world.client_catalog.battle_pet_species_flags.get(pet["species"], 0)
+    except (OSError, ValueError):
+        flags = 0
+    if flags & 0x80:  # BATTLE_PET_FLAG_COMPANION
+        raise ValueError("this companion cannot take part in pet battles")
+    require_editable(world)  # The journal request can pump a new lock notice.
+    guid = pack(pet_id, (4, 6, 5, 7, 3, 1, 0, 2), (1, 3, 5, 0, 7, 6, 4, 2))
+    world.send_packet(CMSG_BATTLE_PET_SET_BATTLE_SLOT, bytes([slot - 1]) + guid)
+    _, slots = read(world, reader)
+    current = {row["slot"]: row["pet_id"] for row in slots if row["unlocked"]}
+    if current.get(slot) != pet_id or (source is not None and current.get(source) != previous):
+        raise SystemExit("requested battle pet slot was not confirmed by the journal")
+    return dict(result, status="equipped", request_sent=True)
+
+
 def execute(w, reader, pack, verb, rest):
     if verb == "pet-equip":
         if len(rest) != 2:
             raise ValueError("usage: pet-equip SLOT PET_ID")
-        slot, pet_id = int(rest[0]), int(rest[1], 0)
-        pets, slots = read(w, reader)
-        selected = next((item for item in slots if item["slot"] == slot), None)
-        if not selected or not selected["unlocked"]:
-            raise ValueError("battle pet slot is not unlocked")
-        if not any(pet["pet_id"] == pet_id for pet in pets):
-            raise ValueError("battle pet is not in the journal")
-        pet_guid = pack(pet_id, (4, 6, 5, 7, 3, 1, 0, 2), (1, 3, 5, 0, 7, 6, 4, 2))
-        body = bytes([slot - 1]) + pet_guid
-        w.send_packet(CMSG_BATTLE_PET_SET_BATTLE_SLOT, body)
-        _, slots = read(w, reader)
-        if not any(item["slot"] == slot and item["pet_id"] == pet_id for item in slots):
-            raise SystemExit("requested battle pet slot was not confirmed by the journal")
-        emit_data(w, "pet_equipped", {"slot": slot, "pet_id": str(pet_id)})
+        emit_data(w, "pet_equipped", _equip(w, reader, pack, int(rest[0]), int(rest[1], 0)))
     elif rest:
         raise ValueError(f"{verb} does not take arguments")
     elif verb == "pet-lineup":
         pets, slots = read(w, reader)
         emit_data(w, "pet_lineup", {
+            "journal_lock": w.battle_pet_journal_lock,
             "pets": [dict(pet, pet_id=str(pet["pet_id"]), quality_name=quality_name(pet["quality"]))
                      for pet in pets],
             "slots": [dict(slot, pet_id=str(slot["pet_id"])) for slot in slots],
         })
     else:
         pets, slots = read(w, reader)
-        w.emit("battle_pet_journal", status="ok", pets=len(pets), slots=len(slots))
+        w.emit("battle_pet_journal", status="ok", pets=len(pets), slots=len(slots),
+               journal_lock=w.battle_pet_journal_lock)
         for slot in slots:
             w.emit("battle_pet_slot", **slot)
         for pet in pets:

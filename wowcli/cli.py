@@ -1073,6 +1073,7 @@ class WorldClient:
         self.void_storage = void_storage.VoidStorage()
         self.char_class = None
         self.battle_pet_journal_body = None
+        self.battle_pet_journal_lock = "unknown"
         self.companion_names = pet_companion.Names()
         self.pet_changes = pet_changes.Changes()
         self.chat_lines = []
@@ -1687,6 +1688,9 @@ class WorldClient:
                 self.wild_battle.observe_journal(notice)
             except (ValueError, IndexError, struct.error) as exc:
                 log("battle pet change decode failed for 0x%04X: %s" % (op, exc))
+        elif op in battle_pet.LOCK_STATES:
+            self.battle_pet_journal_lock = battle_pet.LOCK_STATES[op]
+            self.emit("pet_journal_lock", status=self.battle_pet_journal_lock)
         elif op == battle_pet.SMSG_BATTLE_PET_JOURNAL:
             self.battle_pet_journal_body = body
         elif op in pet_battle.REPLIES:

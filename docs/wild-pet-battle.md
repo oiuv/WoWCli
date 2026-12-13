@@ -21,7 +21,7 @@ verify a new journal entry, see [Catch a rare wild pet](gameplay/pet-capture.md)
 | `pet-battle-forfeit` | Request an ordinary forfeit, which can carry the server's health penalty. |
 | `pet-journal` | Re-read the collection after a capture or a new login. |
 | `pet-lineup` | Read owned pets and unlocked loadout slots as JSON. |
-| `pet-equip SLOT PET_ID` | Assign an owned pet to an unlocked slot and confirm the change in the journal. Slots are numbered 1 to 3. |
+| `pet-equip SLOT PET_ID` | [Assign or swap an owned pet](battle-pet-journal.md#change-the-battle-lineup) and verify the affected slots. |
 
 ## Choose a wild pet
 

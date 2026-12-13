@@ -10,6 +10,31 @@ python -m wowcli --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --st
 
 Set `MOP_PASSWORD` in the current process as described in the [connection settings](../README.md#pointing-it-at-a-server).
 
+## Change the battle lineup
+
+`pet-lineup` and `pet-journal` report the latest `journal_lock` notice for
+this character. It starts as `unknown`. The realm normally sends `acquired`
+on login. If it sends `denied`, the client blocks journal edits. You can
+still read your pets and slots. Finish an active battle before changing
+the lineup. Use `pet-battle-swap SLOT` to change the front pet in battle.
+
+```text
+pet-lineup
+pet-equip 1 PET_ID
+pet-lineup
+```
+
+Use the journal ID of a battle-capable pet and an unlocked slot, numbered
+1 to 3. If the pet already occupies the requested slot, `pet_equipped`
+returns `already_equipped` and `request_sent=false`. Otherwise, `equipped`
+requires a fresh journal. When `source_slot` is present, its occupant
+must now be `previous_pet_id` from the destination. ID `0` means empty.
+
+In an isolated session, two cats traded slots and switched back. Equipping
+a recently captured Squirrel replaced the second cat. After restoring
+the pair, an attempted edit during a wild battle left both slots intact.
+The realm granted the lock on login. The denial path has offline coverage.
+
 ## Journal changes
 
 Run `pet-changes [limit=N]` to read recent `pet_change` notices on this

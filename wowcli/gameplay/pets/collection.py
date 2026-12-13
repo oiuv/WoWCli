@@ -255,8 +255,8 @@ def execute(world, reader, pack, writer, fields, verb, line):
     if verb == "pet-cages":
         emit_data(world, "pet_cages", {"cages": _cages(world)})
         return
-    if verb != "pet-abilities" and world.wild_battle.active:
-        raise ValueError("finish the active pet battle first")
+    if verb != "pet-abilities":
+        journal.require_editable(world)
 
     if verb == "pet-dismiss":
         result = _set_companion(world, pack, fields, _companion(world, fields), None)
