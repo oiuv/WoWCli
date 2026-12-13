@@ -7,6 +7,7 @@ from wowcli.gameplay import battleground_packets as packets
 from wowcli.session import emit_data
 
 
+RATED_BG = 100
 REPLIES = set(packets.DECODERS) | {packets.LIST}
 COMMANDS = {"bg-list", "bg-info", "bg-queues", "bg-accept", "bg-queue-leave"}
 LEGACY_EVENTS = {"queued": "bg_queued", "confirm": "bg_need_confirmation", "active": "bg_active",
@@ -66,6 +67,17 @@ class Queues:
         status, slot = row["status"], row["slot"]
         if "battleground_id" in row:
             row["name"] = _name(world, row["battleground_id"])
+        if status in ("queued", "confirm", "active"):
+            # Invitations carry the selected map's battleground ID. Preserve
+            # the original queue across updates for the same slot and join.
+            previous = self.entries.get(slot)
+            queue_id = None
+            if status == "queued" or row["battleground_id"] == RATED_BG:
+                queue_id = row["battleground_id"]
+            elif previous and previous[1]["join_time_ms"] == row["join_time_ms"]:
+                queue_id = previous[1]["queue_id"]
+            row["queue_id"] = queue_id
+            row["rated_battleground"] = queue_id == RATED_BG if queue_id is not None else None
         record = time.monotonic(), row
         if status == "failed":
             # Rejections can reference another party member and an arbitrary
@@ -111,6 +123,56 @@ class Queues:
                                 and self.listing["from_pvp_ui"], 4.0):
             return {"status": "unconfirmed", "entry": entry}
         return dict(self.listing, status="received", entry=entry)
+
+    def join_rated(self, world):
+        group = world.party.group
+        result = {"command": "bg-join", "battleground_id": RATED_BG, "request_sent": False}
+        if not group:
+            return dict(result, status="not_grouped")
+        if group["leader_guid"] != str(world.char_guid):
+            return dict(result, status="not_leader")
+        if group["lfg"] or group["group_type"] & 1:
+            return dict(result, status="ineligible_group")
+        # This build exposes only the 10v10 rated queue. The realm checks
+        # exact party size for arenas only, so check the roster here.
+        members = group["members"]
+        if len(members) != 10:
+            return dict(result, status="party_size", members=len(members), required=10)
+        offline = [m["name"] for m in members if not m["online"]]
+        if offline:
+            return dict(result, status="members_offline", offline=offline)
+        if self.entries:
+            return dict(result, status="already_queued", slots=sorted(self.entries))
+
+        previous = self.failure
+        world.send_packet(packets.JOIN_RATED, b"")
+        result["request_sent"] = True
+
+        def outcome():
+            for slot, (_, row) in self.entries.items():
+                if row["rated_battleground"]:
+                    return dict(result, status=row["status"], slot=slot)
+            if self.failure is not previous and self.failure[1]["battleground_id"] == RATED_BG:
+                return dict(result, status="failed", reason=self.failure[1]["reason"],
+                            reason_id=self.failure[1]["reason_id"])
+            return None
+
+        world.play._wait(outcome, 4.0)
+        return outcome() or dict(result, status="unconfirmed")
+
+    def join(self, world, args, default_type):
+        if len(args) > 2 or (len(args) == 2 and args[1].lower() != "group"):
+            raise ValueError("usage: bg-join BATTLEGROUND_ID [group] | bg-join rated")
+        choice = args[0].lower() if args else None
+        bg_type = default_type
+        if choice:
+            bg_type = RATED_BG if choice == "rated" else int(choice)
+        if bg_type == RATED_BG:
+            if choice != "rated" and len(args) != 2:
+                raise ValueError("use bg-join rated or bg-join 100 group for a rated battleground")
+            emit_data(world, "bg_queue_result", self.join_rated(world))
+            return
+        world.queue_bg_group(bg_type, join_as_group=len(args) == 2)
 
     def snapshot(self, world, refresh):
         status = "observed"

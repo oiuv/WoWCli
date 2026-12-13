@@ -58,6 +58,31 @@ requests two fresh reports for the current character. Check the
 Use `currencies 390` for your spendable balance and `pvp-status` for the
 current match and its settlement.
 
+## Queue for a rated battleground
+
+Form a party, convert it with `raid`, then invite the rest of the team.
+Check `group-state` and `bg-queues` before the leader runs the following
+commands.
+
+```text
+bg-join rated
+bg-queues refresh
+```
+
+`bg-join 100 group` requests the same 10v10 queue. The command checks
+for a leader, ten online members, an ordinary group and an empty local
+queue. For example, `party_size` includes the observed count and the
+required count. `request_sent` in `bg_queue_result` tells you whether the
+client sent anything. Wait for `queued` or `confirm`. If the result is
+`unconfirmed`, refresh before retrying.
+
+Use `queue_id` to identify the original queue. The invitation and
+in-progress `battleground_id` may describe the selected map. The realm uses `rated`
+for its arena rating flag, and a separate internal flag for rated
+battlegrounds. Queue 100 can show `rated: false`. Use the client's
+`rated_battleground` field for this check. A `null` value means the original queue
+could not be identified for this slot and join time.
+
 ## Find your slot
 
 ```text
@@ -111,6 +136,16 @@ Leaving a queue reports `left` when its slot clears. If the response is
 `unconfirmed`, refresh the list before trying again.
 
 ## Live checks
+
+In a ten-player raid, leaving queue 100 cleared the queue for all ten
+characters. When two full teams joined, all twenty received and accepted
+Arathi Basin invitations. Each retained `queue_id: 100` and
+`rated_battleground: true` as `battleground_id` changed to 3 on map 529.
+Both teams used normal movement and banner interactions. The final
+score was 1,600 to 10. All 20 records gained one game. Winners earned
+400 conquest each and the losers received 1 each in this match.
+The two players with 180 earlier arena points had 580 total. Everyone
+left the instance and all 20 queue lists were empty.
 
 Four ordinary level 90 characters completed a rated 2v2 in Ruins of
 Lordaeron. Each started with zero games. Both winners reached rating

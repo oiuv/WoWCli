@@ -52,6 +52,68 @@ class BattlegroundQueueTests(unittest.TestCase):
         self.tracker.execute(self.world, "bg-queues", list(args))
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def rated_party(self, count=10):
+        members = [{"name": f"Player{i}", "online": True} for i in range(count)]
+        self.world.party = SimpleNamespace(group={"leader_guid": str(self.world.char_guid), "group_type": 2,
+                                                  "lfg": False, "members": members})
+        return self.world.party.group
+
+    def test_rated_requires_full_online_group_and_explicit_group_action(self):
+        self.world.party = SimpleNamespace(group=None)
+        self.assertEqual(self.tracker.join_rated(self.world)["status"], "not_grouped")
+        group = self.rated_party(9)
+        self.assertEqual(self.tracker.join_rated(self.world)["status"], "party_size")
+        group = self.rated_party()
+        group["members"][2]["online"] = False
+        self.assertEqual(self.tracker.join_rated(self.world)["offline"], ["Player2"])
+        group["leader_guid"] = "2"
+        self.assertEqual(self.tracker.join_rated(self.world)["status"], "not_leader")
+        self.rated_party()
+        for args in (["100"], ["rated", "oops"], ["2", "group", "extra"]):
+            with self.assertRaises(ValueError):
+                self.tracker.join(self.world, args, 9)
+        self.receive(packets.QUEUED, QUEUED)
+        self.assertEqual(self.tracker.join_rated(self.world)["status"], "already_queued")
+        self.world.send_packet.assert_not_called()
+
+    def test_rated_request_and_fresh_queue_response(self):
+        self.rated_party()
+        self.tracker.join(self.world, ["100", "group"], 9)
+        self.world.send_packet.assert_called_once_with(0x0674, b"")
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"])["status"], "unconfirmed")
+        self.world.send_packet.side_effect = lambda *_: self.receive(packets.QUEUED, QUEUED)
+        self.assertEqual(self.tracker.join_rated(self.world)["status"], "unconfirmed")
+        self.tracker.entries.clear()
+        rated = bytearray(QUEUED)
+        rated[13] = 100 ^ 1  # First byte of the packed battleground GUID.
+        self.world.send_packet.side_effect = lambda *_: self.receive(packets.QUEUED, bytes(rated))
+        self.tracker.join(self.world, ["rated"], 9)
+        result = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["slot"], result["request_sent"]), ("queued", 0, True))
+
+    def test_rated_queue_identity_follows_matching_invite_but_not_a_reused_slot(self):
+        rated = bytearray(QUEUED)
+        rated[13] = 100 ^ 1
+        self.receive(packets.QUEUED, bytes(rated))
+        queued, = self.query()["queues"]
+        self.assertFalse(queued["rated"])  # The wire flag is for rated arenas.
+        self.assertTrue(queued["rated_battleground"])
+        join = struct.pack("<I", queued["join_time_ms"])
+        original = struct.pack("<I", packets.decode(packets.INVITED, ByteReader(INVITED))["join_time_ms"])
+        self.receive(packets.INVITED, INVITED.replace(original, join))
+        invite, = self.query()["queues"]
+        self.assertEqual((invite["queue_id"], invite["battleground_id"]), (100, 2))
+        self.assertTrue(invite["rated_battleground"])
+        self.receive(packets.INVITED, INVITED)
+        self.assertIsNone(self.query()["queues"][0]["rated_battleground"])
+
+    def test_unrated_numeric_joins_still_use_regular_request(self):
+        self.world.queue_bg_group = Mock()
+        self.tracker.join(self.world, [], 9)
+        self.world.queue_bg_group.assert_called_once_with(9, join_as_group=False)
+        self.tracker.join(self.world, ["2", "group"], 9)
+        self.world.queue_bg_group.assert_called_with(2, join_as_group=True)
+
     def test_list_shows_localized_metadata_without_queueing(self):
         self.world.play.player_level = lambda: 9
         self.tracker.execute(self.world, "bg-list", ["warSong", "Gulch"])

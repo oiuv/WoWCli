@@ -4968,9 +4968,7 @@ def run_verb(w, args_cli, line, *, strict=False):
     elif verb == "lfg-leave":
         w.lfg_leave(int(rest[0]) if rest else None)
     elif verb == "bg-join":
-        bg_type = int(rest[0]) if rest else SOTA_BG_TYPE
-        group = len(rest) > 1 and rest[1].lower() == "group"
-        w.queue_bg_group(bg_type, join_as_group=group)
+        w.bg_queues.join(w, rest, SOTA_BG_TYPE)
     elif verb == "arena-join":
         # arena-join <slot 0|1|2> [rated] [bmguid]: #570. MoP takes the slot only (every 5.4.8 arena queue is
         # rated, no battlemaster); the extra args are accepted and ignored so one driver line runs on both cores.
