@@ -13,7 +13,10 @@ SMSG_RANDOMIZE_CHAR_NAME = 0x169F
 # Build 18414 NameGen.dbc has rows for neutral Pandaren, not faction variants.
 CREATION_RACES = (*range(1, 12), 22, 24)
 COUNTER_MASK = 0xFFFFFFFFFFFF
-LOGIN_RESTRICTED = 0x00000004 | 0x00004000 | 0x01000000  # Transfer, pending rename, billing lock.
+# Player::BuildEnumData exposes separate character and customization flags.
+ENTRY_FLAGS = {0x00000004: "transfer", 0x00004000: "rename_required", 0x01000000: "locked"}
+CUSTOMIZATION_FLAGS = {0x01: "customization_required", 0x10000: "faction_change_required",
+                       0x100000: "race_change_required"}
 
 
 # SharedDefines.h ResponseCodes (the SMSG_CHAR_CREATE result byte)
@@ -144,13 +147,28 @@ def suggest_name(world, race, gender):
     return {"suggested": 0, "unavailable": 1}.get(status, 2)
 
 
+def entry_restrictions(row):
+    reasons = [reason for mask, reason in ENTRY_FLAGS.items() if row["flags"] & mask]
+    custom = row["customization_flags"]
+    for mask, reason in CUSTOMIZATION_FLAGS.items():
+        if custom & mask:
+            reasons.append(reason)
+            custom &= ~mask
+    if custom:
+        reasons.append("unknown_customization")
+    return reasons
+
+
 def can_enter(row):
-    return not bool(row["flags"] & LOGIN_RESTRICTED or row["customization_flags"])
+    return not entry_restrictions(row)
 
 
 def select(roster, query):
     if query.isdecimal():
-        identifier = int(query)
+        digits = query.lstrip("0") or "0"
+        if len(digits) > 20:
+            return None
+        identifier = int(digits)
         return next((row for row in roster
                      if identifier in (row["guid"], row["guid"] & COUNTER_MASK)), None)
     return next((row for row in roster if row["name"].casefold() == query.casefold()), None)
@@ -158,11 +176,38 @@ def select(roster, query):
 
 def describe(row, active):
     guid = row["guid"]
+    restrictions = entry_restrictions(row)
     return {"guid": str(guid), "counter": guid & COUNTER_MASK, "name": row["name"],
             "level": row["level"], "race": row["race"], "class": row["class"],
             "gender": row.get("gender"), "map": row["map"],
             "zone": row["zone"], "slot": row["slot"], "active": guid == active,
-            "can_enter": can_enter(row)}
+            "can_enter": not restrictions, "entry_restrictions": restrictions}
+
+
+def choose_login(world, roster, query):
+    """Resolve against the current realm roster before sending any player login."""
+    if query in ("auto", "0"):
+        selected = roster[0] if roster else None
+    elif query == "first-ready":
+        selected = next((row for row in roster if can_enter(row)), None)
+    else:
+        selected = select(roster, query)
+    if not roster:
+        status = "empty"
+    elif selected is None:
+        status = "unavailable" if query == "first-ready" else "not_found"
+    else:
+        status = "selected" if can_enter(selected) else "unavailable"
+    result = {"status": status, "query": query, "character": describe(selected, None) if selected else None}
+    emit_data(world, "character_selection", result)
+    if status == "empty":
+        raise ValueError("the roster is empty. Use --cmd create to create a character")
+    if status == "not_found":
+        raise ValueError("character not found on this account. Use --cmd characters to list the roster")
+    if status == "unavailable":
+        reasons = ", ".join(entry_restrictions(selected)) if selected else "no eligible character"
+        raise ValueError(f"character unavailable ({reasons}). Check --cmd characters")
+    return selected
 
 
 def _enter(world, target):

@@ -45,13 +45,41 @@ class LogoutTests(unittest.TestCase):
                 self.assertEqual([call.args for call in world.send_packet.call_args_list],
                                  [(opcode, b""), (cli.CMSG_LOGOUT_REQUEST,)])
 
+    def test_unknown_counter_stops_before_world_entry(self):
+        args = SimpleNamespace(cmd="play", trace=False, host="realm", auth_port=3724,
+                               account="sample", password="", char="91872")
+        world = Mock()
+        world.char_enum.return_value = [{"name": "Aster", "guid": 7, "level": 20}]
+        with patch.object(cli, "auth_login"), patch.object(cli, "_open_world", return_value=world), \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(cli._run_client(args), 1)
+        world.player_login.assert_not_called()
+        world.bind_character.assert_not_called()
+        world.s.close.assert_called_once()
+
+    def test_relog_rechecks_the_fresh_roster_before_reentry(self):
+        world = Mock(char_guid=7, char_name="Aster")
+        world.logout.return_value = True
+        new = Mock()
+        new.char_enum.return_value = []
+        args = SimpleNamespace(host="realm", auth_port=3724, world_port=8085, account="sample",
+                               password="", realm=1, interactive=True)
+        with patch.object(cli, "auth_login"), patch.object(cli, "WorldClient", return_value=new), \
+                patch.object(cli, "log"), self.assertRaisesRegex(ConnectionError, "roster is empty"):
+            cli.relog_client(world, args, wait=0)
+        new.player_login.assert_not_called()
+        new.s.close.assert_called_once()
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["status"], "login_failed")
+
     def _exit(self, confirmed, code=0, map_id=0):
         args = SimpleNamespace(cmd="play", interactive=True, trace=False, host="realm", auth_port=3724,
                                account="sample", password="", char="Aster", invite=None, step=[], script=None,
                                reconnect=0)
         world = Mock(map_id=map_id, pos=(1, 2, 3), logout_refusal=None)
         world.s.fileno.return_value = 5
-        world.char_enum.return_value = [{"name": "Aster", "guid": 7, "level": 20}]
+        world.char_enum.return_value = [{"name": "Aster", "guid": 7, "level": 20, "flags": 0,
+                                         "customization_flags": 0, "race": 1, "class": 2, "map": 0,
+                                         "zone": 12, "slot": 0}]
         world.player_login.return_value = True
         if isinstance(confirmed, Exception):
             world.logout.side_effect = confirmed

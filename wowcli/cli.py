@@ -10452,9 +10452,8 @@ def run_play_verb(w, args_cli, verb, rest):
 def relog_client(w, args_cli, wait=2.0):
     """Log the character out (CMSG_LOGOUT_REQUEST), then authenticate again and log the same character in on a
     new world connection; the WorldClient object `w` is kept so the step runner keeps going."""
-    guid = int(w.char_guid or 0) & 0xFFFFFFFFFFFF
-    keep = {k: getattr(w, k) for k in ("char_name", "char_race", "char_class", "language", "bf_accept")}
-    log("relog: logging out %s" % keep["char_name"])
+    guid = w.char_guid
+    log("relog: logging out %s" % w.char_name)
     result = session.logout_result(w)
     if not result["confirmed"]:
         session.emit_data(w, "relog_result", {"status": "logout_" + result["status"], "logout": result})
@@ -10473,18 +10472,24 @@ def relog_client(w, args_cli, wait=2.0):
     nw.event_log = w.event_log
     nw.instance_journal = w.instance_journal
     nw.plugins = w.plugins
-    nw.handshake(K, realm_id=args_cli.realm)
-    nw.char_enum()
-    if not nw.player_login(guid):
-        log("STUCK verb=relog args=- reason=login-failed pos=- quest=-")
-        raise SystemExit(3)
+    nw.bf_accept = w.bf_accept
+    try:
+        nw.handshake(K, realm_id=args_cli.realm)
+        target = characters.choose_login(nw, nw.char_enum(), str(guid))
+        nw.bind_character(target)
+        if not nw.player_login(target["guid"]):
+            raise ConnectionError("the realm did not confirm character entry")
+    except (OSError, RuntimeError, ValueError, struct.error) as exc:
+        nw.s.close()
+        session.emit_data(w, "relog_result", {"status": "login_failed", "error": str(exc)})
+        if getattr(args_cli, "interactive", False):
+            raise ConnectionError(str(exc)) from exc
+        raise SystemExit(3) from exc
     auto = w.__dict__.get("auto")             # a --log-movement wrapper installed on the old object stays
     w.__dict__.clear()
     w.__dict__.update(nw.__dict__)
     if auto is not None:
         w.auto = auto
-    for k, v in keep.items():
-        setattr(w, k, v)
     w.play.w = w
     w.play.char_class = w.char_class
     log("relog: back in world map=%s pos=(%.1f, %.1f, %.1f)" % (w.map_id, w.pos[0], w.pos[1], w.pos[2]))
@@ -10652,7 +10657,7 @@ def main():
     ap.add_argument("--account", default=_default("MOP_ACCOUNT", "account", None, local))
     ap.add_argument("--password", default=_default("MOP_PASSWORD", "password", None, local))
     ap.add_argument("--char", default=os.environ.get("MOP_CHAR_GUID", "auto"),
-                    help="character name or guid (the DB `characters.guid` counter); 'auto'/'0' picks the first enumerated character")
+                    help="name, GUID or counter. auto/0 picks the first listed character, first-ready skips locked entries")
     ap.add_argument("--realm", type=int, default=1)
     ap.add_argument("--queue", type=int, default=0, help="battleground type id to queue")
     ap.add_argument("--accept", action="store_true", help="accept the popup and enter")
@@ -10783,9 +10788,7 @@ def _reconnect_character(args, previous, guid):
     key = auth_login(args.host, args.auth_port, args.account, args.password)
     world = _open_world(args, key, previous.event_log)
     try:
-        chosen = characters.select(world.char_enum(), str(guid))
-        if not chosen or not characters.can_enter(chosen):
-            raise ValueError("the disconnected character is unavailable on this realm")
+        chosen = characters.choose_login(world, world.char_enum(), str(guid))
         world.bind_character(chosen)
         if not world.player_login(chosen["guid"]):
             raise TimeoutError("the realm did not confirm character entry")
@@ -10838,28 +10841,17 @@ def _run_client(args, event_log=None):
     for c in chars:
         log("char: guid=%d name=%s level=%d" % (c["guid"], c["name"], c["level"]))
 
-    if args.char == "auto" or args.char == "0":
-        if not chars:
-            log("ERROR: --char auto but no characters were enumerated")
-            return 1
-        chosen = chars[0]
-        log("auto-selected first character: guid=%d name=%s level=%d" %
-            (chosen["guid"], chosen["name"], chosen["level"]))
-        char_guid = chosen["guid"]
-    elif args.char.isdecimal():
-        char_guid = int(args.char)
-    else:
-        chosen = next((char for char in chars if char["name"].casefold() == args.char.casefold()), None)
-        if chosen is None:
-            log("ERROR: no character named %s on this account" % args.char)
-            return 1
-        char_guid = chosen["guid"]
-
-    chosen_meta = characters.select(chars, str(char_guid))
-    if chosen_meta:
-        w.bind_character(chosen_meta)
+    try:
+        chosen = characters.choose_login(w, chars, args.char)
+    except ValueError as exc:
+        log("ERROR: %s" % exc)
+        w.s.close()
+        return 1
+    char_guid = chosen["guid"]
+    w.bind_character(chosen)
     if not w.player_login(char_guid):
         log("ERROR: player login did not reach SMSG_LOGIN_VERIFY_WORLD")
+        w.s.close()
         return 1
     _PUMP_CLIENT = w   # #8: SOAP calls pump this session; WOWCLI_LOGOUT=1 logs it out at exit
     print("LOGIN-OK map=%d pos=(%.1f, %.1f, %.1f)" %

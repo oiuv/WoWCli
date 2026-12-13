@@ -47,7 +47,9 @@ success. If the realm declines logout, the interactive command reports
 `logout_refused` and leaves the connection open. Read the nested `logout`
 reason, resolve it and retry. For `logout_unconfirmed`, check the connection
 and character state first. A scripted relog stops with code 3 on either
-logout failure.
+logout failure. After a confirmed logout, `login_failed` reports a failed
+return to the same character. Check [login restrictions](client/characters.md#choose-a-login-character)
+on the latest roster before retrying.
 
 ## Live check
 

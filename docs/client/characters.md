@@ -15,6 +15,30 @@ The `characters` event lists names, levels, gender, race and class IDs, GUIDs an
 `can_enter`. An empty list is valid for a new account. To play an existing
 character, pass its name or GUID as `--char`.
 
+## Choose a login character
+
+```powershell
+python -m wowcli --cmd play --char first-ready --interactive
+```
+
+Use an explicit name, full decimal GUID or numeric `counter` to keep a script
+on a particular character. Names ignore case. All three selectors must match
+the current account roster. Neither a missing entry nor a blocked entry
+will fall back to a different character.
+
+- `auto` (default) and `0` keep the first listed character, even when it is
+  blocked. In that case entry stops.
+- `first-ready` chooses the first entry with `can_enter=true`. Use it only
+  when playing any available character is appropriate.
+- `relog` and [connection recovery](../session-recovery.md) check the selected
+  character's GUID again. They never switch to another character automatically.
+
+The `character_selection` event reports `selected`, `empty`, `not_found`
+or `unavailable`. Only `selected` sends a login request. Wait for `login`
+or `session_ready` before treating entry as confirmed. Check the
+`entry_restrictions` array on each roster row for pending renames,
+customization, faction or race changes, transfers and locks.
+
 ## Preview a name
 
 ```powershell

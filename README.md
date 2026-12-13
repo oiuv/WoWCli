@@ -168,7 +168,7 @@ There is no built-in account or password.
 | `--realm` | | `1` |
 | `--account` | `MOP_ACCOUNT` | none (required) |
 | `--password` | `MOP_PASSWORD` | none (required) |
-| `--char` | `MOP_CHAR_GUID` | `auto` (first character on the account) |
+| `--char` | `MOP_CHAR_GUID` | `auto` (first listed character). [Other selectors](docs/client/characters.md#choose-a-login-character) |
 | `--soap-host` | `MOP_SOAP_HOST` | `127.0.0.1` |
 | `--soap-port` | `MOP_SOAP_PORT` | `7878` |
 | `--soap-user` | `MOP_SOAP_USER` | none (needed only for SOAP verbs) |
@@ -282,7 +282,8 @@ independently, so scripts can request a section in one step.
 ## Interactive gameplay
 
 Start `python -m wowcli --cmd play --interactive` using the normal account settings.
-Use `--char NAME` to select a character by name. Enter one command per line.
+Use `--char NAME` for a specific character. `--char first-ready` skips characters
+that require attention. Enter one command per line.
 Start with `help topics` for a short list of categories or `help` for the full catalog.
 
 | In-session query | Result |

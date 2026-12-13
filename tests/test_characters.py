@@ -56,6 +56,48 @@ class CharacterNameTests(unittest.TestCase):
         world.s.settimeout.assert_called_with(20)
 
 
+class LoginSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.world = SimpleNamespace(emit=Mock())
+        self.first = character(17, "First", flags=0x4000)
+        self.ready = character(27, "Second", flags=0x02002000)
+        self.roster = [self.first, self.ready]
+
+    def result(self):
+        self.assertEqual(self.world.emit.call_args.args, ("character_selection",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_automatic_selection_only_skips_a_restricted_character_when_requested(self):
+        for query in ("auto", "0", "First", "17"):
+            with self.subTest(query=query), self.assertRaisesRegex(ValueError, "rename_required"):
+                characters.choose_login(self.world, self.roster, query)
+            self.assertEqual(self.result()["status"], "unavailable")
+            self.assertEqual(self.result()["character"]["entry_restrictions"], ["rename_required"])
+        self.assertIs(characters.choose_login(self.world, self.roster, "first-ready"), self.ready)
+
+    def test_resolve_name_guid_and_counter_against_the_same_record(self):
+        for query in ("seCOND", str(self.ready["guid"]), "27", "0027"):
+            with self.subTest(query=query):
+                self.assertIs(characters.choose_login(self.world, self.roster, query), self.ready)
+                self.assertEqual(self.result()["character"]["guid"], str(self.ready["guid"]))
+                self.assertEqual(self.result()["character"]["entry_restrictions"], [])
+
+    def test_not_found_empty_and_no_available_character_are_distinct(self):
+        for roster, query, status in ((self.roster, "99", "not_found"), (self.roster, "9" * 5000, "not_found"),
+                                      ([], "auto", "empty"), ([self.first], "first-ready", "unavailable")):
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                characters.choose_login(self.world, roster, query)
+            self.assertEqual(self.result()["status"], status)
+
+    def test_combined_flags_and_unknown_customization_block_entry(self):
+        row = dict(self.first, flags=0x1000004, customization_flags=0x110003)
+        result = characters.describe(row, None)
+        self.assertFalse(result["can_enter"])
+        self.assertEqual(result["entry_restrictions"],
+                         ["transfer", "locked", "customization_required", "faction_change_required",
+                          "race_change_required", "unknown_customization"])
+
+
 class CreationTests(unittest.TestCase):
     def setUp(self):
         self.active = character(1, "First")
