@@ -21,6 +21,15 @@ def exact_guid(args, options):
     return guid
 
 
+def split_guid(args):
+    """Remove an optional spawn selector before parsing positional service arguments."""
+    selected = [arg[5:] for arg in args if arg.startswith("guid=")]
+    if not selected:
+        return args, None
+    guid = exact_guid(args, {"guid": selected[0]})
+    return [arg for arg in args if not arg.startswith("guid=")], guid
+
+
 @contextmanager
 def interaction_budget(world, verb, args, positional, options, *, quest=None):
     """Include walk preparation, searches and interaction replies in one deadline."""

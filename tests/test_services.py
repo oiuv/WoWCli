@@ -1,7 +1,7 @@
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import SPLINEFLAG_FLYING, BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState, packed_guid
 from wowcli.gameplay import offer_query, services
@@ -126,6 +126,51 @@ class NpcServiceTests(unittest.TestCase):
         self.assertEqual((offer["entry"], offer["slot"], offer["price_copper"]), (500, 14, 45))
         self.assertEqual((offer["stock"], offer["extended_cost"], offer["bundle_count"]), (-1, 12, 3))
 
+    def test_selector_reaches_each_service_without_becoming_part_of_the_destination(self):
+        world, npc = Mock(), SimpleNamespace(guid=88, entry=514)
+        world.play.goto_object.return_value = npc
+        service = services.NpcServices()
+        service.open_trainer = Mock(return_value={"spells": []})
+        service.learn = Mock(return_value={})
+        service.bind_home = Mock(return_value={})
+        service.open_taxi = Mock(return_value={"known_nodes": []})
+        service.taxi_route = Mock(return_value={})
+        service.take_taxi = Mock(return_value={})
+        with patch.object(services, "emit_data") as emit:
+            for line in ("trainer-list 514 state=known", "trainer-learn 514 22", "bind-home 514",
+                         "taxi-list 514", "taxi-route 514 Gold Shire", "taxi-take 514 Gold Shire"):
+                with self.subTest(line=line):
+                    verb, *args = line.split()
+                    service.execute(world, packed_guid, 1, verb, args + ["guid=0x58"])
+                    self.assertEqual(world.play.goto_object.call_args.kwargs["target_guid"], 88)
+                    self.assertEqual(emit.call_args.args[2]["requested_guid"], "88")
+            service.taxi_route.assert_called_with(world, {"known_nodes": []}, "Gold Shire", allow_direct=True)
+            self.assertEqual(service.learn.call_args.args[-1], 22)
+
+    def test_duplicate_and_invalid_selectors_do_not_walk_or_interact(self):
+        world = Mock()
+        service = services.NpcServices()
+        for args in (["guid=1", "guid=1"], ["guid=0"], ["guid=-3"], ["guid=" + str(1 << 64)]):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                service.execute(world, packed_guid, 1, "bind-home", ["295", *args])
+        world.play.goto_object.assert_not_called()
+        world.send_packet.assert_not_called()
+
+    def test_flight_map_ignores_an_unrelated_reply(self):
+        service = services.NpcServices()
+        world = Mock()
+
+        def wait(ready, seconds):
+            service.replies[services.TAXI_LIST] = {"guid": "8"}
+            self.assertFalse(ready())
+            service.replies[services.TAXI_LIST] = {"guid": "9"}
+            return ready()
+
+        world.play._wait.side_effect = wait
+        result = service.open_taxi(world, packed_guid, SimpleNamespace(guid=9))
+        self.assertEqual(result["guid"], "9")
+        world.send_packet.assert_called_once()
+
     def test_flight_master_status_observes_a_visible_npc_without_learning(self):
         state = services.NpcServices()
         npc = SimpleNamespace(guid=0x0807060504030201, u32=lambda _: services.FLIGHT_MASTER_FLAG)
@@ -146,11 +191,16 @@ class NpcServiceTests(unittest.TestCase):
         self.assertIsNone(query()["known"])
         world.send_packet.side_effect = lambda *_: reply(3)
         self.assertEqual(query()["learn_command"], "taxi-learn 352")
+        result = state.taxi_status(world, packed_guid, 123, 352, npc.guid)
+        matches = play.nearest.call_args.kwargs["pred"]
+        self.assertTrue(matches(npc))
+        self.assertFalse(matches(SimpleNamespace(guid=8)))
+        self.assertEqual(result["learn_command"], f"taxi-learn 352 guid={npc.guid}")
         world.send_packet.side_effect = lambda *_: reply(1)
         self.assertTrue(query()["known"])
         play.nearest.return_value = None
         self.assertEqual(query()["status"], "not_visible")
-        self.assertEqual(world.send_packet.call_count, 4)
+        self.assertEqual(world.send_packet.call_count, 5)
         with self.assertRaises(ValueError):
             services.decode_taxi_status(ByteReader(bytes(2)))
 

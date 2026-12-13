@@ -37,6 +37,37 @@ Burnside two yards away among seven bankers in Stormwind. Opening the bank
 confirmed the same GUID. The mailbox and stable filters also found NPCs
 73629 and 9987 and matched the windows they opened.
 
+## Choose a specific service NPC
+
+When two NPCs share an entry, pass the `guid` from the same
+`npc-services` row to select one. For example, replace the final
+number with the GUID of the trainer you want.
+
+```text
+npc-services 25 service=trainer
+trainer-list 46741 state=available guid=17379591713089392423
+```
+
+`trainer-list`, `trainer-learn`, `bind-home`, `taxi-status`, `taxi-learn`,
+`taxi-list`, `taxi-route` and `taxi-take` accept `guid=GUID`.
+Leave the option out to use the nearest matching NPC. If you specify
+a GUID and the NPC disappears, repeat the search before trying again.
+`requested_guid` echoes the selection. Check the returned service result
+to see whether the action succeeded. A `learn_command` from a targeted
+`taxi-status` keeps that same GUID.
+
+On the isolated realm, two copies of Muraga (46741) stood 1.8 and 11.3
+yards from the character. The default command chose the nearer one.
+With the second GUID, the character walked to the farther trainer, paid
+9 copper for Herbalism and confirmed the known lesson on that NPC.
+
+In Goldshire, passing an innkeeper's GUID to the flight master commands
+returned `not_visible` without moving or trying an unlock. The warrior
+bound the Hearthstone at that inn, then selected the flight master and
+flew from node 582 to Stormwind (2). At Sentinel Hill, the generated
+command learned the previously unknown node from Thor (523). A fresh
+query for the same GUID confirmed the unlock.
+
 ## Learn a spell from a trainer
 
 Use `trainer-list NPC_ENTRY` to approach a trainer and read the trainer's current spell

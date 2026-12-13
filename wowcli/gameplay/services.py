@@ -5,7 +5,7 @@ import struct
 import time
 
 from wowcli.gameplay import auction, auction_buyer, auction_sales, auction_scan, bank, flight_routes
-from wowcli.gameplay import mail, merchant, npc_directory, offer_query, vendor_refunds
+from wowcli.gameplay import mail, merchant, npc_approach, npc_directory, offer_query, vendor_refunds
 from wowcli.gameplay.npc_directory import FLIGHT_MASTER_FLAG, INNKEEPER_FLAG, TRAINER_FLAG
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -275,10 +275,13 @@ class NpcServices:
         return dict(page, entry=npc.entry, source="requested" if entry is not None else "observed",
                     total=len(page["offers"]), offers=[merchant.describe_offer(world, row) for row in rows], **summary)
 
-    def taxi_status(self, world, encode, npc_flags, entry):
+    def taxi_status(self, world, encode, npc_flags, entry, requested=None):
         # Opening the ordinary taxi menu can learn a node. Query the visible
         # flight master directly, without walking up or opening the menu.
-        npc = world.play.nearest(entry, ("unit",), pred=lambda obj: bool(obj.u32(npc_flags) & FLIGHT_MASTER_FLAG))
+        def matches(obj):
+            return (requested is None or obj.guid == requested) and bool(obj.u32(npc_flags) & FLIGHT_MASTER_FLAG)
+
+        npc = world.play.nearest(entry, ("unit",), pred=matches)
         if not npc:
             return {"status": "not_visible", "entry": entry, "known": None}
         self.replies.pop(TAXI_STATUS, None)
@@ -288,11 +291,12 @@ class NpcServices:
             return {"status": "unconfirmed", "entry": entry, "guid": str(npc.guid), "known": None}
         result = dict(self.replies[TAXI_STATUS], status="received", entry=entry)
         if result["known"] is False:
-            result["learn_command"] = f"taxi-learn {entry}"
+            selector = f" guid={requested}" if requested is not None else ""
+            result["learn_command"] = f"taxi-learn {entry}{selector}"
         return result
 
-    def learn_taxi(self, world, encode, npc_flags, entry):
-        before = self.taxi_status(world, encode, npc_flags, entry)
+    def learn_taxi(self, world, encode, npc_flags, entry, requested=None):
+        before = self.taxi_status(world, encode, npc_flags, entry, requested)
         result = {"entry": entry, "guid": before.get("guid"), "known": before["known"], "request_sent": False}
         if before["known"] is True:
             return dict(result, status="already_known")
@@ -321,15 +325,18 @@ class NpcServices:
         self.replies.pop(TAXI_LIST, None)
         self.replies.pop(NEW_TAXI_PATH, None)
         request = encode(npc.guid, (7, 1, 0, 4, 2, 5, 6, 3), (0, 3, 7, 5, 2, 6, 4, 1))
+
+        def received():
+            return self.replies.get(TAXI_LIST, {}).get("guid") == str(npc.guid)
+
         world.send_packet(TAXI_LIST_REQUEST, request)
-        world.play._wait(lambda: TAXI_LIST in self.replies or NEW_TAXI_PATH in self.replies, 5.0)
-        if NEW_TAXI_PATH in self.replies and TAXI_LIST not in self.replies:
+        world.play._wait(lambda: received() or NEW_TAXI_PATH in self.replies, 5.0)
+        if NEW_TAXI_PATH in self.replies and not received():
             world.send_packet(TAXI_LIST_REQUEST, request)
-            world.play._wait(lambda: TAXI_LIST in self.replies, 5.0)
-        result = self.replies.get(TAXI_LIST)
-        if not result or result["guid"] != str(npc.guid):
+            world.play._wait(received, 5.0)
+        if not received():
             raise ValueError("flight map not received")
-        return dict(result, discovered=NEW_TAXI_PATH in self.replies)
+        return dict(self.replies[TAXI_LIST], discovered=NEW_TAXI_PATH in self.replies)
 
     def taxi_nodes(self, world, known):
         return [{"id": node, **self.client_record(world, "taxi-node", node)} for node in known]
@@ -429,6 +436,9 @@ class NpcServices:
             return {}
 
     def execute(self, world, encode, npc_flags, command, args):
+        requested = None
+        if command not in ("home-location", "npc-services", "vendor-list"):
+            args, requested = npc_approach.split_guid(args)
         if command == "home-location":
             if args:
                 raise ValueError("usage: home-location")
@@ -437,7 +447,7 @@ class NpcServices:
             if len(args) != 1 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
                 raise ValueError(f"usage: {command} NPC_ENTRY")
             action = self.taxi_status if command == "taxi-status" else self.learn_taxi
-            data = action(world, encode, npc_flags, int(args[0]))
+            data = action(world, encode, npc_flags, int(args[0]), requested)
         elif command == "vendor-list":
             data = self.vendor_list(world, encode, npc_flags, args)
         elif command == "npc-services":
@@ -467,7 +477,7 @@ class NpcServices:
                     "taxi-route": FLIGHT_MASTER_FLAG, "taxi-take": FLIGHT_MASTER_FLAG,
                     "bind-home": INNKEEPER_FLAG}[command]
             npc = world.play.goto_object(command, args, entry, ("unit",), 3.5, 90.0, 15.0,
-                                         pred=lambda obj: bool(obj.u32(npc_flags) & flag))
+                                         pred=lambda obj: bool(obj.u32(npc_flags) & flag), target_guid=requested)
             if flag == INNKEEPER_FLAG:
                 data = self.bind_home(world, encode, npc)
             elif flag == TRAINER_FLAG:
@@ -482,8 +492,10 @@ class NpcServices:
             else:
                 data = self.open_taxi(world, encode, npc)
                 if command == "taxi-list":
-                    data["nodes"] = self.taxi_nodes(world, data["known_nodes"])
+                    data = dict(data, nodes=self.taxi_nodes(world, data["known_nodes"]))
                 else:
                     route = self.taxi_route(world, data, requested_node, allow_direct=command == "taxi-take")
                     data = self.take_taxi(world, npc, route) if command == "taxi-take" else route
+        if requested is not None:
+            data = dict(data, requested_guid=str(requested))
         emit_data(world, command.replace("-", "_"), data)

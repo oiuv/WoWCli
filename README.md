@@ -409,6 +409,7 @@ verb in `wowcli/cli.py`.
 | Movement forces | [`movement-force [wait=SECONDS\|wait-gone=SECONDS]`](docs/travel/movement-forces.md) checks sustained pushes or pulls. [Instant knockbacks](docs/travel/movement-forces.md#instant-knockbacks) report their own landing. |
 | Map coordinates | `location`, `map-zones [NAME_OR_ID]`, `map-point ZONE_ID X,Y [map=ID]`. [Find a zone and translate a pin](docs/travel/locations.md) |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `taxi`, `areatrigger ID` |
+| NPC services | `npc-services 100 service=trainer` lists nearby trainers. Use [the same entry and GUID](docs/npc-services.md#choose-a-specific-service-npc) to choose a trainer, innkeeper or flight master. |
 | Trainers | `trainer-list NPC_ENTRY state=available affordable=1`, `trainer-learn NPC_ENTRY SPELL_ID`. [Find a lesson](docs/npc-services.md#find-a-lesson) |
 | Flight masters | `taxi-status NPC_ENTRY`, `taxi-learn NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
 | Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/travel/mounts.md#mounts-and-riding) |
