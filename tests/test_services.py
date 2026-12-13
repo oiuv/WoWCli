@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli.cli import SPLINEFLAG_FLYING, BitWriter, ByteReader, CMSG_MOVE_SPLINE_DONE, PlayState, packed_guid
-from wowcli.gameplay import services
+from wowcli.gameplay import offer_query, services
 
 
 class NpcServiceTests(unittest.TestCase):
@@ -21,6 +21,40 @@ class NpcServiceTests(unittest.TestCase):
             "spell_id": 7, "cost_copper": 123, "required_level": 10, "required_spells": [8],
             "required_skill": 33, "required_rank": 75, "state": 1,
         })
+
+    def test_trainer_filters_keep_eligibility_separate_from_price(self):
+        rows = [{"state": flag, "cost_copper": cost, "spell_id": i}
+                for i, (flag, cost) in enumerate([(0, 0), (1, 10), (1, 25), (2, 5), (1, 5)], 1)]
+        menu = {"spells": rows, "entry": 514, "guid": "44"}
+        names = {1: "Known", 2: "First Aid", 4: "Artisan First Aid", 5: "Mining"}
+        label = Mock(side_effect=lambda r: names.get(r["spell_id"]))
+
+        def search(query, money=10):
+            return offer_query.trainer_list(menu, offer_query.trainer_options(query.split()), money, label)
+
+        result = search("state=available affordable=1 limit=1")
+        self.assertEqual([result[k] for k in ("total", "matched", "next_page", "balance_copper")], [5, 2, 2, 10])
+        self.assertEqual(result["spells"][0], dict(rows[1], name="First Aid", availability="available", affordable=True))
+        label.assert_called_once()
+        self.assertEqual(search("state=available affordable=1 limit=1 page=2")["spells"][0]["spell_id"], 5)
+        self.assertEqual(search("state=available affordable=0")["spells"][0]["spell_id"], 3)
+        self.assertEqual(search("state=unavailable name=FIRST Aid")["spells"][0]["spell_id"], 4)
+        self.assertEqual(search("state=known spell=2")["matched"], 0)
+        self.assertEqual(search("name=aid")["unnamed"], 1)
+        self.assertEqual(search("affordable=0", None)["matched"], 0)
+        self.assertIsNone(search("spell=4", None)["spells"][0]["affordable"])
+        self.assertNotIn("name", rows[1])
+        self.assertEqual(len(menu["spells"]), 5)
+
+    def test_trainer_validation_precedes_movement(self):
+        service = services.NpcServices()
+        world = Mock()
+        for query in ("", "0", "4294967296", "514 spell=0", "514 state=red", "514 affordable=2",
+                      "514 affordable=0 affordable=1", "514 item=1", "514 limit=-1"):
+            with self.subTest(query=query), self.assertRaises(ValueError):
+                service.execute(world, packed_guid, 1, "trainer-list", query.split())
+        world.play.goto_object.assert_not_called()
+        world.send_packet.assert_not_called()
 
     def test_trainer_purchase_confirms_offers_that_grant_a_different_spell(self):
         state = services.NpcServices()

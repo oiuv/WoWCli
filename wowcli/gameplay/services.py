@@ -443,7 +443,11 @@ class NpcServices:
         elif command == "npc-services":
             data = npc_directory.nearby(world, npc_flags, args)
         else:
-            if command in {"taxi-route", "taxi-take"}:
+            if command == "trainer-list":
+                if not args:
+                    raise ValueError(offer_query.TRAINER_USAGE)
+                options = offer_query.trainer_options(args[1:])
+            elif command in {"taxi-route", "taxi-take"}:
                 if len(args) < 2:
                     raise ValueError(f"usage: {command} NPC_ENTRY NODE_ID_OR_NAME")
                 requested_node = " ".join(args[1:])
@@ -456,7 +460,7 @@ class NpcServices:
                 raise ValueError(f"{command} requires an NPC entry{suffix}")
             entry = int(args[0])
             target = int(args[1]) if command == "trainer-learn" else None
-            if entry <= 0 or (target is not None and not 0 < target <= 0xFFFFFFFF):
+            if not 0 < entry <= 0xFFFFFFFF or (target is not None and not 0 < target <= 0xFFFFFFFF):
                 raise ValueError("NPC entry and target ID must be positive IDs")
             flag = {"trainer-list": TRAINER_FLAG, "trainer-learn": TRAINER_FLAG,
                     "taxi-list": FLIGHT_MASTER_FLAG,
@@ -471,9 +475,10 @@ class NpcServices:
                 if command == "trainer-learn":
                     data = self.learn(world, encode, npc, data, target)
                 else:
-                    for spell in data["spells"]:
-                        record = self.client_record(world, "spell", spell["spell_id"])
-                        spell["name"] = record.get("name")
+                    def spell_name(row):
+                        return self.client_record(world, "spell", row["spell_id"]).get("name")
+
+                    data = offer_query.trainer_list(data, options, world.play.money_copper(), spell_name)
             else:
                 data = self.open_taxi(world, encode, npc)
                 if command == "taxi-list":

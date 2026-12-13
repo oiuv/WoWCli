@@ -49,6 +49,36 @@ that grant a different spell ID, `observed_new_spells` shows the spellbook
 additions seen during the purchase. `rejected` includes the server's numeric
 reason. If the result is `unconfirmed`, check `trainer-list` before trying again.
 
+### Find a lesson
+
+```text
+npc-services 100 service=trainer
+trainer-list 514 state=available affordable=1
+trainer-list 514 state=unavailable limit=5 page=2
+trainer-list 2329 name=First Aid
+trainer-list 2329 spell=3279
+```
+
+`state` filters the trainer's own labels. Choose `known`, `available`
+or `unavailable`. An available lesson can cost more than you carry.
+`affordable=1` keeps prices at or below your observed copper balance
+and `affordable=0` shows the ones above it. If the balance is unknown,
+`affordable` is null and neither filter matches. An available, affordable
+offer can still be refused by the realm, for example at the limit on
+primary professions. Check the result of `trainer-learn` before continuing.
+
+Match the numeric offer with `spell=ID` or search by part of its name
+with `name=TEXT`. As with [shops](gameplay/merchants.md#find-an-offer),
+`total` and `matched` count all offers and matching offers before paging.
+Use `limit=N` to shorten the list and repeat the filters with the returned
+`next_page` as `page=N`. Each query refreshes the trainer's list.
+
+On the isolated realm, Smith Argus offered 250 lessons. One was available,
+but its 9 copper price exceeded the warrior's balance of 7. At Michelle
+Belle, the same warrior with exactly 95 copper learned offer 3279.
+The spellbook gained 3273 and 3275. The next query showed 3279 as
+known and the balance as zero.
+
 ## Flight masters
 
 | Command | Effect |
