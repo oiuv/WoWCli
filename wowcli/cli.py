@@ -1884,9 +1884,12 @@ class WorldClient:
                 self.void_storage.receive(ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
                 log("SMSG_VOID_STORAGE_CONTENTS decode failed: %s" % exc)
-        elif op in (void_storage_packets.TRANSFER_RESULT, void_storage_packets.SWAP_RESULT):
+        elif op in (void_storage_packets.TRANSFER_CHANGES, void_storage_packets.TRANSFER_RESULT,
+                    void_storage_packets.SWAP_RESULT):
             try:
-                if op == void_storage_packets.TRANSFER_RESULT:
+                if op == void_storage_packets.TRANSFER_CHANGES:
+                    self.void_storage.receive_changes(self, ByteReader(body))
+                elif op == void_storage_packets.TRANSFER_RESULT:
                     self.void_storage.receive_transfer(ByteReader(body))
                 else:
                     self.void_storage.receive_swap(ByteReader(body))

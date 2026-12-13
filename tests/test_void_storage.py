@@ -17,6 +17,43 @@ class VoidStorageTests(unittest.TestCase):
         self.assertEqual(packets.encode_transfer(BitWriter, NPC, [ITEM], [STORED]),
                          bytes.fromhex("c00000624000005132 b341a0 bd0b f044220031"))
 
+    def test_transfer_changes_with_creator_and_both_directions(self):
+        raw = bytes.fromhex("1ff1ffff 07000000 27 5c040000 2625 34120000 2207 fcffffff "
+                            "05292423000406 03000000 03022009 1915131714101612")
+        changes = packets.decode_transfer_changes(ByteReader(raw))
+        self.assertEqual(changes, {
+            "deposited": [{"guid": str(0x0807060504030201), "slot": 7, "entry": 1116,
+                           "creator_guid": str(0x2827262524232221), "suffix_factor": 0x1234,
+                           "random_property_id": -4, "upgrade_id": 3}],
+            "withdrawn_guids": [str(0x1817161514131211)],
+        })
+        self.assertEqual(packets.decode_transfer_changes(ByteReader(b"\0")), {"deposited": [], "withdrawn_guids": []})
+        for bad in (b"\xa0", b"\x0a", raw + b"\0"):
+            with self.assertRaises(ValueError):
+                packets.decode_transfer_changes(ByteReader(bad))
+
+    def test_transfer_links_follow_receipt_order_for_duplicate_entries(self):
+        sources = [{"entry": 1116, "guid": key} for key in ("55", "33")]
+        stored = [{"entry": 1116, "guid": key} for key in ("4", "5")]
+        changes = {"deposited": stored[::-1], "withdrawn_guids": []}
+        self.assertTrue(void_storage.changes_match(changes, stored, []))
+        self.assertFalse(void_storage.changes_match(changes, stored[:1], []))
+        self.assertIsNone(void_storage.changes_match(None, stored, []))
+        added = [dict(row) for row in stored]
+        void_storage.link_items(changes, sources, added, [], [], [])
+        self.assertEqual([row["source_guid"] for row in added], ["33", "55"])
+        changes = {"deposited": [], "withdrawn_guids": ["5", "4"]}
+        self.assertTrue(void_storage.changes_match(changes, [], stored))
+        self.assertFalse(void_storage.changes_match(changes, [], [stored[0], dict(stored[1], guid="7")]))
+        receipts = [{"entry": 1116, "bag": 255, "slot": slot, "count": 1} for slot in (25, 23)]
+        items = [(255, 23, 90, 1116, 1), (255, 25, 95, 1116, 1)]
+        for incomplete in (receipts[:1], receipts[:1] * 2, [receipts[0], dict(receipts[1], entry=1182)]):
+            void_storage.link_items(changes, [], [], stored, incomplete, items)
+            self.assertFalse(any("returned_item" in row for row in stored))
+        void_storage.link_items(changes, [], [], stored, receipts, items)
+        self.assertEqual(stored[0]["returned_item"], {"guid": "90", "bag": 255, "slot": 23})
+        self.assertEqual(stored[1]["returned_item"], {"guid": "95", "bag": 255, "slot": 25})
+
     def test_swap_request_and_empty_destination_reply(self):
         self.assertEqual(packets.encode_swap(BitWriter, NPC, STORED, 7),
                          bytes.fromhex("07000000 87c1 4400f0220b31bd"))

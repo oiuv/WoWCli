@@ -103,16 +103,56 @@ def lost_enhancements(item, enchantments, dynamic_flags):
     return losses
 
 
+def changes_match(changes, added, removed):
+    if changes is None:
+        return None
+    deposits = changes["deposited"]
+    withdrawals = changes["withdrawn_guids"]
+    return (len(deposits) == len(added) and len(withdrawals) == len(removed)
+            and {row["guid"]: row for row in deposits} == {row["guid"]: row for row in added}
+            and set(withdrawals) == {row["guid"] for row in removed})
+
+
+def link_items(changes, sources, deposits, withdrawals, pushes, bags):
+    """The server processes valid requests and sends item receipts in the original request order."""
+    stored = changes["deposited"]
+    if [row["entry"] for row in stored] == [row["entry"] for row in sources]:
+        by_id = {row["guid"]: row for row in deposits}
+        for old, new in zip(sources, stored):
+            by_id[new["guid"]]["source_guid"] = old["guid"]
+
+    ids = changes["withdrawn_guids"]
+    if not ids or len(pushes) != len(ids):
+        return
+    items = {row["guid"]: row for row in withdrawals}
+    carried = {(bag, slot): (guid, entry) for bag, slot, guid, entry, _ in bags}
+    links = {}
+    for stored_id, receipt in zip(ids, pushes):
+        bag, slot = receipt["bag"], receipt["slot"]
+        guid, entry = carried.get((bag, slot), (None, None))
+        if not guid or receipt["count"] != 1 or entry != receipt["entry"] or entry != items[stored_id]["entry"]:
+            return
+        links[stored_id] = {"guid": str(guid), "bag": bag, "slot": slot}
+    if len({row["guid"] for row in links.values()}) == len(ids):
+        for stored_id, link in links.items():
+            items[stored_id]["returned_item"] = link
+
+
 class VoidStorage:
     def __init__(self):
         self.items = None
         self.received = 0
+        self.transfer_changes = None
         self.transfer_result = None
         self.swap_result = None
 
     def receive(self, reader):
         self.items = decode_contents(reader)
         self.received += 1
+
+    def receive_changes(self, world, reader):
+        self.transfer_changes = packets.decode_transfer_changes(reader)
+        emit_data(world, "void_storage_changes", self.transfer_changes)
 
     def receive_transfer(self, reader):
         if reader.remaining() != 4:
@@ -195,6 +235,9 @@ class VoidStorage:
         withdraw_guids = {row["guid"] for row in withdrawals}
         requested = {"requested_deposits": deposits, "requested_withdrawals": withdrawals}
         self.transfer_result = None
+        self.transfer_changes = None
+        previous = tuple(world.loot_state.master.pushes) if withdrawals else ()
+        old_items = {guid for _, _, guid, _, _ in world.play.inventory()} if withdrawals else set()
         body = packets.encode_transfer(writer, npc.guid, [int(row["guid"]) for row in deposits],
                                        [int(row["guid"]) for row in withdrawals])
         world.send_packet(packets.TRANSFER, body)
@@ -205,6 +248,7 @@ class VoidStorage:
             return dict(requested, status="unconfirmed", result_code=self.transfer_result)
         added = [row for guid, row in after.items() if guid not in before]
         removed = [row for guid, row in before.items() if guid not in after]
+        verified = changes_match(self.transfer_changes, added, removed)
 
         def confirmed():
             balance = world.play.money_copper()
@@ -218,16 +262,23 @@ class VoidStorage:
                     and balance is not None and money - balance == cost)
 
         world.play._wait(confirmed, 3.0 if self.transfer_result == 0 else 0.0)
-        if confirmed():
+        if confirmed() and verified is not False:
             status = "transferred"
         elif added or removed:
             status = "partial" if self.transfer_result not in (0, None) else "unconfirmed"
         else:
             status = "rejected" if self.transfer_result not in (0, None) else "unconfirmed"
         balance = world.play.money_copper()
+        deposited = [describe(world, row) for row in added]
+        withdrawn = [describe(world, row) for row in removed]
+        if verified and status == "transferred":
+            pushes = [row for row in world.loot_state.master.pushes
+                      if row["recipient_guid"] == str(world.char_guid) and not any(row is old for old in previous)]
+            new_items = [item for item in world.play.inventory() if item[2] not in old_items]
+            link_items(self.transfer_changes, deposits, deposited, withdrawn, pushes, new_items)
         return dict(requested, status=status, result_code=self.transfer_result,
-                    reason=TRANSFER_ERRORS.get(self.transfer_result),
-                    deposited=[describe(world, row) for row in added], withdrawn=[describe(world, row) for row in removed],
+                    reason=TRANSFER_ERRORS.get(self.transfer_result), changes_verified=verified,
+                    deposited=deposited, withdrawn=withdrawn,
                     observed_cost_copper=money - balance if balance is not None else None)
 
     def move(self, world, writer, encode_guid, npc, player_flags, contents, source, destination):

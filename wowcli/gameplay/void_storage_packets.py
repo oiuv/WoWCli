@@ -9,6 +9,7 @@ UNLOCK = 0x0444
 TRANSFER = 0x1440
 SWAP = 0x0655
 TRANSFER_RESULT = 0x1C9E
+TRANSFER_CHANGES = 0x14BA
 SWAP_RESULT = 0x1EBF
 MAX_TRANSFER = 9
 _SWAP_MASKS = (
@@ -58,6 +59,52 @@ def encode_swap(writer_type, npc_guid, item_id, destination):
         writer.bit(guids[guid][index])
     return (struct.pack("<I", destination) + writer.flush()
             + bytes(guids[guid][index] ^ 1 for guid, index in _SWAP_BYTES if guids[guid][index]))
+
+
+# Interleaved void item ID and creator GUID in SMSG_VOID_STORAGE_TRANSFER_CHANGES.
+_DEPOSIT_MASKS = (
+    (0, 0), (1, 6), (1, 4), (0, 3), (1, 3), (0, 5), (0, 7), (1, 0),
+    (1, 5), (1, 7), (0, 6), (0, 4), (1, 1), (0, 1), (1, 2), (0, 2),
+)
+
+
+def decode_transfer_changes(reader):
+    removed = [PacketGuid() for _ in range(reader.read_bits(4))]
+    if len(removed) > MAX_TRANSFER:
+        raise ValueError("too many void storage withdrawals")
+    for item in removed:
+        item.masks(reader, (1, 6, 7, 3, 2, 0, 4, 5))
+    added = [(PacketGuid(), PacketGuid()) for _ in range(reader.read_bits(4))]
+    if len(added) > MAX_TRANSFER:
+        raise ValueError("too many void storage deposits")
+    for pair in added:
+        for which, index in _DEPOSIT_MASKS:
+            pair[which].masks(reader, (index,))
+    deposits = []
+    for item, creator in added:
+        slot = reader.read_u32()
+        creator.seqs(reader, (5,))
+        entry = reader.read_u32()
+        creator.seqs(reader, (6, 3))
+        suffix = reader.read_u32()
+        creator.seqs(reader, (2,))
+        item.seqs(reader, (5,))
+        random_property = reader.read_i32()
+        item.seqs(reader, (3,))
+        creator.seqs(reader, (7, 4, 1))
+        item.seqs(reader, (0, 4, 6))
+        upgrade = reader.read_u32()
+        item.seqs(reader, (1, 2))
+        creator.seqs(reader, (0,))
+        item.seqs(reader, (7,))
+        deposits.append({"guid": str(item.value()), "entry": entry, "slot": slot, "upgrade_id": upgrade,
+                         "creator_guid": str(creator.value()), "random_property_id": random_property,
+                         "suffix_factor": suffix})
+    for item in removed:
+        item.seqs(reader, (7, 3, 1, 5, 4, 0, 6, 2))
+    if reader.remaining():
+        raise ValueError("unexpected void storage transfer data")
+    return {"deposited": deposits, "withdrawn_guids": [str(item.value()) for item in removed]}
 
 
 def decode_swap_result(reader):
