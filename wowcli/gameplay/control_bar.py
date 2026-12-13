@@ -2,11 +2,25 @@
 
 from typing import NamedTuple
 
+from wowcli.gameplay.spell_costs import POWER_NAMES
 from wowcli.packet import PacketGuid
 
 
 SLOT_COUNT = 10
 REQUEST_PET_INFO = 0x135B
+
+
+def unit_vitals(unit, unit_start):
+    """Read the displayed resource and raw unit slots without inferring missing updates."""
+    if unit is None or unit.kind not in ("unit", "player"):
+        return None
+    power = unit.fields.get(unit_start + 0x017)
+    return {
+        "health": unit.fields.get(unit_start + 0x019), "max_health": unit.fields.get(unit_start + 0x01F),
+        "display_power_type": power, "display_resource": POWER_NAMES.get(power),
+        "power_slots": [unit.fields.get(unit_start + 0x01A + i) for i in range(5)],
+        "max_power_slots": [unit.fields.get(unit_start + 0x020 + i) for i in range(5)],
+    }
 
 
 def _actions(reader, count):

@@ -147,14 +147,16 @@ class PetActionTests(unittest.TestCase):
         self.world.hunter_pets = hunter.HunterPets()
         self.bar = self.bar._replace(reaction=3, command=0)
         self.play.me = lambda: SimpleNamespace(u64=lambda _: 21)
-        self.play.objs = {21: SimpleNamespace(entry=42719, u32=lambda _: 0, health=40, max_health=50,
-                                              alive=lambda: True)}
+        self.world.pos = (1, 1, 1)
+        self.play.objs = {21: SimpleNamespace(entry=42719, kind="unit", u32=lambda _: 0, health=40, max_health=50,
+                                              u64=lambda _: 0, fields={}, position=lambda: (1, 5, 4), alive=lambda: True)}
         self.assertIsNone(self.command("combat-pet")["control"])
         with self.assertRaises(ValueError):
             self.command("combat-pet stale")
         self.world.send_packet.assert_not_called()
         row = self.command("combat-pet refresh")
         self.assertEqual((row["status"], row["refresh_status"]), ("active", "ok"))
+        self.assertEqual((row["position"], row["distance"], row["target_guid"]), ([1, 5, 4], 5, None))
         self.assertEqual(row["control"], {"reaction": "assist", "reaction_id": 3,
                                           "command": "stay", "command_id": 0})
         cached = self.command("combat-pet")

@@ -6,7 +6,6 @@ import time
 
 from wowcli.gameplay import control_bar
 from wowcli.gameplay.control_bar import SLOT_COUNT, ControlBar, decode_control_bar
-from wowcli.gameplay.spell_costs import POWER_NAMES
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -75,16 +74,7 @@ def state(world, unit_start):
     view = snapshot(world)
     play = world.play
     unit = play.objs.get(play.vehicle_guid) if play.vehicle and play.vehicle_guid else None
-    view["vitals"] = None
-    if unit is None or unit.kind not in ("unit", "player"):
-        return view
-    power = unit.fields.get(unit_start + 0x017)
-    view["vitals"] = {
-        "health": unit.fields.get(unit_start + 0x019), "max_health": unit.fields.get(unit_start + 0x01F),
-        "display_power_type": power, "display_resource": POWER_NAMES.get(power),
-        "power_slots": [unit.fields.get(unit_start + 0x01A + i) for i in range(5)],
-        "max_power_slots": [unit.fields.get(unit_start + 0x020 + i) for i in range(5)],
-    }
+    view["vitals"] = control_bar.unit_vitals(unit, unit_start)
     return view
 
 

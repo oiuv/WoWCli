@@ -4662,7 +4662,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         elif verb in hunter_care.COMMANDS:
             w.hunter_care.execute(w, packed_guid, BitWriter, fields, UF_UNIT_BYTES_2, verb, line)
         else:
-            w.hunter_pets.execute(w, packed_guid, fields, verb, rest)
+            w.hunter_pets.execute(w, packed_guid, fields, verb, rest, UF_OBJECT_END, UF_UNIT_TARGET)
         return
 
     if verb in pet_care.COMMANDS:

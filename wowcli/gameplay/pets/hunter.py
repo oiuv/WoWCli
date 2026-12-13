@@ -1,7 +1,9 @@
 """Hunter pet ownership, summoning and stable interaction for build 18414."""
 
+import math
 import struct
 
+from wowcli.gameplay import control_bar
 from wowcli.gameplay.pets import actions
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -316,7 +318,7 @@ class HunterPets:
         return dict(result, status="dismissed" if result["status"] == "confirmed" else result["status"],
                     pet=self.active(world, fields))
 
-    def execute(self, world, pack, fields, verb, args):
+    def execute(self, world, pack, fields, verb, args, unit_start, target_field):
         if verb == "combat-pet":
             if args and args != ["refresh"]:
                 raise ValueError("usage: combat-pet [refresh]")
@@ -325,6 +327,13 @@ class HunterPets:
                 result = dict(pet, refresh_status=status, control=actions.control_state(bar))
             else:
                 result = dict(self.active(world, fields), refresh_status="not_requested")
+            # Refresh can pump a dismissal or replacement. Inspect only the returned summon.
+            unit = world.play.objs.get(int(result["guid"])) if result["status"] == "active" else None
+            result["vitals"] = control_bar.unit_vitals(unit, unit_start)
+            position = unit.position() if unit else None
+            target = unit.u64(target_field) if unit else 0
+            result.update(target_guid=str(target) if target else None, position=position,
+                          distance=round(math.dist(position, world.pos), 3) if position and world.pos else None)
             emit_data(world, "combat_pet", result)
             return
         if verb == "hunter-spec":

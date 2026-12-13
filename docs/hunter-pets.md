@@ -123,6 +123,25 @@ with 15.28 yards still to travel. The observer later saw the boar within
 0.64 yards of that point. `pet-move @self` returned it to the hunter
 and `pet-follow` restored the follow order.
 
+## Check pet position and resources
+
+Use `combat-pet` to read the pet's `position`, three-dimensional `distance`
+from the player in yards and `target_guid`. A moving pet's position can
+come from the current movement spline. The target belongs to the pet and
+can differ from your selected target. Use `target-state @pet` for details.
+
+`vitals` contains health, the displayed resource type and the five current
+and maximum power slots reported for that unit. For a hunter pet, check
+`display_resource=focus` and read `power_slots[0]` and `max_power_slots[0]`.
+An unobserved field is null. A refresh requests the pet bar. Resource
+values come from unit updates and can change between commands.
+
+On an isolated realm, a boar attacked the focused training dummy 12.5 yards
+from the hunter. Focus fell from 100 to 54 after Bite, then rose to 77
+and 100 after the stop and follow orders. The target cleared and the boar
+returned within 2.62 yards. A different character driving a Demolisher
+had no combat pet. The vehicle's 32,400 health appeared in `vehicle-state`.
+
 ## Read pet orders
 
 `combat-pet` reads the last observed action bar. After a change, use
