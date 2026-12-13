@@ -57,7 +57,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_force, npc_approach
-from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
+from wowcli.gameplay import auras, auto_repeat, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -334,6 +334,8 @@ OPCODE_NAMES = {
     0x1969: "SMSG_PONG", 0x061B: "SMSG_TRANSFER_PENDING", 0x1C3B: "SMSG_NEW_WORLD",
     scenes.PLAY: "SMSG_PLAY_SCENE", scenes.CANCEL: "SMSG_CANCEL_SCENE",
     transfer_abort.OPCODE: "SMSG_TRANSFER_ABORTED",
+    control.AURA: "SMSG_LOSS_OF_CONTROL_AURA_UPDATE",
+    control.ADD: "SMSG_ADD_LOSS_OF_CONTROL", control.REMOVE: "SMSG_REMOVE_LOSS_OF_CONTROL",
     combat_log.DAMAGE_SHIELD: "SMSG_SPELL_DAMAGE_SHIELD",
     combat_log.IMMUNITY: "SMSG_SPELL_OR_DAMAGE_IMMUNE", combat_log.SPELL_MISS: "SMSG_SPELLLOGMISS",
     calendar_packets.LOCKOUT_ADDED: "SMSG_CALENDAR_RAID_LOCKOUT_ADDED",
@@ -4378,6 +4380,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in ("dispel", "dispels"):
         w.dispels.execute(w, verb, rest)
         return
+    if verb == "control-state":
+        w.play.control.execute(w, rest)
+        return
     if verb == "auras":
         auras.execute(w, rest)
         return
@@ -6840,6 +6845,7 @@ class PlayState:
         self.quest_invalid = None
         self.qg_status = {}             # guid -> SMSG_QUESTGIVER_STATUS value
         self.combat = combat_state.CombatState()
+        self.control = control.ControlState()
         self.melee = melee.Melee()
         self.auto_repeat = auto_repeat.AutoRepeat()
         self.threat = threat.Threat()
@@ -7336,6 +7342,8 @@ class PlayState:
             obj = self.objs.get(item)
             event = self.combat.observe_equip(w.char_guid, item, obj.entry if obj else 0, spell)
             session.emit_data(w, "item_equip_cooldown", event)
+        elif op in control.OPCODES:
+            self.control.receive(w, op, ByteReader(body))
         elif op in combat_state.OPCODES:
             self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs)
         elif op == SMSG_DESTROY_OBJECT:

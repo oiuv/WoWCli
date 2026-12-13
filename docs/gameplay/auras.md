@@ -40,6 +40,35 @@ and use `aura-cancel SPELL_ID_OR_NAME`.
 Use [group-combat](../group.md#find-harmful-effects-on-teammates) to
 scan visible party or raid members in one query.
 
+## Find out what stopped your character
+
+```text
+control-state
+control-state limit=0
+auras @self harmful
+```
+
+`control_state.auras` lists the character's observed loss-of-control effects.
+Each row joins a control type and mechanic to an aura slot, spell, caster and
+estimated remaining time. Use `auras @self spell=ID wait-gone=10` to watch
+the slot clear. A timer reaching zero alone does not confirm removal.
+`not_observed` means no current aura matched a control notice. The realm
+can omit notices for hidden effects and existing auras on login.
+
+`recent` includes the last 10 `control_notice` events in arrival order.
+Use `limit=0` for just the current effects or request up to 50 events.
+A spell interrupt carries the interrupting spell and caster, plus its base
+and maximum durations. Actual school lockout can differ. An early removal
+carries a mechanic and damage class but no spell ID. Compare the current
+auras to see which effect ended. Natural expiration can be silent.
+
+In two isolated duels, Hammer of Justice (853) stunned the target for up
+to 6 seconds. Every Man for Himself (59752) cleared it early and produced
+a removal notice. Frost Nova (122) reused the same slot, showed a root
+for up to 8 seconds and expired without a removal notice. Pummel (6552)
+interrupted Fireball (133) and reported a base duration of 4000 ms.
+The caster also received `INTERRUPTED` (43).
+
 ## Confirm a dispel or spell steal
 
 ```text
