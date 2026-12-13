@@ -5,7 +5,7 @@
 | Goal | Start here |
 | --- | --- |
 | Get your bearings | [Location](travel/locations.md) · [Facing](#face-a-direction-or-wait-for-travel) · [Coordinate conversion](travel/locations.md#convert-a-guides-coordinates) |
-| Move on foot | [Walk](#walk-to-coordinates) · [Strafe or back up](travel/movement-forces.md#step-without-turning) · [Jump](travel/movement-forces.md#jump-on-foot) · [Swim](#open-water-movement) |
+| Move on foot | [Walk](#walk-to-coordinates) · [Strafe or back up](travel/movement-forces.md#step-without-turning) · [Jump](travel/movement-forces.md#jump-on-foot) · [Swim](#open-water-movement) · [Walk on water](#walk-on-water) |
 | Change zones | [Local portal](#walk-through-a-local-portal) · [NPC dialogue](#dialogue-teleports) · [Capital cities](#capitals-and-pandaria) · [Return home](npc-services.md#hearthstone) |
 | Fly or board | [Flying mount](npc-services.md#flying-mounts) · [Start indoors](travel/indoor-takeoff.md) · [Flight master](npc-services.md#flight-masters) · [Ships and zeppelins](#taking-a-scheduled-transport) · [Tram](#deeprun-tram) |
 | Reach a quest area | [Acherus](#acherus-floor-transfers) · [Wandering Isle](#leaving-the-wandering-isle) · [Gilneas](#gilneas-gunship) · [Deepholm](#the-maelstrom-to-deepholm) · [Isle of Thunder](#the-isle-of-thunder) |
@@ -1645,6 +1645,39 @@ third character without A New Fate was refused before submitting a choice.
 The same aligned characters were placed back on the island to verify both
 scripted dialogue destinations separately. Both race selections were saved
 after normal logout.
+
+## Walk on water
+
+Use `movement-effects` to check for `water_walking`. With an active effect
+such as Water Walking (546), start on foot at a bank or on the surface.
+Choose a point across the water on the same map. Supply X and Y only.
+
+```text
+water-walk X,Y preview=1
+water-walk X,Y timeout=30
+```
+
+`water_walk_result` reports the planned endpoint, distance and speed.
+Preview checks the straight line without sending movement. The route
+uses water levels from `maps`, checks dry ground against the navigation
+mesh and tests model collisions along the way. Use waypoints to turn.
+A submerged character should [swim](#open-water-movement) to the surface
+first. For a dry route, use `goto-path`.
+
+`moved` means the client sent the route. Check `position` and
+`moved_yards` after an interruption. If the effect disappears mid-route,
+the client stops and reports `water_walking_lost`. Check `environment`
+and swim if necessary.
+
+### Cross an Elwynn lake
+
+On an isolated realm the character started at `-9466,-159,59.293` on
+map 0. Without the aura, preview succeeded and a real attempt stayed
+put. After casting 546, `water-walk -9466,-83 timeout=25` covered 76
+yards. A second player observed Z 57.631 near the middle, then Z 58.222
+on the bank. Removing the effect during the return stopped movement
+after 29.106 yards. Recasting 546 allowed the character to retrace those
+29.106 yards to the bank.
 
 ## Open-water movement
 

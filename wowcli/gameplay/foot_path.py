@@ -2,11 +2,13 @@
 
 import math
 from bisect import bisect_left
+from time import monotonic
 
 from wowcli.gameplay import mounts
 
 
 SIDE_TOLERANCE = 0.20
+HEARTBEAT = 0.10
 
 
 def forward_track(origin, heading, path):
@@ -55,3 +57,62 @@ def sample(distances, points, distance):
     left, right = distances[i - 1:i + 1]
     fraction = (distance - left) / (right - left)
     return tuple(a + (b - a) * fraction for a, b in zip(points[i - 1], points[i]))
+
+
+def follow(world, distances, points, direction, facing, speed, *, stop_reason=None, timeout=None):
+    """Follow a validated line at current speed. Never stop at a stale position."""
+    play, map_id, length = world.play, world.map_id, distances[-1]
+    arrival, correction = play.teleport_arrival, play.pos_corrected
+
+    def changed():
+        return (world.play is not play or world.map_id != map_id or play.teleport_arrival is not arrival
+                or play.pos_corrected != correction or blocked(world))
+
+    moved = 0.0
+    last = monotonic()
+    deadline = None if timeout is None else last + timeout
+    reason = None
+    world.move_direction(direction, points[0], facing, start=True)
+    try:
+        while moved < length:
+            current = speed()
+            if current <= 0:
+                break
+            dt = min(HEARTBEAT, (length - moved) / current)
+            if deadline is not None:
+                dt = min(dt, deadline - last)
+                if dt <= 0:
+                    reason = "timed_out"
+                    break
+            world.pump(dt)
+            if changed():
+                break
+            if stop_reason:
+                reason = stop_reason()
+                if reason:
+                    break
+            # Include packet-processing time without jumping ahead after a stall.
+            now = monotonic()
+            elapsed = min(HEARTBEAT * 1.5, max(dt, now - last))
+            last = now
+            # A speed reduction may have arrived during this heartbeat.
+            pace = min(current, speed())
+            if pace <= 0:
+                break
+            moved = min(length, moved + elapsed * pace)
+            if length - moved < 1e-6:
+                moved = length
+            world.move_direction(direction, sample(distances, points, moved), facing)
+            if world._observe_walk_area_triggers():
+                world.pump(HEARTBEAT)
+                if changed():
+                    break
+                if stop_reason:
+                    reason = stop_reason()
+                    if reason:
+                        break
+    finally:
+        if not changed():
+            world.move_stop(strafe=direction in ("left", "right"))
+    status = "moved" if moved == length and not changed() else "interrupted"
+    return {"status": reason or status, "position": world.pos, "moved_yards": round(moved, 3), "movement_sent": True}

@@ -2,7 +2,6 @@
 
 import math
 from itertools import pairwise
-from time import monotonic
 
 from navpath import water
 from wowcli.gameplay import flight_route, foot_path
@@ -10,7 +9,6 @@ from wowcli.gameplay import flight_route, foot_path
 
 USAGE = "usage: step left|right|back|forward YARDS [preview=1]"
 ANGLES = {"forward": 0.0, "back": math.pi, "left": math.pi / 2, "right": -math.pi / 2}
-HEARTBEAT = 0.10
 MAX_YARDS = 20.0
 
 
@@ -94,40 +92,5 @@ def execute(world, args, terrain):
     if preview:
         return dict(result, status="ready")
 
-    arrival, correction = play.teleport_arrival, play.pos_corrected
-
-    def changed():
-        return (world.play is not play or world.map_id != map_id or play.teleport_arrival is not arrival
-                or play.pos_corrected != correction or foot_path.blocked(world))
-
-    moved = 0.0
-    last = monotonic()
-    world.move_direction(direction, origin, facing, start=True)
-    result["movement_sent"] = True
-    try:
-        while moved < length:
-            current = speed()
-            if current <= 0:
-                break
-            dt = min(HEARTBEAT, (length - moved) / current)
-            world.pump(dt)
-            if changed():
-                break
-            # Include packet-processing time without jumping ahead after a stall.
-            now = monotonic()
-            elapsed = min(HEARTBEAT * 1.5, max(dt, now - last))
-            last = now
-            # A speed reduction may have arrived during this heartbeat.
-            moved = min(length, moved + elapsed * min(current, speed()))
-            if length - moved < 1e-6:
-                moved = length
-            world.move_direction(direction, foot_path.sample(distances, points, moved), facing)
-            if world._observe_walk_area_triggers():
-                world.pump(HEARTBEAT)
-                if changed():
-                    break
-    finally:
-        if not changed():
-            world.move_stop(strafe=direction in ("left", "right"))
-    status = "moved" if moved == length and not changed() else "interrupted"
-    return dict(result, status=status, position=world.pos, moved_yards=round(moved, 3))
+    result.update(foot_path.follow(world, distances, points, direction, facing, speed))
+    return result

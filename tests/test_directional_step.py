@@ -23,7 +23,7 @@ class DirectionalStepTests(unittest.TestCase):
         self.collision = Mock()
         self.collision.first_hit.return_value = None
         self._patch(cli, "nav_module", Mock())
-        self._patch(directional_step, "monotonic", 0.)
+        self._patch(directional_step.foot_path, "monotonic", 0.)
         self._patch(directional_step.flight_route, "model_data", self.collision)
         self.water = self._patch(directional_step.water, "column_at", None)
 
@@ -133,7 +133,7 @@ class DirectionalStepTests(unittest.TestCase):
             self.me.speeds["runback"] = 2.
 
         self.w.pump.side_effect = clock
-        with patch.object(directional_step, "monotonic", side_effect=lambda: now):
+        with patch.object(directional_step.foot_path, "monotonic", side_effect=lambda: now):
             result = self.step("back 2")
         self.assertEqual(result["status"], "moved")
         self.assertAlmostEqual(result["moved_yards"], 2.)
