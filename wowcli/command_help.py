@@ -103,7 +103,7 @@ COMMAND_HELP = {
     "Emotes": ["emotes [NAME_OR_ID]", "emote NAME_OR_ID [TARGET_GUID|self]"],
     "NPC conversations": ["gossip-open ENTRY [go=1]", "gossip-menu",
                           'gossip-choose ID|text="TEXT" [revision=N] [code="TEXT"]',
-                          "talk ENTRY [option=TEXT] [go=1]", "use-go ENTRY [loot=1] [quest=ID]"],
+                          "talk ENTRY [option=TEXT] [go=1]", "use-go ENTRY [guid=GUID] [loot=0|1] [quest=ID] [range=R] [wait=S]"],
     "Merchants": ["vendor-list NPC_ENTRY", "buy NPC_ENTRY ITEM_ID [slot=N] [count=N]",
                   "vendor-sell NPC_ENTRY BAG SLOT COUNT", "vendor-buyback-list NPC_ENTRY",
                   "vendor-buyback NPC_ENTRY SLOT", "vendor-refund ITEM_GUID [confirm=1]",

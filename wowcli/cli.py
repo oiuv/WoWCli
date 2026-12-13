@@ -9841,15 +9841,7 @@ def run_play_verb(w, args_cli, verb, rest):
             w.pump(2.0)
         ps.ok(verb, args, "menu=%s" % (w.gossip or {}).get("menu"))
     elif verb == "use-go":
-        # use-go ENTRY [range=R] [loot=1] [quest=Q] [wait=S]
-        entry = int(pos[0])
-        go = ps.goto_object(verb, args, entry, ("go",), float(kv.get("range", 3.0)), timeout, stuck_s, quest=quest,
-                            pred=lambda o: o.guid not in ps.used_go or time.time() - ps.used_go[o.guid] > 60)
-        before = (ps.quest_state_str(quest), len(ps.inventory()))
-        ps.use_gameobject(go, float(kv.get("wait", 2.0)))
-        n = w.loot_all(1.0) if w.loot_state.windows and kv.get("loot", "1") not in ("0", "") else 0
-        ps.ok(verb, args, "guid=%d looted=%d quest=%s changed=%d" % (
-            go.guid, n, ps.quest_state_str(quest), int(before != (ps.quest_state_str(quest), len(ps.inventory())))))
+        object_opening.execute(w, args, pos, kv, timeout, stuck_s, quest)
     elif verb == "use-item":
         item_use.use_carried(w, args, pos, kv, timeout, stuck_s, quest)
     elif verb == "spellclick":

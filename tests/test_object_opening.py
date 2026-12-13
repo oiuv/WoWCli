@@ -39,6 +39,60 @@ class ObjectOpeningTests(unittest.TestCase):
         world.play._wait = lambda check, timeout: check()
         self.obj = world.play.objs[7] = SimpleNamespace(entry=194107, guid=7, go_flags=0, u32=lambda field: 3 << 8)
 
+    def use(self, sources, *options, quest=None):
+        world = self.world
+        play = world.play
+        counts = [1]
+        play.goto_object = Mock(return_value=self.obj)
+        play.inventory = lambda: [(255, 25, 31, 11583, counts[0])]
+        play.equipped_inventory = lambda: []
+        play.quest_status = lambda _: "incomplete"
+        play.quest_log = lambda: {25136: {"state": 0, "counts": [0]}}
+        play.ok = Mock()
+        world.quest_discovery.quest.return_value = {
+            "found": True, "objectives": [{"id": 265013, "type": 1, "storage": 0, "amount": 6, "object": 11583}]}
+
+        def open_object(obj, wait):
+            self.assertIs(obj, self.obj)
+            world.loot_state.windows = {s: {"source_guid": s} for s in sources}
+
+        def collect(wait):
+            counts[0] += 1
+            return 1
+
+        play.use_gameobject = open_object
+        world.loot_all = Mock(side_effect=collect)
+        settings = dict(token.split("=", 1) for token in options)
+        object_opening.execute(world, ["194107", *options], ["194107"], settings, 60., 5., quest)
+        self.assertEqual(world.emit.call_args.args, ("object_use_result",))
+        return json.loads(world.emit.call_args.kwargs["data"])
+
+    def test_exact_object_counts_an_increase_in_an_existing_stack_and_quest(self):
+        result = self.use([7], "guid=7", quest=25136)
+        self.assertEqual(self.world.play.goto_object.call_args.kwargs["target_guid"], 7)
+        self.assertEqual((result["status"], result["slots_taken"], result["loot_sources"]), ("looted", 1, ["7"]))
+        self.assertEqual(result["item_deltas"], [{"entry": 11583, "count_delta": 1}])
+        self.assertTrue(result["quest_progress_changed"])
+        self.assertEqual(result["quest_before"]["objectives"][0]["progress"], 1)
+        self.assertEqual(result["quest_after"]["objectives"][0]["progress"], 2)
+
+    def test_never_collect_unrelated_windows_or_imply_success_without_evidence(self):
+        for sources, status in (([], "unconfirmed"), ([8], "other_source"), ([7, 8], "other_source")):
+            with self.subTest(sources=sources):
+                result = self.use(sources)
+                self.assertEqual(result["status"], status)
+                self.assertIsNone(result["quest_progress_changed"])
+                self.world.loot_all.assert_not_called()
+        self.assertEqual(self.use([7], "loot=0")["status"], "loot_open")
+        self.world.loot_all.assert_not_called()
+        self.assertEqual(self.use([7])["status"], "looted")
+
+    def test_bad_options_cannot_start_interaction(self):
+        for bad in ("guid=0", "wait=-1", "range=nan", "loot=no"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.use([7], bad)
+            self.world.play.goto_object.assert_not_called()
+
     def test_unselectable_object_never_starts_use_or_opening(self):
         self.obj.go_flags = 0x30
         with self.assertRaisesRegex(ValueError, "not_selectable"):

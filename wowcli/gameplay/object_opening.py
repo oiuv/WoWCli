@@ -1,14 +1,78 @@
-"""Choose a basic object-opening spell for an ordinary loot interaction."""
+"""Use visible world objects and confirm loot and quest changes."""
 
+import math
 import struct
 import time
 
+from wowcli.gameplay import inventory, npc_approach, quest_items
 from wowcli.session import emit_data
 
 
 # The standard client can use some opening spells without a spellbook entry.
 # Do not automatically cast profession abilities or quest-specific spells.
 OPENING_SPELLS = (3365, 6478, 21651, 22810, 6477, 6247, 61437, 21288, 6246)
+
+
+def execute(world, args, positional, options, timeout, stuck, quest):
+    """Approach a chosen game object and distinguish loot from other changes."""
+    if len(positional) != 1 or not 0 < int(positional[0]) < 1 << 32:
+        raise ValueError("usage: use-go ENTRY [guid=GUID] [loot=0|1] [quest=ID] [wait=S]")
+    entry = int(positional[0])
+    guid = npc_approach.exact_guid(args, options)
+    radius = float(options.get("range", 3))
+    wait = float(options.get("wait", 2))
+    if not math.isfinite(radius) or radius <= 0 or not math.isfinite(wait) or wait < 0:
+        raise ValueError("range must be positive and wait non-negative")
+    if options.get("loot", "1") not in ("0", "1", ""):
+        raise ValueError("expected loot=0 or loot=1")
+    auto_loot = options.get("loot", "1") == "1"
+    play = world.play
+    definition = world.quest_discovery.quest(world, quest) if quest else None
+
+    def progress():
+        return quest_items.snapshot(world, quest, definition) if definition and definition.get("found") else None
+
+    def fresh(obj):
+        return obj.guid not in play.used_go or time.time() - play.used_go[obj.guid] > 60
+
+    obj = play.goto_object("use-go", args, entry, ("go",), radius, timeout, stuck, quest=quest,
+                           pred=fresh if guid is None else None, target_guid=guid)
+    if obj is None:
+        play.stuck("use-go", args, f"target-gone entry={entry}", quest)
+    before = inventory.carried_counts(play)
+    previous = progress()
+    play.use_gameobject(obj, wait)
+    state = world.loot_state
+    if state.pending_windows:
+        play._wait(lambda: not state.pending_windows, 1.0)
+    sources = {window["source_guid"] for window in state.windows.values()}
+    count = 0
+    if state.pending_windows:
+        status = "loot_pending"
+    elif sources and sources != {obj.guid}:
+        status = "other_source"
+    elif sources and auto_loot:
+        count = world.loot_all(0.0)
+        status = "looted" if count else "loot_checked"
+    elif sources:
+        status = "loot_open"
+    else:
+        status = "unconfirmed"
+    after = inventory.carried_counts(play)
+    deltas = [{"entry": key, "count_delta": after[key] - before[key]}
+              for key in sorted(before.keys() | after.keys()) if key and before[key] != after[key]]
+    current = progress()
+    changed = previous != current if previous is not None else None
+    if status == "unconfirmed" and changed:
+        status = "quest_progress"
+    emit_data(world, "object_use_result", {
+        "entry": entry, "guid": str(obj.guid), "status": status, "auto_loot": auto_loot,
+        "loot_sources": [str(source) for source in sorted(sources)], "slots_taken": count,
+        "item_deltas": deltas, "quest": quest, "quest_before": previous, "quest_after": current,
+        "quest_progress_changed": changed,
+    })
+    play.ok("use-go", args, f"guid={obj.guid} looted={count} quest={play.quest_state_str(quest)} "
+                            f"changed={int(bool(deltas or changed))} status={status}")
 
 
 def candidates(world, entry):

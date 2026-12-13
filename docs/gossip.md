@@ -26,7 +26,7 @@ orb showed `0x24` with a wing unfinished and `0x20` with all four complete.
 | Command | Effect |
 | --- | --- |
 | `talk ENTRY [option=TEXT] [go=1]` | Approach and open the conversation. With an option, select by text substring. Use `go=1` for a game object. |
-| `use-go ENTRY [loot=1] [quest=ID]` | Approach and use a game object. Request loot with `loot=1` or check a quest's progress with `quest=ID`. |
+| `use-go ENTRY [guid=GUID] [loot=0] [quest=ID]` | Approach a specific or nearby game object. Use `loot=0` to leave a matching loot window open. |
 | `gossip-open ENTRY [go=1]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
 | `gossip-menu` | Read the current conversation, including the greeting, options, and any listed quests. |
 | `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |
@@ -49,6 +49,34 @@ arrived during the wait.
 The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
+
+## Use one object and check the result
+
+```text
+nearby 60 kind=go entry=171938
+use-go 171938 guid=GUID quest=25136 loot=0
+loot-state
+loot-all 1
+quest-journal 25136
+```
+
+Use a GUID from the scan to select the [exact object](travel.md#approach-one-visible-creature-or-object).
+Omit it to approach a nearby match. The default `loot=1` takes items
+only when the observed windows belong to the selected object.
+
+Read `object_use_result` for the actual GUID, `loot_sources`, number of
+`slots_taken` and changes in bag quantities. `looted` means at least one
+slot was taken. `loot_checked` means no slot was confirmed taken.
+`loot_open` leaves the window for manual collection. Check `loot-state`
+for `other_source` or `loot_pending` before deciding what to do next.
+Without a loot window, the status is `quest_progress` if the requested
+quest changed, otherwise `unconfirmed`. A scripted interaction can have
+other effects. Check the relevant state separately.
+
+On the local realm a character used the second closest cactus, then
+the closest. Both added one apple, including the second apple in the
+same bag slot. Opening a third with `loot=0` kept the objective at 2/6
+until `loot-all` changed it to 3/6. The next automatic pickup reached 4/6.
 
 ## Build 18414 protocol
 
