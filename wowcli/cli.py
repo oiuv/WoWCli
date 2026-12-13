@@ -55,7 +55,7 @@ from wowcli import characters, command_help, session
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, movement_force, npc_approach
+from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, spell_info, threat, threat_packets
 from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
@@ -4051,6 +4051,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         if not math.isfinite(duration) or duration < 0:
             raise ValueError("wait duration must be finite and non-negative")
         w.pump(duration)
+        return
+    if verb == "jump":
+        session.emit_data(w, "jump_result", jumping.execute(w, rest, nav_module()))
         return
     if verb == "movement-force":
         session.emit_data(w, "movement_force", w.play.movement_force.query(w, rest))

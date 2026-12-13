@@ -315,6 +315,7 @@ verb in `wowcli/cli.py`.
 | Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/contacts.md#inspect-a-nearby-player) |
 | Contacts | `contacts`, `friend-add NAME`, `friend-remove NAME_OR_GUID`, `ignore-add NAME`, `ignore-remove NAME_OR_GUID`, `contact-note NAME_OR_GUID "NOTE"`. [Contacts guide](docs/contacts.md) |
 | Exploration | `exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]`, `area-info AREA_ID`. [Check exploration progress](docs/travel/locations.md#check-exploration-progress) |
+| Jump | [`jump [forward] [preview=1]`](docs/travel/movement-forces.md#jump-on-foot) checks clearance and jumps in place or along the current heading. |
 | Movement forces | [`movement-force [wait=SECONDS\|wait-gone=SECONDS]`](docs/travel/movement-forces.md) checks sustained pushes or pulls. [Instant knockbacks](docs/travel/movement-forces.md#instant-knockbacks) report their own landing. |
 | Map coordinates | `location`, `map-zones [NAME_OR_ID]`, `map-point ZONE_ID X,Y [map=ID]`. [Find a zone and translate a pin](docs/travel/locations.md) |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `taxi`, `areatrigger ID` |

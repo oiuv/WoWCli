@@ -3,7 +3,7 @@
 import math
 
 from navpath import nav
-from wowcli.gameplay import flight_route
+from wowcli.gameplay import flight_route, jumping
 from wowcli.gameplay.knockback import GRAVITY
 
 
@@ -11,7 +11,7 @@ WINDOW = 3528
 MOLTEN_CORE = 409
 WELL = 5273
 WELL_RIM = (5885.4, 652.98, 648.61)
-_JUMP_SPEED = 7.955547
+_JUMP_SPEED = jumping.JUMP_SPEED
 
 
 def is_window(portal):
@@ -60,24 +60,8 @@ def _arc(collision, trigger, start, end, speed):
     if not 0 < horizontal <= min(7., speed):
         return None
     heading = math.atan2(dy, dx) % math.tau
-    # Check the center of the body and both sides through the opening.
-    offsets = [(-math.sin(heading) * w, math.cos(heading) * w, h)
-               for w in (-.38, 0., .38) for h in (.05, .9, 2.)]
-    previous = start
-    samples = []
-    steps = math.ceil(duration / .05)
-    for i in range(1, steps + 1):
-        t = duration * i / steps
-        point = (start[0] + dx * i / steps, start[1] + dy * i / steps,
-                 start[2] + _JUMP_SPEED * t - GRAVITY * t * t / 2)
-        for offset in offsets:
-            a = tuple(x + d for x, d in zip(previous, offset))
-            b = tuple(x + d for x, d in zip(point, offset))
-            if collision.first_hit(trigger.map_id, a, b):
-                return None
-        samples.append((t, point))
-        previous = point
-    if any(trigger.contains(point) for _, point in samples):
+    samples = jumping.clear_arc(collision, trigger.map_id, start, end, heading, duration)
+    if samples and any(trigger.contains(point) for _, point in samples):
         return heading, horizontal, samples
     return None
 

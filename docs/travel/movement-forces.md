@@ -27,6 +27,32 @@ The source point may be far from the player. Use the character's actual
 position for navigation. The client reports the force without simulating
 drift.
 
+## Jump on foot
+
+Run `jump` to jump in place or `jump forward` to move in the direction
+you face. Choose a heading with `face RADIANS` or `face-target @target`.
+
+```text
+jump preview=1
+jump
+face 0
+jump forward preview=1
+jump forward
+```
+
+Read `jump_result` after each command. A preview with `status=ready`
+includes `expected_landing`, duration in milliseconds and horizontal
+distance in yards. It leaves the character still. A real jump stands
+up if needed. `landed` reports the position sent to the realm.
+A transfer, correction or loss of control can return `interrupted`.
+Check `movement_sent` and `state` before retrying.
+
+Jump on dry, walkable ground with `maps/`, `vmaps/`, `mmaps/` and the
+[navigation helper](../../navpath/README.md) installed. WoWCli checks
+body clearance and skips jumps with an unknown landing or a drop of
+more than two yards. For the special descent through the
+[Dalaran well](../travel.md#dalaran-well), use `travel-to`.
+
 ## Instant knockbacks
 
 When a spell sends a launch direction and speeds for your character,
@@ -48,6 +74,14 @@ Taxi flights, vehicles, transports, swimming and mounted flight have their
 own movement rules.
 
 ## Live check
+
+In Durotar a seated warrior previewed a jump, stood up on takeoff
+and landed in place. A second client observed the warrior 1.50 yards
+above the starting point during the jump. A forward jump with
+`face 0` covered the predicted 5.774 yards. The observer's landing
+coordinates matched within 0.001 yards. The warrior then walked back.
+A separate check on the paving by the Dalaran well completed an
+in-place jump and a `travel-to` descent through trigger 5273.
 
 On an isolated build 18414 realm, a warrior walked onto the first
 Dark Winds bridge before Horridon on map 1098. The client received an

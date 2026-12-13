@@ -112,6 +112,8 @@ entered Well of Eternity successfully.
 ## Face a direction or wait for travel
 
 - `face RADIANS` turns the character to an absolute orientation.
+- [`jump`](travel/movement-forces.md#jump-on-foot) jumps in place.
+  Preview a forward jump with `jump forward preview=1`.
 - [`movement-force`](travel/movement-forces.md) reports a sustained push or pull.
   Use `movement-force wait-gone=5` to wait for a removal.
 - [Instant knockbacks](travel/movement-forces.md#instant-knockbacks) move
