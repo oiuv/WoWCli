@@ -3,6 +3,43 @@
 Use `bg-queues` before accepting an invitation or leaving a queue.
 Inside a match, see [PvP objectives and scores](../pvp.md).
 
+## Choose a battleground
+
+```text
+bg-list
+bg-list Warsong
+bg-info Warsong Gulch
+bg-info 32
+```
+
+`bg-list` matches an ID or part of a localized name in
+`dbc/BattlemasterList.dbc`. You can also run
+`python -m wowcli data lookup battleground 2` offline. The table includes
+arenas, rated queues and internal entries. `level_in_range` compares your
+level with the table limits. The realm decides who can queue.
+
+Use `bg-info` to request a preview without joining. If you get
+`choose_battleground`, repeat the command with one of the returned IDs.
+The preview needs a battleground entry with a level range. Both lookup
+commands report `data_unavailable` when the table is missing. You can
+still queue by numeric ID.
+
+Check for `status=received` in `bg_info` before using these fields.
+
+- `bracket` gives the realm's level range for this character.
+- `rewards` gives the win conquest, win honor and loss honor preview.
+  This realm uses the random win flag when selecting amounts. Check
+  `random_win_today` and `weekend_win_today` alongside the preview.
+  Use the end-of-match results and currency balances to check actual payouts.
+- `client_instance_ids` lists the visible matches in that bracket. An
+  empty list can still accompany a valid response. With no matching
+  reply, the client returns `unconfirmed`.
+
+On an isolated 18414 realm, a level 90 character received the same
+Warsong Gulch preview by name and ID. An Arathi Basin preview showed
+instance `1` while a second test character was in the match. The observer
+remained outside both queues.
+
 ## Find your slot
 
 ```text

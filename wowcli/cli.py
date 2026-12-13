@@ -1850,7 +1850,7 @@ class WorldClient:
             # session (t6xx-ssb-w32-1818). The client's tick counter is a wrapping uint32, so mask it.
             ticks = int((time.time() - (self.login_time or time.time())) * 1000) & 0xFFFFFFFF
             self.send_packet(CMSG_TIME_SYNC_RESPONSE, struct.pack("<II", counter, ticks))
-        elif op in battleground_packets.DECODERS:
+        elif op in battleground_queue.REPLIES:
             try:
                 self.bg_queues.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:

@@ -3,6 +3,7 @@
 from wowcli.packet import PacketGuid
 
 
+LIST_REQUEST, LIST = 0x1C41, 0x160E
 REQUEST_STATUS = 0x1F9E
 CLEARED, QUEUED, INVITED, ACTIVE, FAILED = 0x0433, 0x122E, 0x1EAF, 0x1AAF, 0x1140
 MAX_QUEUES = 2
@@ -15,6 +16,38 @@ FAILURES = {
     23: "not_on_tournament_realm", 24: "different_realms", 33: "level_changed", 34: "faction_changed",
     35: "join_failed", 43: "duplicate_queue",
 }
+
+
+def decode_list(r):
+    # BuildBattlegroundListPacket sends the reward values twice, once for
+    # each UI section, then the current bracket's client-visible instances.
+    conquest = r.read_u32()
+    loss = r.read_u32()
+    minimum = r.read_u8()
+    r.read_u32()
+    honor = r.read_u32()
+    battleground = r.read_u32()
+    r.read_u32()
+    maximum = r.read_u8()
+    r.read_u32()
+    guid = PacketGuid()
+    guid.masks(r, (0,))
+    r.read_bit()  # This realm always sets IsRandomBG.
+    guid.masks(r, (4,))
+    random_won = bool(r.read_bit())
+    guid.masks(r, (2,))
+    anywhere = bool(r.read_bit())
+    guid.masks(r, (7, 6, 5, 1))
+    weekend_won = bool(r.read_bit())
+    guid.masks(r, (3,))
+    count = r.read_bits(22)
+    guid.seqs(r, (7, 3, 4, 0, 5, 6, 1, 2))
+    if not battleground or minimum > maximum or r.remaining() != count * 4:
+        raise ValueError("invalid battleground list")
+    return {"battleground_id": battleground, "bracket": {"min_level": minimum, "max_level": maximum},
+            "rewards": {"win_conquest": conquest, "win_honor": honor, "loss_honor": loss},
+            "random_win_today": random_won, "weekend_win_today": weekend_won, "from_pvp_ui": anywhere,
+            "client_instance_ids": [r.read_u32() for _ in range(count)]}
 
 
 def _cleared(r, player, bg):

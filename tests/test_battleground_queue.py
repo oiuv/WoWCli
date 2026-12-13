@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import ByteReader
+from wowcli.client_data import ClientCatalog, ClientTable
 from wowcli.gameplay import battleground_packets as packets, battleground_queue
 
 
@@ -17,11 +18,28 @@ FAILED = bytes.fromhex("f039d7ef00000000000000000400000024800011001e")
 CLEARED = bytes.fromhex("40971b000000000001000000440306")
 
 
+LISTING = bytes.fromhex("640000002d0000005a640000000e010000020000000e0100005a2d0000004400000000")
+
+
+def _catalog():
+    strings = bytearray(b"\0")
+    rows = []
+    for entry, map_id, name in [(2, 489, "Warsong Gulch"), (3, 529, "Arathi Basin"), (4, 559, "Nagrand Arena")]:
+        fields = [entry, map_id] + [-1] * 15 + [4 if entry == 4 else 3, 0, len(strings), 5, 0, 10, 90] + [0] * 6
+        rows.append(struct.pack("<30i", *fields))
+        strings.extend(name.encode() + b"\0")
+    header = struct.pack("<4s4I", b"WDBC", len(rows), 30, 120, len(strings))
+    catalog = ClientCatalog()
+    catalog.tables["battleground"] = (ClientTable(header + b"".join(rows) + strings), "BattlemasterList.dbc")
+    return catalog
+
+
 class BattlegroundQueueTests(unittest.TestCase):
     def setUp(self):
         self.world = SimpleNamespace(char_guid=0x0700000000000002, map_id=0, events=[], bg_slot=None,
                                      emit=Mock(), send_packet=Mock(), bg_queue_leave=Mock(), accept_bg=Mock(),
-                                     play=SimpleNamespace(_wait=lambda test, _: test()), pump=Mock())
+                                     client_catalog=_catalog(), pump=Mock(),
+                                     play=SimpleNamespace(_wait=lambda test, _: test(), player_level=lambda: 90))
         self.tracker = battleground_queue.Queues()
         clock = patch.object(battleground_queue.time, "monotonic", return_value=50.0)
         self.clock = clock.start()
@@ -33,6 +51,53 @@ class BattlegroundQueueTests(unittest.TestCase):
     def query(self, *args):
         self.tracker.execute(self.world, "bg-queues", list(args))
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_list_shows_localized_metadata_without_queueing(self):
+        self.world.play.player_level = lambda: 9
+        self.tracker.execute(self.world, "bg-list", ["warSong", "Gulch"])
+        entry, = json.loads(self.world.emit.call_args.kwargs["data"])["entries"]
+        self.assertEqual((entry["id"], entry["map_ids"], entry["max_group_size"]), (2, [489], 5))
+        self.assertFalse(entry["level_in_range"])
+        self.assertEqual(self.tracker.info(self.world, ["a"])["status"], "choose_battleground")
+        self.assertEqual(self.tracker.info(self.world, ["4"])["status"], "not_battleground_queue")
+        self.assertEqual(self.tracker.info(self.world, ["404"])["status"], "not_found")
+        with self.assertRaises(ValueError):
+            self.tracker.info(self.world, [])
+        self.world.send_packet.assert_not_called()
+
+    def test_preview_matches_fresh_pvp_ui_response(self):
+        self.world.send_packet.side_effect = lambda *_: self.receive(packets.LIST, LISTING)
+        self.tracker.execute(self.world, "bg-info", ["Warsong"])
+        self.world.send_packet.assert_called_once_with(0x1C41, struct.pack("<I", 2))
+        data = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(data["status"], "received")
+        self.assertEqual(data["rewards"], {"win_conquest": 100, "win_honor": 270, "loss_honor": 45})
+        self.assertEqual(data["bracket"], {"min_level": 90, "max_level": 90})
+        self.assertEqual(data["client_instance_ids"], [])
+        self.assertTrue(data["entry"]["level_in_range"])
+        self.assertFalse(data["random_win_today"])
+        self.assertFalse(data["weekend_win_today"])
+        self.assertEqual(self.tracker.info(self.world, ["3"])["status"], "unconfirmed")
+        self.world.send_packet.side_effect = None
+        self.assertEqual(self.tracker.info(self.world, ["2"])["status"], "unconfirmed")
+        npc = LISTING[:-5] + b"\x40" + LISTING[-4:]
+        self.world.send_packet.side_effect = lambda *_: self.receive(packets.LIST, npc)
+        self.assertEqual(self.tracker.info(self.world, ["2"])["status"], "unconfirmed")
+
+    def test_visible_instances_and_length_validation(self):
+        one = LISTING[:-1] + b"\x40" + struct.pack("<I", 17)
+        self.assertEqual(packets.decode_list(ByteReader(one))["client_instance_ids"], [17])
+        for raw in (one[:-1], LISTING + b"\0"):
+            with self.assertRaises(ValueError):
+                packets.decode_list(ByteReader(raw))
+
+    def test_missing_data_does_not_break_numeric_queue_status(self):
+        self.world.client_catalog._table = Mock(side_effect=FileNotFoundError)
+        self.assertEqual(self.tracker.info(self.world, ["2"])["status"], "data_unavailable")
+        self.receive(packets.QUEUED, QUEUED)
+        row, = self.query()["queues"]
+        self.assertIsNone(row["name"])
+        self.assertEqual(row["battleground_id"], 2)
 
     def test_two_slots_failure_keeps_both_and_leaving_one_retains_the_other(self):
         self.receive(0x122E, QUEUED)

@@ -27,6 +27,7 @@ TABLES = {
     "achievement": "Achievement.dbc",
     "currency": "CurrencyTypes.dbc",
     "faction": "Faction.dbc",
+    "battleground": "BattlemasterList.dbc",
     "item-extended-cost": "ItemExtendedCost.db2",
 }
 LINKED_TABLES = {
@@ -480,6 +481,10 @@ class ClientCatalog:
         if table.fields != 19:
             raise ValueError("expected the 19-column EmotesText.dbc from build 18414")
         return {entry: table.text(row, 1).casefold() for entry, row in table.records.items()}
+
+    def battlegrounds(self):
+        table, _ = self._table("battleground")
+        return [self.lookup("battleground", entry) for entry in sorted(table.records)]
 
     def reputation_factions(self, race, class_id):
         table, _ = self._table("faction")
@@ -1184,6 +1189,13 @@ class ClientCatalog:
                           item_level=table.number(row, 13), required_level=table.number(row, 14),
                           opens_loot=bool(table.number(row, 2) & 0x04),
                           max_stack=table.signed_number(row, 23))
+        elif kind == "battleground":
+            if table.fields != 30:
+                raise ValueError("expected the 30-column BattlemasterList.dbc from build 18414")
+            maps = [table.signed_number(row, col) for col in range(1, 17)]
+            result.update(name=table.text(row, 19), category={3: "battleground", 4: "arena"}.get(table.number(row, 17)),
+                          map_ids=[m for m in maps if m >= 0], max_group_size=table.number(row, 20),
+                          min_level=table.number(row, 22), max_level=table.number(row, 23))
         elif kind == "faction":
             if table.fields != 28:
                 raise ValueError("expected the 28-column Faction.dbc from build 18414")

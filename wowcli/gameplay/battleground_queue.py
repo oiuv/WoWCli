@@ -1,12 +1,14 @@
 """Per-character battleground and arena queue slots."""
 
+import struct
 import time
 
 from wowcli.gameplay import battleground_packets as packets
 from wowcli.session import emit_data
 
 
-COMMANDS = {"bg-queues", "bg-accept", "bg-queue-leave"}
+REPLIES = set(packets.DECODERS) | {packets.LIST}
+COMMANDS = {"bg-list", "bg-info", "bg-queues", "bg-accept", "bg-queue-leave"}
 LEGACY_EVENTS = {"queued": "bg_queued", "confirm": "bg_need_confirmation", "active": "bg_active",
                  "cleared": "bg_cleared", "failed": "bg_failed"}
 
@@ -20,15 +22,50 @@ def _view(record):
     return result
 
 
+def _list(world, args):
+    try:
+        entries = world.client_catalog.battlegrounds()
+    except (OSError, ValueError, struct.error):
+        return {"status": "data_unavailable", "source": "BattlemasterList.dbc", "entries": []}
+
+    query = " ".join(args).strip().strip('"').casefold()
+    level = world.play.player_level()
+    rows = []
+    for item in entries:
+        if query.isdecimal():
+            if item["id"] != int(query):
+                continue
+        elif query not in item["name"].casefold():
+            continue
+        in_range = None
+        if level and item["max_level"]:
+            in_range = item["min_level"] <= level <= item["max_level"]
+        rows.append(dict(item, level_in_range=in_range))
+    return {"status": "local", "character_level": level, "entries": rows}
+
+
+def _name(world, battleground_id):
+    try:
+        return (world.client_catalog.lookup("battleground", battleground_id) or {}).get("name")
+    except (OSError, ValueError, struct.error):
+        return None
+
+
 class Queues:
     def __init__(self):
         self.entries = {}
         self.reports = {}
         self.failure = None
+        self.listing = None
 
     def receive(self, world, opcode, reader):
+        if opcode == packets.LIST:
+            self.listing = packets.decode_list(reader)
+            return
         row = packets.decode(opcode, reader)
         status, slot = row["status"], row["slot"]
+        if "battleground_id" in row:
+            row["name"] = _name(world, row["battleground_id"])
         record = time.monotonic(), row
         if status == "failed":
             # Rejections can reference another party member and an arbitrary
@@ -51,6 +88,29 @@ class Queues:
         world.emit("bg", status="none" if status in ("cleared", "failed") else status,
                    slot=slot, map=world.map_id, outcome=status)
         emit_data(world, "bg_queue_update", row)
+
+    def info(self, world, args):
+        if not " ".join(args).strip().strip('"'):
+            raise ValueError("usage: bg-info NAME_OR_ID")
+        result = _list(world, args)
+        if result["status"] != "local":
+            return result
+        matches = result["entries"]
+        if not matches:
+            return {"status": "not_found"}
+        if len(matches) > 1:
+            return {"status": "choose_battleground", "entries": matches}
+        entry = matches[0]
+        if entry["category"] != "battleground" or not entry["max_level"]:
+            return {"status": "not_battleground_queue", "entry": entry}
+
+        battleground_id = entry["id"]
+        self.listing = None
+        world.send_packet(packets.LIST_REQUEST, struct.pack("<I", battleground_id))
+        if not world.play._wait(lambda: self.listing and self.listing["battleground_id"] == battleground_id
+                                and self.listing["from_pvp_ui"], 4.0):
+            return {"status": "unconfirmed", "entry": entry}
+        return dict(self.listing, status="received", entry=entry)
 
     def snapshot(self, world, refresh):
         status = "observed"
@@ -122,7 +182,11 @@ class Queues:
         return dict(result, status=outcome() or "unconfirmed")
 
     def execute(self, world, verb, args):
-        if verb == "bg-queues":
+        if verb == "bg-list":
+            emit_data(world, "bg_list", _list(world, args))
+        elif verb == "bg-info":
+            emit_data(world, "bg_info", self.info(world, args))
+        elif verb == "bg-queues":
             if args and args != ["refresh"]:
                 raise ValueError("usage: bg-queues [refresh]")
             emit_data(world, "bg_queues", self.snapshot(world, bool(args)))
