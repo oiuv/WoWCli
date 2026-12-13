@@ -5,6 +5,7 @@ import struct
 
 from wowcli.gameplay import targeting
 from wowcli.gameplay.spell_overrides import spell_override
+from wowcli.gameplay.spell_requirements import aura_requirements
 from wowcli.session import emit_data
 
 
@@ -27,8 +28,7 @@ def _bounds(distance, reach, kind, limits, entry):
     return {"status": status, "min_distance": round(minimum, 3), "max_distance_exclusive": round(maximum, 3)}
 
 
-def target_range(world, token, limits):
-    target = targeting.visible_unit(world, token)
+def target_range(world, target, limits):
     guid = target.guid
     result = {"guid": str(guid)}
     if guid == world.char_guid or (limits and limits["id"] == 1):
@@ -64,8 +64,10 @@ def execute(world, args, unit_start):
         return
     result.update(data, status="found", equipment=play.spell_equipment(spell))
     result["schools"] = [name for bit, name in enumerate(SCHOOLS) if data["school_mask"] & (1 << bit)]
-    if len(args) == 2:
-        result["target"] = target_range(world, args[1], data["range"])
+    target = targeting.visible_unit(world, args[1]) if len(args) == 2 else None
+    result["aura_requirements"] = aura_requirements(world, spell, target)
+    if target is not None:
+        result["target"] = target_range(world, target, data["range"])
     if result["known"]:
         override = spell_override(world, spell)
         result["cost"] = play.combat.spell_costs.estimate_action(world, spell, unit_start, override)
@@ -78,11 +80,12 @@ def execute(world, args, unit_start):
                 description = None
             override["name"] = description["name"] if description else None
             override["equipment"] = play.spell_equipment(replacement)
+            override["aura_requirements"] = aura_requirements(world, replacement, target)
             if description:
                 for key in ("passive", "base_cast_ms", "base_duration_ms", "range"):
                     override[key] = description[key]
-                if len(args) == 2:
-                    override["target"] = target_range(world, args[1], description["range"])
+                if target is not None:
+                    override["target"] = target_range(world, target, description["range"])
             override["cooldowns"] = play.combat.cooldown_snapshot(world.char_guid, spell_id=replacement)
             result["override"] = override
     emit_data(world, "spell_info", result)

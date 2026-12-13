@@ -68,6 +68,24 @@ failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
 base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
+Use `spell-info 111240 @target` to check Dispatch. Read
+`aura_requirements` on the spell or its replacement. Each check names
+the caster or target, a state bit or aura ID, and whether it must be
+present (`required`) or absent. `observed` is the visible condition.
+`met` includes a matching active effect such as Blindside
+(`override_aura_id=121153`). The overall status is `met`, `unmet`,
+`none` for no restrictions, `unknown` for missing observations, or
+`unavailable` for missing local data. Supply the target explicitly.
+An absent aura needs a full aura snapshot. The client uses base
+`SpellAuraRestrictions.dbc` rows and the realm's unit state bits.
+
+On an isolated realm, a healthy dummy caused Kill Shot and Dispatch
+to fail with `TARGET_AURASTATE`. With Blindside, Dispatch passed that
+check. Facing away still failed. After turning, one cast executed but
+was dodged and another listed the dummy in `hits`. Check the cast result
+and its hit list separately. For Power Word: Shield, the target check
+changed from `unmet` to `met` when Weakened Soul (6788) disappeared.
+
 For a focused view of buffs and debuffs, see [aura filters and waits](gameplay/auras.md).
 
 ## Death knight runes

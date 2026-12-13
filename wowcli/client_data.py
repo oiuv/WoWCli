@@ -69,6 +69,7 @@ LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
+    "spell-aura-restrictions": "SpellAuraRestrictions.dbc",
     "spell-equipped-items": "SpellEquippedItems.dbc",
     "spell-targets": "SpellTargetRestrictions.dbc",
     "spell-range": "SpellRange.dbc",
@@ -1258,6 +1259,29 @@ class ClientCatalog:
         # SPELL_EFFECT_INTERRUPT_CAST, base difficulty only.
         return frozenset(effects.number(row, 27) for row in effects.records.values()
                          if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
+
+    def spell_aura_restrictions(self, spell_id):
+        spells, _ = self._table("spell")
+        row = spells.records.get(spell_id)
+        if spells.fields != 25 or row is None:
+            raise ValueError("missing build 18414 Spell.dbc row")
+        key = spells.number(row, 11)
+        if not key:
+            return ()
+        table, _ = self._table("spell-aura-restrictions")
+        rules = table.records.get(key)
+        if table.fields != 11 or rules is None:
+            raise ValueError("missing build 18414 SpellAuraRestrictions.dbc row")
+        result = []
+        for column, kind, required in ((3, "state", True), (5, "state", False),
+                                        (7, "aura", True), (9, "aura", False)):
+            for offset, side in enumerate(("caster", "target")):
+                value = table.number(rules, column + offset)
+                if kind == "state" and value > 32:
+                    raise ValueError("invalid aura state")
+                if value:
+                    result.append((side, kind, value, required))
+        return tuple(result)
 
     def spell_equipment(self, spell_id):
         spells, _ = self._table("spell")

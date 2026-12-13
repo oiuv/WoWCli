@@ -70,9 +70,56 @@ class SpellInfoTests(unittest.TestCase):
             row = self.read()
         self.assertEqual(row["base_cast_ms"], 1500)
         self.assertEqual(row["override"]["base_cast_ms"], 0)
+        self.assertEqual(row["override"]["aura_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["target"]["status"], "unknown")
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
+
+    def restrictions(self, entries, spell=19750):
+        self.data["spell"] = table(25, {0: spell, 11: 3, 24: 101}), "Spell.dbc"
+        self.data["spell-aura-restrictions"] = table(11, {0: 3, **entries}), "SpellAuraRestrictions.dbc"
+
+    def test_state_rules_do_not_guess_an_unspecified_target(self):
+        self.restrictions({3: 10, 4: 2, 5: 12})
+        self.assertEqual(self.read("19750")["aura_requirements"]["status"], "unmet")
+        self.world.play.me().fields[cli.UF_UNIT_AURA_STATE] = 1 << 9
+        result = self.read("19750")["aura_requirements"]
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["checks"][1]["observed"])
+        self.assertEqual(self.read()["aura_requirements"]["status"], "unmet")
+        self.other.fields[cli.UF_UNIT_AURA_STATE] = 2
+        self.assertEqual(self.read()["aura_requirements"]["status"], "met")
+        self.world.play.me().fields[cli.UF_UNIT_AURA_STATE] |= 1 << 11
+        self.assertFalse(self.read()["aura_requirements"]["checks"][2]["met"])
+
+    def test_active_effect_can_replace_target_state_without_changing_the_observation(self):
+        self.restrictions({4: 4}, 44572)
+        aura = {"spell_id": 44544, "effect_mask": 1}
+        self.world.play.combat.auras[self.world.char_guid] = {0: (0, aura)}
+        check = self.read("44572 @focus")["aura_requirements"]["checks"][0]
+        self.assertEqual((check["observed"], check["met"], check["override_aura_id"]), (False, True, 44544))
+        aura["remaining_ms"] = 0
+        self.assertEqual(self.read("44572 @focus")["aura_requirements"]["status"], "unmet")
+
+    def test_aura_presence_and_exclusion_need_a_baseline_for_absence(self):
+        self.restrictions({7: 19750, 10: 6788})
+        combat = self.world.play.combat
+        combat.auras[self.world.char_guid] = {0: (0, {"spell_id": 19750})}
+        result = self.read()["aura_requirements"]
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["checks"][1]["name"])
+        self.assertTrue(result["checks"][0]["met"])
+        combat.complete_auras.add(self.other.guid)
+        self.assertEqual(self.read()["aura_requirements"]["status"], "met")
+        combat.auras[self.other.guid] = {2: (0, {"spell_id": 6788})}
+        self.assertEqual(self.read()["aura_requirements"]["status"], "unmet")
+
+    def test_absent_or_invalid_link_is_distinct_from_no_rules(self):
+        self.assertEqual(self.read()["aura_requirements"]["status"], "none")
+        self.restrictions({3: 33})
+        self.assertEqual(self.read()["aura_requirements"]["status"], "unavailable")
+        del self.data["spell-aura-restrictions"]
+        self.assertEqual(self.read()["aura_requirements"]["status"], "unavailable")
 
     def hands(self, flags=0x01000400, subclass=1 << 15, item_class=2, inventory_mask=0, target=0):
         self.data["spell"] = table(25, {0: 1329, 16: 62, 21: target, 24: 101}), "Spell.dbc"

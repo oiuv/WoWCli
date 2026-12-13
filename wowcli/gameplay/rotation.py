@@ -6,6 +6,7 @@ import time
 
 from wowcli.gameplay import targeting
 from wowcli.gameplay.spell_overrides import spell_override
+from wowcli.gameplay.spell_requirements import state_override
 
 
 MELEE_RANGE = 4.5
@@ -50,8 +51,6 @@ CLASS_ROTATIONS = {
 # SpellAuraRestrictions.dbc, build 18414. TargetAuraState 2 is below 20%,
 # state 13 is below 35%. UNIT_FIELD_AURA_STATE bits start at state 1.
 _TARGET_STATES = {5308: 2, 24275: 2, 53351: 2, 111240: 13}
-# SpellEffect.dbc: SPELL_AURA_ABILITY_IGNORE_AURASTATE, spell and effect index.
-_OVERRIDES = {5308: (144442, 0), 24275: (31884, 2), 111240: (121153, 0)}
 
 
 # SpellAuraRestrictions.dbc: states 5 (Judgment) and 10 (Victory Rush).
@@ -149,16 +148,7 @@ def target_ready(spell, target_state, caster_auras):
     required = _TARGET_STATES.get(spell)
     if required is None or target_state & (1 << (required - 1)):
         return True
-    if spell not in _OVERRIDES:
-        return False
-    buff, index = _OVERRIDES[spell]
-    for observed, aura in caster_auras.values():
-        if aura["spell_id"] != buff or not aura["effect_mask"] & (1 << index):
-            continue
-        duration = aura["remaining_ms"]
-        if duration is None or (time.monotonic() - observed) * 1000 < duration:
-            return True
-    return False
+    return state_override(spell, caster_auras) is not None
 
 
 def _pause(play, now):
