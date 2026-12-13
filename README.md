@@ -254,7 +254,9 @@ Watch for `EVT ... session_ready` before sending the first command. The client e
 request ID in `command_result`. A `dispatched` result means the client processed the command.
 Use `nearby` to find visible objects, sorted by distance. It reports the total number
 of matches and returns up to 20 by default. Use [`nearby 30 kind=player`](docs/travel/locations.md#identify-nearby-players)
-to look up character names. Use `face-target GUID` before a cast that requires facing. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
+to look up character names. Use `face-target GUID` before a cast that requires facing.
+[Unit references](docs/combat-state.md#use-a-unit-reference) such as `@target` and `@targettarget`
+work across commands. Use `help @target` to list them. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
 to scout around the spell. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 Check [`session_logout`](docs/session-recovery.md#exit-and-relog) for confirmation.

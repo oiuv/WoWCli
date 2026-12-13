@@ -56,7 +56,7 @@ from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import bank_moves, experience, exploration, gear_up, glyphs, item_destroy, item_info, knockback, location, npc_approach
-from wowcli.gameplay import follow_member, object_opening, pvp_sewers, reading, targeting, totems, vendor_refunds, vendor_sales
+from wowcli.gameplay import follow_member, object_opening, pvp_sewers, reading, targeting, totems, unit_references, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, encode_proposal_reply
@@ -4021,6 +4021,8 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in plugins.COMMANDS:
         plugins.execute(w, w.plugins, verb, rest, lambda action: run_verb(w, args_cli, action, strict=True))
         return
+    if verb in unit_references.COMMANDS:
+        rest = unit_references.expand(w, UF_UNIT_TARGET, UF_UNIT_SUMMON, verb, rest)
     if verb in characters.COMMANDS:
         characters.execute(w, verb, rest)
         return
@@ -5017,6 +5019,8 @@ def run_verb(w, args_cli, line, *, strict=False):
                     return
             else:
                 g = resolve(rest[1])
+                if g is None:
+                    raise ValueError("could not resolve the requested cast target")
         else:
             g = None
         w.cast(int(rest[0]), g)

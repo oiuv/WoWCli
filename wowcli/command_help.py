@@ -3,6 +3,8 @@
 from difflib import get_close_matches
 import re
 
+from wowcli.gameplay import unit_references
+
 
 COMMAND_HELP = {
     "Session": ["help [topics|TOPIC|COMMAND]", "state", "wait SECONDS", "characters", "character-switch NAME_OR_GUID",
@@ -327,7 +329,9 @@ def lookup(args, plugins=None):
     found = {}
     for topic, rows in catalog.items():
         matches = [row for row in rows if row.split()[0].casefold() == needle]
-        if topic.casefold() == needle:
+        if needle in unit_references.REFERENCES:
+            matches = [row for row in rows if row.split()[0] in unit_references.COMMANDS]
+        elif topic.casefold() == needle:
             matches = rows
         if matches:
             found[topic] = matches
@@ -342,6 +346,8 @@ def lookup(args, plugins=None):
 
     guides = sorted({guide(topic, row) for topic, rows in found.items() for row in rows})
     result = {"query": query, "commands": found, "guides": guides}
+    if needle in unit_references.REFERENCES or needle in unit_references.COMMANDS:
+        result["target_references"] = unit_references.REFERENCES
     if not found:
         terms = {row.split()[0] for rows in catalog.values() for row in rows}
         result["suggestions"] = get_close_matches(needle, sorted(terms), n=3, cutoff=0.8)
