@@ -149,6 +149,23 @@ On an isolated raid, the assistant could set and clear a target icon.
 After the leader revoked the flag, the same character received
 `not_leader_or_assistant` without sending a marking request.
 
+## Move a raid member between subgroups
+
+```text
+group-state refresh
+raid-subgroup Seryne 8
+raid-subgroup Seryne 1
+```
+
+Use the displayed `subgroup_number` (1 through 8) in commands. The raw
+`subgroup` value remains zero-based for scripts. The raid leader or an
+assistant can move a member by name or GUID. Each subgroup holds five
+members, including offline members. If the result is `subgroup_full`,
+make room before moving anyone into that subgroup.
+
+A `changed` result requires a roster update for the same raid and member.
+Moving a member to their current subgroup returns `unchanged`.
+
 ## Ready checks
 
 Run `ready-check` to start a check. The realm sends the initiator and time

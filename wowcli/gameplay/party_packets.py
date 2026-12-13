@@ -86,7 +86,8 @@ def _member(reader, header):
     guid.seqs(reader, (0,))
     flags = reader.read_u8()
     return {"guid": str(guid.value()), "name": name, "roles": roles, "role_names": role_names(roles),
-            "online": bool(status & 1), "subgroup": subgroup, "flags": flags, "assistant": bool(flags & 1)}
+            "online": bool(status & 1), "subgroup": subgroup, "subgroup_number": subgroup + 1,
+            "flags": flags, "assistant": bool(flags & 1)}
 
 
 def decode_roster(reader):

@@ -3,20 +3,18 @@
 from wowcli.session import emit_data
 
 
-COMMANDS = {"raid-assistant"}
-ASSISTANT = 0x1897
+COMMANDS = {"raid-assistant", "raid-subgroup"}
+ASSISTANT, CHANGE_SUBGROUP = 0x1897, 0x1799
 
 
-def _assistant_packet(writer, slot, guid, apply):
+def _member_bytes(writer, guid, mask, sequence, apply=None):
     raw = guid.to_bytes(8, "little")
     bits = writer()
-    for index in (2, 0, 6, 3, 1):
+    for pos, index in enumerate(mask):
+        if pos == 5 and apply is not None:
+            bits.bit(apply)  # Assistant flag follows the first five GUID bits.
         bits.bit(bool(raw[index]))
-    bits.bit(apply)
-    for index in (4, 5, 7):
-        bits.bit(bool(raw[index]))
-    seq = bytes(raw[i] ^ 1 for i in (5, 1, 0, 7, 3, 6, 2, 4) if raw[i])
-    return bytes([slot]) + bits.flush() + seq
+    return bits.flush() + bytes(raw[i] ^ 1 for i in sequence if raw[i])
 
 
 def _member(group, guid):
@@ -47,16 +45,36 @@ def _assign(world, writer, group, member, apply):
     if member["assistant"] == apply:
         return "unchanged"
     guid = int(member["guid"])
-    world.send_packet(ASSISTANT, _assistant_packet(writer, group["slot"], guid, apply))
+    body = _member_bytes(writer, guid, (2, 0, 6, 3, 1, 4, 5, 7), (5, 1, 0, 7, 3, 6, 2, 4), apply)
+    world.send_packet(ASSISTANT, bytes([group["slot"]]) + body)
     return _confirm(world, group, guid, lambda row: row["assistant"] == apply)
 
 
+def _move(world, writer, group, member, number):
+    actor = _member(group, world.char_guid)
+    if group["leader_guid"] != str(world.char_guid) and not (actor and actor["assistant"]):
+        return "not_leader_or_assistant"
+    if member["subgroup_number"] == number:
+        return "unchanged"
+    if sum(row["subgroup_number"] == number for row in group["members"]) >= 5:
+        return "subgroup_full"
+    guid = int(member["guid"])
+    body = _member_bytes(writer, guid, (1, 4, 6, 3, 7, 2, 0, 5), (2, 6, 1, 5, 3, 4, 0, 7))
+    world.send_packet(CHANGE_SUBGROUP, bytes([number - 1, group["slot"]]) + body)
+    return _confirm(world, group, guid, lambda row: row["subgroup_number"] == number)
+
+
 def execute(world, writer, command, args):
-    if len(args) != 2 or args[1].lower() not in ("on", "off"):
-        raise ValueError("usage: raid-assistant NAME_OR_GUID on|off")
-    apply = args[1].lower() == "on"
+    result = {"command": command}
+    if command == "raid-assistant":
+        if len(args) != 2 or args[1].lower() not in ("on", "off"):
+            raise ValueError("usage: raid-assistant NAME_OR_GUID on|off")
+        result["requested_assistant"] = args[1].lower() == "on"
+    else:
+        if len(args) != 2 or args[1] not in {str(i) for i in range(1, 9)}:
+            raise ValueError("usage: raid-subgroup NAME_OR_GUID 1..8")
+        result["requested_subgroup_number"] = int(args[1])
     group = world.party.group
-    result = {"command": command, "requested_assistant": apply}
     if not group or not group["raid"]:
         status = "not_in_raid"
     elif group["lfg"] or group["group_type"] & 1:
@@ -66,5 +84,8 @@ def execute(world, writer, command, args):
         if not member:
             raise ValueError("choose a current raid member by name or GUID")
         result.update(member=member["name"], member_guid=member["guid"])
-        status = _assign(world, writer, group, member, apply)
+        if command == "raid-assistant":
+            status = _assign(world, writer, group, member, result["requested_assistant"])
+        else:
+            status = _move(world, writer, group, member, result["requested_subgroup_number"])
     emit_data(world, "group_action", dict(result, status=status, **world.party.snapshot()))
