@@ -4,7 +4,7 @@ from wowcli.gameplay import lfg_match, lfg_queue_packets as packets, lfg_vote
 from wowcli.session import emit_data
 
 
-REPLIES = {packets.VOTE_UPDATE, packets.UPDATE, packets.WAIT, packets.JOIN_RESULT,
+REPLIES = {packets.OFFER_CONTINUE, packets.VOTE_UPDATE, packets.UPDATE, packets.WAIT, packets.JOIN_RESULT,
            packets.ROLE_CHOSEN, packets.ROLE_CHECK} | lfg_match.REPLIES
 COMMANDS = {"lfg-vote", "lfg-status", "lfg-join", "lfg-leave", "lfg-roles"} | lfg_match.COMMANDS
 UPDATE_STATES = {
@@ -40,6 +40,7 @@ class LfgQueue:
         self.role_check = None
         self.own_choice = None
         self.match = lfg_match.LfgMatch()
+        self.last_continue_offer = None
 
     @property
     def current_id(self):
@@ -48,6 +49,15 @@ class LfgQueue:
     def receive(self, world, opcode, reader):
         if opcode in lfg_match.REPLIES:
             self.match.receive(world, opcode, reader)
+        elif opcode == packets.OFFER_CONTINUE:
+            offer = packets.decode_continue_offer(reader)
+            group = world.party.group or {}
+            # The packet only carries a dungeon entry. Keep the matched
+            # roster as context even if the leadership update arrives later.
+            matches = group.get("lfg") and group.get("lfg_dungeon_id") == offer["dungeon_id"]
+            offer["group_guid"] = group["guid"] if matches else None
+            self.last_continue_offer = offer
+            emit_data(world, "lfg_continue_offer", offer)
         elif opcode == packets.VOTE_UPDATE:
             lfg_vote.receive(world, packets.decode_vote(reader))
         elif opcode == packets.UPDATE:
@@ -129,6 +139,13 @@ class LfgQueue:
             check = None  # The realm's role check packet has no queue ID.
         match = self.match.snapshot(world, queue_id)
         match["removal_vote"] = lfg_vote.snapshot(world) if queue_id is None else None
+        group = world.party.group or {}
+        offer = self.last_continue_offer
+        show_offer = (queue_id is None and offer and offer["group_guid"] and group.get("lfg")
+                      and group.get("guid") == offer["group_guid"]
+                      and group.get("lfg_dungeon_id") == offer["dungeon_id"]
+                      and group.get("leader_guid") == str(world.char_guid))
+        match["last_continue_offer"] = offer if show_offer else None
         observed = queues or update or result or check or any(match.values())
         return {"status": "observed" if observed else "unobserved", "queues": queues,
                 "last_update": update, "join_result": result, "role_check": check, **match}

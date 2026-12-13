@@ -151,6 +151,23 @@ accepted a Wailing Caverns proposal and loaded map 43. The same session
 confirmed teleporting out and back in, plus the rejection received when
 requesting a transfer while solo.
 
+## Check for a replacement offer
+
+When a member leaves an unfinished run, the realm can send the leader
+an `lfg_continue_offer`. It includes the raw `dungeon_entry`, the low
+24-bit `dungeon_id` and a matching roster's `group_guid` when available.
+Use `lfg-status` without a queue ID to read `last_continue_offer`. It
+appears only for the current leader of that group and dungeon.
+
+This is a record of the last prompt. Check `group-state` for current
+membership and `lfg-status` for active queues. Receiving an offer never
+sends a join request.
+
+On an isolated 5.4.8 realm, one of four players left the Temple of the
+Jade Serpent. The leader received entry 16777680 (dungeon 464), still
+had three members including the leader and saw no active queue. The
+previous leader's prompt disappeared after leadership changed.
+
 ## Vote to remove a member
 
 Use `lfg-vote` to inspect a removal vote. The same record is available

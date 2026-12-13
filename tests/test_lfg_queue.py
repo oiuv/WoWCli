@@ -79,6 +79,40 @@ class LfgQueueTests(unittest.TestCase):
         self.assertEqual(call.args[0], event)
         return json.loads(call.kwargs["data"])
 
+    def test_continue_offer_stays_with_the_leader_of_the_matching_group(self):
+        self.assertIn(0x1EAB, lfg_queue.REPLIES)
+        self.world.client_catalog = SimpleNamespace(lookup=lambda kind, key: None)
+        self.world.map_id = 960
+        self.world.party.removal_votes = {}
+        group = self.world.party.group
+        group.update(guid="42", leader_guid="50", lfg=True, lfg_dungeon_id=464)
+        entry = 0x010001D0
+        self._receive(0x1EAB, struct.pack("<I", entry))
+        call = self.world.emit.call_args
+        self.assertEqual(call.args, ("lfg_continue_offer",))
+        expected = {"dungeon_id": 464, "dungeon_entry": entry, "group_guid": "42"}
+        self.assertEqual(json.loads(call.kwargs["data"]), expected)
+        self.assertIsNone(self._command("lfg-status", "lfg_status")["last_continue_offer"])
+        group["leader_guid"] = "67"
+        current = self._command("lfg-status", "lfg_status")
+        self.assertEqual(current["last_continue_offer"], expected)
+        self.assertEqual(current["queues"], [])
+        self.world.lfg_join.assert_not_called()
+        self.assertIsNone(self._command("lfg-status 22", "lfg_status")["last_continue_offer"])
+        for diff in ({"guid": "43"}, {"lfg_dungeon_id": 465}, {"lfg": False}, {"leader_guid": "50"}):
+            self.world.party.group = dict(group, **diff)
+            self.assertIsNone(self._command("lfg-status", "lfg_status")["last_continue_offer"])
+        self.world.party.group = None
+        self.assertIsNone(self._command("lfg-status", "lfg_status")["last_continue_offer"])
+
+    def test_invalid_continue_offers_never_attach_to_the_next_group(self):
+        self._receive(packets.OFFER_CONTINUE, struct.pack("<I", 464))
+        self.assertIsNone(self.queue.last_continue_offer["group_guid"])
+        for raw in (b"", bytes(4), b"\x01" + bytes(4)):
+            with self.assertRaises((struct.error, ValueError, IndexError)):
+                self._receive(packets.OFFER_CONTINUE, raw)
+        self.assertEqual(self.world.emit.call_count, 1)
+
     def test_queue_updates_and_wait_are_scoped_by_queue_id(self):
         self._receive(packets.UPDATE, queue_update())
         self._receive(packets.UPDATE, queue_update(queue_id=23))

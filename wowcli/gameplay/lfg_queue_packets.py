@@ -8,6 +8,7 @@ from wowcli.packet import PacketGuid, packed_guid
 
 
 SET_VOTE, VOTE_UPDATE = 0x17BE, 0x183A
+OFFER_CONTINUE = 0x1EAB
 GET_STATUS, STATUS_UPDATE = 0x032D, 15
 UPDATE, WAIT, JOIN_RESULT, ROLE_CHECK = 0x0C2E, 0x1006, 0x18E3, 0x12BB
 ROLE_CHOSEN = 0x1A1F
@@ -32,6 +33,15 @@ def _dungeon_ids(reader, count):
 def _finish(reader):
     if reader.remaining():
         raise ValueError("unexpected LFG packet trailer")
+
+
+def decode_continue_offer(reader):
+    entry = reader.read_u32()
+    _finish(reader)
+    dungeon_id = entry & 0xFFFFFF
+    if not dungeon_id:
+        raise ValueError("missing Dungeon Finder continuation ID")
+    return {"dungeon_id": dungeon_id, "dungeon_entry": entry}
 
 
 def decode_vote(reader):
