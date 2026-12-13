@@ -95,6 +95,25 @@ class QuestNearbyTests(unittest.TestCase):
         self.pairs.clear()
         self.assertEqual(self.query()["givers"], [])
 
+    def test_two_byte_empty_count_clears_givers_and_does_not_hide_the_next_reply(self):
+        self.add(1, 77, 2., 0x100)
+        self.assertEqual(self.query()["matched"], 1)
+        self.world.pump.side_effect = lambda *args, **kw: cli.PlayState._on_packet(
+            self.play, quests.QUEST_STATUS_REPLY, b"\0\0")
+        self.assertEqual(self.query()["givers"], [])
+        self.assertEqual(self.play.qg_status, {})
+        self.world.pump.side_effect = self.answer
+        self.assertEqual(self.query()["matched"], 1)
+
+    def test_other_truncated_counts_do_not_clear_the_previous_markers(self):
+        self.add(42, 77, 2., 0x100)
+        self.assertEqual(self.query()["matched"], 1)
+        previous = self.play.qg_status
+        for data in (b"", b"\0", b"\0\1", b"\1\0", full_reply(self.pairs)[:3]):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "truncated quest giver"):
+                cli.PlayState._on_packet(self.play, quests.QUEST_STATUS_REPLY, data)
+            self.assertIs(self.play.qg_status, previous)
+
     def test_filter_errors_do_not_request_data(self):
         for args in [("0",), ("nan",), ("1", "2"), ("status=missing",), ("status=turn_in", "status=available"),
                      ("limit=-2",), ("limit=2", "limit=2"), ("limit=1.2",)]:

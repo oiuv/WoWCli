@@ -16,6 +16,16 @@ The filters follow the server's dialog markers. A repeatable turn-in
 marker alone does not confirm you have the items. Check the quest dialog
 before handing anything in.
 
+With no quest givers nearby, a reply with `matched=0` and `givers=[]`
+replaces the previous markers. This includes the two zero bytes sent
+by `QuestGiverStatusMultiple::Write` when it has no rows to flush the
+last five count bits. A missing reply still reports an error.
+
+A warrior on the isolated realm saw five quest givers in Goldshire.
+In Elwynn Forest at (-9509.79, -528.13), the same query and a second
+one for available quests both returned zero. Back at the inn, all five
+original GUIDs reappeared.
+
 On the isolated realm, Gornek (3143) carried both the available and
 turn-in markers (0x404) and appeared in both searches. The nearest
 turn-in led to Galgar's dialog for completed quest 25136. In Stormwind

@@ -24,6 +24,12 @@ COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest
 
 def decode_giver_statuses(reader):
     """Player::SendQuestGiverStatusMultiple returns the full set in view."""
+    # QuestGiverStatusMultiple::Write has no final FlushBits. With no
+    # rows, only the first 16 zero bits of the 21-bit count reach the wire.
+    if reader.remaining() < 3:
+        if reader.remaining() == 2 and reader.read_u16() == 0:
+            return {}
+        raise ValueError("truncated quest giver status count")
     count = reader.read_bits(21)
     if count > reader.remaining() // 5:  # one mask byte and a 32-bit status per giver
         raise ValueError("truncated quest giver status list")
