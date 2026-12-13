@@ -16,6 +16,7 @@
 
 已确认有服务端缺陷或功能缺失阻塞验证，待服务端修复后继续实现或复测。
 
+- 队友成就与条件查询（`PlayerAchievementMgr::SendAchievementInfo` 读取未填充的 `Guids`，实测完成者 GUID 异常，暂不发起请求）
 - 年度节日日期漂移（`SetHolidayEventTime` 使用 360 天的 `YEAR`，日历中冬幕节从 2026-12-16 提前到 2027-12-11）
 - 灰色小宠物捕捉后品质变化（`BattlePetMgr::Create` 将品质 0 重新随机，实测小鸡从灰色变为蓝色）
 - 小宠物对战场地回执（省略 `PetBattleRequest::LocationResult` 时未初始化，实测返回 2，客户端已显式传 0）
