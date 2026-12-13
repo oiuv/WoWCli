@@ -4629,6 +4629,10 @@ def run_verb(w, args_cli, line, *, strict=False):
             raise SystemExit(str(exc)) from None
         return
 
+    if verb == "pet-attack-confirm":
+        result = pet_orders.attack(w, rest, UF_UNIT_SUMMON, UF_UNIT_TARGET)
+        session.emit_data(w, "pet_attack_result", result)
+        return
     if verb == "pet-cast-confirm":
         session.emit_data(w, "pet_cast_result", pet_casting.execute(w, rest, UF_UNIT_SUMMON))
         return
@@ -8060,24 +8064,11 @@ class PlayState:
         self.w.send_packet(death_recovery.CORPSE_QUERY_REQUEST, b"")
 
     def pet_attack(self, target):
-        """CMSG_PET_ACTION (PetHandler.cpp:116) with ACT_COMMAND(7) << 24 | COMMAND_ATTACK(2) on the target."""
         me = self.me()
         pet = me.u64(UF_UNIT_SUMMON) if me else 0
         if not pet:
             return False
-        pb, tb = pet.to_bytes(8, "little"), int(target).to_bytes(8, "little")
-        bw = BitWriter()
-        for which, idx in (("p", 1), ("p", 0), ("p", 6), ("p", 7), ("p", 5), ("t", 7), ("p", 2), ("p", 3), ("t", 6),
-                           ("t", 3), ("t", 0), ("t", 2), ("t", 5), ("p", 4), ("t", 4), ("t", 1)):
-            bw.bit((pb if which == "p" else tb)[idx] != 0)
-        body = bytearray(struct.pack("<Ifff", 0x07000002, 0.0, 0.0, 0.0) + bw.flush())
-        for which, idx in (("p", 7), ("p", 6), ("p", 1), ("p", 2), ("p", 5), ("p", 4), ("t", 5), ("p", 3), ("t", 0),
-                           ("t", 1), ("t", 7), ("t", 4), ("t", 6), ("t", 2), ("t", 3), ("p", 0)):
-            b = (pb if which == "p" else tb)[idx]
-            if b:
-                body.append(b ^ 1)
-        self.w.send_packet(CMSG_PET_ACTION, bytes(body))
-        log("sent CMSG_PET_ACTION attack pet=%d target=%d" % (pet, target))
+        self.pet_action(pet, 0x07000002, target)
         return True
 
     def use_item_target(self, bag, slot, item_guid, target_guid=None, dest=None, *, sequence=1):
@@ -9295,19 +9286,7 @@ class PlayState:
         return me.u64(UF_UNIT_CHARM) or me.u64(UF_UNIT_SUMMON)
 
     def pet_action(self, pet, action, target=0, pos=(0.0, 0.0, 0.0)):
-        """CMSG_PET_ACTION (PetHandler.cpp:116): u32 action, y z x, pet/target guid bits and bytes interleaved."""
-        pb, tb = int(pet).to_bytes(8, "little"), int(target).to_bytes(8, "little")
-        bw = BitWriter()
-        for which, idx in (("p", 1), ("p", 0), ("p", 6), ("p", 7), ("p", 5), ("t", 7), ("p", 2), ("p", 3), ("t", 6),
-                           ("t", 3), ("t", 0), ("t", 2), ("t", 5), ("p", 4), ("t", 4), ("t", 1)):
-            bw.bit((pb if which == "p" else tb)[idx] != 0)
-        body = bytearray(struct.pack("<Ifff", int(action), float(pos[1]), float(pos[2]), float(pos[0])) + bw.flush())
-        for which, idx in (("p", 7), ("p", 6), ("p", 1), ("p", 2), ("p", 5), ("p", 4), ("t", 5), ("p", 3), ("t", 0),
-                           ("t", 1), ("t", 7), ("t", 4), ("t", 6), ("t", 2), ("t", 3), ("p", 0)):
-            b = (pb if which == "p" else tb)[idx]
-            if b:
-                body.append(b ^ 1)
-        self.w.send_packet(CMSG_PET_ACTION, bytes(body))
+        self.w.send_packet(CMSG_PET_ACTION, pet_orders.action_packet(pet, action, target, pos))
         log("sent CMSG_PET_ACTION action=0x%08X pet=%d target=%d" % (int(action), pet, target))
 
     def cond(self, spec):

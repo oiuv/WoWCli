@@ -2,10 +2,11 @@
 
 import math
 
-from wowcli.gameplay import controlled_cast, spellbook, targeting
+from wowcli.gameplay import controlled_cast, spellbook
 from wowcli.gameplay.casting import ground_destination
 from wowcli.gameplay.control_bar import SLOT_COUNT
 from wowcli.gameplay.pets.actions import SPELL_TYPES
+from wowcli.gameplay.pets.orders import visible_target
 from wowcli.packet import BitWriter, guid_byte_seq
 
 
@@ -26,16 +27,8 @@ def _parse(world, args):
         arg = args[1]
         if arg.startswith("at="):
             destination = ground_destination(arg[3:])
-        elif arg.startswith("target="):
-            entry = int(arg[7:])
-            if not 0 < entry <= 0xFFFFFFFF:
-                raise ValueError(USAGE)
-            unit = world.play.nearest(entry, ("unit",), lambda obj: obj.alive())
-            if not unit:
-                raise ValueError("no living creature of that entry is visible")
-            target = unit.guid
         else:
-            target = targeting.visible_unit(world, arg).guid
+            target = visible_target(world, arg).guid
     return int(args[0]), target, destination, timeout
 
 

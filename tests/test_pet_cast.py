@@ -4,7 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from wowcli import cli
-from wowcli.gameplay import controlled_cast
+from wowcli.gameplay import controlled_cast, melee
+from wowcli.gameplay.pets import orders
 from wowcli.gameplay.control_bar import ControlBar
 
 
@@ -34,6 +35,57 @@ class PetCastTests(unittest.TestCase):
         cli.run_verb(self.world, None, "pet-cast-confirm " + args, strict=True)
         self.assertEqual(self.world.emit.call_args.args, ("pet_cast_result",))
         return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def attack(self, token="@target"):
+        cli.run_verb(self.world, None, "pet-attack-confirm " + token, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("pet_attack_result",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_pet_orders_share_the_original_guid_and_coordinate_layout(self):
+        self.assertEqual(orders.action_packet(self.pet.guid, 0x07000002, self.enemy.guid, (0, 0, 0)),
+                         bytes.fromhex("02000007000000000000000000000000f4a1f041103513f031aa"))
+        self.assertEqual(orders.action_packet(self.pet.guid, 0x07000004, 0, (2., 3., 4.)),
+                         bytes.fromhex("04000007000040400000804000000040f000f04110aa"))
+
+    def test_pet_attack_ignores_old_damage_other_creatures_and_owner_hits(self):
+        w = self.world
+        def hit(actor, victim, method="melee", amount=42):
+            w.combat_log.record(w, actor, victim, {"type": "damage", "method": method, "amount": amount})
+
+        hit(self.pet.guid, self.enemy.guid)
+        def unrelated(check, timeout, step):
+            hit(self.pet.guid, self.enemy.guid + 1)
+            hit(self.pet.guid, self.enemy.guid, "damage_shield")
+            hit(w.char_guid, self.enemy.guid)
+            return check()
+
+        w.play._wait = unrelated
+        result = self.attack()
+        self.assertEqual((result["status"], result["request_sent"]), ("unconfirmed", True))
+        w.send_packet.assert_called_once_with(0x025B, bytes.fromhex("02000007000000000000000000000000f4a1f041103513f031aa"))
+        w.play.melee.latest[self.pet.guid] = melee.Swing(self.enemy.guid, True)
+        def matching(check, timeout, step):
+            hit(self.pet.guid, self.enemy.guid, "spell", 0)
+            return check()
+        w.play._wait = matching
+        repeat = self.attack("target=31146")
+        self.assertEqual((repeat["status"], repeat["request_sent"]), ("no_damage", False))
+        self.assertEqual(repeat["damage"]["source_guid"], str(self.pet.guid))
+        self.assertEqual(repeat["damage"]["target_guid"], str(self.enemy.guid))
+        self.assertEqual(w.send_packet.call_count, 1)
+
+    def test_pet_attack_protects_invalid_targets_and_detects_control_loss(self):
+        for token in ("@self", "@pet"):
+            self.assertEqual(self.attack(token)["status"], "invalid_target")
+        for args in ("", "target=0", "@target timeout=nan", "@target @pet"):
+            with self.assertRaises(ValueError):
+                self.attack(args)
+        self.world.send_packet.assert_not_called()
+        def lost(check, timeout, step):
+            self.world.play.objs.pop(self.pet.guid)
+            return check()
+        self.world.play._wait = lost
+        self.assertEqual(self.attack()["status"], "control_lost")
 
     def test_slot_and_sequence_distinguish_other_casts(self):
         w = self.world

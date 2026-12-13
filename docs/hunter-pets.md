@@ -12,6 +12,7 @@ name and slot come from the observed pet roster.
 | `pet-auras` | Show the controlled pet's observed effects, slots and remaining time. |
 | `pet-aura-cancel SPELL_ID_OR_NAME` | Request removal of a beneficial pet effect. |
 | `pet-move X,Y,Z\|NAME_OR_GUID` | Send the pet to a point and check its observed position. |
+| `pet-attack-confirm NAME_OR_GUID` | Wait for fresh damage from this pet against that unit. |
 | `pet-stop` | Stop the pet's current attack without changing its reaction mode. |
 | `pet-spells [SPELL_ID\|NAME]` | Refresh the combat pet spellbook and inspect assigned slots and autocast. |
 | `pet-autocast SPELL_ID on\|off` | Enable or disable automatic casting for a learned pet spell. |
@@ -74,6 +75,31 @@ use `pet-passive` and `pet-follow`. On an isolated 18414 realm a hunter
 ordered a passive boar to attack training dummy 31146, then ran `pet-stop`.
 The reply identified the boar and the living dummy. A second call returned
 `idle`. A warrior without a pet received `no_pet`.
+
+## Confirm damage against a specific target
+
+Use `pet-attack-confirm @focus` or supply a visible GUID to choose one
+creature among several with the same entry. Use
+`pet-attack-confirm target=31146 timeout=5` to choose the nearest
+living training dummy of that entry. The default wait is eight seconds.
+
+Read `pet_attack_result` for `pet_guid`, `target_guid` and the last
+`observed_target_guid`. Only a new melee or direct spell damage event
+from this pet to that target can produce `hit` or `no_damage`. Read
+`damage` for the matching combat log row. A target selection alone
+leaves the hit unconfirmed. If the pet is already swinging at that
+unit, the command waits for a new hit with `request_sent=false`.
+A timeout leaves the order in effect. Use `pet-stop` to end the attack.
+
+Use `combat-log @pet type=damage` to review both incoming and outgoing
+damage. Match `source_guid` to `pet_guid` for the pet's own hits.
+The default combat log is scoped to your character.
+
+On an isolated realm the hunter kept the nearer training dummy selected
+while the boar attacked the other dummy via `@focus`. A second request
+confirmed a later hit without resending the order. Switching by entry
+reported zero damage on the nearer dummy. In three subsequent fights
+against 46279, the boar dealt 15 melee hits per fight.
 
 ## Move a combat pet
 
