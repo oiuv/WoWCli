@@ -134,6 +134,10 @@ def _float(word):
     return value if math.isfinite(value) else None
 
 
+def main_hand_minimum(player, object_end):
+    return _float(player.u32(object_end + 0x040))
+
+
 def _attack_power(word, multiplier):
     base = _signed(word)
     if base < 0:
@@ -165,7 +169,7 @@ def snapshot(world, object_end, unit_end, level_field):
         "parry_pct": _float(personal(0x5AB)),
     }
     weapons = {
-        "main_hand": {"swing_time_ms": unit(0x038), "min_damage": _float(unit(0x040)),
+        "main_hand": {"swing_time_ms": unit(0x038), "min_damage": main_hand_minimum(player, object_end),
                       "max_damage": _float(unit(0x041)), "crit_pct": _float(personal(0x5AC))},
         "off_hand": {"swing_time_ms": unit(0x039), "min_damage": _float(unit(0x042)),
                      "max_damage": _float(unit(0x043)), "crit_pct": _float(personal(0x5AE))},

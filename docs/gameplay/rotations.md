@@ -61,9 +61,28 @@ modifiers can change the realm's timing.
 
 The [starter rotation](../combat-state.md#automatic-combat-and-spell-requirements)
 runs after approach, facing, warrior Charge and starting normal attacks.
-The preview covers spell selection only. Moving into range or generating
-a resource can change the choice. Check hostility and line of sight
-separately. Use [combat events](../combat-state.md) for actual outcomes.
+Moving into range or generating a resource can change the choice. Check
+hostility and line of sight separately. Use [combat events](../combat-state.md)
+for actual outcomes.
+
+## Let a melee swing land first
+
+When `opening_swing` appears, the first normal attack could finish the
+creature. Compare `target_health` with `main_hand_min` from the
+[character sheet](../combat-state.md#character-sheet). Automatic combat
+waits one normal update (`wait_ticks=1`, about 250 ms) after starting the
+swing. If the creature survives, the rotation checks its spells again.
+`selected_spell_id` still identifies the first eligible spell at preview time.
+
+Armor, a missed hit or a swing still on cooldown can keep the target alive.
+Only the first melee attack against a creature in this fight gets the wait.
+Ranged classes, player targets and manual casts keep their usual timing.
+
+On the isolated realm a paladin used Crusader Strike in each of four
+fights against 42-health worgs. With the wait, four fresh worgs fell to
+normal attacks. A warrior with enough rage for Heroic Strike also saved
+it in three fights. Against creatures with 1,815 health the paladin cast
+Crusader Strike twice and the warrior used Heroic Strike twice and Execute.
 
 ## Check Charge before a warrior pull
 

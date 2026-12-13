@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import targeting
+from wowcli.gameplay import character_stats, targeting
 from wowcli.gameplay.control import (
     UNIT_FLAG_CONFUSED, UNIT_FLAG_FLEEING, UNIT_FLAG_PACIFIED, UNIT_FLAG_SILENCED, UNIT_FLAG_STUNNED,
 )
@@ -13,6 +13,7 @@ from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.gameplay.spell_requirements import control_requirements, state_override
 
 
+RANGED_CLASSES = {3, 5, 7, 8, 9, 11}
 MELEE_RANGE = 4.5
 SPELL_RANGE = 29.0
 
@@ -225,6 +226,18 @@ def charge_range(play, target, distance):
     return dict(bounds, combined_reach=round(reach, 3))
 
 
+def opening_swing(play, target, distance, unit_start):
+    """A swing can finish a weak creature before the realm processes a spell."""
+    if (play.char_class in RANGED_CLASSES or distance > MELEE_RANGE or target.kind != "unit"
+            or not target.health or pacified(play)):
+        return None
+    player = play.me()
+    minimum = character_stats.main_hand_minimum(player, unit_start) if player else None
+    if minimum is not None and 0 < target.health <= minimum:
+        return {"target_health": target.health, "main_hand_min": round(minimum, 3), "wait_ticks": 1}
+    return None
+
+
 def warrior_opener(play, target, distance, opening):
     """Try one opener, returning the successful spell ID so the caller can recheck range."""
     now = time.time()
@@ -362,6 +375,8 @@ def preview(world, args, unit_start):
     pause, wait = _pause(play, now)
     if pause:
         return dict(result, status="waiting", reason=pause, remaining_ms=wait)
+    if swing := opening_swing(play, target, distance, unit_start):
+        result["opening_swing"] = swing
     for action, reason, remaining in decisions(play, target, distance, unit_start, now):
         requested, spell, kind, _, _ = action
         selected = reason is None and result["selected_spell_id"] is None

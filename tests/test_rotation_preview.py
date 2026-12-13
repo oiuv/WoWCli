@@ -55,6 +55,44 @@ class RotationPreviewTests(unittest.TestCase):
         self.assertEqual(self.play.rotation_step(self.target, 3.), ("cast", current["selected_spell_id"]))
         self.assertEqual(self.preview()["reason"], "rotation_delay")
 
+    def test_opening_swing_is_a_melee_creature_hint_only(self):
+        player = self.play.me()
+        field = cli.UF_OBJECT_END + 0x040
+        self.assertNotIn("opening_swing", self.preview())
+        player.fields[field] = struct.unpack("<I", struct.pack("<f", 90.5))[0]
+        hint = self.preview()
+        self.assertEqual(hint["opening_swing"], {"target_health": 90, "main_hand_min": 90.5, "wait_ticks": 1})
+        self.assertEqual(hint["selected_spell_id"], 1329)
+        self.assertNotIn("opening_swing", self.preview("@focus"))
+        self.target.fields[cli.UF_UNIT_HEALTH] = 91
+        self.assertNotIn("opening_swing", self.preview())
+        self.target.fields[cli.UF_UNIT_HEALTH] = 42
+        self.play.char_class = 3
+        self.assertNotIn("opening_swing", self.preview())
+        self.play.char_class = 4
+        self.target.typeid = 4
+        self.assertNotIn("opening_swing", self.preview())
+        self.target.typeid = 3
+        player.fields[cli.UF_UNIT_FLAGS] = rotation.UNIT_FLAG_PACIFIED
+        self.assertNotIn("opening_swing", self.preview())
+        self.world.send_packet.assert_not_called()
+
+    def test_opening_swing_defers_only_one_tick_and_never_assumes_a_kill(self):
+        w, play = self.world, self.play
+        play.me().fields[cli.UF_OBJECT_END + 0x040] = struct.unpack("<I", struct.pack("<f", 150.))[0]
+        play.face, play.pet_attack, w.attack = Mock(), Mock(), Mock()
+        ticks = []
+
+        def tick(seconds):
+            ticks.append((w.attack.call_count, w.cast.call_count))
+            if len(ticks) == 2:
+                self.target.fields[cli.UF_UNIT_HEALTH] = 0
+
+        w.pump = tick
+        self.assertEqual(play.fight("kill", [], self.target.guid, 10), "dead")
+        self.assertEqual(ticks, [(1, 0), (1, 1)])
+        w.cast.assert_called_once_with(1329, self.target.guid)
+
     def test_combo_target_and_refreshable_delays(self):
         self.play.combo_points.latest = self.world.char_guid, self.focus.guid, 2
         self.target.fields[cli.UF_UNIT_AURA_STATE] = 1 << 12

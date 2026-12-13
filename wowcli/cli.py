@@ -73,7 +73,7 @@ from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits,
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay import hotfixes, rotation
-from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, UNIT_FLAG_STUNNED, finish_cast
+from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, RANGED_CLASSES, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
@@ -6756,7 +6756,6 @@ SPLINEFLAG_TRANSPORT_EXIT = 0x10000
 TYPEID_NAMES = {0: "object", 1: "item", 2: "container", 3: "unit", 4: "player", 5: "gameobject",
                 6: "dynobj", 7: "corpse", 8: "areatrigger", 9: "sceneobject"}
 
-RANGED_CLASSES = {3, 5, 7, 8, 9, 11}
 NAV_Z_LIFT = 0.5
 
 _NAV_MODULE = None
@@ -8540,7 +8539,7 @@ class PlayState:
             s in self.known_spells for s, k, _c, _d in CLASS_ROTATIONS.get(self.char_class or 0, []) if k not in ("m", "heal"))
         engage = 24.0 if ranged else 2.5
         engaged = swing_deferred = False
-        swing_t = time.time()
+        swing_t = None
         last_hp, last_dmg = None, time.time()
         fails = 0
         t0_obj = self.objs.get(guid)
@@ -8642,14 +8641,16 @@ class PlayState:
                 continue
             self.face(p)
             # re-swing after the server stopped the auto-attack (stun, fear, knock-down: SMSG_ATTACKSTOP)
-            if (engaged and not swing_deferred and getattr(w, "attackstop_t", 0) > swing_t
+            if (engaged and not swing_deferred and swing_t is not None and getattr(w, "attackstop_t", 0) > swing_t
                     and time.time() - w.attackstop_t > 0.3):
                 log("%s: auto-attack was stopped by the server - swinging again" % verb)
                 engaged = False
             if not engaged:
                 w.set_selection(guid)
             pacified = rotation.pacified(self)
+            wait_for_swing = False
             if not pacified and (not engaged or swing_deferred):
+                wait_for_swing = swing_t is None and rotation.opening_swing(self, tgt, d, UF_OBJECT_END) is not None
                 w.attack(guid)
                 swing_t = time.time()
             if not engaged and not getattr(self, "no_pet_attack", False):
@@ -8670,7 +8671,8 @@ class PlayState:
                 log("[FTRACE] tgt=%d hp=%d/%d dist=%.1f my_hp=%s/%s power=%s attackers=%d" % (
                     tgt.entry, tgt.health, tgt.max_health, d, getattr(me_t, "health", "?"), getattr(me_t, "max_health", "?"),
                     pw, len(self.attackers())))
-            r = self.rotation_step(tgt, d)
+            # Recheck the target after one normal update, even if the first swing misses.
+            r = None if wait_for_swing else self.rotation_step(tgt, d)
             if r and r[0] == "fail":
                 fails += 1
                 if r[2] in (SPELL_FAILED_OUT_OF_RANGE, SPELL_FAILED_LINE_OF_SIGHT) and engage > 5:
