@@ -73,6 +73,16 @@ class RemovalTests(unittest.TestCase):
                 self.command("lfg-vote start Selia")
         self.world.group_uninvite.assert_not_called()
 
+    def test_uninvite_uses_the_existing_vote_in_a_matched_party(self):
+        self.world.play._wait.side_effect = lambda *_: self.receive(choice="yes")
+        result = self.command("uninvite Selia away from keyboard", "group_action")
+        self.assertEqual((result["status"], result["target_guid"]), ("vote_started", "4660"))
+        self.assertTrue(result["request_sent"])
+        duplicate = self.command("uninvite Selia", "group_action")
+        self.assertEqual(duplicate["status"], "vote_in_progress")
+        self.assertFalse(duplicate["request_sent"])
+        self.world.group_uninvite.assert_called_once_with(4660, "away from keyboard")
+
     def test_start_and_implicit_answer(self):
         self.world.play._wait.side_effect = lambda *_: self.receive(choice="yes")
         self.assertEqual(self.command("lfg-vote start Selia away from keyboard")["status"], "started")

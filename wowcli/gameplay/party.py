@@ -2,7 +2,8 @@
 
 import struct
 
-from wowcli.gameplay import minimap_ping, party_packets as packets, party_stats, raid_icons, raid_markers
+from wowcli.gameplay import lfg_vote, minimap_ping, party_packets as packets, party_stats, raid_icons, raid_markers
+from wowcli.gameplay.party_packets import INVITE_OPERATION, LEAVE_OPERATION, UNINVITE_OPERATION
 from wowcli.session import emit_data
 
 
@@ -11,11 +12,10 @@ DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
 COMMANDS = {"raid-marker", "icon", "random-roll", "minimap-ping",
             "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
-            "leave", "disband", "raid", "ready-check", "ready"}
+            "uninvite", "leave", "disband", "raid", "ready-check", "ready"}
 REPLIES = {*packets.NOTICES, minimap_ping.UPDATE, packets.RANDOM_ROLL, raid_markers.UPDATE, packets.ICON_LIST, packets.ICON_CHANGE,
            party_stats.UPDATE, packets.INVITE, packets.DECLINE, packets.ROSTER, packets.PARTY_RESULT,
            packets.ROLE_CHANGE, packets.POLL_INFORM, packets.READY_START, packets.READY_REPLY, packets.READY_END}
-INVITE_OPERATION, UNINVITE_OPERATION, LEAVE_OPERATION = 0, 1, 2
 RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "different_instance",
                   4: "group_full", 5: "already_in_group", 6: "not_in_group", 7: "not_leader",
                   8: "wrong_faction", 9: "ignored", 12: "lfg_pending", 13: "restricted",
@@ -258,6 +258,42 @@ def _invite(world, state, member):
     return {"status": status, "member": member, "result": reply}
 
 
+def _uninvite(world, state, args):
+    group = state.group
+    if not group:
+        return {"status": "not_grouped", "request_sent": False}
+    guid = world.resolve_target(args[0])
+    if not guid or not 0 < guid < 1 << 64:
+        raise ValueError("select a member by name or GUID")
+    if guid == world.char_guid:
+        raise ValueError("use leave to leave the group")
+    if group.get("lfg") and not group["raid"] and group.get("lfg_dungeon_id"):
+        reply = lfg_vote.execute(world, ["start", *args])
+        return {**reply, "status": "vote_started" if reply["status"] == "started" else reply["status"],
+                "target_guid": str(guid), "request_sent": reply["status"] != "vote_in_progress"}
+
+    target = str(guid)
+    # A raw GUID can also refer to a pending invite outside the roster.
+    member = any(m["guid"] == target for m in group["members"])
+    state.results.pop(UNINVITE_OPERATION, None)
+    world.group_uninvite(guid, " ".join(args[1:]))
+
+    def outcome():
+        result = state.results.get(UNINVITE_OPERATION)
+        if result and result["result_code"]:
+            return "rejected"
+        current = state.rosters.get(group["slot"])
+        if not current or current["guid"] != group["guid"]:
+            return "group_changed"
+        if member and current is not group and all(m["guid"] != target for m in current["members"]):
+            return "removed"
+        return None
+
+    world.play._wait(outcome, 5.0)
+    return {"status": outcome() or "unconfirmed", "request_sent": True,
+            "target_guid": target, "result": state.results.get(UNINVITE_OPERATION)}
+
+
 def _leave(world, state):
     group = state.group
     if group is None:
@@ -417,6 +453,8 @@ def execute(world, command, args):
         return
     if command == "group-state":
         valid = not args or args == ["refresh"]
+    elif command == "uninvite":
+        valid = bool(args)
     elif command in {"invite", "leader", "group-member"}:
         valid = len(args) == 1
     elif command == "group-role":
@@ -441,6 +479,8 @@ def execute(world, command, args):
         result = _invite(world, state, args[0])
     elif command in {"accept", "decline"}:
         result = _respond(world, state, args, command == "accept")
+    elif command == "uninvite":
+        result = _uninvite(world, state, args)
     elif command in {"leave", "disband"}:
         result = _leave(world, state)
     elif command == "leader":

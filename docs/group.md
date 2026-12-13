@@ -28,9 +28,25 @@ current member and `leave` to leave the active group. Both commands report the
 result seen in the updated realm roster.
 
 Use `uninvite NAME_OR_GUID [REASON]` to request a member's removal.
-Check the updated roster or, in a Dungeon Finder group, follow the
-[removal vote](dungeon-finder.md#vote-to-remove-a-member). The `disband`
-command sends the same request as `leave`. The remaining members may
+Read the resulting `group_action`. The client reports `removed` when a
+member disappears from the same group's roster. If that group vanishes
+or changes identity, check `group_changed` and `last_notice`. A rejection
+includes `result.reason`. An explicit GUID can also identify a pending
+invite. Without a confirming update the result stays `unconfirmed`.
+
+In a matched Dungeon Finder party, `vote_started` means the initiator
+has voted. Follow the [removal vote](dungeon-finder.md#vote-to-remove-a-member)
+with `lfg-vote`. A repeat during the vote returns `vote_in_progress`
+without sending a new request.
+
+On an isolated realm a non-leader received `not_leader`. A leader removed
+a third member by name, then used a GUID in a two-player party and saw
+`group_changed` with a fresh `disbanded` notice. In Temple of the Jade
+Serpent (464), five separately matched characters verified the vote path.
+The initiator could not resend during the vote. After a 3–1 result, four
+members remained on map 960 and the fifth returned to map 0.
+
+The `disband` command sends the same request as `leave`. The remaining members may
 still be grouped.
 
 The `group_notice` event reports a new leader (`kind=leader_changed` and

@@ -4685,12 +4685,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         run_soap(args_cli, " ".join(rest))
     elif verb == "select":
         pass  # character selection happens before the script runs
-    elif verb == "uninvite":
-        if not rest:
-            raise ValueError("usage: uninvite NAME_OR_GUID [REASON]")
-        g = resolve(rest[0])
-        if g:
-            w.group_uninvite(g, " ".join(rest[1:]))
     elif verb == "loot-method":
         method = {"freeforall": 0, "roundrobin": 1, "master": 2, "group": 3, "needbeforegreed": 4}.get(
             rest[0].lower(), 3)

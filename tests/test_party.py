@@ -61,6 +61,46 @@ class GroupConversionTests(unittest.TestCase):
         self.world.group_raid_convert.assert_not_called()
 
 
+class GroupRemovalTests(unittest.TestCase):
+    def setUp(self):
+        self.state = party.Party()
+        self.world = SimpleNamespace(char_guid=10, party=self.state, group_uninvite=Mock(), emit=Mock(),
+                                     play=SimpleNamespace(_wait=Mock(side_effect=lambda check, _: check())))
+        self.world.resolve_target = lambda who: WorldClient.resolve_target(self.world, who)
+        self.members = [{"guid": str(guid), "name": name} for guid, name in
+                        ((10, "Aldric"), (20, "Bram"), (30, "Selia"))]
+        self.group = {"guid": "40", "leader_guid": "10", "members": self.members, "loot_method": 3}
+        self.state._set_roster(self.world, 0, self.group)
+
+    def remove(self, target="Bram"):
+        run_verb(self.world, None, "uninvite " + target, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("group_action",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_only_new_absence_in_the_same_group_confirms_removal(self):
+        self.state.results[1] = {"result_code": 7}
+        self.assertEqual(self.remove()["status"], "unconfirmed")
+        self.world.group_uninvite.side_effect = lambda *_: self.state._set_roster(
+            self.world, 0, dict(self.group, members=self.members[::2]))
+        result = self.remove("Bram ready check")
+        self.world.group_uninvite.assert_called_with(20, "ready check")
+        self.assertEqual((result["status"], result["target_guid"]), ("removed", "20"))
+        self.assertTrue(result["request_sent"])
+        self.assertEqual(self.remove("999")["status"], "unconfirmed")
+        self.world.group_uninvite.side_effect = lambda *_: self.state._set_roster(self.world, 0, None)
+        self.assertEqual(self.remove("Selia")["status"], "group_changed")
+        self.assertFalse(self.remove("Selia")["request_sent"])
+
+    def test_refused_or_invalid_removals(self):
+        for target in ("", "Aldric", "Missing"):
+            with self.assertRaises(ValueError):
+                self.remove(target)
+        self.world.group_uninvite.assert_not_called()
+        self.world.group_uninvite.side_effect = lambda *_: self.state.results.update({1: {"result_code": 7}})
+        result = self.remove()
+        self.assertEqual((result["status"], result["result"]["result_code"]), ("rejected", 7))
+
+
 class GroupRoleTests(unittest.TestCase):
     def setUp(self):
         self.state = party.Party()

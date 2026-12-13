@@ -3,7 +3,7 @@
 import time
 
 from wowcli.gameplay import lfg_queue_packets as packets
-from wowcli.gameplay.party import UNINVITE_OPERATION
+from wowcli.gameplay.party_packets import UNINVITE_OPERATION
 from wowcli.session import emit_data
 
 
