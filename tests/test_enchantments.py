@@ -1,3 +1,4 @@
+import json
 import struct
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -15,6 +16,51 @@ def table(fields, rows, strings=b"\x00"):
 
 
 class EnchantmentTests(unittest.TestCase):
+    def test_log_preserves_owner_caster_and_identity(self):
+        data = struct.pack("<III", 41, 7, 121) + bytes.fromhex(
+            "ff ff ff 10 22 39 13 24 37 14 32 26 20 30 34 15 27 33 25 29 19 35 16 12 17 36 23")
+        row = enchantments.decode_enchantment(ByteReader(data))
+        self.assertEqual(row, {"enchantment_id": 41, "slot": "engineering", "entry": 121,
+                               "item_guid": str(0x1817161514131211), "owner_guid": str(0x2827262524232221),
+                               "caster_guid": str(0x3837363534333231)})
+        for invalid in (data + b"X", data[:4] + struct.pack("<I", 8) + data[8:], data[:12] + bytes(3)):
+            with self.assertRaises(ValueError):
+                enchantments.decode_enchantment(ByteReader(invalid))
+
+    def test_enchantment_history_accepts_null_caster_and_filters_before_limit(self):
+        manager = enchantments.Enchantments()
+        world = SimpleNamespace(char_guid=0x0700000000000012, emit=Mock())
+
+        def query(*args):
+            manager.execute(world, None, (), "enchant-log", args)
+            self.assertEqual(world.emit.call_args.args, ("enchant_log",))
+            return json.loads(world.emit.call_args.kwargs["data"])["events"]
+
+        header = struct.pack("<III", 41, 0, 57)
+        removed = header + bytes.fromhex("40 01 50 a2 13 06 41")
+        applied = header + bytes.fromhex("44 01 54 a2 06 13 12 06 41")
+        manager.observe_enchantment(world, ByteReader(removed))
+        manager.observe_enchantment(world, ByteReader(applied))
+        self.assertEqual(world.emit.call_args.args, ("enchant_notice",))
+        first, second = query()
+        self.assertTrue(first["own_item"])
+        self.assertIsNone(first["caster_guid"])
+        self.assertEqual(second["caster_guid"], str(0x0700000000000013))
+        self.assertEqual(second["item_guid"], str(0x40000000000000A3))
+        world.char_guid = 99
+        manager.observe_enchantment(world, ByteReader(applied[:15] + b"\xa3" + applied[16:]))
+        self.assertFalse(query("limit=1")[0]["own_item"])
+        self.assertEqual(query(second["item_guid"], "limit=1"), [second])
+        self.assertEqual(query("limit=0"), [])
+        for args in (("0",), ("-3",), (str(1 << 64),), ("limit=51",), ("4", "5")):
+            with self.assertRaises(ValueError):
+                query(*args)
+        for _ in range(51):
+            manager.observe_enchantment(world, ByteReader(removed))
+        rows = query("limit=50")
+        self.assertEqual((len(rows), rows[0]["sequence"], rows[-1]["sequence"]), (50, 5, 54))
+        self.assertFalse(manager.timers)
+
     def test_temporary_cancel_matches_equipped_guid_and_never_targets_permanent_slot(self):
         slots = {15: 531}
         values = {100: 8, 103: 5, 104: 3600000}

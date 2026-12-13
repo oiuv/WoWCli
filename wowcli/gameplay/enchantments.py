@@ -3,18 +3,32 @@
 import math
 import struct
 import time
+from collections import deque
 
 from wowcli.gameplay import equipment, inventory
 from wowcli.packet import PacketGuid
-from wowcli.session import emit_data
+from wowcli.session import emit_data, recent_events
 
 
+ENCHANTMENT_LOG = 0x12A3
 TIME_UPDATE = 0x10A2
 CANCEL_TEMP = 0x024B
-COMMANDS = {"item-enchants", "enchant-cancel-temp", "enchant-preview", "enchant-spell", "enchant-scroll", "enchant-vellum"}
+COMMANDS = {"item-enchants", "enchant-log", "enchant-cancel-temp", "enchant-preview", "enchant-spell",
+            "enchant-scroll", "enchant-vellum"}
 SLOTS = ("permanent", "temporary", "gem-1", "gem-2", "gem-3", "socket-bonus", "extra-socket",
          "engineering", "random-1", "random-2", "random-3", "random-4", "random-5")
 TEMPORARY = SLOTS.index("temporary")
+# GUIDs in SMSG_ENCHANTMENT_LOG are interleaved (item, owner, caster).
+_LOG_MASKS = (
+    (0, 6), (0, 7), (1, 6), (1, 4), (0, 5), (2, 7), (2, 2), (2, 3),
+    (0, 4), (0, 3), (2, 6), (1, 1), (0, 2), (1, 5), (2, 4), (1, 0),
+    (2, 1), (0, 0), (1, 3), (1, 7), (2, 5), (2, 0), (1, 2), (0, 1),
+)
+_LOG_BYTES = (
+    (0, 0), (1, 2), (2, 7), (0, 1), (1, 4), (2, 5), (0, 4), (2, 2),
+    (1, 6), (1, 0), (2, 0), (2, 4), (0, 3), (1, 5), (2, 1), (1, 3),
+    (1, 7), (0, 7), (2, 3), (0, 6), (0, 2), (0, 5), (2, 6), (1, 1),
+)
 _TIMER_MASKS = (
     (0, 4), (0, 0), (1, 3), (0, 3), (1, 2), (1, 6), (1, 7), (0, 1),
     (1, 4), (0, 6), (0, 5), (1, 0), (0, 2), (1, 5), (1, 1), (0, 7),
@@ -23,6 +37,21 @@ _TIMER_BYTES = (
     (1, 4), (1, 2), (0, 5), (0, 4), (1, 6), (0, 1), (1, 0), (1, 1),
     (0, 6), (0, 2), (1, 7), (0, 0), (0, 3), (0, 7), (1, 3), (1, 5),
 )
+
+
+def decode_enchantment(reader):
+    enchant, slot, entry = reader.read_u32(), reader.read_u32(), reader.read_u32()
+    guids = PacketGuid(), PacketGuid(), PacketGuid()
+    for guid, index in _LOG_MASKS:
+        guids[guid].masks(reader, (index,))
+    for guid, index in _LOG_BYTES:
+        guids[guid].seqs(reader, (index,))
+    item, owner, caster = (guid.value() for guid in guids)
+    if not item or not owner or not enchant or not entry or slot >= 8 or reader.remaining():
+        raise ValueError("invalid enchantment log")
+    # An empty caster can accompany a removal or a copied enchant.
+    return {"item_guid": str(item), "entry": entry, "owner_guid": str(owner),
+            "caster_guid": str(caster) if caster else None, "enchantment_id": enchant, "slot": SLOTS[slot]}
 
 
 def decode_timer(reader):
@@ -75,6 +104,15 @@ class Enchantments:
     def __init__(self):
         self.timers = {}
         self.timer_sequence = 0
+        self.history = deque(maxlen=50)
+        self.sequence = 0
+
+    def observe_enchantment(self, world, reader):
+        row = decode_enchantment(reader)
+        self.sequence += 1
+        row.update(sequence=self.sequence, own_item=row["owner_guid"] == str(world.char_guid))
+        self.history.append(row)
+        emit_data(world, "enchant_notice", row)
 
     def receive(self, world, reader):
         item, player, slot, seconds = decode_timer(reader)
@@ -246,6 +284,16 @@ class Enchantments:
             return dict(result, **(failed() or {"status": "unconfirmed"}))
 
     def execute(self, world, writer, fields, command, args):
+        if command == "enchant-log":
+            rows = self.history
+            if args and not args[0].startswith("limit="):
+                if not args[0].isdecimal() or not 0 < int(args[0]) < 1 << 64:
+                    raise ValueError("enchant-log requires a valid item GUID")
+                guid = str(int(args[0]))
+                rows = deque((row for row in rows if row["item_guid"] == guid), maxlen=rows.maxlen)
+                args = args[1:]
+            emit_data(world, "enchant_log", {"events": recent_events(rows, command, args)})
+            return
         inventory_field, enchantment_field_index, level_field, charge_field = fields
         me = world.play.me()
         if me is None:

@@ -20,6 +20,19 @@ Replacing an existing enchant requires `replace=1`. `enchant_result` reports `ap
 
 To enchant another character's item using a learned spell, use the non-transfer slot. [Trade-slot enchanting](trade.md#trade-slot-enchanting)
 
+## Review nearby enchantments
+
+Use `enchant-log [ITEM_GUID] [limit=N]` to read the last 10 matching notices
+from the 50 most recent events in the session. Filtering happens before
+the limit. The command also works for a nearby character's item if you
+have its GUID from an `enchant_notice`.
+
+Each row identifies the item, owner, slot, enchantment ID and caster when
+available. `own_item` refers to the owner. Replacing an enchant can produce
+two rows, first the old ID with a null caster and then the new ID with
+the caster. A null caster alone cannot establish removal. Check the
+current effects on your own gear with `item-enchants`.
+
 ## Cancel a temporary enchantment
 
 ```text
@@ -35,5 +48,11 @@ Run the exact command returned by the preview to avoid selecting a replacement w
 A shaman on an isolated build 18414 realm cast Flametongue Weapon with `cast 8024 item=main-hand`. The preview retained enchantment 5 and its timer. Confirmation cleared the effect, and the same weapon still had an empty temporary slot after login.
 
 ## Live verification
+
+Two nearby players observed the same three notifications for a robe.
+Scroll 38766 applied enchantment 41. Scroll 38773 replaced it with 242.
+The item inspection confirmed 242. When the second character enchanted
+a different vest, each client could still filter the two items separately
+and reported `own_item` only for its own equipment.
 
 On an isolated build 18414 realm, an ordinary level-90 priest used and replaced a chest scroll, cast a learned bracer enchant, and consumed vellum and reagents to make a scroll. Weapon oil spent one charge and showed a temporary timer. A steel buckle opened a prismatic socket on a carried belt. A fresh login confirmed the permanent enchants and the crafted scroll. The level comparison showed +6 and +160 Agility at levels 60 and 90, and the socket bonus displayed +120 Intellect at level 90.

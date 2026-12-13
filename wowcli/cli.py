@@ -1886,11 +1886,14 @@ class WorldClient:
                     self.void_storage.receive_swap(ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
                 log("void storage result decode failed for 0x%04X: %s" % (op, exc))
-        elif op == enchantments.TIME_UPDATE:
+        elif op in (enchantments.ENCHANTMENT_LOG, enchantments.TIME_UPDATE):
             try:
-                self.enchantments.receive(self, ByteReader(body))
+                if op == enchantments.ENCHANTMENT_LOG:
+                    self.enchantments.observe_enchantment(self, ByteReader(body))
+                else:
+                    self.enchantments.receive(self, ByteReader(body))
             except (IndexError, ValueError, struct.error) as exc:
-                log("item enchantment timer decode failed: %s" % exc)
+                log("item enchantment decode failed for 0x%04X: %s" % (op, exc))
         elif op == item_upgrades.RESULT:
             try:
                 self.item_upgrades.receive(ByteReader(body))
