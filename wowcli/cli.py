@@ -7590,6 +7590,8 @@ class PlayState:
         elif op == SMSG_TRIGGER_MOVIE:
             self.movie_complete_at = time.time() + CINEMATIC_WATCH_S
             log("[CINEMATIC] movie started (complete in %.0fs)" % CINEMATIC_WATCH_S)
+        elif op in pet_actions.SPELL_CHANGES:
+            pet_actions.spell_change(w, op, ByteReader(body))
         elif op == SMSG_PET_SPELLS_MESSAGE:
             self._parse_action_bar(body)
         elif op == SMSG_SPELL_START:

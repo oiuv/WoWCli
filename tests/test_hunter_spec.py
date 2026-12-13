@@ -1,10 +1,13 @@
 import json
+import struct
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
 from wowcli import cli
+from wowcli.gameplay.pets import actions, hunter
 from wowcli.gameplay.pets.hunter import HunterPets
+from wowcli.packet import ByteReader
 from wowcli.gameplay.control_bar import ControlBar
 
 
@@ -60,6 +63,45 @@ class HunterSpecTests(unittest.TestCase):
         self.world.send_packet.side_effect = change_bar
         self.assertEqual(self.command("hunter-spec cunning")["status"], "unconfirmed")
         self.world.send_packet.assert_called_once_with(0x1463, bytes.fromhex("02000000 ff 1357799bf1bd35df"))
+
+    def test_spell_notifications_have_no_inferred_pet_guid(self):
+        for opcode, kind in ((0x0282, "learned"), (0x1CAE, "removed")):
+            data = bytes.fromhex("00 00 08") + struct.pack("<II", 61684, 2649)
+            actions.spell_change(self.world, opcode, ByteReader(data))
+            self.assertEqual(self.world.emit.call_args.args, ("pet_spell_change",))
+            self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]),
+                             {"kind": kind, "spell_ids": [61684, 2649]})
+            for bad in (data[:-1], data + b"x", bytes.fromhex("ff ff fc")):
+                with self.assertRaises(ValueError):
+                    actions.spell_change(self.world, opcode, ByteReader(bad))
+
+    def test_switch_waits_for_the_final_bar_and_reports_only_spell_changes(self):
+        self.world.client_catalog = SimpleNamespace(lookup=lambda kind, key: {"name": str(key)},
+                                                    spell_passive=lambda spell: False)
+        self.play.control_bar = ControlBar(self.guid, (), 0, 74, ((1, 129), (2, 129)))
+        self.world.hunter_pets.spec_reply = 81  # Stale confirmation must not end this switch.
+
+        def finish(check, seconds):
+            self.play.control_bar = ControlBar(self.guid, (), 0, 81, ((2, 193), (3, 129)))
+            self.assertFalse(check())
+            self.play.control_bar = ControlBar(self.guid, ((4, 193),), 0, 81, ((2, 193), (3, 129), (4, 193)))
+            self.world.hunter_pets.receive(0x060F, ByteReader(struct.pack("<H", 81)))
+            self.assertTrue(check())
+
+        self.play._wait = finish
+        row = self.command("hunter-spec tenacity")
+        self.assertEqual(row["status"], "changed")
+        delta = row["spell_changes"]
+        self.assertEqual([s["spell_id"] for s in delta["removed"]], [1])
+        self.assertEqual([s["spell_id"] for s in delta["learned"]], [3, 4])
+        self.assertEqual(delta["learned"][1]["action_slots"], [1])
+
+    def test_missing_or_corrupt_spec_reply_cannot_confirm_the_change_list(self):
+        for bad in (b"x", b"xxx"):
+            with self.assertRaises(ValueError):
+                self.world.hunter_pets.receive(hunter.SPEC_CHANGED, ByteReader(bad))
+        self.world.send_packet.side_effect = lambda *_: setattr(self.play, "control_bar", ControlBar(self.guid, (), 0, 81))
+        self.assertIsNone(self.command("hunter-spec tenacity")["spell_changes"])
 
     def test_switch_confirms_matching_owner_and_selection(self):
         def change_bar(*_):

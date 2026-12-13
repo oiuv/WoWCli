@@ -12,8 +12,18 @@ STOP_ATTACK = 0x065B
 CANCEL_AURA = 0x12DA
 SET_AUTOCAST = 0x06F0
 REQUEST_PET_INFO = 0x135B
+SPELL_CHANGES = {0x0282: "learned", 0x1CAE: "removed"}
 PASSIVE, DISABLED, ENABLED = 0x01, 0x81, 0xC1
 SPELL_TYPES = {PASSIVE, DISABLED, ENABLED}
+
+
+def spell_change(world, opcode, reader):
+    # These notifications carry no pet GUID. The control bar identifies the pet.
+    count = reader.read_bits(22)
+    if reader.remaining() != count * 4:
+        raise ValueError("invalid combat pet spell count")
+    ids = [reader.read_u32() for _ in range(count)]
+    emit_data(world, "pet_spell_change", {"kind": SPELL_CHANGES[opcode], "spell_ids": ids})
 
 
 def pet_auras(world, pack, verb, args):
@@ -112,6 +122,13 @@ def describe(world, bar, query):
         row["autocast"] = {ENABLED: True, DISABLED: False}.get(kind)
         rows.append(row)
     return rows
+
+
+def spell_changes(world, before, after):
+    old = {spell for spell, _ in before.spells}
+    new = {spell for spell, _ in after.spells}
+    return {"learned": [row for row in describe(world, after, "") if row["spell_id"] not in old],
+            "removed": [row for row in describe(world, before, "") if row["spell_id"] not in new]}
 
 
 def _autocast_matches(bar, spell, wanted):

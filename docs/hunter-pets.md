@@ -169,10 +169,26 @@ the same summoned pet and the requested specialization. Repeating a
 choice returns `unchanged`. If the result is `unconfirmed`, check
 `combat-pet` before trying again.
 
+After a confirmed switch, read `hunter_spec.spell_changes.learned` and
+`removed` for the difference between the previous and final spellbooks.
+Each row uses the same fields as `pet-spells`. A slot or autocast change
+alone does not count. If the final specialization notice is missing, the
+comparison stays `null`. Use `pet-spells` to request a fresh snapshot.
+
+During play, `pet_spell_change` reports `kind` (`learned` or `removed`) and
+`spell_ids` as each notification arrives. The realm can send several
+notifications during a single switch and includes no pet identity in them.
+
 On an isolated realm, a level 90 hunter's boar initially had ID 0.
 The hunter selected Ferocity, Tenacity and Cunning in that order.
 Each repeat returned `unchanged`. After logout and login, the same
 permanent pet still had Cunning (79).
+
+A second run compared each switch with a fresh `pet-spells` response.
+Ferocity to Tenacity added five spells and removed four. Tenacity to Cunning
+added five and removed five. Both switches temporarily removed and relearned
+spell 20782, which stayed out of the final differences. Repeating Cunning
+emitted no skill changes.
 
 ## Build 18414 protocol
 
@@ -183,6 +199,8 @@ permanent pet still had Cunning (79).
 | Client → server | `CMSG_REQUEST_PET_INFO` (`0x135B`) | Empty payload. The response refreshes the active control bar. |
 | Client → server | `CMSG_LEARN_PET_SPECIALIZATION_GROUP` (`0x1463`) | Selection index 0, 1 or 2 followed by the packed pet GUID. |
 | Server → client | `SMSG_PET_SPELLS_MESSAGE` (`0x095A`) | The pet GUID, action bar, family and specialization identify the active choice. |
+| Server → client | `SMSG_PET_LEARNED_SPELL` (`0x0282`), `SMSG_PET_REMOVED_SPELL` (`0x1CAE`) | 22-bit count followed by 32-bit spell IDs. |
+| Server → client | `SMSG_SET_PET_SPECIALIZATION` (`0x060F`) | 16-bit specialization ID sent after the final control bar. |
 | Client → server | `CMSG_LIST_PETS` (`0x02CA`) | Packed stable master GUID. |
 | Server → client | `SMSG_PET_STABLE_LIST` (`0x1613`) | 19-bit count, byte lengths for pet names, followed by pet rows and packed GUID bytes. |
 | Client → server | `CMSG_SET_PET_SLOT` (`0x10A7`) | Permanent pet ID, zero-based destination slot, and packed stable master GUID. |

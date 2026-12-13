@@ -2,6 +2,7 @@
 
 import struct
 
+from wowcli.gameplay.pets import actions
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -9,7 +10,8 @@ from wowcli.session import emit_data
 COMMANDS = {"combat-pet", "hunter-pets", "hunter-spec", "hunter-tame", "hunter-call", "hunter-dismiss", "stable-list", "stable-move"}
 LIST_PETS, STABLE_LIST, SET_SLOT, STABLE_RESULT = 0x02CA, 0x1613, 0x10A7, 0x14BE
 TAME_FAILURE, STABLE_MASTER = 0x040E, 0x00400000
-REPLIES = {STABLE_LIST, STABLE_RESULT, TAME_FAILURE}
+SPEC_CHANGED = 0x060F
+REPLIES = {STABLE_LIST, STABLE_RESULT, TAME_FAILURE, SPEC_CHANGED}
 TAME, DISMISS = 1515, 2641
 CALL = (883, 83242, 83243, 83244, 83245)
 LEARN_SPEC = 0x1463
@@ -86,11 +88,16 @@ class HunterPets:
         self.list_reply = None
         self.stable_result = None
         self.tame_failure = None
+        self.spec_reply = None
 
     def receive(self, opcode, reader):
         if opcode == STABLE_LIST:
             self.list_reply = decode_list(reader)
             self.pets = self.list_reply[1]
+        elif opcode == SPEC_CHANGED:
+            if reader.remaining() != 2:
+                raise ValueError("invalid pet specialization reply")
+            self.spec_reply = reader.read_u16()
         elif opcode == STABLE_RESULT:
             self.stable_result = reader.read_u8()
         else:
@@ -277,6 +284,7 @@ class HunterPets:
         index, spec_id = SPECS[desired]
         before = world.play.control_bar
         guid = pack(owner, (5, 7, 3, 0, 6, 4, 1, 2), (7, 5, 4, 3, 0, 2, 6, 1))
+        self.spec_reply = None
         world.send_packet(LEARN_SPEC, struct.pack("<I", index) + guid)
 
         def confirmed():
@@ -286,8 +294,14 @@ class HunterPets:
             return (bar is not None and bar is not before and bar.owner == owner
                     and bar.specialization_id == spec_id and _own_guid(world, fields[0]) == owner)
 
-        changed = world.play._wait(confirmed, 5.0)
-        return dict(result, status="changed" if changed else "unconfirmed",
+        # LearnSpell can send a new bar for each skill. SetSpecialization sends
+        # the final bar followed by the specialization ID.
+        world.play._wait(lambda: self.spec_reply == spec_id and confirmed(), 5.0)
+        changed = confirmed()
+        changes = None
+        if changed and self.spec_reply == spec_id:
+            changes = actions.spell_changes(world, before, world.play.control_bar)
+        return dict(result, status="changed" if changed else "unconfirmed", spell_changes=changes,
                     previous=pet["specialization"], pet=self.active(world, fields))
 
     def _dismiss(self, world, fields):
