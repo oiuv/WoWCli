@@ -8192,7 +8192,7 @@ class PlayState:
         # The mesh z is the raw ground surface. The default lift follows the server's own paths.
         out = [(float(p[0]), float(p[1]), float(p[2]) + z_lift) for p in pts]
         if status == "partial":
-            log("NAV partial path (%d points) toward (%.1f, %.1f, %.1f); the rest is a straight line"
+            log("NAV partial path (%d points) toward (%.1f, %.1f, %.1f)"
                 % (len(out), end[0], end[1], end[2]))
         return out, status
 
@@ -8241,7 +8241,7 @@ class PlayState:
                     return result
                 d = _d3(w.pos, goal)
                 # arrived: within range on the ground plane and not on another floor (mesh z differs from DB z)
-                at_goal = d <= stop_range or (_d2(w.pos, goal) <= stop_range and abs(w.pos[2] - goal[2]) <= 4.0)
+                at_goal = ground_walk.within_range(w.pos, goal, stop_range)
                 if at_goal and not server_driving:
                     result = "ok"
                     return result
@@ -9524,6 +9524,14 @@ def run_play_verb(w, args_cli, verb, rest):
     if verb == "equip" and (len(pos) != 1 or not _is_int(pos[0]) or kv.get("gm") == "1"):
         return False
     args = list(rest)
+    if verb == "goto-path" and "preview" in kv:
+        if kv["preview"] not in ("0", "1"):
+            raise ValueError("expected preview=0 or preview=1")
+        if kv["preview"] == "1":
+            # A preflight must not release a corpse, fight, call a pet or cancel Auto Shot.
+            result = ground_walk.execute(w, args, pos, kv, float(kv.get("timeout", 300)), float(kv.get("stuck", 30)))
+            session.emit_data(w, "goto_result", result)
+            return True
     sale = vendor_sales.parse(args, pos, kv) if verb == "sell" else None
     gear = gear_up.parse(args, kv) if verb == "gear-up" else None
     preview = bool((sale and sale.preview) or (gear and gear.preview))

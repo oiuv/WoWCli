@@ -380,10 +380,11 @@ Everything it does goes out as packets a real client sends: movement opcodes at 
 speed, `CMSG_QUESTGIVER_*`, gossip, `CMSG_ATTACKSWING`, `CMSG_CAST_SPELL`, `CMSG_USE_ITEM`,
 `CMSG_GAMEOBJ_USE`, `CMSG_SPELLCLICK`, `CMSG_PET_ACTION`, loot, release spirit and reclaim corpse.
 
-Movement follows navmesh paths from `navpath/nav.py` (see `navpath/README.md`). If that module is
-missing, or it finds no path, the client walks a straight line and logs `NAV-FALLBACK`. Positions
-are sent 0.5 yd above the mesh surface. When the server moves the character (teleport, knockback,
-vehicle exit), the client computes a new path from the new position.
+Movement follows navmesh paths from `navpath/nav.py` (see the [navigation guide](navpath/README.md)).
+On foot, `goto-path` returns `no_path` when the mesh is unavailable or the route falls short of
+the requested range without a verified connection. Check a direct ground route with `preview=1`.
+Other actions that permit straight-line movement can log `NAV-FALLBACK`. Positions normally use
+a 0.5-yard lift above the mesh. On a transfer, `goto-path` stops so you can plan from the landing.
 
 Every verb logs `OK <verb> ...` when it succeeds. When a verb stops making progress, it logs one
 line and the run exits with code 3:
@@ -408,7 +409,7 @@ its last position, so a later verb for the same entry walks back there.
 
 | Verb | What it does |
 |---|---|
-| `goto-path x,y,z [map=M] [range=R] [swim=1]` | Walk the navmesh path there. `swim=1` sends the swimming movement flag. Check [`goto_result`](docs/travel.md#walk-to-coordinates) before continuing after a transfer. |
+| `goto-path x,y,z [map=M] [range=R] [preview=1] [swim=1]` | Walk the navmesh path or preview a ground route. `swim=1` sends the swimming movement flag. Check [`goto_result`](docs/travel.md#walk-to-coordinates) before continuing after a transfer. |
 | `swim-to X,Y,Z [timeout=SECONDS]` | Swim directly to a submerged point after checking terrain and collision. [Open-water movement](docs/travel.md#open-water-movement) |
 | `goto-npc ENTRY [range=R] [near=x,y,z] [wait=S]` / `goto-go ENTRY [...]` | Walk to the nearest creature / gameobject of that entry and re-target it if it moves. When nothing is in view, walk to `near=`, or to the nearest spawn from the optional read-only DB lookup (below). |
 | `kill ENTRY guid=GUID [loot=1] [timeout=SECONDS]` | Fight [one specific creature](docs/combat-state.md#fight-one-specific-creature) without switching targets. Check `kill_result` for the outcome and observed killer. |

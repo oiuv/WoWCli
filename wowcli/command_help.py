@@ -46,7 +46,7 @@ COMMAND_HELP = {
                   "rest [full=F] [max=S]"],
     "Navigation": ["location", "map-zones [NAME_OR_ID]", "map-point ZONE_ID X,Y [map=ID]",
                    "exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]", "area-info AREA_ID",
-                   "nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N] [from=player|focus]", "goto-path X,Y,Z",
+                   "nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [limit=N] [from=player|focus]", "goto-path X,Y,Z [map=ID] [range=R] [preview=1] [timeout=S] [stuck=S] [swim=1]",
                    "faction-select horde|alliance", "travel-route MAP_ID [X,Y,Z|checkpoint|window|throne]", "travel-to MAP_ID [X,Y,Z|checkpoint|window|throne] [timeout=SECONDS]", "transports [ENTRY]", "transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board|depart [timeout=SECONDS]", "npc-services [RADIUS]", "trainer-list NPC_ENTRY", "trainer-learn NPC_ENTRY SPELL_ID",
                    "taxi-status NPC_ENTRY", "taxi-list NPC_ENTRY", "taxi-route NPC_ENTRY NODE_ID_OR_NAME",
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME", "home-location", "bind-home NPC_ENTRY",

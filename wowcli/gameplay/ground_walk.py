@@ -7,9 +7,34 @@ SWIMMING = 0x100000
 FLYING = 0x1000000 | 0x800000  # FLYING | CAN_FLY for a controlled vehicle
 
 
+def within_range(position, goal, radius):
+    # DBC and mesh elevations can differ by a few yards on the same floor.
+    return (math.dist(position[:3], goal[:3]) <= radius or
+            (math.dist(position[:2], goal[:2]) <= radius and abs(position[2] - goal[2]) <= 4.0))
+
+
+def _route(play, start, goal, radius, info):
+    points, status = play.nav_path(start, goal)
+    info.clear()
+    if not points:
+        info["reason"] = {"nonav": "navigation_unavailable", "error": "navigation_error",
+                          "nopath": "no_mesh_path"}.get(status, status)
+        return None, "no_path"
+    end = points[-1]
+    info.update(path_end=end, gap=math.dist(end, goal), partial=status == "partial",
+                path_length=sum(math.dist(a, b) for a, b in zip(points, points[1:])))
+    if not within_range(points[0], start, 4.0):
+        info["reason"] = "start_off_mesh"
+    elif not within_range(end, goal, radius):
+        info["reason"] = "partial_path" if info["partial"] else "end_out_of_range"
+    else:
+        return points, status
+    return None, "no_path"
+
+
 def execute(world, args, positionals, options, timeout, stuck_s):
     if len(positionals) != 1:
-        raise ValueError("usage: goto-path X,Y,Z [map=ID] [range=R] [timeout=S] [stuck=S]")
+        raise ValueError("usage: goto-path X,Y,Z [map=ID] [range=R] [preview=1] [timeout=S] [stuck=S]")
     goal = tuple(float(v) for v in positionals[0].split(","))
     if len(goal) != 3 or not all(map(math.isfinite, goal)):
         raise ValueError("goto-path requires three finite coordinates X,Y,Z")
@@ -26,11 +51,30 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     flags = SWIMMING if options.get("swim", "0") not in ("0", "") else 0
     if options.get("fly", "0") not in ("0", ""):
         flags |= FLYING
+    preview = options.get("preview", "0") == "1"
+    if preview and (flags or play.vehicle):
+        raise ValueError("preview requires an ordinary ground destination")
+    info = {}
+
+    def checked(start, end):
+        return _route(play, start, end, radius, info)
+
+    if preview:
+        result = {"preview": True, "map_id": origin, "position": world.pos, "destination": goal}
+        if within_range(world.pos, goal, radius):
+            return dict(result, status="in_range")
+        points, _ = checked(world.pos, goal)
+        return dict(result, status="route_available" if points else "no_path", **info)
+
+    # Only send ground steps backed by the navigation mesh or a verified link.
+    # A partial path is sufficient if its last point meets the requested range.
+    ground = not flags and not play.vehicle
     previous = play.extra_move_flags
     play.extra_move_flags = flags
     try:
         outcome = play.walk_to(lambda: goal, radius, "goto-path", args, timeout=timeout,
-                               stuck_s=stuck_s, stop_on_transfer=True)
+                               stuck_s=stuck_s, stop_on_transfer=True, require_path=ground,
+                               pathfinder=checked if ground else None)
     finally:
         play.extra_move_flags = previous
 
@@ -38,6 +82,8 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     if outcome == "ok":
         play.ok("goto-path", args, "pos=%s" % play.pos_str())
         result["status"] = "arrived"
+    elif outcome == "no_path":
+        result.update(status="no_path", **info)
     elif outcome == "transfer" and play.pending_worldport is not None:
         result.update(status="transfer_pending", target_map_id=play.pending_worldport)
     elif outcome == "transfer":

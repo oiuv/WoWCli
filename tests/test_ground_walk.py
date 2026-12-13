@@ -76,6 +76,73 @@ class GroundWalkTests(unittest.TestCase):
         self.assertNotIn("arrival", data)
         w.play.ok.assert_not_called()
 
+    def test_preview_has_no_player_actions_even_when_dead(self):
+        w = self.world
+        w.play.is_dead = lambda: True
+        w.play.corpse_run = Mock()
+        w.play._ensure_hunter_pet = Mock()
+        w.play.char_class = 3
+        data = self.walk("3,4,0 map=571 preview=1")
+        self.assertEqual(data["status"], "route_available")
+        self.assertEqual(data["path_length"], 5)
+        self.assertEqual(data["path_end"], [3, 4, 0])
+        self.assertEqual(data["gap"], 0)
+        self.assertTrue(data["preview"])
+        self.assertFalse(data["partial"])
+        for action in (w.play.corpse_run, w.play._ensure_hunter_pet, w.cancel_auto_repeat, w.move_forward, w.move_stop):
+            action.assert_not_called()
+
+    def test_partial_mesh_cannot_turn_into_a_straight_line(self):
+        w = self.world
+        w.play.nav_path = Mock(return_value=([(0, 0, 0), (20, 0, 0)], "partial"))
+        for suffix in (" preview=1", ""):
+            w.emit.reset_mock()
+            data = self.walk("35,0,0 range=2" + suffix)
+            self.assertEqual((data["status"], data["reason"]), ("no_path", "partial_path"))
+            self.assertEqual(data["path_end"], [20, 0, 0])
+            self.assertEqual(data["gap"], 15)
+            self.assertEqual(data["position"], [0, 0, 0])
+            self.assertTrue(data["partial"])
+        w.move_forward.assert_not_called()
+        w.play.ok.assert_not_called()
+
+    def test_partial_endpoint_within_range_can_be_walked(self):
+        self.world.play.nav_path = Mock(return_value=([(0, 0, 0), (5, 0, 0)], "partial"))
+        data = self.walk("6,0,0 range=1")
+        self.assertEqual(data["status"], "arrived")
+        self.assertEqual(data["position"], [5, 0, 0])
+
+    def test_no_mesh_and_displaced_endpoints_are_reported_before_moving(self):
+        w = self.world
+        cases = [(None, "nonav", "navigation_unavailable"), (None, "error", "navigation_error"),
+                 (None, "nopath", "no_mesh_path"), (None, "deck_unreachable", "deck_unreachable"),
+                 ([(0, 0, -20), (6, 0, 0)], "ok", "start_off_mesh"),
+                 ([(0, 0, 0), (6, 0, 20)], "ok", "end_out_of_range")]
+        for path, status, reason in cases:
+            with self.subTest(status=status, reason=reason):
+                w.emit.reset_mock()
+                w.play.nav_path = Mock(return_value=(path, status))
+                data = self.walk("6,0,0")
+                self.assertEqual((data["status"], data["reason"]), ("no_path", reason))
+        w.move_forward.assert_not_called()
+
+    def test_position_correction_rechecks_the_remaining_route(self):
+        w = self.world
+        w.play.nav_path = Mock(side_effect=[([(0, 0, 0), (20, 0, 0)], "ok"),
+                                           ([(3, 0, 0), (4, 0, 0)], "partial")])
+        w.pump.side_effect = lambda dt: setattr(w.play, "pos_corrected", 1) if w.pump.call_count == 2 else None
+        data = self.walk("20,0,0")
+        self.assertEqual((data["status"], data["path_end"]), ("no_path", [4, 0, 0]))
+        self.assertEqual(w.move_forward.call_count, 2)
+
+    def test_preview_rejects_invalid_modes_and_reuses_arrival_tolerance(self):
+        for option in ("preview=maybe", "preview=1 fly=1", "preview=1 swim=1"):
+            with self.assertRaises(ValueError):
+                self.walk("8,0,0 " + option)
+        self.assertEqual(self.walk("0,0,3 preview=1")["status"], "in_range")
+        self.world.play.nav_path.assert_not_called()
+        self.world.move_forward.assert_not_called()
+
     def test_bad_goals_cannot_start_movement(self):
         for arg in ("0,0", "0,0,nan", "1,2,3,4", "1,2,3 range=-1", "1,2,3 timeout=inf", "1,2,3 stuck=0"):
             with self.subTest(arg=arg), self.assertRaises(ValueError):

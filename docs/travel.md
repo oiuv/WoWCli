@@ -113,6 +113,24 @@ entered Well of Eternity successfully.
 
 If you have a guide's zone percentages, [convert the pin to world coordinates](travel/locations.md#convert-a-guides-coordinates) first.
 
+To check a direct walking route before moving, use the same point and
+range with `preview=1`. This reads local navigation data without initiating
+movement, combat, pet calls or corpse recovery.
+
+```text
+goto-path 2383.7,-5645.17,421.484 map=0 range=0.7 preview=1
+goto-path 2383.7,-5645.17,421.484 map=0 range=0.7
+```
+
+From the Heart of Acherus this example leads to the pad down to the hall.
+A preview reports `in_range`, `route_available` or `no_path`. When a
+mesh path exists, `path_length` measures it in yards, `path_end` gives
+the final mesh waypoint and `gap` measures the distance from that point
+to the requested coordinates. A partial path can still be useful when
+its endpoint satisfies `range`. The preview covers the direct ground
+path. Use `travel-route` for portals or other travel legs. Gate crossings
+with special ground links may become available during the actual walk.
+
 `goto-path 3738.64,3567.67,298.52 map=571 range=0.3 timeout=15` walks
 toward a point at the Borean Tundra tower. Walking into a portal can take you
 to a different floor, even on the same map. The client stops following the
@@ -120,6 +138,9 @@ old path when the server transfers the character.
 
 Read `goto_result.status` before sending the next movement command.
 
+- `no_path` stops an ordinary ground walk before an unsupported segment.
+  Check `reason` and any `path_end` and `gap`. When the mesh or helper is
+  unavailable, check the [navigation setup](../README.md#prepare-navigation-data).
 - `arrived` means the walk reached its requested range.
 - `teleported` includes the new server `arrival`. Plan again from the landing.
 - `transfer_pending` means the new map has been announced. Wait for the
@@ -204,6 +225,17 @@ four-yard radii. Sampling the static collision model at 1.5 and 1.125
 yards placed all four volumes in a space disconnected from both the
 halls and the exterior. See [the floor transfers](#acherus-in-the-eastern-plaguelands)
 for the working route between the hall and the Heart of Acherus.
+
+On an isolated 18414 realm, four characters tried these returns from
+their matching wing landings. The last mesh waypoints fell 15.03–15.18
+yards short. The straight extensions intersected the static model
+`Deathknightnecropolis_Flyable.wmo` more than 14 yards from the trigger
+centers. An older client's straight-line fallback activated two returns
+through this obstruction. That result did not establish a walkable route.
+Both preview and execution now report `no_path` on all four routes and
+leave the characters in place. Each character also completed a short walk
+and return within its wing. Two continued to pad 29589 and observed
+`teleported` at the hall landing at Z=377.021.
 
 ## Dalaran well
 
