@@ -71,6 +71,25 @@ ordered a passive boar to attack training dummy 31146, then ran `pet-stop`.
 The reply identified the boar and the living dummy. A second call returned
 `idle`. A warrior without a pet received `no_pet`.
 
+## Check pet cooldowns
+
+Use `pet-cooldowns` for all active timers or `pet-cooldowns 17253` for
+Bite. Each query requests a new control bar for the same combat pet.
+In `pet_cooldowns`, the longer of `spell_remaining_ms` and
+`category_remaining_ms` is reported as `remaining_ms`. These durations
+describe the instant the realm prepared the bar.
+
+With `status=ok`, an empty list means no active timer was reported
+for the query. It cannot prove range, available focus or cast success.
+If no valid reply arrives or the pet changes, `cooldowns` is null.
+Use [confirmed pet casts](#confirm-a-combat-pet-cast) to verify execution.
+
+On the local realm, Cower (1742) and its category 1241 both had
+44,637 ms left. A later bar reported Cower at 37,900 ms and Bite
+at 2,634 ms with no category delay. An immediate Bite returned
+`NOT_READY`. Once the filtered list was empty, the same cast
+succeeded and the new timer showed 2,632 ms.
+
 ## Confirm a combat pet cast
 
 ```text

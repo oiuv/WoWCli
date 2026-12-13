@@ -2,11 +2,11 @@
 
 import struct
 
-from wowcli.gameplay import aura_cancel, spellbook
+from wowcli.gameplay import aura_cancel, control_bar, spellbook
 from wowcli.session import emit_data
 
 
-COMMANDS = {"pet-spells", "pet-autocast", "pet-bar", "pet-auras", "pet-aura-cancel"}
+COMMANDS = {"pet-spells", "pet-cooldowns", "pet-autocast", "pet-bar", "pet-auras", "pet-aura-cancel"}
 SET_ACTION = 0x12E9
 STOP_ATTACK = 0x065B
 CANCEL_AURA = 0x12DA
@@ -223,6 +223,15 @@ def execute(world, fields, pack, verb, args):
     if verb in ("pet-auras", "pet-aura-cancel"):
         event = "pet_auras" if verb == "pet-auras" else "pet_aura_cancel_result"
         emit_data(world, event, pet_auras(world, pack, verb, args))
+        return
+    if verb == "pet-cooldowns":
+        spell = control_bar.cooldown_filter(verb, args)
+        status, pet, bar = refresh(world, fields)
+        rows = control_bar.active_cooldowns(bar, spell) if bar else None
+        for row in rows or ():
+            row["name"] = spellbook.describe_spell(world, row["spell_id"], [])["name"]
+        emit_data(world, "pet_cooldowns", {"status": status, "pet_guid": pet.get("guid"),
+                                           "spell_id": spell, "cooldowns": rows})
         return
     if verb == "pet-bar":
         emit_data(world, "pet_bar", action_bar(world, fields, pack, args))

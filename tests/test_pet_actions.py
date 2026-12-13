@@ -7,7 +7,7 @@ from unittest.mock import Mock
 from wowcli import cli
 from wowcli.gameplay import combat_log
 from wowcli.gameplay.combat_state import CombatState
-from wowcli.gameplay.control_bar import ControlBar
+from wowcli.gameplay.control_bar import ControlBar, ControlCooldown
 
 
 class PetActionTests(unittest.TestCase):
@@ -111,6 +111,33 @@ class PetActionTests(unittest.TestCase):
         self.play.objs[21].u64 = lambda field: 42
         self.assertEqual(self.command("pet-stop")["status"], "unconfirmed")
         self.world.send_packet.assert_called_once()
+
+    def test_cooldowns_read_a_new_bar_and_keep_longer_category_timers(self):
+        self.bar = self.bar._replace(cooldowns=(ControlCooldown(1700, 35290, 51, 600),
+                                                ControlCooldown(0, 61684, 0, 0),
+                                                ControlCooldown(0, 2649, 0, 5000)))
+        result = self.command("pet-cooldowns")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["pet_guid"], "21")
+        self.assertEqual([row["spell_id"] for row in result["cooldowns"]], [2649, 35290])
+        self.assertIsNone(result["cooldowns"][0]["category"])
+        self.assertEqual(self.command("pet-cooldowns 35290")["cooldowns"], [
+            {"spell_id": 35290, "name": "Gore", "category": 51, "remaining_ms": 1700,
+             "category_remaining_ms": 1700, "spell_remaining_ms": 600}])
+        self.assertEqual(self.command("pet-cooldowns 61684")["cooldowns"], [])
+        self.world.send_packet.side_effect = None
+        missing = self.command("pet-cooldowns 35290")
+        self.assertEqual(missing["status"], "unconfirmed")
+        self.assertIsNone(missing["cooldowns"])
+
+    def test_cooldown_query_rejects_invalid_input_and_pet_changes(self):
+        for args in ("0", "1 2", "abc", "-4", "4294967296"):
+            with self.assertRaises(ValueError):
+                self.command("pet-cooldowns " + args)
+        self.world.send_packet.assert_not_called()
+        self.world.hunter_pets.active.side_effect = [self.pet, dict(self.pet, guid="52")]
+        row = self.command("pet-cooldowns")
+        self.assertEqual((row["status"], row["cooldowns"]), ("unconfirmed", None))
 
     def test_spellbook_includes_unassigned_spells_and_autocast_states(self):
         result = self.command("pet-spells")

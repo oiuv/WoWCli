@@ -13,12 +13,42 @@ def _actions(reader, count):
                  for value in (reader.read_u32() for _ in range(count)))
 
 
+class ControlCooldown(NamedTuple):
+    category_ms: int
+    spell_id: int
+    category_id: int
+    spell_ms: int
+
+
 class ControlBar(NamedTuple):
     owner: int
     buttons: tuple
     flags: int
     specialization_id: int = 0
     spells: tuple = ()
+    cooldowns: tuple = ()
+
+
+def cooldown_filter(verb, args):
+    if not args:
+        return None
+    if len(args) != 1 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
+        raise ValueError(f"usage: {verb} [SPELL_ID]")
+    return int(args[0])
+
+
+def active_cooldowns(bar, spell_id):
+    """Read timers as reported in a newly requested control bar."""
+    active = []
+    for row in bar.cooldowns:
+        if not row.spell_id or (spell_id is not None and row.spell_id != spell_id):
+            continue
+        remaining = max(row.spell_ms, row.category_ms)
+        if remaining:
+            active.append({"spell_id": row.spell_id, "category": row.category_id or None,
+                           "spell_remaining_ms": row.spell_ms, "category_remaining_ms": row.category_ms,
+                           "remaining_ms": remaining})
+    return sorted(active, key=lambda row: row["spell_id"])
 
 
 def decode_control_bar(reader):
@@ -40,7 +70,8 @@ def decode_control_bar(reader):
         raise ValueError("invalid control action bar size")
 
     buttons = _actions(reader, SLOT_COUNT)
-    reader.read_string(cooldowns * 14)
+    timers = tuple(ControlCooldown(reader.read_u32(), reader.read_u32(), reader.read_u16(), reader.read_u32())
+                   for _ in range(cooldowns))
     guid.seqs(reader, (2,))
     learned = _actions(reader, spells)
     guid.seqs(reader, (7, 0, 3))
@@ -50,4 +81,4 @@ def decode_control_bar(reader):
     reader.read_u32()  # Duration.
     guid.seqs(reader, (5,))
     reader.read_u16()  # React and command states.
-    return ControlBar(guid.value(), buttons, reader.read_u16(), specialization_id, learned)
+    return ControlBar(guid.value(), buttons, reader.read_u16(), specialization_id, learned, timers)
