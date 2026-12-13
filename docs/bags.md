@@ -88,7 +88,7 @@ and objects can match. The default approach range is five yards.
 Use `use-item BAG SLOT` for a specific slot. Choose the confirmation
 command below if a script depends on knowing the outcome.
 
-Run `use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]` for food,
+Run `use-item-confirm BAG SLOT [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]` for food,
 potions, quest items, a Hearthstone or an equipped item's own effect. For example,
 `use-item-confirm 255 28` uses the item observed in backpack slot 28. The
 default timeout is 15 seconds.
@@ -100,6 +100,25 @@ or miss details. `rejected` carries a cast reason code or an inventory reason.
 `consumed` records a stack decrease when the realm gives no matching cast
 result. `timed_out` means the command received no matched result within the
 wait period. Inspect the bag and character state before retrying.
+
+For a visible unit or game object, give the GUID after the slot. For a
+player, you can also pass a known name. `self`, `@target`, `@focus` and
+[group references](group.md) work in the same position. Move into range
+first. The command leaves your current selection alone. Choose a target
+or a destination for each use.
+
+```text
+inventory-state
+use-item-confirm 255 31 @party1
+use-item-confirm 255 31 @focus
+```
+
+`requested_target_guid` records whom you chose, even on rejection.
+Read the realm's `target_guid`, `hits` and `misses` when present to
+check the outcome. On an isolated realm a Snowball (17202) thrown
+to `@party1` reduced a stack from six to five. A second throw to
+`@focus` hit that same player while the caster had selected themselves.
+A Handful of Rose Petals returned `item_unavailable` and consumed none.
 
 For a ground-targeted item, append `at=X,Y,Z` using a world position
 from `nearby`. For example, `use-item-confirm 255 25 at=1715.58,-2540.58,12.97`

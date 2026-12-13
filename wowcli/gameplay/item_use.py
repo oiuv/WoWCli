@@ -2,13 +2,13 @@
 
 import math
 
-from wowcli.gameplay import inventory
+from wowcli.gameplay import inventory, targeting
 from wowcli.gameplay.casting import ground_destination
 from wowcli.gameplay.flight_route import MAP_COORD_LIMIT
 from wowcli.session import emit_data
 
 
-USAGE = "usage: use-item-confirm BAG SLOT [at=X,Y,Z] [timeout=SECONDS]"
+USAGE = "usage: use-item-confirm BAG SLOT [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]"
 
 
 def _item_at(world, bag, slot, equipment_field):
@@ -31,23 +31,41 @@ def _inventory_rejection(world, guid):
     return None
 
 
+def resolve_use(world, token, coordinates):
+    """Resolve a visible unit or object, keeping ground targeting mutually exclusive."""
+    if token is not None:
+        if coordinates is not None:
+            raise ValueError("choose either a target or a ground position")
+        target = targeting.resolve(world, token)
+        if not target:
+            raise ValueError("could not resolve item target")
+        obj = world.play.objs.get(target)
+        if target != world.char_guid and (obj is None or obj.kind not in {"unit", "player", "go"}
+                                          or obj.position() is None):
+            raise ValueError("target GUID is outside the client's current view")
+        return target, None
+    if coordinates is None:
+        return None, None
+    dest = ground_destination(coordinates)
+    if any(abs(value) > MAP_COORD_LIMIT for value in dest):
+        raise ValueError("item destination outside the map")
+    return None, dest
+
+
 def execute(world, equipment_field, args, options):
-    if len(args) != 2 or options.keys() - {"at", "timeout"}:
+    if len(args) not in (2, 3) or options.keys() - {"at", "timeout"}:
         raise ValueError(USAGE)
-    bag, slot = map(int, args)
+    bag, slot = map(int, args[:2])
     if not 0 <= bag <= 255 or not 0 <= slot <= 255:
         raise ValueError("bag and slot must fit in one byte")
     timeout = float(options.get("timeout", 15))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("item use timeout must be finite and positive")
 
-    dest = ground_destination(options["at"]) if "at" in options else None
-    if dest and any(abs(value) > MAP_COORD_LIMIT for value in dest):
-        raise ValueError("item destination outside the map")
+    target, dest = resolve_use(world, args[2] if len(args) == 3 else None, options.get("at"))
     guid, entry, equipped = _item_at(world, bag, slot, equipment_field)
-    result = confirm(world, bag, slot, guid, entry, timeout=timeout, equipped=equipped, dest=dest)
-    if dest is not None:
-        result["requested_destination"] = dest
+    result = confirm(world, bag, slot, guid, entry, timeout=timeout, equipped=equipped,
+                     target_guid=target, dest=dest)
     emit_data(world, "item_use_result", result)
 
 
@@ -79,6 +97,10 @@ def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_gu
             estimates = world.play.combat.cooldown_snapshot(world.char_guid, item_id=entry)["estimated_items"]
             if estimates:
                 result["estimated_cooldown"] = max(estimates, key=lambda row: row["remaining_ms"])
+    if target_guid is not None:
+        result = dict(result, requested_target_guid=str(target_guid))
+    if dest is not None:
+        result = dict(result, requested_destination=dest)
     summary = inventory.describe_item(world, guid, entry, initial_count)
     return dict(result, item_id=entry, item_guid=str(guid), name=summary["name"], bag=bag, slot=slot,
                 equipped=equipped, cast_sequence=sequence, consumed=consumed, remaining_in_bags=remaining)

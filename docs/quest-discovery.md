@@ -366,10 +366,15 @@ Run `quest-item QUEST_ID` to see the item listed by the realm as part of
 an active quest, including its bag, slot, and carried count. The command
 reports `no_source_item` when the quest has no declared item.
 
-Run `quest-use QUEST_ID [GUID|self|at=X,Y,Z]` to use it. Omit the target
+Run `quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z]` to use it. Omit the target
 for an ordinary item use, or supply the GUID of a visible creature,
 player, or object. Move into range first. Use `nearby` to get a target
 GUID or `quest-go` to approach an objective area.
+
+For a unit, you can use a known name or a reference like `@target`
+or `@focus`. The same references work with [use-item-confirm](bags.md#use-an-item-and-confirm-the-result)
+when you choose a bag and slot. `item_use.requested_target_guid` keeps
+your requested target separate from the spell's hit list.
 
 `quest_use_result` includes the observed item result and snapshots of the
 quest before and after use. A spell can execute before an objective
@@ -438,6 +443,13 @@ found Foreman's Blackjack (16114) in the player's bags. Using it with
 `quest-use 25134 GUID` woke a sleeping peon and advanced the objective from
 0/4 to 1/4. The item remained in the bags. A fresh login confirmed both the
 saved objective count and the item.
+
+In a separate run an orc used `quest-use 25134 @target`, switched
+selection to self and used `quest-use 25134 @focus` on a second peon.
+`use-item-confirm 255 25 @target` advanced the same quest to 3/4.
+A peon without the sleep aura returned `BAD_TARGETS`. Checking
+`auras @target` for 17743 found a sleeping peon. The fourth hit
+completed the quest and turn-in returned `rewarded`.
 
 On an isolated game realm, a level 1 night elf accepted *The Balance of
 Nature* (28713) from a test quest giver with a 75-second limit. The journal

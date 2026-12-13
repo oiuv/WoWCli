@@ -50,6 +50,43 @@ class ItemUseTests(unittest.TestCase):
         self.assertEqual((result["status"], result["spell_id"], result["consumed"], result["remaining_in_bags"]),
                          ("executed", 433, 1, 2))
 
+    def test_unit_reference_or_object_requires_a_visible_target_and_preserves_reply(self):
+        for arg, kind in (("@focus", "player"), ("999", "go"), ("Friend", "player"), ("self", "player")):
+            with self.subTest(arg=arg):
+                w = self.build_world()
+                w.play.use_item_target = Mock()
+                target = 71 if arg == "self" else 999
+                w.unit_focus_guid = target
+                w.resolve_target = lambda token: int(token) if token.isdecimal() else None
+                w.social = SimpleNamespace(names={target: "Friend"})
+                w.play.objs[target] = SimpleNamespace(kind=kind, guid=target, position=lambda: (3, 0, 0))
+
+                def wait(predicate, _timeout):
+                    reply = {"spell_id": 433, "cast_sequence": 2, "caster_guid": "71",
+                             "cast_source_guid": str(ITEM_GUID), "target_guid": "0", "hits": []}
+                    w.casts.match_success(71, reply)
+                    self.assertTrue(predicate())
+
+                w.play._wait = wait
+                run_verb(w, None, f"use-item-confirm 255 28 {arg}", strict=True)
+                w.play.use_item_target.assert_called_once_with(255, 28, ITEM_GUID, target_guid=target,
+                                                               dest=None, sequence=2)
+                report = json.loads(w.emit.call_args.kwargs["data"])
+                self.assertEqual((report["requested_target_guid"], report["target_guid"], report["hits"]),
+                                 (str(target), "0", []))
+                w.use_item.assert_not_called()
+
+    def test_invalid_or_incompatible_targets_never_send_an_item_request(self):
+        w = self.build_world()
+        w.resolve_target = int
+        w.play.use_item_target = Mock()
+        w.play.objs[999] = SimpleNamespace(kind="item")
+        for arg in ("999", "23423", "self at=1,2,3", "999 self", "-5", "123456789012345678901234"):
+            with self.subTest(arg=arg), self.assertRaises(ValueError):
+                run_verb(w, None, "use-item-confirm 255 28 " + arg, strict=True)
+        w.use_item.assert_not_called()
+        w.play.use_item_target.assert_not_called()
+
     def test_ground_use_preserves_request_and_matches_the_item_cast(self):
         world = self.build_world()
         world.play.use_item_target = Mock()

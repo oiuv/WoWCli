@@ -125,7 +125,7 @@ def execute(world, verb, args, options):
             raise ValueError("usage: quest-item QUEST_ID")
     elif (not 1 <= len(args) <= 2 or options.keys() - {"at", "timeout"}
           or (len(args) == 2 and "at" in options)):
-        raise ValueError("usage: quest-use QUEST_ID [GUID|self|at=X,Y,Z] [timeout=SECONDS]")
+        raise ValueError("usage: quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]")
 
     quest = int(args[0])
     if not 1 <= quest <= 0xFFFFFFFF:
@@ -144,18 +144,7 @@ def execute(world, verb, args, options):
     timeout = float(options.get("timeout", 8))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
-    target = None
-    dest = None
-    if len(args) == 2:
-        target = world.char_guid if args[1] == "self" else world.resolve_target(args[1])
-        obj = world.play.objs.get(target)
-        if target != world.char_guid and (obj is None or obj.kind not in {"unit", "player", "go"}
-                                          or obj.position() is None):
-            raise ValueError("target GUID is outside the client's current view")
-    if "at" in options:
-        dest = tuple(map(float, options["at"].split(",")))
-        if len(dest) != 3 or not all(math.isfinite(coord) for coord in dest):
-            raise ValueError("expected finite X,Y,Z coordinates")
+    target, dest = item_use.resolve_use(world, args[1] if len(args) == 2 else None, options.get("at"))
     if world.play.is_dead():
         raise ValueError("the player must be alive to use a quest item")
 

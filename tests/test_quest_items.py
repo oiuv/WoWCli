@@ -41,6 +41,15 @@ class QuestItemTests(unittest.TestCase):
         event = self.world.emit.call_args.args[0]
         return event, json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def test_quest_item_can_use_the_saved_focus(self):
+        self.world.unit_focus_guid = TARGET
+        self.player.objs[TARGET].guid = TARGET
+        self.player._wait = Mock()
+        _, result = self.command(f"quest-use {QUEST} @focus timeout=1")
+        self.assertEqual(result["target_guid"], str(TARGET))
+        self.assertEqual(result["item_use"]["requested_target_guid"], str(TARGET))
+        self.assertEqual(result["item_use"]["status"], "timed_out")
+
     def test_reports_the_carried_source_item_and_quest(self):
         event, result = self.command(f"quest-item {QUEST}")
         self.assertEqual((event, result["status"], result["quest"]), ("quest_item", "ready", QUEST))
