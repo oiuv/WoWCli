@@ -119,6 +119,26 @@ def resolve(world, target):
     return next((guid for guid in nearby if (world.social.names.get(guid) or "").casefold() == wanted), None)
 
 
+def visible_player(world, args, verb):
+    """Select self or a player in the current object set for public observations."""
+    if len(args) > 1 or (args and "=" in args[0]):
+        raise ValueError(f"usage: {verb} [NAME_OR_GUID]")
+    if not world.char_guid:
+        raise ValueError("wait for the character")
+    if not args or args[0].casefold() in ("self", (world.char_name or "").casefold()):
+        return world.char_guid
+    guid = resolve(world, args[0])
+    obj = world.play.objs.get(guid)
+    if obj is None or obj.kind != "player":
+        raise ValueError("choose a visible player by name or GUID")
+    if guid != world.char_guid and guid not in world.social.names:
+        # A party roster may already resolve a name before the query cache does.
+        world.social.resolve_names(world, [guid])
+        if world.play.objs.get(guid) is not obj:
+            raise ValueError("the player is no longer visible")
+    return guid
+
+
 def _catalog_value(lookup, *args):
     try:
         return lookup(*args)

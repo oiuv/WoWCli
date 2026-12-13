@@ -83,7 +83,7 @@ from wowcli.gameplay.pets import casting as pet_casting
 from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import changes as pet_changes
 from wowcli.gameplay.pets import companion as pet_companion
-from wowcli.gameplay import pvp_honor, pvp_record, raid_roster
+from wowcli.gameplay import pvp_honor, pvp_inspection, pvp_record, raid_roster
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
@@ -1127,6 +1127,7 @@ class WorldClient:
         self.proving_grounds = proving_grounds.ProvingGrounds()
         self.pvp_match = pvp.PvpMatch()
         self.pvp_record = pvp_record.PvpRecord()
+        self.pvp_inspection = pvp_inspection.PvpInspection()
         self.honor = pvp_honor.HonorLog()
         self.lfg_eligibility = lfg_eligibility.LfgEligibility()
         self.lfg_queue = lfg_queue.LfgQueue()
@@ -1710,6 +1711,11 @@ class WorldClient:
                 self.honor.receive(self, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("PvP credit decode failed: %s" % exc)
+        elif op in pvp_inspection.REPLIES:
+            try:
+                self.pvp_inspection.receive(op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("PvP inspection decode failed for 0x%04X: %s" % (op, exc))
         elif op in pvp_record.REPLIES:
             try:
                 self.pvp_record.receive(op, body)
@@ -4127,6 +4133,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "pvp-honor":
         fields = (UF_PLAYER_DAILY_HONORABLE_KILLS, UF_PLAYER_LIFETIME_HONORABLE_KILLS)
         session.emit_data(w, "pvp_honor", w.honor.query(w, fields, rest))
+        return
+    if verb == "pvp-inspect":
+        session.emit_data(w, "pvp_inspect", w.pvp_inspection.query(w, args_cli.realm, rest))
         return
     if verb == "pvp-record":
         w.pvp_record.execute(w, rest)

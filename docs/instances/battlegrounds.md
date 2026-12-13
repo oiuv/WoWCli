@@ -75,6 +75,32 @@ character's caps.
 Use `currencies 390` for your spendable balance and `pvp-status` for the
 current match and its settlement.
 
+## Inspect a player's season
+
+```text
+pvp-inspect
+pvp-inspect Seryne
+```
+
+Omit the argument for your own public record. Use a nearby player's
+name or a visible player's GUID to inspect them. `pvp_inspect` pairs
+two replies for that GUID. `honorable_kills` reports today, yesterday
+and lifetime. Each entry in `brackets` reports the current rating and
+the season's games and wins. The realm includes only recorded brackets.
+
+A received empty object `{}` means no brackets were reported. A missing
+reply is `null`. The status is `received` for both replies, `partial`
+for one or `unconfirmed` for neither. To see your weekly conquest and
+best ratings use `pvp-record`. For honor earned this session use
+[`pvp-honor`](../pvp.md).
+
+Four ordinary characters on the isolated realm initially received
+empty brackets. Their first Blade's Edge 2v2 created a single 2v2 row.
+After one side left during play, both winners reported one win in one
+game and rating 96. Both opponents reported zero wins in one game
+and rating 0. After reconnecting, each character inspected their partner
+by name and GUID. Both reports matched the partner's own record.
+
 ## Queue for a rated battleground
 
 Form a party, convert it with `raid`, then invite the rest of the team.
