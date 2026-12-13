@@ -4435,6 +4435,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "rotation-preview":
         session.emit_data(w, "rotation_preview", rotation.preview(w, rest, UF_OBJECT_END))
         return
+    if verb == "spell-focus":
+        from wowcli.gameplay import spell_focus
+        spell_focus.execute(w, rest)
+        return
     if verb == "spell-info":
         spell_info.execute(w, rest, UF_OBJECT_END)
         return

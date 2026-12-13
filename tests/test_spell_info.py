@@ -76,6 +76,17 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
 
+    def test_focus_name_is_optional_and_the_spell_must_exist(self):
+        catalog = self.world.client_catalog
+        self.assertIsNone(catalog.spell_focus(19750))
+        with self.assertRaises(ValueError):
+            catalog.spell_focus(2657)
+        self.facing_rules()
+        self.data["spell-casting-requirements"] = table(7, {0: 7, 6: 3}), "requirements.dbc"
+        self.assertEqual(catalog.spell_focus(19750), {"id": 3, "name": None})
+        self.data["spell-focus-objects"] = table(2, {0: 3, 1: 1}, b"\0Forge\0"), "focus.dbc"
+        self.assertEqual(catalog.spell_focus(19750), {"id": 3, "name": "Forge"})
+
     def facing_rules(self, spell=19750, flags=1):
         self.data["spell"] = table(25, {0: spell, 12: 7, 14: 9, 24: 101}), "Spell.dbc"
         self.data["spell-casting-requirements"] = table(7, {0: 7, 1: flags}), "requirements.dbc"

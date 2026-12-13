@@ -73,6 +73,34 @@ On an isolated realm, Arcane Shot at 16 yards failed with
 even while facing the dummy. Crossing to the other side and turning
 back allowed Backstab to hit.
 
+## Find a forge or other spell focus
+
+```text
+spell-focus 2657
+spell-focus 2538
+```
+
+The first command looks for a forge for Smelt Copper. The second looks
+for a cooking fire for Charred Wolf Meat. It is fine to inspect a spell
+you have not learned. The query checks visible objects without moving,
+crafting or using materials. It can request object descriptions from the
+realm. `focus.id` matches `required_focus_id` in a failed cast.
+
+Read `spell_focus.status`. For `too_far`, inspect the suggested
+`approach` command and its destination. Run that command to move, then
+repeat the check. `in_range` means at least one visible match lies
+strictly inside its 3D radius. Check [recipe materials](../professions.md)
+before crafting. `not_visible` means no visible match, `unknown` means
+missing observations, `not_required` means no focus requirement, and
+`data_unavailable` indicates missing spell data. Special realm exceptions
+such as cooking with Pierre may also permit a cast.
+
+On an isolated realm at Goldshire, the visible objects included four
+anvils, six fires and one forge. At 29.455 yards Smelt Copper reported
+`REQUIRES_SPELL_FOCUS` with ID 3. After following the suggested path,
+the same forge was 4.614 yards away, inside its 10-yard radius.
+`craft 2657` added one Copper Bar (2840) to the bags.
+
 ## Check aura requirements
 
 Use `spell-info 111240 @target` to check Dispatch. Read

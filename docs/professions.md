@@ -11,6 +11,9 @@ research and enchanting recipes. The list reports skill requirements, current
 bag materials, fixed or variable products, possible recipe discovery, and
 cooldowns observed from the realm. Recipe data comes from the extracted 18414 tables.
 
+Use [spell-focus](gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
+to locate a suitable fire, forge or anvil before crafting.
+
 ## Check a teammate's recipes
 
 ```text

@@ -74,7 +74,12 @@ class QuestObservationTests(unittest.TestCase):
                    + struct.pack("<fBII", 1.0, 1, 321, 0))
         value = quests.decode_game_object(ByteReader(b"\x80" + struct.pack("<II", 99, len(payload)) + payload))
         self.assertEqual((value["entry"], value["name"], value["quest_items"]), (99, "Sample Chest", [321]))
+        self.assertNotIn("focus_id", value)
         self.assertEqual(value["lock_id"], 42)
+        forge = (struct.pack("<II", 8, 123) + b"Forge\x00" + bytes(6) + struct.pack("<II", 3, 10)
+                 + bytes(30 * 4) + struct.pack("<fBI", 1., 0, 0))
+        focus = quests.decode_game_object(ByteReader(b"\x80" + struct.pack("<II", 99, len(forge)) + forge))
+        self.assertEqual((focus["focus_id"], focus["focus_radius"]), (3, 10))
         goober = struct.pack("<I", 10) + payload[4:]
         value = quests.decode_game_object(ByteReader(b"\x80" + struct.pack("<II", 99, len(goober)) + goober))
         self.assertEqual(value["lock_id"], 42)

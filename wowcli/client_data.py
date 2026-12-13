@@ -69,6 +69,7 @@ LINKED_TABLES = {
     "spell-categories": "SpellCategories.dbc",
     "spell-category": "SpellCategory.dbc",
     "spell-misc": "SpellMisc.dbc",
+    "spell-focus-objects": "SpellFocusObject.dbc",
     "spell-casting-requirements": "SpellCastingRequirements.dbc",
     "spell-shapeshift": "SpellShapeshift.dbc",
     "shapeshift-forms": "SpellShapeshiftForm.dbc",
@@ -1287,21 +1288,38 @@ class ClientCatalog:
         return frozenset(effects.number(row, 27) for row in effects.records.values()
                          if effects.number(row, 1) == 0 and effects.number(row, 2) == 68)
 
-    def spell_facing(self, spell_id, cloak_and_dagger=False):
+    def _casting_requirements(self, spell_id):
         spells, _ = self._table("spell")
         row = spells.records.get(spell_id)
         if spells.fields != 25 or row is None:
             raise ValueError("missing build 18414 Spell.dbc row")
         key = spells.number(row, 12)
-        needs_facing = spell_id == 2812  # Denounce is set explicitly by SpellMgr.
-        if key:
-            table, _ = self._table("spell-casting-requirements")
-            entry = table.records.get(key)
-            if table.fields != 7 or entry is None:
-                raise ValueError("missing build 18414 SpellCastingRequirements row")
-            needs_facing |= bool(table.number(entry, 1) & 1)
+        if not key:
+            return 0, 0
+        table, _ = self._table("spell-casting-requirements")
+        entry = table.records.get(key)
+        if table.fields != 7 or entry is None:
+            raise ValueError("missing build 18414 SpellCastingRequirements row")
+        return table.number(entry, 1), table.number(entry, 6)
+
+    def spell_focus(self, spell_id):
+        _, focus = self._casting_requirements(spell_id)
+        if not focus:
+            return None
+        try:
+            table, _ = self._table("spell-focus-objects")
+            row = table.records.get(focus)
+            name = table.text(row, 1) if table.fields == 2 and row is not None else None
+        except (OSError, ValueError, struct.error):
+            name = None
+        return {"id": focus, "name": name}
+
+    def spell_facing(self, spell_id, cloak_and_dagger=False):
+        flags, _ = self._casting_requirements(spell_id)
+        needs_facing = spell_id == 2812 or bool(flags & 1)  # SpellMgr sets Denounce explicitly.
         if needs_facing and cloak_and_dagger:
-            family = self._spell_family(spells, row)
+            spells, _ = self._table("spell")
+            family = self._spell_family(spells, spells.records[spell_id])
             if family and family[0] == 8 and family[1] & 0x700:
                 return False, 138106
         return needs_facing, None
