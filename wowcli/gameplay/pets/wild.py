@@ -2,7 +2,7 @@
 
 import math
 
-from wowcli.gameplay.pets import families
+from wowcli.gameplay.pets import battle_request, families
 from wowcli.gameplay.pets.battle import WILD_PET_FLAG
 
 
@@ -67,8 +67,7 @@ def approach(world, args):
         entry = int(args[0])
         if not 0 < entry <= 0xFFFFFFFF:
             raise ValueError("creature entry must be a positive ID")
-    if world.play.is_dead():
-        raise ValueError("the player must be alive")
+    battle_request.check_player(world, guid)
     if world.wild_battle.active:
         raise ValueError("a wild pet battle is already in progress")
     matches = _matches(world, entry, guid)
@@ -83,7 +82,9 @@ def approach(world, args):
         return None
 
     outcome = world.play.walk_to(goal, 8.0, "pet-battle-start", args, timeout=45, stuck_s=12,
+                                 abort_fn=lambda: world.play.is_dead() or world.play.in_combat(),
                                  fail="return", stop_on_transfer=True)
+    battle_request.check_player(world, target.guid)
     position = goal()
     if outcome != "ok" or position is None:
         raise ValueError("could not approach the selected wild battle pet")

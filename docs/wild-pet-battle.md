@@ -48,6 +48,37 @@ with `wild_guid` from the initial server packet. A match reports `confirmed`.
 A missing or different ID reports `unconfirmed` or `different` respectively.
 The battle can already be active in either case.
 
+## Resolve a refused start
+
+`pet-battle-start` checks character combat and death before walking,
+while approaching and before requesting a battle. If combat starts on
+the way, the character stops. Resolve the fight, run `pet-battle-find`
+again and check that the same wild pet is still available.
+
+A failed character check or a refusal from the realm emits
+`pet_battle_blocked`. Use `reason` and `hint` to choose your next step.
+`requested_guid` identifies the target when known. A local stop has
+`source=client` and a null `code`. A realm refusal has `source=server`
+and the original code. For an unrecognized code the reason is `unknown`.
+
+| Reason | Realm code | Next step |
+| --- | ---: | --- |
+| `already_in_combat` | 5 | Check `attack-state` and `state`. Finish character combat. |
+| `cannot_interact` | 8 | Check the target with `pet-battle-find`. |
+| `too_far` | 9 | Get closer to the same individual. |
+| `invalid_target` | 10 | Find a visible wild pet. |
+| `all_pets_dead` | 15 | Check `pet-lineup` and heal the team. |
+| `empty_first_slot` | 16 | Check `pet-training` and `pet-lineup`, then use `pet-equip 1 PET_ID`. |
+
+A failed start leaves the previous battle result intact. Check for a new
+`pet_battle_target` before attributing a result to a new encounter.
+
+On an isolated 18414 realm, an empty lineup produced server code 16.
+A character in combat stayed in place, then challenged the same frog
+successfully after combat ended. Another character started 42.68 yards
+from a frog and stopped after 7 yards when hit during a duel. The
+client reported `already_in_combat` and did not open a pet battle.
+
 ## Training and healing
 
 | Command | Use |

@@ -3,7 +3,7 @@
 import math
 import struct
 
-from wowcli.gameplay.pets import battle_moves, battle_view, capture, round_log
+from wowcli.gameplay.pets import battle_moves, battle_request, battle_view, capture, round_log
 from wowcli.gameplay.pets.battle_moves import REPLACE_FRONT, TRAP_READY
 from wowcli.session import emit_data
 
@@ -370,7 +370,7 @@ class WildBattle:
         if opcode == REQUEST_FAILED:
             response = reader(body)
             response.read_bit()
-            raise ValueError("wild pet battle refused by server (code %d)" % response.read_u8())
+            battle_request.reject(world, target, response.read_u8())
         pets, self.fronts, self.round, self.wild_guid = decode_initial(reader(body))
         self.log.rounds.clear()
         self.result, self.error, self.winner, self.captured = None, None, None, 0

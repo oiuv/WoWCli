@@ -1,3 +1,4 @@
+import json
 import struct
 import unittest
 from types import SimpleNamespace
@@ -17,12 +18,12 @@ def rabbit(guid, x):
 class WildPetsTest(unittest.TestCase):
     def setUp(self):
         self.near, self.far = rabbit(7, 4), rabbit(9, 11)
-        self.play = SimpleNamespace(objs={9: self.far, 7: self.near}, is_dead=lambda: False,
+        self.play = SimpleNamespace(objs={9: self.far, 7: self.near}, is_dead=lambda: False, in_combat=lambda: False,
                                     walk_to=Mock(return_value="ok"))
         catalog = ClientCatalog()
         table = SimpleNamespace(fields=9, records={378: (378, 61080, 0, 0, 4)}, number=lambda row, i: row[i])
         catalog.tables["pet"] = (table, "test")
-        self.world = SimpleNamespace(play=self.play, wild_battle=battle.WildBattle(), client_catalog=catalog,
+        self.world = SimpleNamespace(play=self.play, emit=Mock(), wild_battle=battle.WildBattle(), client_catalog=catalog,
                                      map_id=0, pos=(0, 0, 0), quest_discovery=Mock())
         self.world.quest_discovery.creature.return_value = {"name": "Rabbit"}
 
@@ -56,6 +57,44 @@ class WildPetsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 wild.approach(self.world, args)
         self.play.walk_to.assert_not_called()
+
+    def test_combat_stops_approach_before_or_during_a_walk(self):
+        self.play.in_combat = lambda: True
+        with self.assertRaisesRegex(ValueError, "already_in_combat"):
+            wild.approach(self.world, ["guid=9"])
+        self.play.walk_to.assert_not_called()
+        self.assertEqual(self.world.emit.call_args.args, ("pet_battle_blocked",))
+        event = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual((event["source"], event["code"], event["requested_guid"]), ("client", None, "9"))
+
+        def attacked(*args, abort_fn, **kwargs):
+            self.assertFalse(abort_fn())
+            self.play.in_combat = lambda: True
+            self.assertTrue(abort_fn())
+            return "abort"
+
+        self.play.in_combat = lambda: False
+        self.play.walk_to.side_effect = attacked
+        with self.assertRaisesRegex(ValueError, "already_in_combat"):
+            wild.approach(self.world, [])
+        event = json.loads(self.world.emit.call_args.kwargs["data"])
+        self.assertEqual(event["requested_guid"], "7")
+
+    def test_server_refusal_retains_code_guid_and_history(self):
+        game = self.world.wild_battle
+        game.result = {"status": "finished", "winner": "player"}
+        self.world.send_packet = Mock()
+        for code, reason in ((5, "already_in_combat"), (9, "too_far"), (15, "all_pets_dead"),
+                             (16, "empty_first_slot"), (255, "unknown")):
+            self.world.pump = lambda _: game.receive(self.world, ByteReader, battle.REQUEST_FAILED, bytes([0, code]))
+            with self.assertRaisesRegex(ValueError, f"code {code}.*{reason}"):
+                game.start(self.world, ByteReader, BitWriter, 9, self.far.position())
+            event = json.loads(self.world.emit.call_args.kwargs["data"])
+            self.assertEqual((event["source"], event["code"], event["reason"]), ("server", code, reason))
+            self.assertEqual(event["requested_guid"], "9")
+            self.assertTrue(event["hint"])
+            self.assertFalse(game.active)
+            self.assertEqual(game.result["winner"], "player")
 
     def test_defaults_and_specific_wandering_creature(self):
         self.assertEqual(wild.approach(self.world, [])[0], 7)
