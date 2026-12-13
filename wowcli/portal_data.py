@@ -8,7 +8,8 @@ import re
 from wowcli.creature_portals import export_creature_portals, load_creature_portals, load_taxi_rides
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameobject_portals import (
-    FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, RETURN_PHASES, SERVER_TELEPORTS, QuestLanding, export_objects,
+    FORCED_PORTALS, LOCAL_DEVICES, OBJECT_QUESTS, QUEST_PORTALS, RETURN_PHASES, SERVER_TELEPORTS,
+    QuestLanding, export_objects,
 )
 from wowcli.gossip_portals import export_gossip_portals, load_gossip_portals
 from wowcli.gameplay import frozen_throne, portal_jump
@@ -216,11 +217,19 @@ def read_dump(path):
 def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=()):
     for row in rows:
         spell, map_id = row["spell_id"], row["map_id"]
-        link = FORCED_PORTALS.get((map_id, row["entry"]))
+        key = map_id, row["entry"]
+        forced = FORCED_PORTALS.get(key)
+        delivery = QUEST_PORTALS.get(key)
+        link = forced or delivery
         device = LOCAL_DEVICES.get(row["entry"])
         teleport = row.get("teleport_spell_id")
         if link:
-            if (spell, teleport) != (link.cast_spell, link.teleport_spell) or (spell, teleport) not in force_casts:
+            if (spell, teleport) != (link.cast_spell, link.teleport_spell):
+                continue
+            if delivery:
+                if (spell, 0) not in script_effects or row.get("phase_mask") != delivery.phase_mask:
+                    continue
+            elif (spell, teleport) not in force_casts:
                 continue
         elif teleport is not None:
             continue
@@ -230,12 +239,14 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
                 continue
             effects = {(spell, 0)}
         destinations = {(target["target_map"], tuple(target["destination"])) for target in row["targets"]
-                        if (teleport or spell, target["effect_index"]) in effects}
+                        if (teleport or spell, target["effect_index"]) in effects
+                        and (not delivery or target["effect_index"] == 0)}
         if len(destinations) != 1:
             continue
         target_map, destination = destinations.pop()
+        landing = forced.landing if forced else None
         if link:
-            if target_map != link.target_map or (link.landing and destination != link.landing.ship):
+            if target_map != link.target_map or (landing and destination != landing.ship):
                 continue
         elif device:
             if not device.accepts(map_id, spell, target_map):
@@ -246,7 +257,9 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         level = row.get("required_level")
         if level is not None and (type(level) is not int or level <= 0):
             raise ValueError("invalid portal level")
-        if device and device.rewarded_quest:
+        if delivery:
+            quest, states = delivery.quest, ("complete",)
+        elif device and device.rewarded_quest:
             quest, states = device.rewarded_quest, ("rewarded",)
         elif link and row["entry"] in RETURN_PHASES:
             rule = RETURN_PHASES[row["entry"]].get(row.get("phase_mask"))
@@ -258,7 +271,7 @@ def _gameobject_portals(rows, teleport_effects, script_effects=(), force_casts=(
         yield GameObjectPortal(row["spawn_id"], row["entry"], spell, row["name"], map_id,
                                tuple(row["entrance"]), target_map, destination, quest, states, level, teleport,
                                required_faction=getattr(link or device, "required_faction", None),
-                               landing=link.landing if link else None)
+                               landing=landing)
 
 
 def load_portals(directory, triggers, teleport_effects=(), flight_lookup=None, *, script_effects=(), force_casts=()):

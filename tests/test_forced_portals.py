@@ -34,13 +34,61 @@ def load(rows, cast, teleport, *, difficulty=0, unit=25, effect=140, landing_eff
     first[23], first[25], first[27], first[28] = teleport, unit, cast, index
     second[:3] = 2, 0, landing_effect
     second[25:28] = 1, 17, teleport
-    table = ClientTable(struct.pack("<4s4I60I", b"WDBC", 2, 30, 120, 0, *first, *second))
+    return load_effects(rows, first, second)
+
+
+def load_effects(rows, *records):
+    header = struct.pack("<4s4I", b"WDBC", len(records), 30, 120, 0)
+    table = ClientTable(header + b"".join(struct.pack("<30I", *row) for row in records))
     with TemporaryDirectory() as root:
         data = {"build": 18414, "portals": [], "gameobjects": rows}
         (Path(root) / FILENAME).write_text(json.dumps(data), encoding="utf-8")
         catalog = ClientCatalog(root)
         catalog.tables["spell-effects"] = table, "SpellEffect.dbc"
         return catalog.travel_portals
+
+
+class AcherusPortalTests(unittest.TestCase):
+    def load_delivery(self, entry, spell, quest, target, *, base=None, unit=25, effect=77, difficulty=0,
+                      quest_index=1, landing_effect=5, landing_index=0, phase=256):
+        rows = objects(entry, 0, spell, spell + 1, target, phase=phase)
+        cast, check, landing = [0] * 30, [0] * 30, [0] * 30
+        cast[:3], cast[6], cast[25:29] = (1, difficulty, effect), base or spell + 1, (unit, 0, spell, 0)
+        check[:3], check[6], check[25:29] = (2, 0, 3), quest, (25, 0, spell, quest_index)
+        landing[:3], landing[25:29] = (3, 0, landing_effect), (25, 17, spell + 1, landing_index)
+        return load_effects(rows, cast, check, landing)
+
+    def test_letter_must_be_complete_and_still_in_the_log(self):
+        for entry, spell, quest, target, race, faction in (
+                (193053, 58420, 13188, 0, 1, "alliance"), (193052, 58418, 13189, 1, 2, "horde")):
+            gates = self.load_delivery(entry, spell, quest, target)
+            catalog = SimpleNamespace(travel_portals=gates, transport_routes=[])
+            gate, = travel.available_edges(catalog, race, include_same_map=True)
+            self.assertEqual(travel.available_edges(catalog, 3 - race, include_same_map=True), [])
+            leg = travel.describe_leg(gate)
+            self.assertEqual((leg["spell_id"], leg["teleport_spell_id"]), (spell, spell + 1))
+            self.assertEqual((leg["required_quest_id"], leg["required_faction"]), (quest, faction))
+            self.assertEqual(leg["allowed_quest_states"], ("complete",))
+            play = SimpleNamespace(quest_status=Mock(), nearest=Mock(return_value=None), walk_to=Mock(),
+                                   nav_path=Mock(side_effect=lambda start, end, **kw: ([end], "ok")))
+            world = SimpleNamespace(map_id=0, pos=(0, 0, 0), play=play)
+            for state in ("none", "incomplete", "failed", "rewarded"):
+                play.quest_status.return_value = state
+                result = travel.follow_route(world, gates, target, gate.destination, travel.TravelDeadline(5))
+                self.assertEqual((result["status"], result["quest_status"]), ("quest_required", state))
+            play.walk_to.assert_not_called()
+            play.quest_status.return_value = "complete"
+            self.assertEqual(travel.plan_ground_route(world, gates, target, gate.destination), [gate])
+            self.assertEqual(travel._route_failure(world, [gate], target, gate.destination), {})
+
+    def test_unverified_scripts_and_other_phases_are_omitted(self):
+        for options in (dict(base=58421), dict(unit=1), dict(effect=140), dict(difficulty=1),
+                        dict(quest_index=0), dict(landing_effect=77), dict(landing_index=1), dict(phase=1)):
+            with self.subTest(**options):
+                self.assertEqual(self.load_delivery(193052, 58418, 13189, 1, **options), [])
+        self.assertEqual(self.load_delivery(193052, 58418, 13188, 1), [])
+        self.assertEqual(self.load_delivery(193052, 58418, 13189, 0), [])
+        self.assertEqual(objects(193053, 0, 58420, 58421, 0, phase=256, party=1), [])
 
 
 class ForcedPortalTests(unittest.TestCase):

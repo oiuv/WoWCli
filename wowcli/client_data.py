@@ -10,6 +10,7 @@ import struct
 from typing import NamedTuple
 
 from wowcli import archaeology_data, bonus_roll_data, encounter_data, portal_data, profession_data, scenario_data, transport_data
+from wowcli.gameobject_portals import QUEST_PORTALS
 from wowcli.gameplay.area_triggers import AreaTrigger
 
 
@@ -519,17 +520,29 @@ class ClientCatalog:
         if table.fields != 30:
             raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
         direct, scripted, forced = set(), set(), set()
+        deliveries = {gate.cast_spell: gate for gate in QUEST_PORTALS.values()}
+        delivery_effects = set()
         for row in table.records.values():
             effect = table.number(row, 2)
-            if effect not in (5, 77, 140) or table.number(row, 1) != 0:
+            if effect not in (3, 5, 77, 140) or table.number(row, 1) != 0:
                 continue
+            spell = table.number(row, 27)
             targets = table.number(row, 25), table.number(row, 26)
+            if spell in deliveries:
+                if targets == (25, 0):
+                    delivery_effects.add((spell, table.number(row, 28), effect, table.number(row, 6)))
+                continue
             if effect == 5 and 17 in targets:  # SPELL_EFFECT_TELEPORT_UNITS with TARGET_DEST_DB
-                direct.add((table.number(row, 27), table.number(row, 28)))
+                direct.add((spell, table.number(row, 28)))
             elif effect == 77 and 25 in targets:  # SCRIPT_EFFECT on the selected unit
-                scripted.add((table.number(row, 27), table.number(row, 28)))
+                scripted.add((spell, table.number(row, 28)))
             elif effect == 140 and targets == (25, 0) and table.number(row, 28) == 0:
-                forced.add((table.number(row, 27), table.number(row, 23)))
+                forced.add((spell, table.number(row, 23)))
+        for spell, gate in deliveries.items():
+            # The two base points are a linked teleport and a quest ID.
+            if ((spell, 0, 77, gate.teleport_spell) in delivery_effects
+                    and (spell, 1, 3, gate.quest) in delivery_effects):
+                scripted.add((spell, 0))
         return direct, scripted, forced
 
     @property

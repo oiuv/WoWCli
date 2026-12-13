@@ -249,6 +249,13 @@ leave the characters in place. Each character also completed a short walk
 and return within its wing. Two continued to pad 29589 and observed
 `teleported` at the hall landing at Z=377.021.
 
+A separate offline check of all 24,583 triangles of the placed model
+found the nearest surfaces 14.08–14.29 yards from the trigger centers.
+On a 0.425-yard grid with 0.75 yards of spherical clearance, the four
+centers shared a volume separated from the exterior, the four wing
+landings and the top of the hold. This is a collision estimate. No
+flight into that space has been verified.
+
 ## Dalaran well
 
 Near the well in Dalaran, preview the shortcut to the sewers and take it.
@@ -365,8 +372,9 @@ the quest and class restrictions applied.
 ### Acherus in the Eastern Plaguelands
 
 Death knights can [use Death Gate](travel/death-gate.md) to visit the hold
-and return to their original departure point. The pads below move between
-floors inside the hold.
+and return to their original departure point. For the letters to Stormwind
+and Orgrimmar, use the [capital portals](travel/death-gate.md#deliver-a-letter-to-a-capital).
+The pads below move between floors inside the hold.
 
 On map 0, start in the lower hall. Re-export `travel-portals.json`
 with the two Eastern Plaguelands spawns, then preview the climb,

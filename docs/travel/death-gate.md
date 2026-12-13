@@ -33,6 +33,53 @@ casting, finding the gate and confirming arrival together.
   `arrival_unconfirmed` means it used a gate but could not verify the
   full transfer. Check `location` before retrying.
 
+## Deliver a letter to a capital
+
+On map 0, turn in The Battle For The Ebon Hold (13166) to Highlord Darion
+Mograine (31084). Accept the letter for your faction. Use the capital
+portal while the letter quest is `complete` in your log. Re-export
+[`travel-portals.json`](../travel.md) from your realm's world dump
+to include both portals.
+
+### Alliance
+
+```text
+accept 31084 13188
+quest-journal 13188
+travel-route 0 -9143.58,375.103,90.6907
+travel-to 0 -9143.58,375.103,90.6907
+quest-turnins 13188
+```
+
+### Horde
+
+```text
+accept 31084 13189
+quest-journal 13189
+travel-route 1 1321.81,-4383.19,26.23
+travel-to 1 1321.81,-4383.19,26.23
+quest-turnins 13189
+```
+
+The routes end at the city entrances. To continue on foot on the
+tested realm, use the destination for your faction. Check the result
+after each walk. If a city event produces `teleported`, check
+`quest-turnins` again and resume from the new position if the contact
+is still out of view.
+
+| City | Walk | Ask for the reward | Collect |
+| --- | --- | --- | --- |
+| Stormwind | `goto-path -8363.06,232.236,157.073 range=3 timeout=265` | `quest-offer 29611 13188` | `quest-claim 13188` |
+| Orgrimmar | `goto-path 1669.58,-4343.08,28.4461 range=3 timeout=265` | `quest-offer 39605 13189` | `quest-claim 13189` |
+
+The Alliance portal uses object
+193053 and spells 58420 → 58421. The Horde leg uses 193052 and spells
+58418 → 58419. The planner checks the quest phase, faction, spell effects
+and destination. If a direct route reports `quest_required`, compare
+`quest_status` with `blocked_leg.allowed_quest_states`. A visible portal
+alone does not establish eligibility. Use `death-gate` for a regular
+return trip.
+
 ## Live check
 
 On an isolated 18414 realm, a level 55 death knight on map 609 received
@@ -43,6 +90,14 @@ Stormwind on map 0 and one from Durotar on map 1. Both landed at
 `2359.64,-5662.41,382.28` on map 0. Both returned to the original
 coordinates after normal cooldowns. An early retry with a server-reported
 cooldown sent no new cast.
+
+On the isolated 18414 realm, the fixture set up two ordinary death
+knights through the objectives of quest 13166. Both turned it in to
+Mograine, checked that travel was blocked without the letter and
+accepted their own follow-up. Both walked to the portal. Stormwind
+returned `same_map` and Orgrimmar returned `cross_map`. Both matched the
+coordinates above. After delivering the letters and using Death Gate
+to return, both previews reported `quest_required` with `rewarded`.
 
 ## Build 18414
 

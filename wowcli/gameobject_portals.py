@@ -24,6 +24,23 @@ class ForcedPortal(NamedTuple):
     landing: QuestLanding | None = None
 
 
+class QuestPortal(NamedTuple):
+    cast_spell: int
+    teleport_spell: int
+    target_map: int
+    required_faction: str
+    quest: int
+    phase_mask: int
+
+
+# Spell::EffectScriptEffect reads the next spell from effect 0 and checks
+# the quest in effect 1. The letter is delivered in the Acherus quest phase.
+QUEST_PORTALS = {
+    (0, 193052): QuestPortal(58418, 58419, 1, "horde", 13189, 256),
+    (0, 193053): QuestPortal(58420, 58421, 0, "alliance", 13188, 256),
+}
+
+
 # The object makes its user cast a second spell (SPELL_EFFECT_FORCE_CAST).
 # Only join verified routes. The DBC must confirm both effects at load time.
 FORCED_PORTALS = {
@@ -267,14 +284,16 @@ def export_objects(lines):
     for spawn, entry, map_id, phase_mask, entrance in spawns:
         if entry in templates:
             name, spell, kind = templates[entry]
-            link = FORCED_PORTALS.get((map_id, entry))
+            forced = FORCED_PORTALS.get((map_id, entry))
+            delivery = QUEST_PORTALS.get((map_id, entry))
+            link = forced or delivery
             effect_spell = link.teleport_spell if link else spell
             spell_targets = crystal_returns if entry == 191230 else targets.get(effect_spell, ())
             device = LOCAL_DEVICES.get(entry)
-            if link and link.landing:
+            if forced and forced.landing:
                 if effect_spell not in island_spells:
                     continue
-                spell_targets = [{"effect_index": 0, "target_map": link.target_map, "destination": link.landing.ship}]
+                spell_targets = [{"effect_index": 0, "target_map": forced.target_map, "destination": forced.landing.ship}]
             if link:
                 if kind != 22 or spell != link.cast_spell or not any(t["target_map"] == link.target_map for t in spell_targets):
                     continue
@@ -296,7 +315,11 @@ def export_objects(lines):
                 row["server_teleport"] = True
             if link:
                 row["teleport_spell_id"] = link.teleport_spell
-                if entry in RETURN_PHASES:
+                if delivery:
+                    if int(phase_mask) != delivery.phase_mask:
+                        continue
+                    row["phase_mask"] = delivery.phase_mask
+                elif entry in RETURN_PHASES:
                     if int(phase_mask) not in RETURN_PHASES[entry]:
                         continue
                     row["phase_mask"] = int(phase_mask)
