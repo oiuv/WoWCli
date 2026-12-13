@@ -71,6 +71,7 @@ LINKED_TABLES = {
     "spell-misc": "SpellMisc.dbc",
     "spell-focus-objects": "SpellFocusObject.dbc",
     "spell-casting-requirements": "SpellCastingRequirements.dbc",
+    "area-group": "AreaGroup.dbc",
     "spell-shapeshift": "SpellShapeshift.dbc",
     "shapeshift-forms": "SpellShapeshiftForm.dbc",
     "spell-aura-restrictions": "SpellAuraRestrictions.dbc",
@@ -1295,15 +1296,35 @@ class ClientCatalog:
             raise ValueError("missing build 18414 Spell.dbc row")
         key = spells.number(row, 12)
         if not key:
-            return 0, 0
+            return 0, 0, 0
         table, _ = self._table("spell-casting-requirements")
         entry = table.records.get(key)
         if table.fields != 7 or entry is None:
             raise ValueError("missing build 18414 SpellCastingRequirements row")
-        return table.number(entry, 1), table.number(entry, 6)
+        return table.number(entry, 1), table.number(entry, 6), table.signed_number(entry, 4)
+
+    def spell_area_group(self, spell_id):
+        _, _, first = self._casting_requirements(spell_id)
+        if first <= 0:
+            return None
+        table, _ = self._table("area-group")
+        if table.fields != 8:
+            raise ValueError("expected build 18414 AreaGroup.dbc")
+        group, groups, areas = first, set(), []
+        while group:
+            row = table.records.get(group)
+            if row is None or group in groups:
+                raise ValueError("broken AreaGroup chain")
+            groups.add(group)
+            for column in range(1, 7):
+                area = table.number(row, column)
+                if area and area not in areas:
+                    areas.append(area)
+            group = table.number(row, 7)
+        return first, areas
 
     def spell_focus(self, spell_id):
-        _, focus = self._casting_requirements(spell_id)
+        _, focus, _ = self._casting_requirements(spell_id)
         if not focus:
             return None
         try:
@@ -1315,7 +1336,7 @@ class ClientCatalog:
         return {"id": focus, "name": name}
 
     def spell_facing(self, spell_id, cloak_and_dagger=False):
-        flags, _ = self._casting_requirements(spell_id)
+        flags, _, _ = self._casting_requirements(spell_id)
         needs_facing = spell_id == 2812 or bool(flags & 1)  # SpellMgr sets Denounce explicitly.
         if needs_facing and cloak_and_dagger:
             spells, _ = self._table("spell")

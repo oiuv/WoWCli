@@ -44,7 +44,7 @@ def receive_phase_shift(world, reader):
         emit_data(world, "phase_shift", world.phase_shift)
 
 
-def _name(catalog, kind, key):
+def entry_name(catalog, kind, key):
     if key is not None:
         try:
             return (catalog.lookup(kind, key) or {}).get("name")
@@ -68,7 +68,7 @@ def _terrain(catalog, map_id, x, y):
 
 
 def chart_summary(catalog, chart):
-    return {"zone_id": chart["id"], "zone_name": _name(catalog, "area", chart["id"]),
+    return {"zone_id": chart["id"], "zone_name": entry_name(catalog, "area", chart["id"]),
             "map_id": chart["map_id"], "world_map_area_id": chart["world_map_area_id"]}
 
 
@@ -99,8 +99,8 @@ def current(world):
     if not zone and area and area["parent_area_id"] is not None:
         zone = area["parent_area_id"] or area["id"]
         source = "terrain"
-    result = {"map_id": map_id, "map_name": _name(catalog, "map", map_id), "position": world.pos,
-              "zone_id": zone, "zone_name": _name(catalog, "area", zone), "zone_source": source,
+    result = {"map_id": map_id, "map_name": entry_name(catalog, "map", map_id), "position": world.pos,
+              "zone_id": zone, "zone_name": entry_name(catalog, "area", zone), "zone_source": source,
               "terrain_area": area, "percent": None, "phase_shift": world.phase_shift}
     try:
         chart = catalog.zone_maps.get((zone, map_id))

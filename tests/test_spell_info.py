@@ -72,6 +72,7 @@ class SpellInfoTests(unittest.TestCase):
         self.assertEqual(row["base_cast_ms"], 1500)
         self.assertEqual(row["override"]["base_cast_ms"], 0)
         self.assertEqual(row["override"]["aura_requirements"]["status"], "unavailable")
+        self.assertEqual(row["override"]["area_requirements"]["status"], "unavailable")
         self.assertEqual(row["override"]["target"]["status"], "unknown")
         self.assertEqual(row["cost"]["spell_id"], 902)
         self.assertNotIn("target", row["cost"])
@@ -91,6 +92,50 @@ class SpellInfoTests(unittest.TestCase):
         self.data["spell"] = table(25, {0: spell, 12: 7, 14: 9, 24: 101}), "Spell.dbc"
         self.data["spell-casting-requirements"] = table(7, {0: 7, 1: flags}), "requirements.dbc"
         self.other.pos = (2, 0, 0)
+
+    def test_area_groups_compare_terrain_and_zone_across_chained_rows(self):
+        self.assertEqual(self.read()["area_requirements"]["status"], "none")
+        self.facing_rules()
+        self.data["spell-casting-requirements"] = table(7, {0: 7, 4: -1}), "requirements.dbc"
+        self.assertEqual(self.read()["area_requirements"]["status"], "none")
+        self.data["spell-casting-requirements"] = table(7, {0: 7, 4: 1103}), "requirements.dbc"
+        groups = table(8, {0: 1103, 1: 3576, 6: 87, 7: 202})
+        self.data["area-group"] = groups, "AreaGroup.dbc"
+        self.assertEqual(self.read()["area_requirements"]["status"], "unavailable")
+        header = struct.pack("<4s4I", b"WDBC", 2, 8, 32, 1)
+        first = struct.pack("<8I", 1103, 3576, 0, 0, 0, 0, 87, 202)
+        for next_id in (1103, 0):
+            second = struct.pack("<8I", 202, 0, 87, 362, 0, 0, 0, next_id)
+            self.data["area-group"] = ClientTable(header + first + second + b"\0"), "AreaGroup.dbc"
+            if next_id:
+                self.assertEqual(self.read()["area_requirements"]["status"], "unavailable")
+        self.data["area"] = table(30, {0: 87, 2: 12, 13: 1}, b"\0Goldshire\0"), "AreaTable.dbc"
+        w = self.world
+        w.map_id, w.zone_id = 0, 12
+        self.assertEqual(self.read()["area_requirements"]["status"], "unknown")
+        with patch("wowcli.gameplay.location.water.area_at", return_value=362):
+            row = self.read()["area_requirements"]
+            self.assertEqual([a["id"] for a in row["areas"]], [3576, 87, 362])
+            self.assertEqual(row["areas"][1]["name"], "Goldshire")
+            self.assertEqual((row["status"], row["matched_by"]), ("met", "terrain_area"))
+        with patch("wowcli.gameplay.location.water.area_at", return_value=9):
+            self.assertEqual(self.read()["area_requirements"]["reason"], "INCORRECT_AREA")
+            w.zone_id = 3576
+            self.assertEqual(self.read()["area_requirements"]["matched_by"], "zone")
+            w.play.pending_worldport = object()
+            self.assertEqual(self.read()["area_requirements"]["status"], "unknown")
+        w.send_packet.assert_not_called()
+
+    def test_quest_25428_exception_applies_to_the_subarea_only(self):
+        self.facing_rules(spell=74793)
+        self.data["spell-casting-requirements"] = table(7, {0: 7, 4: 2565}), "requirements.dbc"
+        self.data["area-group"] = table(8, {0: 2565, 1: 5014}), "AreaGroup.dbc"
+        self.world.map_id, self.world.zone_id = 1, 4861
+        with patch("wowcli.gameplay.location.water.area_at", return_value=9):
+            self.assertEqual(self.read("74793")["area_requirements"]["status"], "unmet")
+        with patch("wowcli.gameplay.location.water.area_at", return_value=4861):
+            row = self.read("74793")["area_requirements"]
+            self.assertEqual((row["status"], row["areas"][-1]["quest_id"]), ("met", 25428))
 
     def test_horizontal_facing_is_independent_of_range(self):
         self.facing_rules()

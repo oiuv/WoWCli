@@ -45,6 +45,37 @@ failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
 base range and 3 yards of combined reach. It failed at 52 yards and
 43.5 yards, and succeeded at 42 yards.
 
+## Check the casting area
+
+```text
+item-info 45067
+spell-info 61810
+location
+```
+
+An item can have a use spell even if it is absent from your spellbook.
+For Egg Basket, look up spell 61810. Its `area_requirements` lists nine
+places across two linked `AreaGroup.dbc` rows. Check `areas` for names and
+IDs. A replacement spell has its own check under `override`.
+
+- `met` identifies a matching `zone` or `terrain_area` in `matched_by`.
+- `unmet` means both observed IDs lie outside the group. Expect
+  `INCORRECT_AREA` if the cast reaches the area check.
+- `none` means the spell has no area group. Other limits such as a holiday,
+  instance, target, or cooldown can still prevent the cast.
+- `unknown` means the location does not yet establish a match or mismatch.
+  `unavailable` indicates missing or invalid spell or area group data.
+
+The zone uses the same source as [location](../travel/locations.md). The terrain
+estimate can differ from an indoor subarea. The ritual for quest 25428 also
+accepts subarea 4861. Use the realm response to confirm the cast.
+
+On an isolated realm, the equipped basket first reported `NOT_READY`.
+After the equip cooldown it returned `INCORRECT_AREA` in Northshire and
+executed in Goldshire. The same preview matched Razor Hill on the second
+group row. Spell 73772 with an explicit self target failed the area check
+in Valley of Trials and succeeded in the Durotar zone.
+
 ## Check facing and position
 
 ```text

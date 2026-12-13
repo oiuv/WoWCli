@@ -4,6 +4,8 @@ import math
 import struct
 import time
 
+from wowcli.gameplay import location
+
 
 _STATES = {
     1: "defense", 2: "health_below_20_percent", 3: "berserking", 4: "frozen",
@@ -42,6 +44,39 @@ def _observed(combat, obj, kind, key):
     if _active(combat.auras.get(obj.guid, {}), key):
         return True
     return False if obj.guid in combat.complete_auras else None
+
+
+def area_requirements(world, spell):
+    """Compare the area group from SpellInfo::CheckLocation to the current zone and terrain."""
+    catalog = world.client_catalog
+    try:
+        requirement = catalog.spell_area_group(spell)
+    except (OSError, ValueError, struct.error):
+        return {"status": "unavailable"}
+    if not requirement:
+        return {"status": "none"}
+    group, allowed = requirement
+    # The summoning ritual for quest 25428 also accepts subarea 4861.
+    extra = 4861 if spell == 74793 else None
+    areas = [{"id": key, "name": location.entry_name(catalog, "area", key)} for key in allowed]
+    if extra:
+        areas.append({"id": extra, "name": location.entry_name(catalog, "area", extra), "quest_id": 25428})
+    result = {"group_id": group, "areas": areas}
+    try:
+        here = location.current(world)
+    except (OSError, ValueError, struct.error):
+        return dict(result, status="unknown")
+    zone = here["zone_id"]
+    area = (here["terrain_area"] or {}).get("id")
+    result.update(zone_id=zone, zone_name=here["zone_name"], zone_source=here["zone_source"],
+                  terrain_area=here["terrain_area"])
+    if zone in allowed:
+        return dict(result, status="met", matched_by="zone")
+    if area in allowed or (extra and area == extra):
+        return dict(result, status="met", matched_by="terrain_area")
+    if zone and area:
+        return dict(result, status="unmet", reason="INCORRECT_AREA")
+    return dict(result, status="unknown")
 
 
 def aura_requirements(world, spell, target):
