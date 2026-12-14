@@ -9,7 +9,7 @@
 | 编号 | 归属 | 实测确认 | 证据 |
 | --- | --- | --- | --- |
 | S1 | 服务端 | ✅ 已确认 | 32 次 gossip（免费/付费各 16）42414/42417 始终 0/1 |
-| S2 | 服务端 | ✅ 已确认 | 任务物品 Bear Rump(60497) 掉给无该任务的 4 个 bot 各 8 个，玩家 0/8 |
+| S2 | ~~服务端~~ **非BUG** | ✅ 已澄清 | Bear Rump(60497) 是材料（白色可堆叠），任何人可拾取；bot 拾取属正常，非任务物品限制失效 |
 | C1 | 客户端 | ✅ 已确认 | quest-go 76/60 洞内标记报 no navigable surface；goto-path 洞底 z 成功 |
 | C2 | 客户端 | ✅ 已确认 | 26391 交付被拒时 quest_complete 仍发出，quest_offer=requirements_missing |
 | C3 | 客户端 | ✅ 已确认 | kind=gameobject 返回 unit；kind=go 返回 Bundle of Wood(176793) |
@@ -25,14 +25,12 @@
 - **影响**：西部荒野主线（Horatio Laine 42308 起始）被该任务卡住，无法继续。
 - **状态**：已确认，等服务端修复。任务已放弃。
 
-### S2. 任务物品被 bot 队友拾取，玩家任务不计数
-- **现象**：玩家接任务 26860「Thelsamar Blood Sausages」（收集 Bear Rump 60497×8）。击杀 Black Bear(1186) 后，Bear Rump 掉给**没有该任务的 4 个 bot**（Arimo/Ubiblan/Petink/Maggie 各 8 个，loot_item_push recipient 为 bot GUID），玩家 0/8。
-- **复现**：25+ 次击杀，loot_item_push 显示 60497 recipient 全是 bot GUID（504403158265498453/...394/...5852/...6140），玩家 GUID 504403158265498574 无。
-- **定位**：正常机制下任务物品为**个人 loot，仅限任务持有者拾取**。bot 无任务 26860 却拾取到 Bear Rump，违反任务物品拾取限制 → **服务端 loot 分配缺陷**（队伍 loot_method=3 master loot、looter 为玩家，但 bot 仍分走任务物品）。
-- **影响**：带 bot 做「收集掉落物品」类任务时玩家无法计数。
-- **绕过尝试**：`party nc -loot` 禁用 bot 拾取 + `loot-method freeforall` 后玩家亲自击杀 ~50 只仍 0 掉；反而 bot 拾取启用（master loot）时掉给 bot。说明任务掉落物的生成/分配与 bot 拾取策略耦合，玩家侧拿不到。
-- **可用绕过**：改做**击杀类任务**（quest_credit 直接计数，26932 Buzz Off 已验证完成）；或暂时解散 bot 单人做掉落任务（`.npcbot logout *` 实测未生效，需确认正确解散命令）。
-- **状态**：✅ 确认为服务端 BUG（任务物品拾取限制失效）。等服务端修复。
+### S2.（非BUG·使用注意）队伍拾取分配：bot 自动拾取材料，玩家收集任务受阻
+- **澄清**：Bear Rump(60497) 是**烹饪材料**（quality 1 白色、可堆叠 20），**非任务专用物品**，任何玩家/bot 都可拾取。bot 拾取材料是正常行为，**不是 BUG**（先前误判为任务物品限制失效，已更正）。
+- **现象**：master loot + bot 自动拾取时，材料被 bot 分走（loot_item_push recipient 为 bot），玩家收集类任务 26860 计数 0/8。
+- **本质**：**队伍拾取分配模式问题**，需调整分配让玩家获得材料，而非服务端缺陷。
+- **调整方向**：`loot-method freeforall` + `party nc -loot`（禁 bot 拾取）让玩家拾取；或 `loot-method master NAME` 指定玩家为 master looter 手动分配；或收集类任务暂时单人做。
+- **待复查**：freeforall + nc -loot 下玩家亲自击杀 ~50 只仍 0 掉，需复查是掉率、拾取动作（kill loot=1 是否真正开窗拾取）还是需手动 loot-open/loot-all。
 
 ## 客户端
 
