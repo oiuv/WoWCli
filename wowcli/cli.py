@@ -83,7 +83,7 @@ from wowcli.gameplay.pets import casting as pet_casting
 from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import changes as pet_changes
 from wowcli.gameplay.pets import companion as pet_companion
-from wowcli.gameplay import pvp_honor, pvp_inspection, pvp_record, raid_roster
+from wowcli.gameplay import pvp_honor, pvp_inspection, pvp_record, raid_roster, waiting
 from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
@@ -992,6 +992,8 @@ def decode_attackerstateupdate(body):
 
 
 class WorldClient:
+    _wait_event = None
+
     def __init__(self, host, port, session_key, account, timeout=20.0):
         self.s = socket.create_connection((host, port), timeout=timeout)
         self.s.settimeout(timeout)
@@ -1156,6 +1158,8 @@ class WorldClient:
 
     # --- S1a: common EVT output (kept identical to headless335.py) --------
     def emit(self, kind, **fields):
+        if self._wait_event is not None:
+            self._wait_event(kind)
         ms = int((time.time() - self.login_time) * 1000)
         parts = ["EVT", str(ms), kind]
         for k, v in fields.items():
@@ -4767,43 +4771,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return g
 
     if verb == "wait-for":
-        # wait-for group members=N | map=<id> | evt=<kind> [timeout=S]
-        # #210/#215 S10 P6: map= and evt= added (previously members= only) - evt= matches any
-        # w.events entry (kind, data) appended to w.events after this wait-for call started (so a
-        # script can call wait-for evt=X more than once across different phases without the first
-        # occurrence satisfying a later wait). See the proposal and queue status handlers
-        # for the "lfg_proposal"/"lfg_queued" kinds this can gate on.
-        want = {}
-        timeout = 30.0
-        for tok in rest:
-            if "=" in tok:
-                k, v = tok.split("=", 1)
-                if k == "timeout":
-                    timeout = float(v)
-                else:
-                    want[k] = v
-        start_events = len(w.events)
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            ok = True
-            if "members" in want and len(w.group_members) < int(want["members"]):  # MoP group list already includes the leader
-                ok = False
-            if "map" in want and w.map_id != int(want["map"]):
-                ok = False
-            if "evt" in want:
-                # #210 S10 round 3 (B3 fix): comma-separated OR-match. Under `bgtest` 1v0, "queued"
-                # and "confirm" can land in the very same tick (same ms timestamp observed in
-                # practice) - a script step that only waits for "queued" can miss it and hang for the
-                # full timeout, since by the time this wait-for call captured its baseline the real
-                # status had already moved on to "confirm". `evt=bg_queued,bg_need_confirmation`
-                # accepts whichever one is actually still there to see.
-                wanted_kinds = want["evt"].split(",")
-                if not any(kind in wanted_kinds for kind, _data in w.events[start_events:]):
-                    ok = False
-            if ok:
-                return
-            w.pump(1)
-        log("wait-for %s timed out after %.0fs" % (want, timeout))
+        result = waiting.execute(w, rest, *_kv_split(rest))
+        if result["status"] == "timeout":
+            log("wait-for %s timed out after %gs" % (result["expected"], result["timeout"]))
     elif verb == "wait-for-server-pos":
         # #209 round-6 rule: wait-for-server-pos <name> <x>,<y>,<z> [tol=10] [timeout=60]
         # Gates on the SERVER's own [PROBE] position for `name` (see wait_for_server_pos's
@@ -9185,12 +9155,16 @@ class PlayState:
 
     # ------------------------------------------------------------------ quest giver flows
     def _wait(self, cond, timeout, step=0.25):
-        end = time.time() + timeout
-        while time.time() < end:
+        if not math.isfinite(timeout) or not math.isfinite(step) or (timeout > 0 and step <= 0):
+            raise ValueError("expected a finite timeout and a positive polling interval")
+        end = time.monotonic() + timeout
+        while True:
             if cond():
                 return True
-            self.w.pump(step)
-        return cond()
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                return False
+            self.w.pump(min(step, remaining))
 
     def accept(self, verb, args, entry, qid, kv):
         st = self.quest_status(qid)
