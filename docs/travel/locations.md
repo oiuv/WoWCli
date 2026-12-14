@@ -156,7 +156,7 @@ and, if necessary, `map=ID` for the physical map.
 Each `overlays` entry lists the areas that can reveal it. Visiting any
 one of these areas can uncover the section. Check each area's `explored`
 flag or use `area-info AREA_ID` to see whether this character has the
-specific flag. The area ID in an [exploration notification](../combat-state.md#experience-and-level-gains)
+specific flag. The area ID in an [exploration notification](../gameplay/character-sheet.md#experience-and-level-gains)
 works here too.
 
 - `missing=1` lists only sections known to be hidden. The counts still

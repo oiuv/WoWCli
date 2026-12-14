@@ -1,7 +1,7 @@
 # Auras
 
 Use `auras` to inspect effects on your character. Give a visible unit's
-GUID, a teammate's name or a [unit reference](../combat-state.md#use-a-unit-reference)
+GUID, a teammate's name or a [unit reference](casting.md#use-a-unit-reference)
 to inspect another unit. Filters can be combined.
 
 ```text

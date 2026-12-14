@@ -106,7 +106,7 @@ follow-member @healer range=4
 Check `group_references` on each visible, online member. The paladin
 example casts Flash of Light on the tank while keeping the tank's target
 selected. Use `help @tank` to list the commands that accept
-[unit references](combat-state.md#use-a-unit-reference).
+[unit references](gameplay/casting.md#use-a-unit-reference).
 
 - `@party1` through `@party4` follow the active party roster, skipping
   yourself. Offline and distant members keep their slots. Filtering
@@ -144,7 +144,7 @@ in yards, combat state and selected target GUID. Use
 The second command lists living, injured members within 40 yards, including
 your own character, starting with the lowest health percentage. Distance
 is measured in three dimensions. A nearby unit may still be behind an
-obstacle. Use [`cast-confirm`](combat-state.md#confirm-a-cast) to check
+obstacle. Use [`cast-confirm`](gameplay/casting.md#confirm-a-cast) to check
 the outcome of a heal.
 
 `recent` totals effective damage and healing in the last five seconds

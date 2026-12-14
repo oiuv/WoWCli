@@ -67,6 +67,19 @@ class CommandHelpTests(unittest.TestCase):
         self.assertEqual(self.ask("pet-heal")["guides"], ["docs/wild-pet-battle.md"])
         self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/death-recovery.md"])
 
+    def test_combat_commands_link_to_their_workflows(self):
+        groups = {
+            "combat-state": ("attack-confirm", "auto-repeat-stop", "threat", "combat-log"),
+            "gameplay/character-sheet": ("character-stats", "spellbook", "action-set", "experience", "server-time"),
+            "gameplay/spell-costs": ("combo-points", "cooldowns", "runes", "spell-cost", "spell-charges"),
+            "gameplay/casting": ("cast", "cast-confirm", "nearby-casts", "cast-stop", "interrupts", "face-target"),
+            "gameplay/automatic-combat": ("kill", "rest"),
+        }
+        for guide, verbs in groups.items():
+            for verb in verbs:
+                with self.subTest(verb=verb):
+                    self.assertEqual(self.ask(verb)["guides"], [f"docs/{guide}.md"])
+
     def test_quest_commands_link_to_their_workflows(self):
         for verb in ("quest-from-item", "quest-item", "quest-use", "object-read", "collect"):
             self.assertEqual(self.ask(verb)["guides"], ["docs/gameplay/quest-items.md"])

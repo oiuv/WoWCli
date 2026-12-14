@@ -177,7 +177,7 @@ targeting and search filters cannot be combined with `target=vehicle`.
 
 On a Wyrmrest Skytalon (30161), keep the enemy selected and use
 `vehicle-cast 3 target=vehicle` to cast Revivify on your drake.
-Check [combo points](combat-state.md#check-combo-points) before
+Check [combo points](gameplay/spell-costs.md#check-combo-points) before
 `vehicle-cast 4 target=vehicle` for Life Burst. In an isolated test,
 two Revivify casts earned two points on the drake. Life Burst spent
 both, and the enemy stayed selected.

@@ -110,7 +110,7 @@ class VisibleCastTests(unittest.TestCase):
         self.assertEqual(self.read("cast-state @target")["status"], "no_cast_observed")
         self.clock.return_value += 4.1
         self.assertFalse(self.read("nearby-casts")["casts"])
-        self.assertEqual(command_help.lookup(["nearby-casts"])["guides"], ["docs/combat-state.md"])
+        self.assertEqual(command_help.lookup(["nearby-casts"])["guides"], ["docs/gameplay/casting.md"])
 
     def test_channel_updates_mid_channel_visibility_and_cleanup(self):
         w = self.world

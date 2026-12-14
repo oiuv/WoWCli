@@ -3,7 +3,7 @@
 Use `spell-info SPELL_ID [NAME_OR_GUID]` to compare a spell with your
 current form, gear, resources and a visible target. It sends no cast.
 Start with the effective spell if there is a replacement. Check
-[equipment](../combat-state.md#check-spell-equipment), then the target's
+[equipment](spell-costs.md#check-spell-equipment), then the target's
 range and the requirements below. Use [rotation-preview](rotations.md)
 to inspect the starter rotation's choice.
 
@@ -19,8 +19,8 @@ Look up any spell ID in the local build 18414 tables. `spell_info`
 includes the raw description (which can contain tooltip placeholders),
 schools, passive flag, base cast time and base duration in milliseconds.
 A duration of -1 is indefinite. `known` is null until the spellbook
-arrives. Learned spells also include the [cost estimate](../combat-state.md#check-a-spells-resource-cost)
-and [cooldown snapshot](../combat-state.md#check-spell-and-item-cooldowns).
+arrives. Learned spells also include the [cost estimate](spell-costs.md#check-a-spells-resource-cost)
+and [cooldown snapshot](spell-costs.md#check-spell-and-item-cooldowns).
 
 When `override` is present, read its spell ID, name and cooldowns for the
 action currently expected from this spell. `override_source` identifies a
@@ -29,7 +29,7 @@ identifies a further action-bar change. The base description stays visible.
 The preview needs the character's current spellbook, local
 `SpecializationSpells.dbc`, `Talent.dbc` and the linked spell tables.
 
-Pass a teammate's name, visible unit GUID or [unit reference](../combat-state.md#use-a-unit-reference)
+Pass a teammate's name, visible unit GUID or [unit reference](casting.md#use-a-unit-reference)
 for a distance estimate in yards. `range` shows the base limits from
 `SpellRange.dbc`. The `target` section compares 3D distance with the
 stationary limits after combat reach. Check `target.status` for
@@ -39,7 +39,7 @@ results separately. A self check or range ID 1 yields `not_checked`.
 Missing position or range information yields `unknown`.
 
 Distance alone cannot establish target eligibility, line of sight,
-movement tolerance or talent adjustments. Use [cast-confirm](../combat-state.md#confirm-a-cast)
+movement tolerance or talent adjustments. Use [cast-confirm](casting.md#confirm-a-cast)
 for the realm's decision. On an isolated 18414 realm, Crusader Strike
 failed at 9.06 yards and hit at 2.65. Flash of Light had 40 yards of
 base range and 3 yards of combined reach. It failed at 52 yards and

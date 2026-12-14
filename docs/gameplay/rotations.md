@@ -46,7 +46,7 @@ For example, use `combo-points` for `combo_points`, `spell-cost` for
 include a remaining duration when available.
 
 When switching from manual casts to automatic combat, the preview also
-checks [timers](../combat-state.md#check-spell-and-item-cooldowns)
+checks [timers](spell-costs.md#check-spell-and-item-cooldowns)
 for that spell and its shared category. `cooldown` uses an observed timer,
 including those received at login. `estimated_cooldown` uses a local
 estimate from a confirmed cast. `spell_delay` is the rotation's own
@@ -59,7 +59,7 @@ spell started the delay. Other categories stay eligible. Durations
 are estimates from the spell start and base duration. Haste and other
 modifiers can change the realm's timing.
 
-The [starter rotation](../combat-state.md#automatic-combat-and-spell-requirements)
+The [starter rotation](automatic-combat.md#automatic-combat-and-spell-requirements)
 runs after approach, facing, warrior Charge and starting normal attacks.
 Moving into range or generating a resource can change the choice. Check
 hostility and line of sight separately. Use [combat events](../combat-state.md)
@@ -69,7 +69,7 @@ for actual outcomes.
 
 When `opening_swing` appears, the first normal attack could finish the
 creature. Compare `target_health` with `main_hand_min` from the
-[character sheet](../combat-state.md#character-sheet). Automatic combat
+[character sheet](character-sheet.md#character-sheet). Automatic combat
 waits one normal update (`wait_ticks=1`, about 250 ms) after starting the
 swing. If the creature survives, the rotation checks its spells again.
 `selected_spell_id` still identifies the first eligible spell at preview time.

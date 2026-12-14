@@ -17,7 +17,7 @@ explicitly refuses the move, the result includes `rejected` and its `reason_code
 A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 
 Some newly equipped items require a short wait before use. Check
-[`cooldowns`](combat-state.md#check-spell-and-item-cooldowns) with the item entry or spell ID.
+[`cooldowns`](gameplay/spell-costs.md#check-spell-and-item-cooldowns) with the item entry or spell ID.
 
 ## Equip a specific copy
 
