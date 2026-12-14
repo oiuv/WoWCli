@@ -10,18 +10,23 @@ uses. No server code or libraries are linked.
 
 ## Build
 
-Windows, with Visual Studio 2022 (C++ workload), CMake and Ninja on `PATH`:
+Run these commands from the WoWCli repository root. On Windows, install Visual
+Studio 2022 with the C++ workload and put CMake and Ninja on `PATH`. Run the script from a regular PowerShell session so it can load
+the compiler environment once.
 
-```
-navpath\build.cmd [jobs]      (default 4 parallel jobs)
+```powershell
+.\navpath\build.cmd
 ```
 
-This finds Visual Studio with `vswhere`, loads `vcvars64.bat`, configures with Ninja and builds
-`build\navpath.exe`. The exe links the CRT statically, so it needs no redistributable. Building
-by hand works the same way on any platform:
+The script finds Visual Studio with `vswhere`, loads the x64 tools and builds
+`navpath\build\navpath.exe` with the static CRT. It uses four jobs by default.
+Pass a count such as `.\navpath\build.cmd 2` to reduce parallelism.
 
-```
-cmake -S contrib/headless-client/navpath -B navpath/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+To build by hand, use a shell with a C++17 compiler, CMake and Ninja available
+(on Windows, use an x64 Native Tools prompt).
+
+```sh
+cmake -S navpath -B navpath/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build navpath/build -j 4
 ```
 
@@ -30,17 +35,31 @@ cmake --build navpath/build -j 4
 
 ## Data
 
-Point it at the worldserver's `DataDir`, the folder that holds `mmaps/`, with `--data <dir>` or
-the `MOP_NAV_DATA` environment variable. The mmaps must come from the same extractor run as the
-server's, or the paths will not match what the server allows.
+Follow [Prepare navigation data](../README.md#prepare-navigation-data) to extract
+the movement maps. The Python wrapper looks for `data/mmaps/` in this repository.
+For maps elsewhere, set `MOP_NAV_DATA` to the folder containing `mmaps/`. Use
+maps extracted for your realm so that the routes match its terrain.
 
 ## Command line
 
+From the repository root, try this ground route in Northshire. It runs offline.
+
+```sh
+python -I navpath/nav.py --map 0 --from=-8914,-133,81 --to=-8775,-185,84
 ```
-navpath --data <dir> --map 0 --from -8914,-133,81 --to -8775,-185,84    one path
-navpath --data <dir> --map 0 --nearest -8914,-133,90                      snap a point to the mesh
-navpath --data <dir> --map 0 --height -8914,-133[,81]                     mesh height(s) at x,y
-navpath --data <dir> --serve                                              JSON lines on stdin/stdout
+
+Use `=` before negative coordinates so Python reads them as values. Look for
+`"ok": true` and `"partial": false` before following the returned path.
+
+The native executable also accepts individual queries and a persistent
+`--serve` mode. These PowerShell examples use the default data directory.
+On Linux or macOS use `./navpath/build/navpath` in place of the Windows path.
+
+```powershell
+.\navpath\build\navpath.exe --data data --map 0 --from "-8914,-133,81" --to "-8775,-185,84"
+.\navpath\build\navpath.exe --data data --map 0 --nearest "-8914,-133,90"
+.\navpath\build\navpath.exe --data data --map 0 --height "-8914,-133,81"
+.\navpath\build\navpath.exe --data data --serve
 ```
 
 Options: `--step <yd>` (spacing of the output points, default 5), `--water-cost <c>` (default 20),
@@ -87,27 +106,34 @@ point closest to the destination, given in `end`.
 
 ## Python API (`nav.py`)
 
-Standard library only. It works under `python -I`.
+Use a normal Python session in the repository root. The wrapper uses only the
+standard library.
 
 ```python
-import nav                                   # put this folder on sys.path first
-path = nav.find_path(654, (-1446.6, 1407.4, 35.7), (-1734.6, 1657.2, 20.6))
-# -> [(x, y, z), ...]; the first point is the start snapped to the mesh, the last is the destination.
-# -> None if there is no complete path. Pass allow_partial=True to get the part that is walkable.
-r = nav.query_path(654, start, end, step=4)  # the full answer dict, including partial/end/length
-p = nav.nearest(0, (-8914.6, -133.9, 90.0))  # (x, y, z) on the mesh, or None
-z = nav.height(0, -8914.6, -133.9, z=81)     # float, or None; all_levels=True returns every level
-nav.close()                                  # optional; stops the helper process
+from navpath import nav
+
+start = (-1446.6, 1407.4, 35.7)
+end = (-1734.6, 1657.2, 20.6)
+try:
+    path = nav.find_path(654, start, end)
+    report = nav.query_path(654, start, end, step=4)
+    point = nav.nearest(0, (-8914.6, -133.9, 90.0))
+    height = nav.height(0, -8914.6, -133.9, z=81)
+    print(len(path or []), report.get("partial"), point, height)
+finally:
+    nav.close()
 ```
+
+`find_path` returns a list of coordinates or `None` if there is no complete
+route. Pass `allow_partial=True` to inspect the reachable part. `query_path`
+returns the full report, including the endpoint and length. Use
+`height(..., all_levels=True)` to inspect stacked floors.
 
 `nav.NavClient(data_dir=None, exe=None, extra_args=())` is the same thing as an object. It is
 thread-safe, starts one `navpath --serve` process the first time it is used, and restarts it
 once if the process dies. The executable is taken from `MOP_NAVPATH_EXE`, or else from
-`build/navpath.exe` next to `nav.py`. The data folder is taken from `MOP_NAV_DATA`, or else from
-the first of the repo-relative folders listed in `_DATA_CANDIDATES` that contains `mmaps/`.
-
-You can also run it from the command line: `python -I nav.py --map 0 --from=-8914,-133,81 --to=-8775,-185,84`.
-Use the `=` form there, because argparse would read a coordinate like `-8914,...` as an option.
+`navpath/build/navpath.exe` on Windows or `navpath/build/navpath` on other platforms.
+It also checks the `Release` and `RelWithDebInfo` subdirectories.
 
 ## How it matches the server
 
@@ -160,7 +186,8 @@ navpath raises these limits so that it can plan walks of several kilometres:
 All results below use the same mmaps that the test world server loads, with the
 default options (5 yd step). Coordinates are player start positions and quest-giver spawns from
 the test world DB. "Cold" is the first query, including reading its tiles from disk. "Warm" is
-the same query again with the tiles cached. To reproduce, run `python -I validate.py`.
+the same query again with the tiles cached. Run `python -I navpath/validate.py` from the repository root
+to repeat these queries and check additional routes. Timings depend on the host.
 
 | case | map | straight yd | path yd | points | max gap | max dz | polys | rounds | tiles | partial | end off-mesh yd | cold ms | warm ms |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
