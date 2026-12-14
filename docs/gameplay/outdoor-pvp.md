@@ -1,6 +1,6 @@
 # Outdoor PvP
 
-[PvP scores and status](../pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
+[PvP scores and status](pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
 
 [Leave an outdoor battlefield](#leave-an-outdoor-battlefield) · [Tol Barad](#tol-barad) · [Wintergrasp](#wintergrasp) · [Hellfire Peninsula](#hellfire-peninsula) · [Halaa](#halaa) · [Zangarmarsh](#zangarmarsh) · [Terokkar Forest](#terokkar-forest) · [Silithus](#silithus)
 

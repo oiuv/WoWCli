@@ -44,4 +44,4 @@ python -m wowcli --cmd play --interactive --plugin plugins_local.my_preview
 
 试着在返回值里加上 `"map": state["map"]`。重启会话后再次运行命令，就能看到当前地图编号。
 
-插件会在客户端进程内执行，请只加载可信代码。事件订阅和更多示例见[插件开发指南](../docs/plugins.md)。
+插件会在客户端进程内执行，请只加载可信代码。事件订阅和更多示例见[插件开发指南](../docs/client/plugins.md)。

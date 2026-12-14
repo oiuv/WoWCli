@@ -1,6 +1,6 @@
 # Teammates in combat
 
-[Groups and ready checks](../group.md) · [Casting and interrupts](casting.md) · [Auras and dispels](auras.md)
+[Groups and ready checks](group.md) · [Casting and interrupts](casting.md) · [Auras and dispels](auras.md)
 
 ## Target a party slot or role
 

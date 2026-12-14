@@ -1,6 +1,6 @@
 # Battleground objectives
 
-[PvP scores and status](../pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
+[PvP scores and status](../gameplay/pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
 
 [Take, return and deliver flags](#take-return-and-deliver-flags) · [Capture-point battlegrounds](#capture-point-battlegrounds) · [Eye of the Storm](#eye-of-the-storm) · [Temple of Kotmogu](#temple-of-kotmogu) · [Silvershard Mines](#silvershard-mines) · [Deepwind Gorge](#deepwind-gorge) · [Isle of Conquest](#isle-of-conquest) · [Strand of the Ancients](#strand-of-the-ancients) · [Alterac Valley](#alterac-valley)
 

@@ -27,8 +27,8 @@ Copy an event name from the third word in an `EVT` line or the `event`
 field in the JSONL log. The name is case sensitive. Script names such as
 `readycheck_done` and `bg_need_confirmation` are also supported.
 A second wait starts fresh. For an event that may have arrived already,
-query the current state with [group-state](../group.md),
-[quest-journal](../quest-discovery.md) or [pvp-status](../pvp.md).
+query the current state with [group-state](../gameplay/group.md),
+[quest-journal](../quest-discovery.md) or [pvp-status](../gameplay/pvp.md).
 
 ## Read the result
 
@@ -42,7 +42,7 @@ The default timeout is 30 seconds. A fractional value limits the final
 poll to the time remaining. Use `timeout=0` for an immediate state check.
 By default the script continues after a timeout. With `required=1`, a
 timeout emits the result and stops the step with `STUCK`. In an
-[interactive session](../session-recovery.md) you can inspect the result
+[interactive session](session-recovery.md) you can inspect the result
 and issue another command.
 
 In a two-player party on map 1, a wait for either `readycheck` or
@@ -52,4 +52,4 @@ ready check. A 50 ms timeout on the wrong map reported 58 ms inside the
 client and stopped the required step.
 
 For one quest counter, use [wait-quest](../gameplay/quest-progress.md#wait-for-one-objective).
-For boarding or leaving, use [vehicle-wait](../vehicles.md).
+For boarding or leaving, use [vehicle-wait](../travel/vehicles.md).

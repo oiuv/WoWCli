@@ -43,7 +43,7 @@ different ship stopped on the upper deck.
 
 #### Climb back aboard
 
-After [returning across the water](death-recovery.md#returning-across-the-water)
+After [returning across the water](../gameplay/death-recovery.md#returning-across-the-water)
 and reclaiming the body, use the net next to the starting ship.
 
 ```text

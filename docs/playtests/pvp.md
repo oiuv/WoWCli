@@ -1,6 +1,6 @@
 # PvP playtests
 
-[Match status](../pvp.md) · [Arena actions](../instances/arenas.md) · [Battleground objectives](../instances/battleground-objectives.md) · [Outdoor PvP](../gameplay/outdoor-pvp.md)
+[Match status](../gameplay/pvp.md) · [Arena actions](../instances/arenas.md) · [Battleground objectives](../instances/battleground-objectives.md) · [Outdoor PvP](../gameplay/outdoor-pvp.md)
 
 - Arenas · [Arena pickups and starting areas](#arena-pickups-and-starting-areas) · [Arena scores and the Dalaran Sewers waterfall](#arena-scores-and-the-dalaran-sewers-waterfall)
 - Battlegrounds · [Flag captures and returns](#flag-captures-and-returns) · [Arathi Basin and Battle for Gilneas points](#arathi-basin-and-battle-for-gilneas-points) · [Eye of the Storm flag and towers](#eye-of-the-storm-flag-and-towers) · [Temple of Kotmogu orbs](#temple-of-kotmogu-orbs) · [Silvershard Mines switches and escorts](#silvershard-mines-switches-and-escorts) · [Deepwind Gorge mines and carts](#deepwind-gorge-mines-and-carts)

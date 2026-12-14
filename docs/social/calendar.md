@@ -42,7 +42,7 @@ calendar-holidays "Love is"
 calendar-holidays 301
 ```
 
-Use a `holiday_id` from [item-info](equipment.md#check-an-items-map-zone-and-holiday)
+Use a `holiday_id` from [item-info](../items/equipment.md#check-an-items-map-zone-and-holiday)
 or a case-insensitive part of the localized holiday name. The command
 requests a fresh calendar and returns only the holiday records. It works
 by ID even without local names. By default it shows up to ten matches,
@@ -76,7 +76,7 @@ counter to the calendar and a typed GUID to the instance list. Each
 The `calendar_lockout_change` event includes the action (`added` or
 `removed`), map, difficulty and instance ID. Additions also include the
 realm time and seconds to reset. The latest change is available in
-[save notices](instances/lockouts.md#read-instance-save-notices) until logout.
+[save notices](../instances/lockouts.md#read-instance-save-notices) until logout.
 Refresh either list to check current membership.
 
 On an isolated 5.4.8 realm, defeating The Maker in heroic Blood Furnace

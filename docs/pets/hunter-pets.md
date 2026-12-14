@@ -40,7 +40,7 @@ Re-read the roster with `hunter-pets` or `stable-list` after an unconfirmed acti
 Run `pet-auras` to see effects on the active pet. Inspect `beneficial`,
 `passive` and `remaining_ms`. Names and passive checks use extracted spell
 tables. For example, use `pet-aura-cancel Cower` or `pet-aura-cancel 1742`.
-For your character's own buffs, use [`aura-cancel`](combat-state.md).
+For your character's own buffs, use [`aura-cancel`](../combat-state.md).
 
 The client skips harmful effects, known passives and effects it has not
 observed. The `pet_aura_cancel_result` event reports the pet GUID, whether

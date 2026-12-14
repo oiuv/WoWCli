@@ -5,8 +5,8 @@ Start a player session with `python -m wowcli --cmd play --interactive`.
 | Activity | Guides |
 | --- | --- |
 | Find a service | [Nearby NPCs](#find-the-nearest-service) · [Train a spell](#learn-a-spell-from-a-trainer) · [Flight masters](#flight-masters) · [Hearthstone](#hearthstone) |
-| Ride and fly | <a name="mounts-and-riding"></a>[Mounts and riding](travel/mounts.md#mounts-and-riding) · <a name="flying-mounts"></a>[Flying mounts](travel/mounts.md#flying-mounts) · <a name="live-flight-checks"></a>[Flight checks](travel/mounts.md#live-flight-checks) · <a name="live-riding-check"></a>[Riding check](travel/mounts.md#live-riding-check) |
-| Buy and sell | <a name="merchants"></a>[Merchants](gameplay/merchants.md#merchants) · <a name="preview-a-purchase"></a>[Preview a purchase](gameplay/merchants.md#preview-a-purchase) · <a name="return-an-extended-cost-purchase"></a>[Return a purchase](gameplay/merchants.md#return-an-extended-cost-purchase) · <a name="selling-whole-stacks"></a>[Sell stacks](gameplay/merchants.md#selling-whole-stacks) · <a name="live-merchant-transactions"></a>[Transaction checks](gameplay/merchants.md#live-merchant-transactions) |
+| Ride and fly | <a name="mounts-and-riding"></a>[Mounts and riding](../travel/mounts.md#mounts-and-riding) · <a name="flying-mounts"></a>[Flying mounts](../travel/mounts.md#flying-mounts) · <a name="live-flight-checks"></a>[Flight checks](../travel/mounts.md#live-flight-checks) · <a name="live-riding-check"></a>[Riding check](../travel/mounts.md#live-riding-check) |
+| Buy and sell | <a name="merchants"></a>[Merchants](../economy/merchants.md#merchants) · <a name="preview-a-purchase"></a>[Preview a purchase](../economy/merchants.md#preview-a-purchase) · <a name="return-an-extended-cost-purchase"></a>[Return a purchase](../economy/merchants.md#return-an-extended-cost-purchase) · <a name="selling-whole-stacks"></a>[Sell stacks](../economy/merchants.md#selling-whole-stacks) · <a name="live-merchant-transactions"></a>[Transaction checks](../economy/merchants.md#live-merchant-transactions) |
 
 ## Find the nearest service
 
@@ -25,7 +25,7 @@ Choose `trainer`, `flightmaster`, `vendor`, `repair`, `innkeeper`, `banker`,
 `auctioneer`, `stable`, `mailbox`, `reforge`, `transmog`, `item_upgrade`,
 `vault` or `black_market`. These flags describe the NPC's services.
 An NPC can offer more than one. Check the actual menu for options
-available to your character. The mailbox filter covers [postal NPCs](mail.md#use-a-mailbox-npc).
+available to your character. The mailbox filter covers [postal NPCs](../economy/mail.md#use-a-mailbox-npc).
 Use `nearby 60 kind=go` for mailbox objects.
 
 The `npc_services` event reports `matched` before applying the limit.
@@ -99,7 +99,7 @@ offer can still be refused by the realm, for example at the limit on
 primary professions. Check the result of `trainer-learn` before continuing.
 
 Match the numeric offer with `spell=ID` or search by part of its name
-with `name=TEXT`. As with [shops](gameplay/merchants.md#find-an-offer),
+with `name=TEXT`. As with [shops](../economy/merchants.md#find-an-offer),
 `total` and `matched` count all offers and matching offers before paging.
 Use `limit=N` to shorten the list and repeat the filters with the returned
 `next_page` as `page=N`. Each query refreshes the trainer's list.

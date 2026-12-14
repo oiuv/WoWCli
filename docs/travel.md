@@ -6,8 +6,8 @@
 | --- | --- |
 | Get your bearings | [Location](travel/locations.md) · [Facing](#face-a-direction-or-wait-for-travel) · [Coordinate conversion](travel/locations.md#convert-a-guides-coordinates) |
 | Move on foot | [Walk](#walk-to-coordinates) · [Strafe or back up](travel/movement-forces.md#step-without-turning) · [Jump](travel/movement-forces.md#jump-on-foot) · [Swim](#open-water-movement) · [Walk on water](#walk-on-water) |
-| Change zones | [Local portal](#walk-through-a-local-portal) · [NPC dialogue](#dialogue-teleports) · [Capital cities](travel/world-portals.md#capitals-and-pandaria) · [Return home](npc-services.md#hearthstone) |
-| Fly or board | [Flying mount](travel/mounts.md#flying-mounts) · [Start indoors](travel/indoor-takeoff.md) · [Flight master](npc-services.md#flight-masters) · [Ships and zeppelins](#taking-a-scheduled-transport) · [Tram](travel/transport-quests.md#deeprun-tram) |
+| Change zones | [Local portal](#walk-through-a-local-portal) · [NPC dialogue](#dialogue-teleports) · [Capital cities](travel/world-portals.md#capitals-and-pandaria) · [Return home](gameplay/npc-services.md#hearthstone) |
+| Fly or board | [Flying mount](travel/mounts.md#flying-mounts) · [Start indoors](travel/indoor-takeoff.md) · [Flight master](gameplay/npc-services.md#flight-masters) · [Ships and zeppelins](#taking-a-scheduled-transport) · [Tram](travel/transport-quests.md#deeprun-tram) |
 | Reach a quest area | [Acherus](#acherus-floor-transfers) · [Wandering Isle](#leaving-the-wandering-isle) · [Gilneas](#gilneas-gunship) · [Deepholm](#the-maelstrom-to-deepholm) · [Isle of Thunder](#the-isle-of-thunder) |
 
 ## Prepare portal data
@@ -276,7 +276,7 @@ from the latest observed position. Time spent without control counts
 toward `timeout` but pauses the no-progress check set by `stuck`.
 If the deadline expires during the pause, `goto-path` reports
 `movement-control-timeout` with the distance still to go. In an
-[interactive session](session-recovery.md), wait for control and retry.
+[interactive session](client/session-recovery.md), wait for control and retry.
 
 ```text
 control-state wait-mover=12
@@ -601,7 +601,7 @@ If the option is missing, the leg reports `gossip_option_unavailable` and the
 planner can try another route. After the final choice, the client waits for
 the realm's map transfer or an explicit abort for the attempted map. A
 confirmed transfer returns the observed position.
-Use [NPC conversations](gossip.md) to choose a paid or coded option manually.
+Use [NPC conversations](gameplay/gossip.md) to choose a paid or coded option manually.
 
 The exporter recognises SmartAI actions that teleport the player directly
 or cast a spell with one compatible database destination. This includes

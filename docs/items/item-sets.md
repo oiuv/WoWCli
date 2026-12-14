@@ -53,11 +53,11 @@ bonus appeared in the spellbook without a visible aura. A second
 character wore all three Bloodvine pieces. That character had Tailoring
 rank 0, so the bonus requiring rank 300 remained ineligible.
 
-Use [gear sets](../equipment.md#gear-sets) to save and switch outfits.
+Use [gear sets](equipment.md#gear-sets) to save and switch outfits.
 
 ## Preview a single replacement
 
-Read each slot's `comparison[].set_changes` in [item-info](../equipment.md#inspect-an-item).
+Read each slot's `comparison[].set_changes` in [item-info](equipment.md#inspect-an-item).
 Each affected set gives its piece count `before` and `after`. The
 `gained_spell_ids` and `lost_spell_ids` include only bonuses crossing
 a threshold with the current skill requirement met. A null spell list
@@ -85,7 +85,7 @@ set-bonuses 189
 character-stats
 ```
 
-Use the name or index of a [saved outfit](../equipment.md#gear-sets).
+Use the name or index of a [saved outfit](equipment.md#gear-sets).
 Read `gear_set_use.set_changes` for the projected final counts. Ignored
 slots retain the current items. Slots saved empty remove their items.
 Moving pieces between slots without changing the count has no effect.

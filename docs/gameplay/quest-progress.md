@@ -46,7 +46,7 @@ cumulative count. Run `quest-track QUEST_ID` or `quest-journal QUEST_ID`
 before combat to load the objective's `object` and `required` fields.
 Without the template these two fields are `null`. The realm sends only the
 quest ID and count. Wait for the quest log update to verify the objective and
-the quest status. A [PvP honor award](../pvp.md#honor-and-honorable-kills) is
+the quest status. A [PvP honor award](pvp.md#honor-and-honorable-kills) is
 independent of quest progress.
 
 On an isolated 18414 realm, the fixture gave a level 90 character quest

@@ -1,5 +1,7 @@
 # Professions
 
+[All guides](../README.md#professions) · [Fishing](fishing.md) · [Archaeology](archaeology.md)
+
 Run `professions` in an interactive player session to see learned primary and
 secondary professions. Each entry contains the live skill ID, tier, rank, and
 maximum rank. Names and categories come from `SkillLine.dbc`. The secondary
@@ -11,7 +13,7 @@ research and enchanting recipes. The list reports skill requirements, current
 bag materials, fixed or variable products, possible recipe discovery, and
 cooldowns observed from the realm. Recipe data comes from the extracted 18414 tables.
 
-Use [spell-focus](gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
+Use [spell-focus](../gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
 to locate a suitable fire, forge or anvil before crafting.
 
 ## Check a teammate's recipes
@@ -105,7 +107,7 @@ by the current bags. That limit is null when no materials are listed.
 A cast may make several items. The preview does not predict bonus items.
 
 Read `supplies_status` for the combined material and tool check.
-[Specific tools](gameplay/spell-info.md#check-materials-and-tools) are reusable.
+[Specific tools](../gameplay/spell-info.md#check-materials-and-tools) are reusable.
 Tool categories are shown for reference. At an anvil on the isolated realm,
 six Copper Bars supported one Copper Chain Belt (2661). The category list
 included Blacksmith Hammer and the realm allowed the cast without one.
@@ -116,7 +118,7 @@ as `equipped=1` and `missing_count=1`. Crafting stopped with `missing_materials`
 After unequipping the armor, the preview and cast succeeded and the
 character received item 3844.
 
-Inspect `cooldown` and [spell_focus](gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
+Inspect `cooldown` and [spell_focus](../gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
 separately. A preview can request nearby object descriptions. Other
 requirements, including available bag space, can still block a cast.
 
@@ -170,7 +172,7 @@ Pass a corpse's GUID to `gather TARGET_GUID` to approach it, skin it,
 and confirm the items added to the bags. If the corpse still has ordinary
 loot, `gather_result` reports `loot_required`. Use
 `loot-open SOURCE_GUID` followed by `loot-all`, then gather the
-same corpse. See the [loot guide](loot.md) for individual loot commands.
+same corpse. See the [loot guide](../items/loot.md) for individual loot commands.
 
 ## Live check
 

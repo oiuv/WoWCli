@@ -1,7 +1,7 @@
 # Catch a rare wild pet
 
 Keep one game session open through the battle. Start with a trained
-character and a living pet. See [training and healing](../wild-pet-battle.md#training-and-healing)
+character and a living pet. See [training and healing](wild-pet-battle.md#training-and-healing)
 for the trainer and healing commands.
 
 ## Find a candidate
@@ -47,7 +47,7 @@ the following values.
 At least 20 damage brings this target into range. A single hit of 95 or
 more defeats it. This is a health calculation only. A critical hit
 can defeat the target. An opponent can heal in the same round. Check the next snapshot
-and [round log](../wild-pet-battle.md#read-the-battle-log) before acting.
+and [round log](wild-pet-battle.md#read-the-battle-log) before acting.
 
 `trap_health` is null if another restriction applies. Check `trap_status`
 for a disabled trap or a full collection. Use `trap_ready` and the

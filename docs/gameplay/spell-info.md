@@ -67,7 +67,7 @@ Realms can waive reagents for particular auras or item casts. Check the
 cast result for `REAGENTS` and `TOTEMS` on a refusal.
 
 A direct cast can consume worn gear when `may_consume_equipped` is true.
-To avoid spending it, use the [craft preview](../professions.md#preview-a-batch)
+To avoid spending it, use the [craft preview](../professions/README.md#preview-a-batch)
 and `craft` for supported recipes. That command counts consumable materials
 only in bags. Check which copy you are moving before unequipping it.
 
@@ -151,7 +151,7 @@ realm. `focus.id` matches `required_focus_id` in a failed cast.
 Read `spell_focus.status`. For `too_far`, inspect the suggested
 `approach` command and its destination. Run that command to move, then
 repeat the check. `in_range` means at least one visible match lies
-strictly inside its 3D radius. Check [recipe materials](../professions.md)
+strictly inside its 3D radius. Check [recipe materials](../professions/README.md)
 before crafting. `not_visible` means no visible match, `unknown` means
 missing observations, `not_required` means no focus requirement, and
 `data_unavailable` indicates missing spell data. Special realm exceptions

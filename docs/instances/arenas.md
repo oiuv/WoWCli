@@ -1,6 +1,6 @@
 # Arena pickups and hazards
 
-[PvP scores and status](../pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
+[PvP scores and status](../gameplay/pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
 
 [Opponent specializations](#opponents-during-preparation) · [Arena Shadow Sight](#arena-shadow-sight) · [Dalaran Sewers](#dalaran-sewers)
 
@@ -16,7 +16,7 @@ The list starts as `null`. Early snapshots can include only some players.
 Each new snapshot replaces the previous list. A change emits
 `pvp_arena_opponents` with `map_id` and `opponents`. Use
 `wait-for evt=pvp_arena_opponents` to wait for an update. Check
-[the alive counts](../pvp.md#read-scores-and-objectives) during the fight,
+[the alive counts](../gameplay/pvp.md#read-scores-and-objectives) during the fight,
 since the preparation snapshot can still include defeated opponents.
 
 ## Arena Shadow Sight

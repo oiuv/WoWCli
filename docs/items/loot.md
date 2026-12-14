@@ -19,7 +19,7 @@ the open windows, copper, item names, stack counts and slot numbers.
 
 With `--instance-history` enabled, confirmed items and copper collected
 directly from corpses and chests inside a dungeon or raid are saved with the
-visit. See [Instance history](dungeon-finder.md#instance-history).
+visit. See [Instance history](../instances/dungeon-finder.md#instance-history).
 
 Check the current window and carried inventory before retrying an
 `unconfirmed` claim. The realm reports roll, master loot and locked slots

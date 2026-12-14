@@ -1,7 +1,7 @@
 # Buying, selling and refunds
 
-Find a shop with [`npc-services 100 service=vendor`](../npc-services.md#find-the-nearest-service).
-Use [`gossip-open`](../gossip.md) to see whether the merchant has more than one page.
+Find a shop with [`npc-services 100 service=vendor`](../gameplay/npc-services.md#find-the-nearest-service).
+Use [`gossip-open`](../gameplay/gossip.md) to see whether the merchant has more than one page.
 
 ## Merchants
 
@@ -47,7 +47,7 @@ blocked the stale order. A regular purchase delivered five waters for
   item and currency deductions agree with the quote at the realm's displayed
   precision. A completed purchase can have an unverified cost when the price
   table or debit observation is unavailable.
-- For currency offers (type 2), use [vendor-exchange](../currencies.md#exchange-currency-at-a-vendor)
+- For currency offers (type 2), use [vendor-exchange](currencies.md#exchange-currency-at-a-vendor)
   to check costs and caps before confirming an exchange.
 - `vendor-sell NPC_ENTRY BAG SLOT COUNT` sells the specified quantity from
   one carried stack. Use `inventory-state` to find its bag and slot. A
@@ -193,7 +193,7 @@ Open the shop first. A preview checks the current page, asks for item
 data if needed and keeps the character in place. It sends no purchase,
 attack or resurrection request. `vendor_buy` reports the requested number
 of items, displayed bundle price, estimated total in copper, stock,
-trade-ins, currency costs and [remaining bag capacity](../bags.md).
+trade-ins, currency costs and [remaining bag capacity](../items/bags.md).
 
 If the result is `blocked`, read `reason` and `problems` when supplied.
 Otherwise inspect the price and any eligibility requirements, then run

@@ -11,6 +11,13 @@ class GuideSearchTests(unittest.TestCase):
     def ask(self, *words):
         return command_help.lookup(["docs", *words])
 
+    def test_topic_index_opens_pet_and_profession_guides(self):
+        sections = self.ask()["sections"]
+        for anchor, path in (("pets", "pets/wild-pet-battle.md"), ("professions", "professions/README.md")):
+            position = next(i for i, row in enumerate(sections, 1) if row["anchor"] == anchor)
+            row, = self.ask(f"show={position}")["sections"]
+            self.assertIn(path, row["markdown"])
+
     def test_index_and_specific_heading(self):
         contents = self.ask()
         self.assertEqual(contents["guides"], ["docs/README.md"])

@@ -15,7 +15,7 @@ reports `caught` with the item IDs and quantities when the catch enters
 the bags. A `cast_rejected` result includes the realm's failure code.
 If the loot window stays open with `loot_pending`, use `loot-state` and
 `loot-take LOOT_GUID SLOT` after making room in the bags. See the
-[loot guide](loot.md) for window and slot details.
+[loot guide](../items/loot.md) for window and slot details.
 
 ## Build 18414 protocol
 

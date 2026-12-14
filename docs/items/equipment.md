@@ -17,7 +17,7 @@ explicitly refuses the move, the result includes `rejected` and its `reason_code
 A move with neither confirmation nor a matching refusal remains `unconfirmed`.
 
 Some newly equipped items require a short wait before use. Check
-[`cooldowns`](gameplay/spell-costs.md#check-spell-and-item-cooldowns) with the item entry or spell ID.
+[`cooldowns`](../gameplay/spell-costs.md#check-spell-and-item-cooldowns) with the item entry or spell ID.
 
 ## Equip a specific copy
 
@@ -91,9 +91,9 @@ item-info 19682
 ```
 
 Check `item_set` for the set ID and thresholds. Run `set-bonuses` to
-check the pieces you are wearing. See [Item set bonuses](gameplay/item-sets.md)
+check the pieces you are wearing. See [Item set bonuses](item-sets.md)
 for the skill checks, observed effects and offline lookup. Each slot's
-[`set_changes`](gameplay/item-sets.md#preview-a-single-replacement)
+[`set_changes`](item-sets.md#preview-a-single-replacement)
 predicts which bonuses you would gain or lose.
 
 ### Check an item's map, zone and holiday
@@ -112,7 +112,7 @@ one differs. `unknown` means a required location is unavailable.
 zone. A zone test uses the character's zone, even in a smaller subarea.
 
 `holiday_id` is a separate use condition. A holiday name comes from the
-local client tables when available. Use [calendar-holidays 423](calendar.md#look-up-a-holiday)
+local client tables when available. Use [calendar-holidays 423](../social/calendar.md#look-up-a-holiday)
 to check its listed dates. The realm decides if that event is
 active. Keep the ID if a local name is missing.
 
@@ -184,7 +184,7 @@ gear-up keep-sets=1
 set-bonuses
 ```
 
-Read each move's [`set_changes`](gameplay/item-sets.md#preview-a-single-replacement)
+Read each move's [`set_changes`](item-sets.md#preview-a-single-replacement)
 in plan order. The default still ranks ordinary gear by item level.
 `keep-sets=1` tries each available slot before skipping an upgrade
 that would lose a bonus (`set_bonus`) or remove a piece from a set with
@@ -216,7 +216,7 @@ guarded run made no further changes.
 Sales are opt-in, including for clients configured with a world database.
 For example, `gear-up junk-below=4` checks free space **after** equipping.
 With fewer than four slots free, it looks for a vendor within 60 yards,
-[sells eligible grey items](gameplay/merchants.md#selling-whole-stacks) and tries
+[sells eligible grey items](../economy/merchants.md#selling-whole-stacks) and tries
 to return. The `cleanup` field reports that separate result. A preview
 never walks, equips or sells. Use `sell VENDOR junk preview=1` to review
 the current sale candidates separately.
@@ -280,7 +280,7 @@ stops for missing items, a conflict with an ignored slot, or too little
 bag space. A slot saved empty will move the current item to a bag.
 
 Inspect `gear_set_use.set_changes` in the preview for the
-[net change in set bonuses](gameplay/item-sets.md#preview-a-saved-outfit).
+[net change in set bonuses](item-sets.md#preview-a-saved-outfit).
 An empty list means no piece counts changed. A null value means
 a required item or template was unavailable.
 

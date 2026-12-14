@@ -60,8 +60,8 @@ arguments, then returns a JSON-serializable dictionary.
 
 ### Personal plugins
 
-The [personal plugin directory](../plugins_local/README.md) includes a
-[read-only example](../plugins_local/examples/character_preview.py).
+The [personal plugin directory](../../plugins_local/README.md) includes a
+[read-only example](../../plugins_local/examples/character_preview.py).
 Run it from the repository root.
 
 ```powershell
@@ -96,7 +96,7 @@ packets. An observer that raises an exception stops receiving events for the
 session and reports the error in `plugins`.
 
 The bundled plugin demonstrates subscriptions to `quest_credit` and
-`quest_abandon_result`. [Quest tracker source](../wowcli/plugins/quest_tracker.py)
+`quest_abandon_result`. [Quest tracker source](../../wowcli/plugins/quest_tracker.py)
 
 ## Live check
 

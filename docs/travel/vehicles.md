@@ -18,7 +18,7 @@ wait (defaults of 8 and 10 seconds respectively). `timeout=` limits the
 whole operation, including walking.
 
 Read `spellclick_result` for the requested GUID, selected `guid`, `sent`
-and observed `vehicle`. For a [quest map](gameplay/quest-progress.md#choose-an-isle-of-thunder-assignment),
+and observed `vehicle`. For a [quest map](../gameplay/quest-progress.md#choose-an-isle-of-thunder-assignment),
 `sent` confirms only that WoWCli issued the click. Check `quest-choice`
 separately. With `vehicle=1`, `boarded` requires a vehicle GUID and a valid
 seat. A quest NPC can put the character on a different unit. Compare
@@ -45,7 +45,7 @@ observed seat number and whether the realm granted movement control.
 the vehicle seat or vehicle action bar is still to arrive. `controlling`
 covers a controlled unit whose vehicle status is unconfirmed.
 
-Use [movement control](gameplay/auras.md#wait-for-movement-control)
+Use [movement control](../gameplay/auras.md#wait-for-movement-control)
 to check the assigned mover after changing seats. In `vehicle-state`,
 compare `movement.active_guid` with `vehicle_guid` and check `can_drive`.
 A passenger can have an active character GUID without permission to
@@ -177,7 +177,7 @@ targeting and search filters cannot be combined with `target=vehicle`.
 
 On a Wyrmrest Skytalon (30161), keep the enemy selected and use
 `vehicle-cast 3 target=vehicle` to cast Revivify on your drake.
-Check [combo points](gameplay/spell-costs.md#check-combo-points) before
+Check [combo points](../gameplay/spell-costs.md#check-combo-points) before
 `vehicle-cast 4 target=vehicle` for Life Burst. In an isolated test,
 two Revivify casts earned two points on the drake. Life Burst spent
 both, and the enemy stayed selected.

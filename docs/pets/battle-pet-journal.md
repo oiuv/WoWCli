@@ -8,7 +8,7 @@ empty slots. This operation is separate from the combat-pet commands for hunters
 python -m wowcli --cmd play --host 'realm.example' --account 'YOUR_ACCOUNT' --step pet-journal
 ```
 
-Set `MOP_PASSWORD` in the current process as described in the [connection settings](../README.md#pointing-it-at-a-server).
+Set `MOP_PASSWORD` in the current process as described in the [connection settings](../../README.md#pointing-it-at-a-server).
 
 ## Find a pet in your journal
 
@@ -193,7 +193,7 @@ species, packed breed and quality, and level. The confirmed new pet must match t
 - `battle_pet` carries the pet ID, species, creature template, display ID, JSON-escaped nickname,
   level, quality, breed, flags, health, max health, power, speed, and XP.
   Both the journal and `pet-lineup` include `quality_name`. For example,
-  [a rare pet](gameplay/pet-capture.md) has quality 3.
+  [a rare pet](pet-capture.md) has quality 3.
 
 - `pet_abilities` includes the pet's species, level, and slot choices. Skills show their [damage type](wild-pet-battle.md#check-damage-types) and base cooldown in turns. Each choice reports whether it is unlocked and selected.
 - `pet_companion` identifies the active pet and world object, or reports an empty or unconfirmed state.
@@ -204,7 +204,7 @@ species, packed breed and quality, and level. The confirmed new pet must match t
 The offline fixture contains two pets, a UTF-8 nickname, an occupied slot, and locked slots.
 It exercises optional fields plus truncated and oversized responses.
 
-Live player sessions returned an empty collection and three locked slots. See the [playtest record](playtests/2026-12-08-aldric.md).
+Live player sessions returned an empty collection and three locked slots. See the [playtest record](../playtests/2026-12-08-aldric.md).
 
 An ordinary account on an isolated build 18414 realm verified nickname changes in Chinese,
 names with spaces, clearing a nickname, favorite toggles, unlocked ability selection,

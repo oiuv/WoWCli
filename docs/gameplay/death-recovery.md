@@ -25,7 +25,7 @@ shown as 0, including the empty form sent by some 18414 realms. The commands
 use the realm's 39-yard reclaim radius. For an alternate resurrection path,
 use the existing `spirit-healer [ENTRY]` command.
 
-In [Battle on the High Seas](scenarios.md#battle-on-the-high-seas),
+In [Battle on the High Seas](../instances/scenarios.md#battle-on-the-high-seas),
 `corpse-return` reports `no_path` if the deck ends before the corpse.
 
 ### Returning across the water
@@ -125,7 +125,7 @@ shows the age in milliseconds. It is null before the first notice in a
 character session. A later death can occur without a new notice.
 
 A `reported_percent` of zero can accompany real equipment damage.
-Check [repair-list](equipment.md#repairs) for damaged items and compare
+Check [repair-list](../items/equipment.md#repairs) for damaged items and compare
 `inventory-state` before and after a fight to see which slots changed.
 
 ## Answer a resurrection request

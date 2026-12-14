@@ -156,7 +156,7 @@ wait period. Inspect the bag and character state before retrying.
 
 For a visible unit or game object, give the GUID after the slot. For a
 player, you can also pass a known name. `self`, `@target`, `@focus` and
-[group references](group.md) work in the same position. Move into range
+[group references](../gameplay/group.md) work in the same position. Move into range
 first. The command leaves your current selection alone. Choose a target
 or a destination for each use.
 
@@ -260,7 +260,7 @@ templates. It never moves an item or opens the bank.
 
 Confirm actual pickup with the loot result or `inventory-state`.
 An inventory change or a quest restriction can still affect a purchase
-or drop. See [collecting specific items](gameplay/quest-items.md#collect-quest-objects) for
+or drop. See [collecting specific items](../gameplay/quest-items.md#collect-quest-objects) for
 `collect loot=target` when a bag is nearly full.
 
 On the isolated realm, a full backpack with five Splintered Tusks

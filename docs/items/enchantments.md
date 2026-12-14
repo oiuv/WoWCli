@@ -18,7 +18,7 @@ Get exact scroll, vellum or equipment GUIDs from `inventory-state`. `enchant-spe
 
 Replacing an existing enchant requires `replace=1`. `enchant_result` reports `applied` after the item's enchantment is observed and the source item or one of its charges is spent. `enchant_vellum_result` reports `crafted` after vellum disappears from the selected stack and the scroll arrives in the bags.
 
-To enchant another character's item using a learned spell, use the non-transfer slot. [Trade-slot enchanting](trade.md#trade-slot-enchanting)
+To enchant another character's item using a learned spell, use the non-transfer slot. [Trade-slot enchanting](../economy/trade.md#trade-slot-enchanting)
 
 ## Review nearby enchantments
 

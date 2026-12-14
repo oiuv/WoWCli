@@ -2,7 +2,7 @@
 
 Configure the [realm and account](../../README.md#pointing-it-at-a-server)
 first. Run the PowerShell commands from the project root, outside a play session.
-Use `exit` to [log out](../session-recovery.md#exit-and-relog) before
+Use `exit` to [log out](session-recovery.md#exit-and-relog) before
 connecting again with the same account.
 
 ## Check the roster
@@ -30,7 +30,7 @@ will fall back to a different character.
   blocked. In that case entry stops.
 - `first-ready` chooses the first entry with `can_enter=true`. Use it only
   when playing any available character is appropriate.
-- `relog` and [connection recovery](../session-recovery.md) check the selected
+- `relog` and [connection recovery](session-recovery.md) check the selected
   character's GUID again. They never switch to another character automatically.
 
 The `character_selection` event reports `selected`, `empty`, `not_found`

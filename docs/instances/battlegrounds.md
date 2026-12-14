@@ -1,7 +1,7 @@
 # Battleground and arena queues
 
 Use `bg-queues` before accepting an invitation or leaving a queue.
-Inside a match, see [PvP objectives and scores](../pvp.md). In Arathi Basin
+Inside a match, see [PvP objectives and scores](../gameplay/pvp.md). In Arathi Basin
 and Battle for Gilneas, [approach a distant point by name](battleground-objectives.md#capture-point-battlegrounds).
 
 ## Choose a battleground
@@ -92,7 +92,7 @@ A received empty object `{}` means no brackets were reported. A missing
 reply is `null`. The status is `received` for both replies, `partial`
 for one or `unconfirmed` for neither. To see your weekly conquest and
 best ratings use `pvp-record`. For honor earned this session use
-[`pvp-honor`](../pvp.md).
+[`pvp-honor`](../gameplay/pvp.md).
 
 Four ordinary characters on the isolated realm initially received
 empty brackets. Their first Blade's Edge 2v2 created a single 2v2 row.

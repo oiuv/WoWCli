@@ -1,6 +1,6 @@
 # Dungeon Finder
 
-See [dungeon and raid guides](instances/README.md) for checkpoints and boss mechanics.
+See [dungeon and raid guides](README.md) for checkpoints and boss mechanics.
 
 | Command | Result |
 | --- | --- |

@@ -1,19 +1,19 @@
 # PvP match status
 
-[All guides](README.md#groups-instances-and-pvp) · [Player duels](gameplay/duels.md) · [Live checks](playtests/pvp.md)
+[All guides](../README.md#groups-instances-and-pvp) · [Player duels](duels.md) · [Live checks](../playtests/pvp.md)
 
 | Goal | Start here |
 | --- | --- |
-| Enter a match | [Queues](instances/battlegrounds.md) · [Rated battlegrounds](instances/battlegrounds.md#queue-for-a-rated-battleground) · [Rejoin](instances/battlegrounds.md#return-to-a-match) |
-| Play in the open world | [PvP flag](#character-pvp-flag) · [Honor](#honor-and-honorable-kills) · <a name="tol-barad"></a>[Tol Barad](gameplay/outdoor-pvp.md#tol-barad) · <a name="wintergrasp"></a>[Wintergrasp](gameplay/outdoor-pvp.md#wintergrasp) · <a name="leave-an-outdoor-battlefield"></a>[Leave the battlefield](gameplay/outdoor-pvp.md#leave-an-outdoor-battlefield) |
-| Control a zone | <a name="hellfire-peninsula"></a>[Hellfire](gameplay/outdoor-pvp.md#hellfire-peninsula) · <a name="halaa"></a>[Halaa](gameplay/outdoor-pvp.md#halaa) · <a name="zangarmarsh"></a>[Zangarmarsh](gameplay/outdoor-pvp.md#zangarmarsh) · <a name="terokkar-forest"></a>[Terokkar](gameplay/outdoor-pvp.md#terokkar-forest) · <a name="silithus"></a>[Silithus](gameplay/outdoor-pvp.md#silithus) |
-| Take objectives | [Flags](instances/battleground-objectives.md#take-return-and-deliver-flags) · <a name="capture-point-battlegrounds"></a>[Capture points](instances/battleground-objectives.md#capture-point-battlegrounds) · <a name="eye-of-the-storm"></a>[Eye of the Storm](instances/battleground-objectives.md#eye-of-the-storm) · <a name="temple-of-kotmogu"></a>[Kotmogu](instances/battleground-objectives.md#temple-of-kotmogu) · <a name="silvershard-mines"></a>[Silvershard](instances/battleground-objectives.md#silvershard-mines) · <a name="deepwind-gorge"></a>[Deepwind](instances/battleground-objectives.md#deepwind-gorge) |
-| Fight a siege | <a name="isle-of-conquest"></a>[Isle of Conquest](instances/battleground-objectives.md#isle-of-conquest) · <a name="strand-of-the-ancients"></a>[Strand of the Ancients](instances/battleground-objectives.md#strand-of-the-ancients) · <a name="alterac-valley"></a>[Alterac Valley](instances/battleground-objectives.md#alterac-valley) |
-| Use arena terrain | <a name="arena-shadow-sight"></a>[Shadow Sight](instances/arenas.md#arena-shadow-sight) · <a name="dalaran-sewers"></a>[Dalaran Sewers](instances/arenas.md#dalaran-sewers) |
+| Enter a match | [Queues](../instances/battlegrounds.md) · [Rated battlegrounds](../instances/battlegrounds.md#queue-for-a-rated-battleground) · [Rejoin](../instances/battlegrounds.md#return-to-a-match) |
+| Play in the open world | [PvP flag](#character-pvp-flag) · [Honor](#honor-and-honorable-kills) · <a name="tol-barad"></a>[Tol Barad](outdoor-pvp.md#tol-barad) · <a name="wintergrasp"></a>[Wintergrasp](outdoor-pvp.md#wintergrasp) · <a name="leave-an-outdoor-battlefield"></a>[Leave the battlefield](outdoor-pvp.md#leave-an-outdoor-battlefield) |
+| Control a zone | <a name="hellfire-peninsula"></a>[Hellfire](outdoor-pvp.md#hellfire-peninsula) · <a name="halaa"></a>[Halaa](outdoor-pvp.md#halaa) · <a name="zangarmarsh"></a>[Zangarmarsh](outdoor-pvp.md#zangarmarsh) · <a name="terokkar-forest"></a>[Terokkar](outdoor-pvp.md#terokkar-forest) · <a name="silithus"></a>[Silithus](outdoor-pvp.md#silithus) |
+| Take objectives | [Flags](../instances/battleground-objectives.md#take-return-and-deliver-flags) · <a name="capture-point-battlegrounds"></a>[Capture points](../instances/battleground-objectives.md#capture-point-battlegrounds) · <a name="eye-of-the-storm"></a>[Eye of the Storm](../instances/battleground-objectives.md#eye-of-the-storm) · <a name="temple-of-kotmogu"></a>[Kotmogu](../instances/battleground-objectives.md#temple-of-kotmogu) · <a name="silvershard-mines"></a>[Silvershard](../instances/battleground-objectives.md#silvershard-mines) · <a name="deepwind-gorge"></a>[Deepwind](../instances/battleground-objectives.md#deepwind-gorge) |
+| Fight a siege | <a name="isle-of-conquest"></a>[Isle of Conquest](../instances/battleground-objectives.md#isle-of-conquest) · <a name="strand-of-the-ancients"></a>[Strand of the Ancients](../instances/battleground-objectives.md#strand-of-the-ancients) · <a name="alterac-valley"></a>[Alterac Valley](../instances/battleground-objectives.md#alterac-valley) |
+| Use arena terrain | <a name="arena-shadow-sight"></a>[Shadow Sight](../instances/arenas.md#arena-shadow-sight) · <a name="dalaran-sewers"></a>[Dalaran Sewers](../instances/arenas.md#dalaran-sewers) |
 
 ## Read scores and objectives
 
-See [battleground and arena queues](instances/battlegrounds.md) to check
+See [battleground and arena queues](../instances/battlegrounds.md) to check
 invitations, select a queue slot or find out why a join failed.
 
 Run `pvp-status` inside a battleground or arena to see the current map, objectives,
@@ -40,13 +40,13 @@ teams switch sides. The existing `round_seconds_remaining` objective
 reports the time left once the attack begins.
 
 For flag positions, returns and deliveries, see
-[Take, return and deliver flags](instances/battleground-objectives.md#take-return-and-deliver-flags).
+[Take, return and deliver flags](../instances/battleground-objectives.md#take-return-and-deliver-flags).
 
 In battlegrounds and arenas, `team_changes` holds the last 16 teammate
 arrivals and departures observed on this map. Each `pvp_team_change`
 event carries `map_id`, `guid` and `change` (`joined` or `left`). Players
 already in the match when you enter may have no event. This history and
-the [arena opponent list](instances/arenas.md#opponents-during-preparation)
+the [arena opponent list](../instances/arenas.md#opponents-during-preparation)
 clear on map change.
 
 Arena objectives report the number of players alive on each side.
@@ -122,5 +122,5 @@ rules can also keep a character flagged.
 
 ## Live checks
 
-[PvP playtests by map](playtests/pvp.md) cover arena matches, battleground
+[PvP playtests by map](../playtests/pvp.md) cover arena matches, battleground
 objectives and outdoor events, including known limits of the test realm.

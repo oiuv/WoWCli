@@ -11,13 +11,13 @@ or enter `help docs Icecrown` during a session.
 
 | Goal | Guides |
 | --- | --- |
-| Start a group | [Invitations](../group.md#invite-a-player-and-read-the-roster) · [Roles](../group.md#choose-your-group-role) · [Ready checks](../group.md#ready-checks) |
-| Find a group | [Dungeon Finder](../dungeon-finder.md) · [Queue](../dungeon-finder.md#joining-and-tracking-a-queue) · [Accept and enter](../dungeon-finder.md#proposals-and-instance-travel) |
-| Check progress | [Lockouts](lockouts.md#instance-lockouts) · [Boss frames and completion](../dungeon-finder.md#boss-frames-and-completion) · [Raid Finder wings](../dungeon-finder.md#raid-finder-progress) |
-| Review rewards | [Loot](../loot.md) · [Visit history](../dungeon-finder.md#instance-history) |
+| Start a group | [Invitations](../gameplay/group.md#invite-a-player-and-read-the-roster) · [Roles](../gameplay/group.md#choose-your-group-role) · [Ready checks](../gameplay/group.md#ready-checks) |
+| Find a group | [Dungeon Finder](dungeon-finder.md) · [Queue](dungeon-finder.md#joining-and-tracking-a-queue) · [Accept and enter](dungeon-finder.md#proposals-and-instance-travel) |
+| Check progress | [Lockouts](lockouts.md#instance-lockouts) · [Boss frames and completion](dungeon-finder.md#boss-frames-and-completion) · [Raid Finder wings](dungeon-finder.md#raid-finder-progress) |
+| Review rewards | [Loot](../items/loot.md) · [Visit history](dungeon-finder.md#instance-history) |
 
-For other modes see [scenarios](../scenarios.md), [Proving Grounds](../scenarios.md#proving-grounds),
-[challenge mode](../challenge-mode.md) or [battleground and arena queues](battlegrounds.md).
+For other modes see [scenarios](scenarios.md), [Proving Grounds](scenarios.md#proving-grounds),
+[challenge mode](challenge-mode.md) or [battleground and arena queues](battlegrounds.md).
 
 ## Mists of Pandaria
 
@@ -64,6 +64,6 @@ For other modes see [scenarios](../scenarios.md), [Proving Grounds](../scenarios
 | Shadowfang Keep | [Checkpoints](dungeon-travel.md#shadowfang-keep-checkpoints) |
 | Molten Core | [Attunement](raid-travel.md#molten-core-attunement) · [Window entrance](raid-travel.md#molten-core-window) |
 | Blackwing Lair | [Orb of Command](../travel.md#blackwing-lair) |
-| Karazhan | [Library shortcut](raid-travel.md#karazhan-shortcut-to-the-guardians-library) · [Chess](../dungeon-finder.md#karazhan-chess) |
+| Karazhan | [Library shortcut](raid-travel.md#karazhan-shortcut-to-the-guardians-library) · [Chess](dungeon-finder.md#karazhan-chess) |
 | Black Temple | [Checkpoint](raid-travel.md#black-temple-checkpoint) |
 | Sunwell Plateau | [Kalecgos and the Spectral Rift](raid-bosses.md#kalecgoss-spectral-rift) |

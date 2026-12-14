@@ -12,8 +12,8 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - `wowcli/gameplay/quests.py` handles discovery and quest queries. `wowcli/gameplay/combat_state.py` tracks observed resources, auras, and cooldowns. `wowcli/gameplay/rotation.py` defines the starter class rotations and their spell selection rules.
 - `wowcli/gameplay/services.py` handles trainer and flight master interactions. `wowcli/gameplay/inventory.py` provides bag and equipment observations.
 - `wowcli/gameplay/pets/` contains the built-in Battle Pet Journal and wild pet battle modules.
-- `wowcli/plugins/` contains the opt-in extension API and bundled plugins. Keep personal plugins in `plugins_local/` at the repository root. Git tracks only its ignore rules, [quick start](plugins_local/README.md) and the shipped example. See the [plugin guide](docs/plugins.md).
-- Use the [documentation index](docs/README.md) to find guides by topic. Keep new guides in a topic folder. Link them from the index and update relative links and command help when moving pages. Run `python -B -m unittest discover -s tests -p test_documentation.py` to check the index, links and heading anchors.
+- `wowcli/plugins/` contains the opt-in extension API and bundled plugins. Keep personal plugins in `plugins_local/` at the repository root. Git tracks only its ignore rules, [quick start](plugins_local/README.md) and the shipped example. See the [plugin guide](docs/client/plugins.md).
+- Use the [documentation index](docs/README.md) to find guides by topic. Keep only the index, [quests](docs/quest-discovery.md), [combat](docs/combat-state.md) and [travel](docs/travel.md) in the documentation root. Put new guides in the appropriate topic folder. Link them from the index and update relative links and command help when moving pages. Run `python -B -m unittest discover -s tests -p test_documentation.py` to check the index, links and heading anchors.
 - `navpath/` contains the native Detour pathfinding tool, its Python wrapper, and the offline route validator.
 - `third_party/recastnavigation/` contains the vendored Detour source and license. Keep ordinary client changes in this repository and preserve the dependency's license and notices.
 
@@ -23,7 +23,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - Use the same gameplay operations for people and AI scripts. Prioritize the actions and observations needed for AI to play and test quests, exploration, combat, grouping, and instances. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
 - Defer native storefront and social administration features until core development and known bug fixes are complete.
 - Prefer machine-readable output for analysis and gameplay events. Identify the client build and data source where relevant. Preserve the distinction between the action requested, the client observation, and the server result.
-- Define repeatable scenarios with a starting state, objective, and observable outcome. Use the [wild pet battle playtest](docs/wild-pet-battle.md#live-check--2026-12-08) as the first end-to-end example, including a blue-quality capture verified after relogging.
+- Define repeatable scenarios with a starting state, objective, and observable outcome. Use the [wild pet battle playtest](docs/pets/wild-pet-battle.md#live-check--2026-12-08) as the first end-to-end example, including a blue-quality capture verified after relogging.
 
 ## Client architecture and compatibility
 

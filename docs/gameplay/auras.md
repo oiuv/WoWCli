@@ -80,7 +80,7 @@ vehicle-state
 Read `movement` to see which unit the realm has assigned to this client.
 The top-level `control_state.status` still describes loss-of-control auras.
 A root, a passenger seat and a fear effect can affect movement differently.
-Check the auras and the [vehicle seat](../vehicles.md) before moving.
+Check the auras and the [vehicle seat](../travel/vehicles.md) before moving.
 
 | `movement.status` | What the client observed |
 | --- | --- |

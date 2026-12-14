@@ -2,7 +2,7 @@
 
 [All guides](../README.md) · [Instances](README.md) · [Combat](../combat-state.md)
 
-Choose a [group role](../group.md#choose-your-group-role), then check the boss command's status view before assigning the next action.
+Choose a [group role](../gameplay/group.md#choose-your-group-role), then check the boss command's status view before assigning the next action.
 
 - **Feng and Gara'jal**  [Feng the Accursed's Spirit Crystals](#feng-the-accurseds-spirit-crystals) · [Gara'jal's Spirit Realm](#garajals-spirit-realm)
 - **Spirit Kings, Elegon and Will of the Emperor**  [Spirit Kings party rescues](#spirit-kings-party-rescues) · [Elegon's platform and energy lanes](#elegons-platform-and-energy-lanes) · [Will of the Emperor's Devastating Combo](#will-of-the-emperors-devastating-combo)

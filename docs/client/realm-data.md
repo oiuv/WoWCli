@@ -22,7 +22,7 @@ item-info 32549
 - `status=unavailable` means no valid snapshot was received. A received
   empty list gives `status=ok` with `total=0`.
 
-[Item details](../equipment.md) include matching `realm_hotfixes` for
+[Item details](../items/equipment.md) include matching `realm_hotfixes` for
 Item and Item-sparse. A null value indicates an unavailable snapshot.
 The list describes update notices. Use `item-info` for current realm
 values and the [offline catalog](../../README.md#static-client-data)

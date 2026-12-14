@@ -30,13 +30,13 @@ class CommandHelpTests(unittest.TestCase):
         self.assertEqual(len(self.ask("repair-item")["commands"]["Equipment"]), 2)
         self.assertEqual(set(self.ask("accept")["commands"]), {"Group", "Quests"})
         result = self.ask("spec-switch")
-        self.assertEqual(result["guides"], ["docs/talents.md"])
+        self.assertEqual(result["guides"], ["docs/gameplay/talents.md"])
         self.assertEqual(len(result["commands"]["Character"]), 1)
 
     def test_topics_keywords_multiple_words_and_suggestions(self):
         self.assertEqual(self.ask('"battle pets"')["commands"]["Battle pets"], session.COMMAND_HELP["Battle pets"])
         matches = self.ask("gear set")
-        self.assertEqual(matches["guides"], ["docs/equipment.md"])
+        self.assertEqual(matches["guides"], ["docs/items/equipment.md"])
         self.assertTrue(any(row.startswith("gear-set-use ") for row in matches["commands"]["Equipment"]))
         result = self.ask("glpyh-apply")
         self.assertEqual(result["commands"], {})
@@ -48,7 +48,7 @@ class CommandHelpTests(unittest.TestCase):
         host = runtime.load(["plugins_local.examples.character_preview"])
         self.assertEqual(self.ask("character-preview", host)["commands"],
                          {"Plugins": ["plugin character-preview level"]})
-        self.assertEqual(self.ask("plugin character-preview", host)["guides"], ["docs/plugins.md"])
+        self.assertEqual(self.ask("plugin character-preview", host)["guides"], ["docs/client/plugins.md"])
         self.assertIn("Plugins", self.ask("topics", host)["topics"])
         self.assertEqual(self.ask("character-preview")["commands"], {})
 
@@ -59,14 +59,14 @@ class CommandHelpTests(unittest.TestCase):
             if getattr(module, "__name__", "").startswith("wowcli.gameplay."):
                 registered.update(getattr(module, "COMMANDS", ()))
         self.assertEqual(registered - names, set())
-        self.assertEqual(self.ask("pet-battle-catch")["guides"], ["docs/wild-pet-battle.md"])
+        self.assertEqual(self.ask("pet-battle-catch")["guides"], ["docs/pets/wild-pet-battle.md"])
         self.assertNotIn("Social", self.ask("spec")["commands"])
         self.assertNotIn("enchant-preview", self.ask("character-preview")["suggestions"])
 
     def test_specific_help_points_to_the_action_guide(self):
         self.assertEqual(self.ask("wait-for")["guides"], ["docs/client/waiting.md"])
-        self.assertEqual(self.ask("pet-heal")["guides"], ["docs/wild-pet-battle.md"])
-        self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/death-recovery.md"])
+        self.assertEqual(self.ask("pet-heal")["guides"], ["docs/pets/wild-pet-battle.md"])
+        self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/gameplay/death-recovery.md"])
 
     def test_group_and_instance_commands_link_to_their_workflows(self):
         for verb in ("target-state", "assist", "focus", "group-combat", "group-member", "follow-member"):
@@ -74,7 +74,7 @@ class CommandHelpTests(unittest.TestCase):
         for verb in ("dungeon-difficulty", "raid-difficulty", "instance-lockouts", "instance-lock-response",
                      "instance-reset", "instance-reset-time", "instance-exit-warning"):
             self.assertEqual(self.ask(verb)["guides"], ["docs/instances/lockouts.md"])
-        self.assertEqual(self.ask("group-state")["guides"], ["docs/group.md"])
+        self.assertEqual(self.ask("group-state")["guides"], ["docs/gameplay/group.md"])
 
     def test_combat_commands_link_to_their_workflows(self):
         groups = {
@@ -104,7 +104,7 @@ class CommandHelpTests(unittest.TestCase):
     def test_pvp_help_separates_queues_from_in_match_actions(self):
         actions = {
             "instances/battlegrounds": ("bg-join", "arena-join", "pvp-record"),
-            "pvp": ("pvp-status", "pvp-flag", "pvp-honor"),
+            "gameplay/pvp": ("pvp-status", "pvp-flag", "pvp-honor"),
             "instances/battleground-objectives": ("pvp-capture", "pvp-ctf", "pvp-supplies",
                                                 "pvp-orb", "pvp-cart", "pvp-switch", "pvp-relic",
                                                 "pvp-gunship", "pvp-seaforium", "pvp-siege"),

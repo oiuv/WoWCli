@@ -58,13 +58,13 @@ different NPC or a packet that failed to decode cannot confirm the window.
 
 | Window | Result and next command |
 | --- | --- |
-| `vendor` | Use [vendor-list](gameplay/merchants.md#merchants) without arguments for this page. `service.revision` identifies the shop, alongside `service.offer_count` and `service.reason`. |
+| `vendor` | Use [vendor-list](../economy/merchants.md#merchants) without arguments for this page. `service.revision` identifies the shop, alongside `service.offer_count` and `service.reason`. |
 | `trainer` | Read `service.spell_count` and `service.trainer_type`. Use `trainer-list NPC_ENTRY` for prices and requirements. |
 | `flight_map` | `service.source` identifies the departure node. Check `service.known_node_count` against `taxi-list NPC_ENTRY`. |
-| `auction_house` | Check `service.house_id` and `service.enabled` before an [auction search](auction-house.md). |
+| `auction_house` | Check `service.house_id` and `service.enabled` before an [auction search](../economy/auction-house.md). |
 | `pet_stable` | `service.pet_count` includes active and stored pets. A hunter can use `stable-list NPC_ENTRY` for slots. |
 | `bank` | Read `bank-list NPC_ENTRY` to see the available storage. |
-| `mailbox` | Use [mail-list npc:ENTRY](mail.md#use-a-mailbox-npc) for this NPC. |
+| `mailbox` | Use [mail-list npc:ENTRY](../economy/mail.md#use-a-mailbox-npc) for this NPC. |
 | `bind_confirmation` | The innkeeper is asking for confirmation. Check `home-location` or use `bind-home NPC_ENTRY` to bind here. |
 
 On the isolated realm, Auctioneer Fitch returned house 7 with service
@@ -91,7 +91,7 @@ For a `window` response from `gossip-open` or `gossip-choose`, read
 
 Only a fresh reply from the current giver counts. A party invitation
 can use the same details packet and is handled separately.
-[Quest discovery](quest-discovery.md) covers journal status and turn-ins.
+[Quest discovery](../quest-discovery.md) covers journal status and turn-ins.
 
 On the isolated realm, Harlan offered quest 333. Galgar and Zureetha
 reported incomplete objectives for 25136 and 25132. Marshal McBride
@@ -136,7 +136,7 @@ loot-all 1
 quest-journal 25136
 ```
 
-Use a GUID from the scan to select the [exact object](travel.md#approach-one-visible-creature-or-object).
+Use a GUID from the scan to select the [exact object](../travel.md#approach-one-visible-creature-or-object).
 Omit it to approach a nearby match. The default `loot=1` takes items
 only when the observed windows belong to the selected object.
 

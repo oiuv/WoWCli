@@ -1,7 +1,7 @@
 # Riding and flight
 
-Use [NPC services](../npc-services.md) to find a riding trainer or a flight master.
-For mount items, see [merchants](../gameplay/merchants.md).
+Use [NPC services](../gameplay/npc-services.md) to find a riding trainer or a flight master.
+For mount items, see [merchants](../economy/merchants.md).
 
 ## Mounts and riding
 

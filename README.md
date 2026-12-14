@@ -39,7 +39,7 @@ optional plugins make gameplay more convenient or support more capable autonomou
 | --- | --- |
 | Core modules | Build in the game connection, character session, world state, gameplay commands, and structured events. Keep these responsibilities modular so they can evolve independently. |
 | Basic gameplay | Build in ordinary movement, NPC and object interaction, combat, and quest actions. A session with no plugins can use all built-in gameplay. |
-| Optional plugins | Extend the client through shared observations and gameplay actions. Enable extensions explicitly with `--plugin`. [Plugin guide](docs/plugins.md) · [个人插件入门](plugins_local/README.md) |
+| Optional plugins | Extend the client through shared observations and gameplay actions. Enable extensions explicitly with `--plugin`. [Plugin guide](docs/client/plugins.md) · [个人插件入门](plugins_local/README.md) |
 
 WoWCli is an independent project in its foundation phase. Establish the CLI, configuration, and
 event contracts as the package takes shape. Update callers, tests, and documentation together
@@ -57,7 +57,7 @@ capable strategies room to improve while the basic client remains usable on its 
 2. **Verify gameplay with repeatable scenarios.** Specify the starting state, objective, and
    pass condition. Record the evidence needed to reproduce a failure. The wild pet battle
    playtest covers starting a battle, casting, trapping a blue-quality pet, and finding the
-   capture in the journal after logging back in. [Protocol and live check](docs/wild-pet-battle.md)
+   capture in the journal after logging back in. [Protocol and live check](docs/pets/wild-pet-battle.md)
 
 ## Quick start
 
@@ -333,7 +333,7 @@ pass `encoding="utf-8"` to Python's `subprocess.Popen`. An explicit
 `PYTHONIOENCODING` takes precedence. The first input line, a `--script`
 file and `wowcli.local.json` can start with a UTF-8 byte order mark.
 With the default pipe settings, a malformed line returns a
-`command_result` error and the session reads the next line. A [gameplay stop](docs/session-recovery.md#gameplay-stops)
+`command_result` error and the session reads the next line. A [gameplay stop](docs/client/session-recovery.md#gameplay-stops)
 includes the reason, verb, map, position and any related quest ID.
 
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
@@ -345,7 +345,7 @@ to look up character names. Use `face-target GUID` before a cast that requires f
 work across commands. Use `help @target` to list them. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
 to scout around the spell. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
-Check [`session_logout`](docs/session-recovery.md#exit-and-relog) for confirmation.
+Check [`session_logout`](docs/client/session-recovery.md#exit-and-relog) for confirmation.
 An interactive exit returns code 1 if the realm refuses logout or confirmation never arrives.
 
 Run `python -m wowcli --cmd characters` to list the account's characters
@@ -363,14 +363,14 @@ state in the event stream.
 To recover an interactive connection, start with `--reconnect 3` to allow up to
 three login attempts per outage. After `session_reconnected`, enter `resume`
 and query the realm for the state of any uncertain operation. See
-[interactive recovery](docs/session-recovery.md) for automation and event details.
+[interactive recovery](docs/client/session-recovery.md) for automation and event details.
 
 Record structured gameplay events during a test run with
 `python -m wowcli --cmd play --interactive --event-log playtest.jsonl`.
 The file contains one JSON event per line, with elapsed milliseconds and typed
 fields. Choose a new filename for each run. Console output is still available.
 
-[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [Reputation](docs/reputation.md) · [NPC services](docs/npc-services.md) · [Auction house](docs/auction-house.md) · [Mail](docs/mail.md) · [Bags](docs/bags.md) · [Personal bank](docs/bank.md) · [Equipment](docs/equipment.md) · [Professions](docs/professions.md) · [Fishing](docs/fishing.md) · [Talents](docs/talents.md) · [Battle pets](docs/wild-pet-battle.md)
+[Quest discovery and navigation](docs/quest-discovery.md) · [Combat observations](docs/combat-state.md) · [Reputation](docs/gameplay/reputation.md) · [NPC services](docs/gameplay/npc-services.md) · [Auction house](docs/economy/auction-house.md) · [Mail](docs/economy/mail.md) · [Bags](docs/items/bags.md) · [Personal bank](docs/items/bank.md) · [Equipment](docs/items/equipment.md) · [Professions](docs/professions/README.md) · [Fishing](docs/professions/fishing.md) · [Talents](docs/gameplay/talents.md) · [Battle pets](docs/pets/wild-pet-battle.md)
 
 ## Step verbs
 
@@ -381,55 +381,55 @@ verb in `wowcli/cli.py`.
 | Area | Verbs |
 |---|---|
 | Waiting and control | [`wait-for group members=N \| map=ID \| evt=KIND [timeout=S] [required=1]`](docs/client/waiting.md), `wait-for-server-pos NAME x,y,z [tol=] [timeout=]`, `wait-file PATH [timeout=S]`, `soap COMMAND...` |
-| Targeting and group | `select`, `target NAME_OR_GUID\|self\|clear`, [`target-state [NAME_OR_GUID]`, `assist [NAME_OR_GUID]`](docs/gameplay/group-combat.md#assist-a-teammate), [`focus [NAME_OR_GUID\|@target\|clear]`](docs/gameplay/group-combat.md#keep-a-focus), `group-state [refresh]`, `group-member NAME_OR_GUID`, [`group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]`](docs/gameplay/group-combat.md#check-the-group-in-combat), [`follow-member NAME_OR_GUID [range=YARDS] [seconds=N]`](docs/gameplay/group-combat.md#follow-a-teammate), `group-role tank\|healer\|dps\|none`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, [`dungeon-difficulty status`, `difficulty normal\|heroic\|challenge`](docs/instances/lockouts.md#dungeon-difficulty), `raid-difficulty [10-normal\|25-normal\|10-heroic\|25-heroic]`, `raid`, `raid group`, [`raid-marker`](docs/group.md#place-a-ground-marker), `raid-assistant NAME_OR_GUID\|@all on\|off`, `raid-subgroup NAME_OR_GUID 1..8`, [`icon list`, `icon ICON NAME_OR_GUID`, `icon clear ICON`](docs/group.md#refresh-the-roster-and-mark-targets), [`minimap-ping [here\|X,Y\|wait=SECONDS]`](docs/group.md#read-or-send-a-minimap-ping), `random-roll [MAX \| MIN MAX]`, `role-poll`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/group.md) |
-| Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/challenge-mode.md) |
+| Targeting and group | `select`, `target NAME_OR_GUID\|self\|clear`, [`target-state [NAME_OR_GUID]`, `assist [NAME_OR_GUID]`](docs/gameplay/group-combat.md#assist-a-teammate), [`focus [NAME_OR_GUID\|@target\|clear]`](docs/gameplay/group-combat.md#keep-a-focus), `group-state [refresh]`, `group-member NAME_OR_GUID`, [`group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]`](docs/gameplay/group-combat.md#check-the-group-in-combat), [`follow-member NAME_OR_GUID [range=YARDS] [seconds=N]`](docs/gameplay/group-combat.md#follow-a-teammate), `group-role tank\|healer\|dps\|none`, `invite NAME`, `accept [INVITER]`, `decline [INVITER]`, `leave` / `disband`, `uninvite`, `leader NAME_OR_GUID`, `loot-method`, [`dungeon-difficulty status`, `difficulty normal\|heroic\|challenge`](docs/instances/lockouts.md#dungeon-difficulty), `raid-difficulty [10-normal\|25-normal\|10-heroic\|25-heroic]`, `raid`, `raid group`, [`raid-marker`](docs/gameplay/group.md#place-a-ground-marker), `raid-assistant NAME_OR_GUID\|@all on\|off`, `raid-subgroup NAME_OR_GUID 1..8`, [`icon list`, `icon ICON NAME_OR_GUID`, `icon clear ICON`](docs/gameplay/group.md#refresh-the-roster-and-mark-targets), [`minimap-ping [here\|X,Y\|wait=SECONDS]`](docs/gameplay/group.md#read-or-send-a-minimap-ping), `random-roll [MAX \| MIN MAX]`, `role-poll`, `ready-check`, `ready [yes\|no]`. [Group guide](docs/gameplay/group.md) |
+| Challenge mode | `difficulty challenge`, `challenge-status`, `challenge-records [MAP_ID]`, `challenge-leaders MAP_ID`, `challenge-rewards [MAP_ID]`, `challenge-reset confirm=1`. [Challenge mode guide](docs/instances/challenge-mode.md) |
 | Ground travel | `travel-route MAP_ID [X,Y,Z]`, `travel-to MAP_ID [X,Y,Z] [timeout=SECONDS]`. Use `671 checkpoint` in the Bastion of Twilight, `409 window` at the [Molten Core window](docs/instances/raid-travel.md#molten-core-window), or `631 throne` for [the Frozen Throne](docs/instances/raid-travel.md#the-frozen-throne). [Travel guide](docs/travel.md) |
 | Scheduled transport arrivals | `transports [ENTRY]`. [Transport data](docs/travel.md#scheduled-transport-data) |
 | Scheduled transport ride | `transport-take ENTRY MAP_ID\|dock=NODE\|quest=ID\|npc=ENTRY\|board\|depart [timeout=SECONDS]`. [Transport commands](docs/travel.md#taking-a-scheduled-transport), [shipboard quests](docs/travel/transport-quests.md#visiting-captain-ellis-on-the-sister-mercy) and [airship decks](docs/travel/transport-quests.md#entering-the-admirals-cabin) |
 | Scripted quest ride | `quest-ride QUEST_ID [timeout=SECONDS]`. [Gilneas](docs/travel.md#gilneas-gunship), [Deepholm](docs/travel.md#the-maelstrom-to-deepholm) and [Isle of Thunder](docs/travel.md#the-isle-of-thunder) |
 | Saved instances | `instance-lockouts [MAP_ID]`, [`instance-exit-warning`](docs/instances/lockouts.md#check-an-instance-exit-warning), `instance-lock-warning`, `instance-lock-response`, [`instance-reset-time`](docs/instances/lockouts.md#check-the-scheduled-reset), `instance-reset confirm=1`. [Instance lockouts](docs/instances/lockouts.md#instance-lockouts) |
 | Chat | `say`, `party`, `raid-chat`, `whisper NAME TEXT` |
-| Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/contacts.md#guild) |
-| Guild charters | `guild-charter-buy`, `guild-charter-offer`, `guild-charter-sign`, `guild-charter-turn-in`. [Guild charter guide](docs/guild-charter.md) |
-| Guild administration | `guild-ranks`, `guild-rank-add`, `guild-rank-edit`, `guild-rank-move`, `guild-rank-delete`, `guild-disband`. [Guild administration guide](docs/guild-administration.md) |
-| In-game calendar | `calendar-list`, `calendar-create`, `calendar-invite`, `calendar-rsvp`, `calendar-signup`. [Calendar guide](docs/calendar.md) |
-| Guild Finder | `guild-find`, `guild-recruit-post`, `guild-recruits`. [Guild Finder guide](docs/guild-finder.md) |
-| Bag space | [`bag-space ITEM_ENTRY [count=N]`](docs/bags.md#check-space-for-one-item) estimates how many more copies fit in stacks and compatible bags, subject to possession limits. |
-| Personal bank | `bank-list`, `bank-buy-slot`, `bank-deposit`, `bank-withdraw`, [`bank-move`](docs/bank.md#move-to-a-specific-slot). [Personal bank and bag slots](docs/bank.md) |
-| Guild bank | `guild-bank`, item and money transfers, tab purchases and voucher redemption, tab notes and logs. [Guild bank guide](docs/guild-bank.md) |
-| Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/contacts.md#chat-channels) |
-| Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/contacts.md#find-online-players) |
-| Text emotes | `emotes [NAME_OR_ID]`, `emote NAME_OR_ID [TARGET_GUID\|self]`. [Text emotes](docs/contacts.md#text-emotes) |
-| Player whispers | `whisper NAME TEXT`, `reply TEXT`, `whispers [NAME_OR_GUID]`. [Private messages](docs/contacts.md#player-whispers) |
-| Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/contacts.md#inspect-a-nearby-player) |
-| Contacts | `contacts`, `friend-add NAME`, `friend-remove NAME_OR_GUID`, `ignore-add NAME`, `ignore-remove NAME_OR_GUID`, `contact-note NAME_OR_GUID "NOTE"`. [Contacts guide](docs/contacts.md) |
+| Guild | `guild-info`, `guild-roster [online] [officer]`, `guild-permissions`, `guild-invite`, `guild-accept`, `guild-decline`, `guild-rank`, `guild-note`, `guild-kick`, `guild-leave`, `guild-lead`. [Guild guide](docs/social/contacts.md#guild) |
+| Guild charters | `guild-charter-buy`, `guild-charter-offer`, `guild-charter-sign`, `guild-charter-turn-in`. [Guild charter guide](docs/social/guild-charter.md) |
+| Guild administration | `guild-ranks`, `guild-rank-add`, `guild-rank-edit`, `guild-rank-move`, `guild-rank-delete`, `guild-disband`. [Guild administration guide](docs/social/guild-administration.md) |
+| In-game calendar | `calendar-list`, `calendar-create`, `calendar-invite`, `calendar-rsvp`, `calendar-signup`. [Calendar guide](docs/social/calendar.md) |
+| Guild Finder | `guild-find`, `guild-recruit-post`, `guild-recruits`. [Guild Finder guide](docs/social/guild-finder.md) |
+| Bag space | [`bag-space ITEM_ENTRY [count=N]`](docs/items/bags.md#check-space-for-one-item) estimates how many more copies fit in stacks and compatible bags, subject to possession limits. |
+| Personal bank | `bank-list`, `bank-buy-slot`, `bank-deposit`, `bank-withdraw`, [`bank-move`](docs/items/bank.md#move-to-a-specific-slot). [Personal bank and bag slots](docs/items/bank.md) |
+| Guild bank | `guild-bank`, item and money transfers, tab purchases and voucher redemption, tab notes and logs. [Guild bank guide](docs/social/guild-bank.md) |
+| Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/social/contacts.md#chat-channels) |
+| Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/social/contacts.md#find-online-players) |
+| Text emotes | `emotes [NAME_OR_ID]`, `emote NAME_OR_ID [TARGET_GUID\|self]`. [Text emotes](docs/social/contacts.md#text-emotes) |
+| Player whispers | `whisper NAME TEXT`, `reply TEXT`, `whispers [NAME_OR_GUID]`. [Private messages](docs/social/contacts.md#player-whispers) |
+| Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/social/contacts.md#inspect-a-nearby-player) |
+| Contacts | `contacts`, `friend-add NAME`, `friend-remove NAME_OR_GUID`, `ignore-add NAME`, `ignore-remove NAME_OR_GUID`, `contact-note NAME_OR_GUID "NOTE"`. [Contacts guide](docs/social/contacts.md) |
 | Exploration | `exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]`, `area-info AREA_ID`. [Check exploration progress](docs/travel/locations.md#check-exploration-progress) |
 | Step | [`step left\|right\|back\|forward YARDS [preview=1]`](docs/travel/movement-forces.md#step-without-turning) moves up to 20 yards while keeping your facing. |
 | Jump | [`jump [forward] [preview=1]`](docs/travel/movement-forces.md#jump-on-foot) checks clearance and jumps in place or along the current heading. |
 | Movement forces | [`movement-force [wait=SECONDS\|wait-gone=SECONDS]`](docs/travel/movement-forces.md) checks sustained pushes or pulls. [Instant knockbacks](docs/travel/movement-forces.md#instant-knockbacks) report their own landing. |
 | Map coordinates | `location`, `map-zones [NAME_OR_ID]`, `map-point ZONE_ID X,Y [map=ID]`. [Find a zone and translate a pin](docs/travel/locations.md) |
 | Movement | `setpos`, `goto`, `walk [speed=] x,y,z ...`, `mover NPC\|off`, `face`, `stop`, `taxi`, `areatrigger ID` |
-| NPC services | `npc-services 100 service=trainer` lists nearby trainers. Use [the same entry and GUID](docs/npc-services.md#choose-a-specific-service-npc) to choose a trainer, innkeeper or flight master. |
-| Trainers | `trainer-list NPC_ENTRY state=available affordable=1`, `trainer-learn NPC_ENTRY SPELL_ID`. [Find a lesson](docs/npc-services.md#find-a-lesson) |
-| Flight masters | `taxi-status NPC_ENTRY`, `taxi-learn NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/npc-services.md#flight-masters) |
+| NPC services | `npc-services 100 service=trainer` lists nearby trainers. Use [the same entry and GUID](docs/gameplay/npc-services.md#choose-a-specific-service-npc) to choose a trainer, innkeeper or flight master. |
+| Trainers | `trainer-list NPC_ENTRY state=available affordable=1`, `trainer-learn NPC_ENTRY SPELL_ID`. [Find a lesson](docs/gameplay/npc-services.md#find-a-lesson) |
+| Flight masters | `taxi-status NPC_ENTRY`, `taxi-learn NPC_ENTRY`, `taxi-list NPC_ENTRY`, `taxi-route NPC_ENTRY NODE_ID_OR_NAME`, `taxi-take NPC_ENTRY NODE_ID_OR_NAME`. [Flight routing](docs/gameplay/npc-services.md#flight-masters) |
 | Mounts | `mounts [SPELL_ID_OR_NAME]`, `mount SPELL_ID_OR_NAME`, `mount-state`, `dismount`. [Riding](docs/travel/mounts.md#mounts-and-riding) |
 | Flying mounts | `fly-state`, `fly-takeoff [HEIGHT]`, `fly-to X,Y,Z`, `fly-land`, `fly-route [MAP_ID] X,Y`, `fly-travel [MAP_ID] X,Y`. [Flight controls](docs/travel/mounts.md#flying-mounts) · [Acherus roof](docs/travel/acherus.md) |
 | Death knight | [`death-gate [timeout=SECONDS]`](docs/travel/death-gate.md) opens and uses your own gate to visit Acherus or return. |
-| Hearthstone | `hearthstone [timeout=SECONDS]`, `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/npc-services.md#hearthstone) |
+| Hearthstone | `hearthstone [timeout=SECONDS]`, `home-location`, `bind-home NPC_ENTRY`. [NPC services](docs/gameplay/npc-services.md#hearthstone) |
 | Transports | `board-walk ENTRY [seat]`, `board-natural`, `leave-transport` |
-| Escort | `escort-track NPC_GUID [quest=QUEST_ID]`, `escort-state`, `escort-follow`. [Escort controls](docs/escort.md) |
+| Escort | `escort-track NPC_GUID [quest=QUEST_ID]`, `escort-state`, `escort-follow`. [Escort controls](docs/gameplay/escort.md) |
 | Quests and NPCs | `quest-journal [QUEST_ID]`, [`quest-turnins [QUEST_ID ...]`](docs/quest-discovery.md#find-quest-turn-ins), [`scene status`, `scene complete [INSTANCE_ID]`, `scene skip [INSTANCE_ID]`](docs/gameplay/quest-progress.md#scripted-quest-scenes), `quest-track [QUEST_ID\|off]`, `quest-item QUEST_ID`, `quest-use QUEST_ID [NAME_OR_GUID\|self\|at=X,Y,Z]`, [`quest-list GIVER_ENTRY [go=1] [guid=GUID]`](docs/quest-discovery.md#choose-a-particular-quest-giver), `quest-offer GIVER_ENTRY QUEST_ID [go=1] [guid=GUID]`, `quest-claim QUEST_ID [ITEM_ID]`, `quest-accept`, [`quest-choice`](docs/gameplay/quest-progress.md#choose-an-isle-of-thunder-assignment), `quest-share QUEST_ID`, [`quest-share-state`](docs/gameplay/quest-progress.md#share-quests-with-the-group), `quest-share-accept [QUEST_ID]`, `quest-share-decline [QUEST_ID]`, `quest-complete`, `quest-reward`, `faction-select horde\|alliance` ([Wandering Isle](docs/travel.md#leaving-the-wandering-isle)), `spellclick NPC`, `gameobject-use` / `gameobject-report-use GUID\|entry:spawnId` |
-| NPC conversations | `gossip-open ENTRY [go=1]`, `gossip-menu`, `gossip-choose ID\|text="TEXT" [revision=N]`. [NPC conversations](docs/gossip.md) |
-| Loot | `open-item BAG SLOT [timeout=SECONDS]`, `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `loot-rolls`, `loot-auto-pass [on\|off]`, `loot-roll`, `bonus-rolls`, `bonus-roll OFFER_ID confirm=1`, `loot-master-list [LOOT_GUID]`, `master-give LOOT_GUID SLOT NAME_OR_GUID`. [Loot guide](docs/loot.md) |
-| Reputation | `reputation [NAME_OR_ID\|index=N\|all=1]`, [`reputation-watch`](docs/reputation.md#watch-a-faction), [`reputation-flag`](docs/reputation.md#change-faction-flags), [`reputation-reactions`](docs/reputation.md#check-temporary-reactions). |
-| Mail | `mail-unread`, `mail-list MAILBOX_ENTRY`, `mail-mark-read MAILBOX_ENTRY MAIL_ID`, [`mail-copy`](docs/mail.md#save-a-letter), [`mail-return`](docs/mail.md#return-a-message), [`mail-delete`](docs/mail.md#delete-an-empty-message), `mail-take`, `mail-money`, `mail-send`. [Personal mail](docs/mail.md) |
-| Currencies | `currencies [NAME_OR_ID]`, `currency-flag NAME_OR_ID backpack\|inactive on\|off`. [Balances and tracking](docs/currencies.md) |
-| Death recovery | `death-state`, [`self-res [SPELL_ID]`](docs/death-recovery.md#resurrect-in-place), `release-spirit`, [`graveyard-return`](docs/death-recovery.md#return-to-a-graveyard), `corpse-location`, `corpse-return [via=water] [timeout=SECONDS]`, [`corpse-return via=entrance [preview=1]`](docs/death-recovery.md#return-through-an-instance-entrance), `corpse-reclaim`. [Corpse recovery](docs/death-recovery.md) |
-| Professions | `professions`, `profession-specializations [SKILL_ID]`, [`profession-spec-unlearn`](docs/professions.md#professional-specialties), `profession-recipes SKILL_ID [spell=ID]`, [`profession-inspect NAME_OR_GUID SKILL_ID [spell=RECIPE_ID]`](docs/professions.md#check-a-teammates-recipes), [`craft SPELL_ID [count=N] [preview=1]`](docs/professions.md#preview-a-batch), [`spell-focus SPELL_ID`](docs/gameplay/spell-info.md#find-a-forge-or-other-spell-focus), [`profession-unlearn`](docs/professions.md#unlearn-a-primary-profession) |
-| Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions.md#gather-herbs-and-ore) · [Skinning](docs/professions.md#skin-a-corpse) |
-| Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/fishing.md) |
-| Archaeology | `archaeology-state`, `archaeology-survey`, `archaeology-loot`, `archaeology-solve PROJECT_ID [keystones=N]`, `archaeology-history`. [Archaeology guide](docs/archaeology.md) |
-| Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-enchant SPELL_ID [replace=1]`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/trade.md) |
+| NPC conversations | `gossip-open ENTRY [go=1]`, `gossip-menu`, `gossip-choose ID\|text="TEXT" [revision=N]`. [NPC conversations](docs/gameplay/gossip.md) |
+| Loot | `open-item BAG SLOT [timeout=SECONDS]`, `loot-nearby [RADIUS]`, `loot-open SOURCE_GUID`, `loot-state`, `loot-take LOOT_GUID SLOT`, `loot-money`, `loot-close [SOURCE_GUID]`, `loot-all [SECONDS]`, `loot-rolls`, `loot-auto-pass [on\|off]`, `loot-roll`, `bonus-rolls`, `bonus-roll OFFER_ID confirm=1`, `loot-master-list [LOOT_GUID]`, `master-give LOOT_GUID SLOT NAME_OR_GUID`. [Loot guide](docs/items/loot.md) |
+| Reputation | `reputation [NAME_OR_ID\|index=N\|all=1]`, [`reputation-watch`](docs/gameplay/reputation.md#watch-a-faction), [`reputation-flag`](docs/gameplay/reputation.md#change-faction-flags), [`reputation-reactions`](docs/gameplay/reputation.md#check-temporary-reactions). |
+| Mail | `mail-unread`, `mail-list MAILBOX_ENTRY`, `mail-mark-read MAILBOX_ENTRY MAIL_ID`, [`mail-copy`](docs/economy/mail.md#save-a-letter), [`mail-return`](docs/economy/mail.md#return-a-message), [`mail-delete`](docs/economy/mail.md#delete-an-empty-message), `mail-take`, `mail-money`, `mail-send`. [Personal mail](docs/economy/mail.md) |
+| Currencies | `currencies [NAME_OR_ID]`, `currency-flag NAME_OR_ID backpack\|inactive on\|off`. [Balances and tracking](docs/economy/currencies.md) |
+| Death recovery | `death-state`, [`self-res [SPELL_ID]`](docs/gameplay/death-recovery.md#resurrect-in-place), `release-spirit`, [`graveyard-return`](docs/gameplay/death-recovery.md#return-to-a-graveyard), `corpse-location`, `corpse-return [via=water] [timeout=SECONDS]`, [`corpse-return via=entrance [preview=1]`](docs/gameplay/death-recovery.md#return-through-an-instance-entrance), `corpse-reclaim`. [Corpse recovery](docs/gameplay/death-recovery.md) |
+| Professions | `professions`, `profession-specializations [SKILL_ID]`, [`profession-spec-unlearn`](docs/professions/README.md#professional-specialties), `profession-recipes SKILL_ID [spell=ID]`, [`profession-inspect NAME_OR_GUID SKILL_ID [spell=RECIPE_ID]`](docs/professions/README.md#check-a-teammates-recipes), [`craft SPELL_ID [count=N] [preview=1]`](docs/professions/README.md#preview-a-batch), [`spell-focus SPELL_ID`](docs/gameplay/spell-info.md#find-a-forge-or-other-spell-focus), [`profession-unlearn`](docs/professions/README.md#unlearn-a-primary-profession) |
+| Gathering | `gather-nearby [RADIUS]`, `gather TARGET_GUID`. [Herbs and ore](docs/professions/README.md#gather-herbs-and-ore) · [Skinning](docs/professions/README.md#skin-a-corpse) |
+| Fishing | `fish [timeout=SECONDS]`, `fish-state`. [Fishing guide](docs/professions/fishing.md) |
+| Archaeology | `archaeology-state`, `archaeology-survey`, `archaeology-loot`, `archaeology-solve PROJECT_ID [keystones=N]`, `archaeology-history`. [Archaeology guide](docs/professions/archaeology.md) |
+| Trade | `trade-open PLAYER_GUID`, `trade-begin PARTNER_GUID`, `trade-state`, `trade-item TRADE_SLOT BAG SLOT`, `trade-clear TRADE_SLOT`, `trade-gold COPPER`, `trade-enchant SPELL_ID [replace=1]`, `trade-accept REVISION`, `trade-unaccept`, `trade-cancel`. [Trade guide](docs/economy/trade.md) |
 | Shaman totems | [`totems`, `totem-dismiss SLOT [guid=GUID]`](docs/gameplay/totems.md) |
 | Auras | [`auras [NAME_OR_GUID] [helpful\|harmful] [mine] [spell=ID] [dispel=TYPE] [wait=SECONDS\|wait-gone=SECONDS]`](docs/gameplay/auras.md), [`dispels`, `dispel SPELL_ID NAME_OR_GUID [if-aura=ID]`](docs/gameplay/auras.md#confirm-a-dispel-or-spell-steal), `aura-cancel SPELL_ID_OR_NAME`, [`control-state [limit=N] [wait-mover=SECONDS]`](docs/gameplay/auras.md#wait-for-movement-control) |
 | Combat and spells | [`cast-state [NAME_OR_GUID] [wait=SECONDS]`, `nearby-casts [range=YARDS]`](docs/gameplay/casting.md#watch-another-unit-cast), `cast-stop [SPELL_ID]`, [`interrupts`, `interrupt SPELL_ID NAME_OR_GUID [if-spell=ID] [wait=SECONDS]`](docs/gameplay/casting.md#confirm-an-interrupt), `cooldowns [item=ID\|spell=ID]`, `cooldown-modifiers [spell=ID\|category=ID]`, `spell-cost SPELL_ID`, `spell-charges [spell=ID\|category=ID]`, [`attack GUID`, `attack-stop [wait=SECONDS]`, `attack-state [NAME_OR_GUID] [wait=SECONDS]`](docs/combat-state.md#check-melee-auto-attacks), [`attack-confirm NAME_OR_GUID [timeout=SECONDS]`](docs/combat-state.md#confirm-a-melee-swing), `cast SPELL [target]`, [`cast-confirm SPELL_ID [GUID\|at=X,Y,Z] [timeout=SECONDS]`](docs/gameplay/casting.md#confirm-a-cast), `cast-at SPELL x y z`, `cast-at-near SPELL ENTRY`, `use-item-confirm BAG SLOT [NAME_OR_GUID\|self\|at=X,Y,Z] [timeout=SECONDS]`, `use-item BAG SLOT`, `use-item-at BAG SLOT x y z`, `use-item-on ...`, [`duel NAME_OR_GUID`](docs/gameplay/duels.md), `duel-state`, `duel-accept [decline]`, `duel-cancel`, `duel-forfeit` |
@@ -437,22 +437,22 @@ verb in `wowcli/cli.py`.
 | Threat and combat log | [`threat [GUID] [wait=SECONDS]`, `threat all`](docs/combat-state.md#read-creature-threat), [`combat-log [GUID\|all] [limit=N] [type=damage\|heal\|kill\|summon\|miss\|instakill\|building]`](docs/combat-state.md#combat-log) |
 | Spellbook and action bar | `spellbook [NAME_OR_ID]`, [`spell-info SPELL_ID [NAME_OR_GUID]`](docs/gameplay/spell-info.md), `action-bar [SLOT]`, `action-set SLOT SPELL_ID`, `action-clear SLOT`, `action-cast SLOT [GUID] [timeout=SECONDS]`. [Commands and results](docs/gameplay/character-sheet.md#spellbook-and-action-bar) |
 | Death | `die`, `release`, `reclaim`, `res-accept`, `summon-accept` |
-| Dungeon finder | `lfg-list [ID_OR_NAME]`, [`lfg-bonus`](docs/dungeon-finder.md#choose-a-bonus-reputation-faction), `lfr-progress [ID_OR_NAME]`, `lfg-locks [ID_OR_NAME]`, `lfg-party-locks [ID_OR_NAME]`, `lfg-status [QUEUE_ID] [refresh=1]`, `instance-encounters`, `instance-progress`, `instance-history`, `instance-visit`, `culling-crates`, `violet-hold`, `chess`, `scenario-state`, `scenario-pois [all]`, `high-seas status`, `high-seas climb [ENTRY]`, `high-seas cross [ENTRY]`, `high-seas zip [ENTRY]`, `high-seas land`, `zanvess status`, `zanvess board [GUID]`, `zanvess wait PATROL`, `zanvess land`, `lfg-join`, `lfg-roles`, `lfg-accept`, [`lfg-vote`](docs/dungeon-finder.md#vote-to-remove-a-member), `lfg-teleport`, `lfg-leave`. [Dungeon Finder guide](docs/dungeon-finder.md), [Scenario guide](docs/scenarios.md) |
-| PvP | `pvp-flag [on/off]`, `pvp-status [refresh]`, [`battlefield-leave`](docs/gameplay/outdoor-pvp.md#leave-an-outdoor-battlefield), [`pvp-inspect [NAME_OR_GUID]`](docs/instances/battlegrounds.md#inspect-a-players-season), [`pvp-record [rules]`](docs/instances/battlegrounds.md#check-your-rating-and-weekly-conquest), [`pvp-capture POINT [approach=1]`](docs/instances/battleground-objectives.md#capture-point-battlegrounds), `pvp-halaa`, `pvp-sight`, `bg-list [NAME_OR_ID]`, `bg-info NAME_OR_ID`, `bg-join ID [group]`, [`bg-join rated`](docs/instances/battlegrounds.md#queue-for-a-rated-battleground), [`bg-queues [refresh]`](docs/instances/battlegrounds.md#return-to-a-match), `bg-accept [SLOT]`, `bg-leave`, `bg-queue-leave [SLOT]`, `arena-join SLOT`. [PvP guide](docs/pvp.md) |
-| Achievements | `achievements [ID_OR_NAME]`, `achievement-info ACHIEVEMENT_ID`, `achievement-progress [CRITERION_ID]`. [Achievement journal](docs/achievements.md) |
+| Dungeon finder | `lfg-list [ID_OR_NAME]`, [`lfg-bonus`](docs/instances/dungeon-finder.md#choose-a-bonus-reputation-faction), `lfr-progress [ID_OR_NAME]`, `lfg-locks [ID_OR_NAME]`, `lfg-party-locks [ID_OR_NAME]`, `lfg-status [QUEUE_ID] [refresh=1]`, `instance-encounters`, `instance-progress`, `instance-history`, `instance-visit`, `culling-crates`, `violet-hold`, `chess`, `scenario-state`, `scenario-pois [all]`, `high-seas status`, `high-seas climb [ENTRY]`, `high-seas cross [ENTRY]`, `high-seas zip [ENTRY]`, `high-seas land`, `zanvess status`, `zanvess board [GUID]`, `zanvess wait PATROL`, `zanvess land`, `lfg-join`, `lfg-roles`, `lfg-accept`, [`lfg-vote`](docs/instances/dungeon-finder.md#vote-to-remove-a-member), `lfg-teleport`, `lfg-leave`. [Dungeon Finder guide](docs/instances/dungeon-finder.md), [Scenario guide](docs/instances/scenarios.md) |
+| PvP | `pvp-flag [on/off]`, `pvp-status [refresh]`, [`battlefield-leave`](docs/gameplay/outdoor-pvp.md#leave-an-outdoor-battlefield), [`pvp-inspect [NAME_OR_GUID]`](docs/instances/battlegrounds.md#inspect-a-players-season), [`pvp-record [rules]`](docs/instances/battlegrounds.md#check-your-rating-and-weekly-conquest), [`pvp-capture POINT [approach=1]`](docs/instances/battleground-objectives.md#capture-point-battlegrounds), `pvp-halaa`, `pvp-sight`, `bg-list [NAME_OR_ID]`, `bg-info NAME_OR_ID`, `bg-join ID [group]`, [`bg-join rated`](docs/instances/battlegrounds.md#queue-for-a-rated-battleground), [`bg-queues [refresh]`](docs/instances/battlegrounds.md#return-to-a-match), `bg-accept [SLOT]`, `bg-leave`, `bg-queue-leave [SLOT]`, `arena-join SLOT`. [PvP guide](docs/gameplay/pvp.md) |
+| Achievements | `achievements [ID_OR_NAME]`, `achievement-info ACHIEVEMENT_ID`, `achievement-progress [CRITERION_ID]`. [Achievement journal](docs/gameplay/achievements.md) |
 | Character | `character-stats`, `played-time`, [`server-time`](docs/gameplay/character-sheet.md#server-time-and-the-daily-quest-reset), [`experience [limit=N]`](docs/gameplay/character-sheet.md#experience-and-level-gains), `create NAME RACE CLASS [gender]`. [Character sheet](docs/gameplay/character-sheet.md#character-sheet) |
-| Food and drink | `refreshments [food\|drink]`, `eat [ITEM_ID_OR_NAME]`, `drink [ITEM_ID_OR_NAME]`. [Recovery food and drink](docs/bags.md#recovery-food-and-drink) |
+| Food and drink | `refreshments [food\|drink]`, `eat [ITEM_ID_OR_NAME]`, `drink [ITEM_ID_OR_NAME]`. [Recovery food and drink](docs/items/bags.md#recovery-food-and-drink) |
 | Posture | `posture`, `sit`, `stand`, `kneel`, `sleep`. [Character posture](docs/gameplay/character-sheet.md#character-posture) |
-| Talents and glyphs | `talents`, `talent-learn TALENT_ID`, `talent-unlearn TALENT_ID [confirm=1]`, `glyphs`, `glyph-learn ITEM_ID`, `glyph-apply SPELL_ID [SLOT]`, `glyph-clear SLOT [confirm=1]`. [Glyph guide](docs/talents.md#learn-a-glyph) |
-| Specializations | `specializations`, `spec-select ID_OR_NAME`, `spec-switch primary\|secondary`, `respec-confirm talents\|specialization COST_COPPER`, `loot-spec [current\|ID_OR_NAME]`. [Specialization guide](docs/talents.md#combat-and-loot-specialization) |
+| Talents and glyphs | `talents`, `talent-learn TALENT_ID`, `talent-unlearn TALENT_ID [confirm=1]`, `glyphs`, `glyph-learn ITEM_ID`, `glyph-apply SPELL_ID [SLOT]`, `glyph-clear SLOT [confirm=1]`. [Glyph guide](docs/gameplay/talents.md#learn-a-glyph) |
+| Specializations | `specializations`, `spec-select ID_OR_NAME`, `spec-switch primary\|secondary`, `respec-confirm talents\|specialization COST_COPPER`, `loot-spec [current\|ID_OR_NAME]`. [Specialization guide](docs/gameplay/talents.md#combat-and-loot-specialization) |
 | Quests from carried items | `quest-from-item 1357`, `quest-from-item 1357 accept=26353`. [Preview and accept](docs/gameplay/quest-items.md#start-a-quest-from-an-item) |
 | Books and signs in the world | `object-info ENTRY`, `object-read ENTRY\|OBJECT_GUID`. [Approach a readable object](docs/gameplay/quest-items.md#read-a-book-or-sign-in-the-world) |
-| Read a carried book | `item-read 889`, `item-read ITEM_GUID`, `item-read 255 23`. [Read quest letters and journals](docs/bags.md#read-a-book-or-letter) |
-| Item details | `item-info 10045`, `item-info chest`, `item-info ITEM_GUID`, `item-info 255 23`. [Compare with equipped items](docs/equipment.md#inspect-an-item) |
-| Equip an item | `equip-from BAG SLOT [to=SLOT]`, `equip-from ITEM_GUID_OR_SLOT_NAME to=SLOT`, `unequip SLOT [bag=BAG]`. [Choose a specific item](docs/equipment.md#equip-a-specific-copy) |
-| Gear upgrades | `gear-up preview=1`, `gear-up [bind=1] [junk-below=N]`. [Choose gear and fill bag slots](docs/equipment.md#choose-gear-from-the-bags) |
-| Gear sets | `gear-sets [NAME_OR_INDEX]`, `gear-set-save NAME [ignore=SLOTS] [replace=1]`, `gear-set-use NAME_OR_INDEX [preview=1]`, `gear-set-delete NAME_OR_INDEX [confirm=1]`. [Equipment manager](docs/equipment.md#gear-sets) |
-| Repairs | `repair-list [NPC_ENTRY [guid=GUID]]`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Estimate costs and repair](docs/equipment.md#repairs) |
+| Read a carried book | `item-read 889`, `item-read ITEM_GUID`, `item-read 255 23`. [Read quest letters and journals](docs/items/bags.md#read-a-book-or-letter) |
+| Item details | `item-info 10045`, `item-info chest`, `item-info ITEM_GUID`, `item-info 255 23`. [Compare with equipped items](docs/items/equipment.md#inspect-an-item) |
+| Equip an item | `equip-from BAG SLOT [to=SLOT]`, `equip-from ITEM_GUID_OR_SLOT_NAME to=SLOT`, `unequip SLOT [bag=BAG]`. [Choose a specific item](docs/items/equipment.md#equip-a-specific-copy) |
+| Gear upgrades | `gear-up preview=1`, `gear-up [bind=1] [junk-below=N]`. [Choose gear and fill bag slots](docs/items/equipment.md#choose-gear-from-the-bags) |
+| Gear sets | `gear-sets [NAME_OR_INDEX]`, `gear-set-save NAME [ignore=SLOTS] [replace=1]`, `gear-set-use NAME_OR_INDEX [preview=1]`, `gear-set-delete NAME_OR_INDEX [confirm=1]`. [Equipment manager](docs/items/equipment.md#gear-sets) |
+| Repairs | `repair-list [NPC_ENTRY [guid=GUID]]`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Estimate costs and repair](docs/items/equipment.md#repairs) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |
 
 The real-player verbs, which need no GM help, are described in "Playing without GM help" below.
@@ -524,77 +524,77 @@ its last position, so a later verb for the same entry walks back there.
 | `use-go ENTRY [loot=1]` | Walk to the gameobject, use it (`USE` + `REPORT_USE`) and loot any window that opens. |
 | `use-item ITEM [on=ENTRY\|on=go:ENTRY\|at=x,y,z\|self]` | Find the item in the bags and use it, on a unit or gameobject (walks into `range=`, default 5), at a ground point, or on yourself. `use-item BAG SLOT` keeps its old meaning. |
 | `equip ITEM` | Equip a carried item by its entry and confirm the resulting equipment slot. |
-| `pet-journal` | Read the Battle Pet Journal and loadout with structured events. [Protocol reference](docs/battle-pet-journal.md) |
-| `pet-rename`, `pet-favorite`, `pet-abilities`, `pet-ability`, `pet-summon`, `pet-dismiss` | Manage collection names, favorites, battle ability choices, and the summoned companion. [Journal commands](docs/battle-pet-journal.md#managing-the-collection) |
+| `pet-journal` | Read the Battle Pet Journal and loadout with structured events. [Protocol reference](docs/pets/battle-pet-journal.md) |
+| `pet-rename`, `pet-favorite`, `pet-abilities`, `pet-ability`, `pet-summon`, `pet-dismiss` | Manage collection names, favorites, battle ability choices, and the summoned companion. [Journal commands](docs/pets/battle-pet-journal.md#managing-the-collection) |
 | `pet-learn-items`, `pet-learn ITEM_GUID` | Find teaching items in the bags and add their pets to the journal. |
 | `pet-cages`, `pet-cage`, `pet-uncage`, `pet-release` | Manage cages and release eligible pets. |
-| `pet-training`, `pet-train NPC_ENTRY` | Check and unlock account-wide battle pet training. [Training and healing](docs/wild-pet-battle.md#training-and-healing) |
+| `pet-training`, `pet-train NPC_ENTRY` | Check and unlock account-wide battle pet training. [Training and healing](docs/pets/wild-pet-battle.md#training-and-healing) |
 | `pet-heal`, `pet-bandage [ITEM_GUID]`, `pet-stable-heal NPC_ENTRY` | Revive and heal the collection with the spell, a carried bandage, or a paid NPC service. |
-| `pet-battle-log [N]` | Inspect the [last 1–20 battle rounds](docs/wild-pet-battle.md#read-the-battle-log), including skills, targets and health changes. |
-| `pet-battle-state` | Check the [current round or final result](docs/wild-pet-battle.md#check-a-round-or-result), including health, level and XP. |
+| `pet-battle-log [N]` | Inspect the [last 1–20 battle rounds](docs/pets/wild-pet-battle.md#read-the-battle-log), including skills, targets and health changes. |
+| `pet-battle-state` | Check the [current round or final result](docs/pets/wild-pet-battle.md#check-a-round-or-result), including health, level and XP. |
 | `pet-battle-find [RADIUS] [entry=ID] [limit=N]` | List visible wild pets, battle levels and world GUIDs. |
-| `pet-battle-start [ENTRY]` or `pet-battle-start guid=GUID` | Challenge the nearest match or a specific [wild pet](docs/wild-pet-battle.md#choose-a-wild-pet). |
-| `pet-battle-cast ABILITY_ID_OR_NAME`, `pet-battle-pass`, `pet-battle-swap SLOT` | Choose a move from [available commands](docs/wild-pet-battle.md#choose-a-move) or cast by name. |
+| `pet-battle-start [ENTRY]` or `pet-battle-start guid=GUID` | Challenge the nearest match or a specific [wild pet](docs/pets/wild-pet-battle.md#choose-a-wild-pet). |
+| `pet-battle-cast ABILITY_ID_OR_NAME`, `pet-battle-pass`, `pet-battle-swap SLOT` | Choose a move from [available commands](docs/pets/wild-pet-battle.md#choose-a-move) or cast by name. |
 | `pet-battle-catch`, `pet-battle-forfeit` | Use the trap when enabled or request a standard forfeit. |
-| `combat-pet`, [`pet-spells [SPELL_ID\|NAME]`](docs/hunter-pets.md#inspect-pet-spells), `hunter-pets`, [`hunter-spec`](docs/hunter-pets.md#choose-a-pet-specialization), `hunter-tame ENTRY`, `hunter-call SLOT`, `hunter-dismiss` | Inspect, tame, call, and dismiss hunter pets. [Hunter pet commands](docs/hunter-pets.md) |
+| `combat-pet`, [`pet-spells [SPELL_ID\|NAME]`](docs/pets/hunter-pets.md#inspect-pet-spells), `hunter-pets`, [`hunter-spec`](docs/pets/hunter-pets.md#choose-a-pet-specialization), `hunter-tame ENTRY`, `hunter-call SLOT`, `hunter-dismiss` | Inspect, tame, call, and dismiss hunter pets. [Hunter pet commands](docs/pets/hunter-pets.md) |
 | `hunter-rename NAME`, `hunter-mend`, `hunter-revive`, `hunter-abandon PET_ID confirm=1` | Rename, heal, revive, or permanently abandon the active hunter pet. |
 | `stable-list NPC_ENTRY`, `stable-move NPC_ENTRY PET_ID SLOT` | Read the hunter's stable and move or swap pets between slots. |
-| `pet-auras`, [`pet-aura-cancel SPELL_ID_OR_NAME`](docs/hunter-pets.md#inspect-and-cancel-pet-buffs) | Inspect or remove an observed beneficial aura on the controlled pet. |
-| [`pet-stop`](docs/hunter-pets.md#stop-an-attack) | Stop the controlled pet's current attack and check the attacker and target in the reply. |
+| `pet-auras`, [`pet-aura-cancel SPELL_ID_OR_NAME`](docs/pets/hunter-pets.md#inspect-and-cancel-pet-buffs) | Inspect or remove an observed beneficial aura on the controlled pet. |
+| [`pet-stop`](docs/pets/hunter-pets.md#stop-an-attack) | Stop the controlled pet's current attack and check the attacker and target in the reply. |
 | `pet-attack [target=ENTRY]`, `pet-follow`, `pet-stay` | Pet or charm commands through `CMSG_PET_ACTION`. With no `target=`, `pet-attack` attacks what is attacking you. |
 | `vehicle-state` | Shows the vehicle, seat, movement control, and observed actions. |
 | `vehicle-seats [GUID]` | Shows defined seats and observed passengers for your vehicle or a visible one. |
 | `vehicle-board NAME\|GUID [timeout=SECONDS]` | Approaches and boards a teammate's multi-passenger mount with realm seat confirmation. |
-| [`vehicle-eject NAME\|GUID [confirm=1]`](docs/vehicles.md#free-a-passenger-seat) | Previews or confirms removing a passenger from your own mount. |
+| [`vehicle-eject NAME\|GUID [confirm=1]`](docs/travel/vehicles.md#free-a-passenger-seat) | Previews or confirms removing a passenger from your own mount. |
 | `vehicle-seat SEAT\|next\|prev [timeout=SECONDS]` | Requests a numbered seat or cycles through available seats and waits for realm confirmation. |
 | `vehicle-flight-state` | Shows flight permission, speed, altitude, and airborne state for the controlled vehicle. |
 | `vehicle-fly X,Y,Z [timeout=SECONDS]` | Flies a collision-checked straight segment using the observed vehicle speed. |
 | `vehicle-exit` | `CMSG_REQUEST_VEHICLE_EXIT`, then wait until you are off the vehicle. When the server gives this client control of a vehicle (`SMSG_CLIENT_CONTROL_UPDATE`), `goto-path` and the other walking verbs drive the vehicle. |
 | `relog` | Log out, then log the same character back in within the same run. |
-| `sell VENDOR junk` / `sell VENDOR items=a,b` / `sell VENDOR all` | [Sell whole stacks](docs/gameplay/merchants.md#selling-whole-stacks). Use `preview=1` to check the items and price first, and `except=a,b` to keep selected entries. Only `junk` checks active quest requirements. |
-| `destroy ITEM_ENTRY [count=N] [guid=ITEM_GUID] [preview=1]` | [Preview or permanently destroy carried items](docs/bags.md#destroy-carried-items). The count is a total across stacks. Omitting it destroys all matching copies. |
+| `sell VENDOR junk` / `sell VENDOR items=a,b` / `sell VENDOR all` | [Sell whole stacks](docs/economy/merchants.md#selling-whole-stacks). Use `preview=1` to check the items and price first, and `except=a,b` to keep selected entries. Only `junk` checks active quest requirements. |
+| `destroy ITEM_ENTRY [count=N] [guid=ITEM_GUID] [preview=1]` | [Preview or permanently destroy carried items](docs/items/bags.md#destroy-carried-items). The count is a total across stacks. Omitting it destroys all matching copies. |
 | `spirit-healer [ENTRY]` | As a ghost (it releases first if needed), walk to the spirit healer (default 6491), talk to it and accept the resurrection (`CMSG_SPIRIT_HEALER_ACTIVATE`). |
 | `cast-on SPELL ENTRY [guid=GUID] [range=R] [min=M] [go=1]` | [Approach a spell target](docs/gameplay/casting.md#approach-a-spell-target), filter by aura and check the result. Range and line-of-sight retries keep the same target. |
-| [`spellclick ENTRY [guid=GUID] [vehicle=1]`](docs/vehicles.md#click-one-unit-or-board-a-vehicle) | Walk to a specific unit and click it. `vehicle=1` waits for an observed seat. |
-| `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. For destination-only spells, `target=` uses the object's position and `at=` supplies the point directly. See [vehicle commands](docs/vehicles.md) for state and cast results. |
-| [`pet-bar [SLOT SPELL_ID\|clear]`](docs/hunter-pets.md#arrange-pet-spell-slots) | Inspect, replace or clear combat pet spell buttons. |
-| [`pet-autocast SPELL_ID on\|off`](docs/hunter-pets.md#toggle-pet-autocast) | Change a combat pet spell's automatic casting and confirm the result. |
+| [`spellclick ENTRY [guid=GUID] [vehicle=1]`](docs/travel/vehicles.md#click-one-unit-or-board-a-vehicle) | Walk to a specific unit and click it. `vehicle=1` waits for an observed seat. |
+| `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. For destination-only spells, `target=` uses the object's position and `at=` supplies the point directly. See [vehicle commands](docs/travel/vehicles.md) for state and cast results. |
+| [`pet-bar [SLOT SPELL_ID\|clear]`](docs/pets/hunter-pets.md#arrange-pet-spell-slots) | Inspect, replace or clear combat pet spell buttons. |
+| [`pet-autocast SPELL_ID on\|off`](docs/pets/hunter-pets.md#toggle-pet-autocast) | Change a combat pet spell's automatic casting and confirm the result. |
 | `pet-cast SLOT\|SPELL [target=ENTRY\|at=x,y,z]` | `CMSG_PET_ACTION` with a button from the pet or charm bar. |
 | `hold x,y,z seconds=S [fight=1] [entries=a,b] [radius=R] [until=COND]` | Stay at a spot and fight what attacks you (and any `entries` in `radius`), until S seconds pass or COND is met. |
 | `leave-camp [entries=a,b] [radius=R] [dist=D]` | When live hostile units (of `entries`, else any attackable unit without NPC flags) are within R yd (default 30), walk D yd (default 35) to the side farthest from all of them, even when one is already hitting, then fight what followed out there. For a login spot or a step start inside a camp. |
 | `follow ENTRY [range=R] [until=COND] [fight=1] [avoid=ENTRY:R]` | Stay within R of a moving NPC (escort, summoned guide). Fights what attacks you or the NPC. `avoid=` keeps the character more than R yd from every live unit of that entry (comma list allowed); when the escort stands inside that radius it holds at the nearest point outside. `sticky=1` keeps the same unit across follow steps and walks to where it was last seen when it is out of view (instead of taking another unit of that entry). |
 | [`wait-quest QUEST objective=ID [count=N] [timeout=S]`](docs/gameplay/quest-progress.md#wait-for-one-objective) | Wait for one objective or an intermediate count in your active quest. |
 | `wait-quest QUEST complete\|rewarded\|accepted [timeout=S]`, `wait-level N`, `wait-map MAP`, `vehicle-wait [on\|off]` | Wait for the state from the packets, or STUCK. |
-| `item-sockets ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the colors, installed gems and socket bonus of a worn or carried item. [Equipment sockets](docs/item-sockets.md) |
-| `socket-gems ITEM_GUID\|EQUIPMENT_SLOT N=GEM_GUID ... [replace=1]` | Install gems from the bags and observe the realm's result. [Equipment sockets](docs/item-sockets.md) |
-| `reforge-options ITEM_GUID\|EQUIPMENT_SLOT` | List stats, the current reforge, and available conversions. [Equipment reforging](docs/reforging.md) |
-| `reforge-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT FROM TO` | Apply a reforge and verify the realm's result and wallet debit. [Equipment reforging](docs/reforging.md) |
-| `reforge-remove NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT` | Restore the item's original stats. [Equipment reforging](docs/reforging.md) |
-| `transmog-state SLOT / transmog-options SLOT` | Inspect the current appearance, compatible sources, and fee. [Equipment transmogrification](docs/transmog.md) |
-| `transmog-item NPC_ENTRY SLOT SOURCE_GUID\|void:GUID` | Apply an appearance from inventory or void storage. [Equipment transmogrification](docs/transmog.md) |
-| `transmog-remove NPC_ENTRY SLOT` | Restore the equipped item's original appearance. [Equipment transmogrification](docs/transmog.md) |
-| `void-storage-list NPC_ENTRY` | List vault slots and appearance selectors. [Void storage](docs/void-storage.md) |
-| `void-storage-unlock NPC_ENTRY` | Unlock the current character's vault. [Void storage](docs/void-storage.md) |
-| `void-storage-deposit NPC_ENTRY ITEM_GUID ... [confirm=1]` | Move carried items to the vault. [Void storage](docs/void-storage.md) |
-| `void-storage-withdraw NPC_ENTRY SLOT\|void:GUID ...` | Return items to the carried bags. [Void storage](docs/void-storage.md) |
-| `void-storage-move NPC_ENTRY SLOT\|void:GUID DESTINATION_SLOT` | Move or swap stored items. [Void storage](docs/void-storage.md) |
-| `upgrade-options ITEM_GUID\|EQUIPMENT_SLOT` | Inspect item level, the next upgrade and its cost. [Equipment upgrades](docs/item-upgrades.md) |
-| `upgrade-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]` | Apply the item's next upgrade and verify the result. [Equipment upgrades](docs/item-upgrades.md) |
-| [`auction-scan AUCTIONEER_ENTRY [limit=N] [cursor=SCAN:LAST:END]`](docs/auction-house.md#browse-by-server-cursor) | Read one batch of public listings and get the next command, when available. |
-| `black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]` | Read live black market listings and your highest bids. [Black market auctions](docs/black-market.md) |
-| `black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER` | Place an explicit bid and verify the reply and wallet debit. [Black market auctions](docs/black-market.md) |
-| `item-enchants ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the installed enchantments and any temporary timers. [Equipment enchantments](docs/enchantments.md) |
-| `enchant-cancel-temp ITEM_GUID\|EQUIPMENT_SLOT [confirm=1]` | [Preview or remove a temporary enchant on equipped gear](docs/enchantments.md#cancel-a-temporary-enchantment) |
-| `enchant-preview ENCHANT_ID\|spell=SPELL_ID\|scroll=GUID [level=N]` | Preview the level-scaled effect. [Equipment enchantments](docs/enchantments.md) |
-| `enchant-spell SPELL_ID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a known spell to owned equipment. [Equipment enchantments](docs/enchantments.md) |
-| `enchant-scroll SCROLL_GUID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a carried enhancement. [Equipment enchantments](docs/enchantments.md) |
-| `enchant-vellum SPELL_ID VELLUM_GUID` | Craft an enchantment scroll from a learned recipe. [Equipment enchantments](docs/enchantments.md) |
+| `item-sockets ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the colors, installed gems and socket bonus of a worn or carried item. [Equipment sockets](docs/items/item-sockets.md) |
+| `socket-gems ITEM_GUID\|EQUIPMENT_SLOT N=GEM_GUID ... [replace=1]` | Install gems from the bags and observe the realm's result. [Equipment sockets](docs/items/item-sockets.md) |
+| `reforge-options ITEM_GUID\|EQUIPMENT_SLOT` | List stats, the current reforge, and available conversions. [Equipment reforging](docs/items/reforging.md) |
+| `reforge-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT FROM TO` | Apply a reforge and verify the realm's result and wallet debit. [Equipment reforging](docs/items/reforging.md) |
+| `reforge-remove NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT` | Restore the item's original stats. [Equipment reforging](docs/items/reforging.md) |
+| `transmog-state SLOT / transmog-options SLOT` | Inspect the current appearance, compatible sources, and fee. [Equipment transmogrification](docs/items/transmog.md) |
+| `transmog-item NPC_ENTRY SLOT SOURCE_GUID\|void:GUID` | Apply an appearance from inventory or void storage. [Equipment transmogrification](docs/items/transmog.md) |
+| `transmog-remove NPC_ENTRY SLOT` | Restore the equipped item's original appearance. [Equipment transmogrification](docs/items/transmog.md) |
+| `void-storage-list NPC_ENTRY` | List vault slots and appearance selectors. [Void storage](docs/items/void-storage.md) |
+| `void-storage-unlock NPC_ENTRY` | Unlock the current character's vault. [Void storage](docs/items/void-storage.md) |
+| `void-storage-deposit NPC_ENTRY ITEM_GUID ... [confirm=1]` | Move carried items to the vault. [Void storage](docs/items/void-storage.md) |
+| `void-storage-withdraw NPC_ENTRY SLOT\|void:GUID ...` | Return items to the carried bags. [Void storage](docs/items/void-storage.md) |
+| `void-storage-move NPC_ENTRY SLOT\|void:GUID DESTINATION_SLOT` | Move or swap stored items. [Void storage](docs/items/void-storage.md) |
+| `upgrade-options ITEM_GUID\|EQUIPMENT_SLOT` | Inspect item level, the next upgrade and its cost. [Equipment upgrades](docs/items/item-upgrades.md) |
+| `upgrade-item NPC_ENTRY ITEM_GUID\|EQUIPMENT_SLOT [upgrade=UPGRADE_ID]` | Apply the item's next upgrade and verify the result. [Equipment upgrades](docs/items/item-upgrades.md) |
+| [`auction-scan AUCTIONEER_ENTRY [limit=N] [cursor=SCAN:LAST:END]`](docs/economy/auction-house.md#browse-by-server-cursor) | Read one batch of public listings and get the next command, when available. |
+| `black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]` | Read live black market listings and your highest bids. [Black market auctions](docs/economy/black-market.md) |
+| `black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER` | Place an explicit bid and verify the reply and wallet debit. [Black market auctions](docs/economy/black-market.md) |
+| `item-enchants ITEM_GUID\|EQUIPMENT_SLOT` | Inspect the installed enchantments and any temporary timers. [Equipment enchantments](docs/items/enchantments.md) |
+| `enchant-cancel-temp ITEM_GUID\|EQUIPMENT_SLOT [confirm=1]` | [Preview or remove a temporary enchant on equipped gear](docs/items/enchantments.md#cancel-a-temporary-enchantment) |
+| `enchant-preview ENCHANT_ID\|spell=SPELL_ID\|scroll=GUID [level=N]` | Preview the level-scaled effect. [Equipment enchantments](docs/items/enchantments.md) |
+| `enchant-spell SPELL_ID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a known spell to owned equipment. [Equipment enchantments](docs/items/enchantments.md) |
+| `enchant-scroll SCROLL_GUID ITEM_GUID\|EQUIPMENT_SLOT [replace=1]` | Apply a carried enhancement. [Equipment enchantments](docs/items/enchantments.md) |
+| `enchant-vellum SPELL_ID VELLUM_GUID` | Craft an enchantment scroll from a learned recipe. [Equipment enchantments](docs/items/enchantments.md) |
 | `quest-log`, `inventory`, `objects [ENTRY]` | Print what the client knows. `inventory` also lists worn items as `[EQUIP] slot=N`. |
-| `vendor-list [VENDOR] [guid=GUID] [item=ID\|currency=ID] [name=TEXT] [limit=N] [page=N]` | [Search the current shop](docs/gameplay/merchants.md#find-an-offer) or open a vendor’s default list. [Choose a specific merchant](docs/gameplay/merchants.md#choose-a-specific-merchant). |
-| `buy VENDOR ITEM [guid=GUID] [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/gameplay/merchants.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
-| `vendor-refund ITEM_GUID [confirm=1]` | Preview the refund window and original cost, then [return the purchase](docs/gameplay/merchants.md#return-an-extended-cost-purchase) and check the refund. |
+| `vendor-list [VENDOR] [guid=GUID] [item=ID\|currency=ID] [name=TEXT] [limit=N] [page=N]` | [Search the current shop](docs/economy/merchants.md#find-an-offer) or open a vendor’s default list. [Choose a specific merchant](docs/economy/merchants.md#choose-a-specific-merchant). |
+| `buy VENDOR ITEM [guid=GUID] [slot=N] [count=N] [revision=N] [preview=1]` | [Preview a purchase](docs/economy/merchants.md#preview-a-purchase) or buy items and check `vendor_buy` for the actual cost. |
+| `vendor-refund ITEM_GUID [confirm=1]` | Preview the refund window and original cost, then [return the purchase](docs/economy/merchants.md#return-an-extended-cost-purchase) and check the refund. |
 | `vendor-sell VENDOR BAG SLOT COUNT` | Sell a specific quantity from a carried stack and get its buyback slot. |
-| `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/gameplay/merchants.md#merchants) |
+| `vendor-buyback-list VENDOR` / `vendor-buyback VENDOR SLOT` | Inspect and recover recently sold items. [Merchant commands](docs/economy/merchants.md#merchants) |
 | `react SECONDS map=KEY:SPELL,... [until=COND]` | Watch incoming chat (whispers, emotes, raid-boss whispers) and cast the mapped spell (self or vehicle bar) when a new line contains KEY (`_` = space). For prompts such as "Use your Blastcrackers!". |
 | `abandon QUEST_ID [timeout=SECONDS]` | Abandon an active quest. `quest_abandon_result` reports the realm-confirmed result. |
 | `pet-passive`, `pet-defensive`, `pet-assist` | The pet bar reaction buttons (`CMSG_PET_ACTION`, ACT_REACTION). |

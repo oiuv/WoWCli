@@ -1,6 +1,6 @@
 # Quest items and world objects
 
-Check which items a quest supplies with `quest-item QUEST_ID`. For a missing item, check [the journal](../quest-discovery.md#quest-journal-and-rewards) and [available bag space](../bags.md).
+Check which items a quest supplies with `quest-item QUEST_ID`. For a missing item, check [the journal](../quest-discovery.md#quest-journal-and-rewards) and [available bag space](../items/bags.md).
 
 ## Start a quest from an item
 
@@ -41,7 +41,7 @@ player, or object. Move into range first. Use `nearby` to get a target
 GUID or `quest-go` to approach an objective area.
 
 For a unit, you can use a known name or a reference like `@target`
-or `@focus`. The same references work with [use-item-confirm](../bags.md#use-an-item-and-confirm-the-result)
+or `@focus`. The same references work with [use-item-confirm](../items/bags.md#use-an-item-and-confirm-the-result)
 when you choose a bag and slot. `item_use.requested_target_guid` keeps
 your requested target separate from the spell's hit list.
 
@@ -134,7 +134,7 @@ and the realm reported completion on the sixth apple.
 Use `nearby 60 kind=go` to list visible objects. Check `object-info ENTRY`
 for a `first_page`. Run `object-read ENTRY` to approach the closest visible
 copy, or supply the full object GUID to choose a particular copy. For a
-book in your bags use [item-read](../bags.md#read-a-book-or-letter).
+book in your bags use [item-read](../items/bags.md#read-a-book-or-letter).
 
 The character walks to interaction range and reports the use of the
 object. For an interactive book the client activates it and waits for a

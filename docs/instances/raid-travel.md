@@ -232,7 +232,7 @@ travel-to 533 3498.22,-5349.36,144.969
 
 For a visible first portal leading directly to the requested landing,
 `travel-route` and `travel-to` report `portal_locked` with `blocked_leg`,
-`go_flags` and [`interaction_blocks`](../gossip.md) if the object is blocked.
+`go_flags` and [`interaction_blocks`](../gameplay/gossip.md) if the object is blocked.
 The client checks the object again before clicking. In Naxxramas it also
 stops with `in_combat` at a wing portal because the realm can clear the
 selection lock when the fight starts.

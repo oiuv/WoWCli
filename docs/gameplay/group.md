@@ -1,15 +1,15 @@
 # Groups and ready checks
 
-[All guides](README.md#groups-instances-and-pvp) · [Dungeon and raid guides](instances/README.md) · [Live checks](#live-check)
+[All guides](../README.md#groups-instances-and-pvp) · [Dungeon and raid guides](../instances/README.md) · [Live checks](#live-check)
 
 | Goal | Start here |
 | --- | --- |
 | Coordinate | [Minimap ping](#read-or-send-a-minimap-ping) · [Target icons](#refresh-the-roster-and-mark-targets) · [Ground markers](#place-a-ground-marker) · [Ready check](#ready-checks) |
-| Help a teammate | <a name="target-a-party-slot-or-role"></a>[Party slots and roles](gameplay/group-combat.md#target-a-party-slot-or-role) · <a name="follow-a-teammate"></a>[Follow](gameplay/group-combat.md#follow-a-teammate) · <a name="assist-a-teammate"></a>[Assist](gameplay/group-combat.md#assist-a-teammate) · <a name="keep-a-focus"></a>[Focus](gameplay/group-combat.md#keep-a-focus) |
-| Check the party | <a name="check-the-group-in-combat"></a>[Combat state](gameplay/group-combat.md#check-the-group-in-combat) · <a name="find-harmful-effects-on-teammates"></a>[Harmful effects](gameplay/group-combat.md#find-harmful-effects-on-teammates) · <a name="check-a-distant-member"></a>[Distant members](gameplay/group-combat.md#check-a-distant-member) |
+| Help a teammate | <a name="target-a-party-slot-or-role"></a>[Party slots and roles](group-combat.md#target-a-party-slot-or-role) · <a name="follow-a-teammate"></a>[Follow](group-combat.md#follow-a-teammate) · <a name="assist-a-teammate"></a>[Assist](group-combat.md#assist-a-teammate) · <a name="keep-a-focus"></a>[Focus](group-combat.md#keep-a-focus) |
+| Check the party | <a name="check-the-group-in-combat"></a>[Combat state](group-combat.md#check-the-group-in-combat) · <a name="find-harmful-effects-on-teammates"></a>[Harmful effects](group-combat.md#find-harmful-effects-on-teammates) · <a name="check-a-distant-member"></a>[Distant members](group-combat.md#check-a-distant-member) |
 | Organize a raid | [Convert](#convert-a-party-or-raid) · [Roles](#choose-your-group-role) · [Assistants](#assign-a-raid-assistant) · [Subgroups](#move-a-raid-member-between-subgroups) |
-| Set difficulty | <a name="dungeon-difficulty"></a>[Dungeons](instances/lockouts.md#dungeon-difficulty) · <a name="raid-difficulty"></a>[Raids](instances/lockouts.md#raid-difficulty) |
-| Manage a save | <a name="check-an-instance-exit-warning"></a>[Exit warnings](instances/lockouts.md#check-an-instance-exit-warning) · <a name="instance-lockouts"></a>[Lockouts](instances/lockouts.md#instance-lockouts) · <a name="read-instance-save-notices"></a>[Save notices](instances/lockouts.md#read-instance-save-notices) · <a name="check-the-scheduled-reset"></a>[Reset schedule](instances/lockouts.md#check-the-scheduled-reset) · <a name="reset-instances"></a>[Manual reset](instances/lockouts.md#reset-instances) |
+| Set difficulty | <a name="dungeon-difficulty"></a>[Dungeons](../instances/lockouts.md#dungeon-difficulty) · <a name="raid-difficulty"></a>[Raids](../instances/lockouts.md#raid-difficulty) |
+| Manage a save | <a name="check-an-instance-exit-warning"></a>[Exit warnings](../instances/lockouts.md#check-an-instance-exit-warning) · <a name="instance-lockouts"></a>[Lockouts](../instances/lockouts.md#instance-lockouts) · <a name="read-instance-save-notices"></a>[Save notices](../instances/lockouts.md#read-instance-save-notices) · <a name="check-the-scheduled-reset"></a>[Reset schedule](../instances/lockouts.md#check-the-scheduled-reset) · <a name="reset-instances"></a>[Manual reset](../instances/lockouts.md#reset-instances) |
 
 ## Invite a player and read the roster
 
@@ -36,7 +36,7 @@ includes `result.reason`. An explicit GUID can also identify a pending
 invite. Without a confirming update the result stays `unconfirmed`.
 
 In a matched Dungeon Finder party, `vote_started` means the initiator
-has voted. Follow the [removal vote](dungeon-finder.md#vote-to-remove-a-member)
+has voted. Follow the [removal vote](../instances/dungeon-finder.md#vote-to-remove-a-member)
 with `lfg-vote`. A repeat during the vote returns `vote_in_progress`
 without sending a new request.
 
@@ -168,7 +168,7 @@ group-role none
 Use `tank`, `healer` or `dps` for your own role in an ordinary party or raid.
 `none` clears the combat role. The command preserves the leader bit, leaves
 specialization and loot preferences alone, and skips managed groups. Use
-`lfg-roles` during a [Dungeon Finder role check](dungeon-finder.md).
+`lfg-roles` during a [Dungeon Finder role check](../instances/dungeon-finder.md).
 
 Members expose both the numeric `roles` mask and `role_names`. A
 `group_role_changed` event identifies the assigner and recipient. Only a
@@ -212,7 +212,7 @@ Check `group-state` after `group_changed` or `unconfirmed`.
 
 On the isolated 18414 realm, a leader switched a raid to a party, back to
 a raid and then to a party again. Both members saw the roster and
-[quest credit warning](quest-discovery.md#quest-journal-and-rewards)
+[quest credit warning](../quest-discovery.md#quest-journal-and-rewards)
 change together. They then received credit for quest 30143 as a party.
 A member's conversion requests returned `not_leader`, a solo player's
 returned `not_grouped`, and repeat requests returned `unchanged`.
@@ -282,7 +282,7 @@ event with the player's name, GUID, range and result.
 
 Use `random_roll_result` to check your own request. `received` requires
 your GUID and the requested bounds. Another player's roll in the same
-range cannot confirm yours. Use [loot-roll](loot.md) to vote on a
+range cannot confirm yours. Use [loot-roll](../items/loot.md) to vote on a
 dropped item.
 
 In a live test, two party members each rolled 17 in the same 10 to 20

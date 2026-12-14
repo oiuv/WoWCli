@@ -1,6 +1,6 @@
 # Character sheet and spellbook
 
-[Combat state](../combat-state.md) · [Talents and specializations](../talents.md) · [Cast a spell](casting.md#confirm-a-cast)
+[Combat state](../combat-state.md) · [Talents and specializations](talents.md) · [Cast a spell](casting.md#confirm-a-cast)
 
 ## Character sheet
 
@@ -63,7 +63,7 @@ When available, `login_clock` preserves the realm's two local timestamps
 at login, its game minutes per second and both advertised timezone labels.
 These timestamps have minute precision and stay fixed until the next login.
 For a current local clock and its measured UTC offset, use
-[`calendar-list`](../calendar.md). The realm can advertise a fixed timezone
+[`calendar-list`](../social/calendar.md). The realm can advertise a fixed timezone
 label independent of its actual calendar clock.
 
 On a local 18414 realm, consecutive queries two seconds apart reduced the
