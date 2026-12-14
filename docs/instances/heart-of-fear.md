@@ -2,7 +2,7 @@
 
 [All guides](../README.md) · [Instances](README.md) · [Combat](../combat-state.md)
 
-Use [group combat](../group.md#check-the-group-in-combat) to check health, targets and effects. The commands below cover movement, transformations and rescues.
+Use [group combat](../gameplay/group-combat.md#check-the-group-in-combat) to check health, targets and effects. The commands below cover movement, transformations and rescues.
 
 - **Movement and positioning**  [Blade Lord Ta'yak's spread, shared strike, and storm](#blade-lord-tayaks-spread-shared-strike-and-storm) · [Garalon's Pheromones and legs](#garalons-pheromones-and-legs)
 - **Prisons, transformations and traps**  [Wind Lord Mel'jarak's spears, prisons, and resin](#wind-lord-meljaraks-spears-prisons-and-resin) · [Amber-Shaper Un'sok's Mutated Construct](#amber-shaper-unsoks-mutated-construct) · [Grand Empress Shek'zeer's fields and resin traps](#grand-empress-shekzeers-fields-and-resin-traps)

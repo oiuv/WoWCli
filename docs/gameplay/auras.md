@@ -37,7 +37,7 @@ is `data_unavailable`. A wait can also report `timed_out` or `left_view`.
 To drop one of your own benefits, see [combat observations](../combat-state.md)
 and use `aura-cancel SPELL_ID_OR_NAME`.
 
-Use [group-combat](../group.md#find-harmful-effects-on-teammates) to
+Use [group-combat](group-combat.md#find-harmful-effects-on-teammates) to
 scan visible party or raid members in one query.
 
 ## Find out what stopped your character

@@ -20,10 +20,10 @@ cast-confirm 19750 @target
 | `@self` | Your character |
 | `@target` | Your selected unit |
 | `@targettarget` | The unit your target has selected |
-| `@focus` | Your [saved unit](../group.md#keep-a-focus) |
+| `@focus` | Your [saved unit](group-combat.md#keep-a-focus) |
 | `@focustarget` | The unit your focus has selected |
 | `@leader` | Your active group leader |
-| `@tank`, `@healer` | The [only member assigned that role](../group.md#target-a-party-slot-or-role), possibly yourself |
+| `@tank`, `@healer` | The [only member assigned that role](group-combat.md#target-a-party-slot-or-role), possibly yourself |
 | `@party1` through `@party4` | Your party in roster order, skipping yourself |
 | `@pet` | Your summoned pet |
 | `@pettarget` | The unit currently selected by your pet |

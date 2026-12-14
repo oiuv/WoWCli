@@ -13,7 +13,7 @@ or enter `help docs Icecrown` during a session.
 | --- | --- |
 | Start a group | [Invitations](../group.md#invite-a-player-and-read-the-roster) · [Roles](../group.md#choose-your-group-role) · [Ready checks](../group.md#ready-checks) |
 | Find a group | [Dungeon Finder](../dungeon-finder.md) · [Queue](../dungeon-finder.md#joining-and-tracking-a-queue) · [Accept and enter](../dungeon-finder.md#proposals-and-instance-travel) |
-| Check progress | [Lockouts](../group.md#instance-lockouts) · [Boss frames and completion](../dungeon-finder.md#boss-frames-and-completion) · [Raid Finder wings](../dungeon-finder.md#raid-finder-progress) |
+| Check progress | [Lockouts](lockouts.md#instance-lockouts) · [Boss frames and completion](../dungeon-finder.md#boss-frames-and-completion) · [Raid Finder wings](../dungeon-finder.md#raid-finder-progress) |
 | Review rewards | [Loot](../loot.md) · [Visit history](../dungeon-finder.md#instance-history) |
 
 For other modes see [scenarios](../scenarios.md), [Proving Grounds](../scenarios.md#proving-grounds),

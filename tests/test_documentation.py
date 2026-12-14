@@ -44,7 +44,8 @@ def _anchors(lines):
 class DocumentationTests(unittest.TestCase):
     def test_moved_sections_preserve_the_original_fragment(self):
         for filename, count in (("travel.md", 59), ("combat-state.md", 42),
-                                ("pvp.md", 18), ("npc-services.md", 9), ("quest-discovery.md", 11)):
+                                ("pvp.md", 18), ("npc-services.md", 9), ("quest-discovery.md", 11),
+                                ("group.md", 14)):
             page = INDEX.parent / filename
             prose = "\n".join(_prose(page))
             routes = re.findall(r'<a name="([\w-]+)"></a>\[[^\]]+\]\(([^)]+)\)', prose)

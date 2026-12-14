@@ -12,7 +12,7 @@
 | Fight automatically | <a name="fight-one-specific-creature"></a>[Choose a creature](gameplay/automatic-combat.md#fight-one-specific-creature) · <a name="bound-an-automatic-fight"></a>[Time limits and rest](gameplay/automatic-combat.md#bound-an-automatic-fight) · <a name="check-the-result-of-automatic-combat"></a>[Kill results](gameplay/automatic-combat.md#check-the-result-of-automatic-combat) · <a name="automatic-combat-and-spell-requirements"></a>[Spell selection](gameplay/automatic-combat.md#automatic-combat-and-spell-requirements) |
 | Plan a spell | [Range](#inspect-a-spell-and-its-range) · [Auras](gameplay/auras.md) · [Rotation preview](gameplay/rotations.md) |
 | Fight a creature | [Melee swings](#confirm-a-melee-swing) · [Ranged attacks](#stop-ranged-auto-attacks) · [Threat](#read-creature-threat) · [Combat log](#combat-log) |
-| Fight with a group | [Boss mechanics](#dungeon-and-raid-encounters) · [Teammates](group.md#check-the-group-in-combat) · [Dispels](gameplay/auras.md#confirm-a-dispel-or-spell-steal) · [Footwork](travel/movement-forces.md#step-without-turning) |
+| Fight with a group | [Boss mechanics](#dungeon-and-raid-encounters) · [Teammates](gameplay/group-combat.md#check-the-group-in-combat) · [Dispels](gameplay/auras.md#confirm-a-dispel-or-spell-steal) · [Footwork](travel/movement-forces.md#step-without-turning) |
 
 ## Read the current combat state
 

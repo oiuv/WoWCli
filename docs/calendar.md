@@ -76,7 +76,7 @@ counter to the calendar and a typed GUID to the instance list. Each
 The `calendar_lockout_change` event includes the action (`added` or
 `removed`), map, difficulty and instance ID. Additions also include the
 realm time and seconds to reset. The latest change is available in
-[save notices](group.md#read-instance-save-notices) until logout.
+[save notices](instances/lockouts.md#read-instance-save-notices) until logout.
 Refresh either list to check current membership.
 
 On an isolated 5.4.8 realm, defeating The Maker in heroic Blood Furnace

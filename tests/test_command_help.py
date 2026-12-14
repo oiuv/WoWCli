@@ -67,6 +67,14 @@ class CommandHelpTests(unittest.TestCase):
         self.assertEqual(self.ask("pet-heal")["guides"], ["docs/wild-pet-battle.md"])
         self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/death-recovery.md"])
 
+    def test_group_and_instance_commands_link_to_their_workflows(self):
+        for verb in ("target-state", "assist", "focus", "group-combat", "group-member", "follow-member"):
+            self.assertEqual(self.ask(verb)["guides"], ["docs/gameplay/group-combat.md"])
+        for verb in ("dungeon-difficulty", "raid-difficulty", "instance-lockouts", "instance-lock-response",
+                     "instance-reset", "instance-reset-time", "instance-exit-warning"):
+            self.assertEqual(self.ask(verb)["guides"], ["docs/instances/lockouts.md"])
+        self.assertEqual(self.ask("group-state")["guides"], ["docs/group.md"])
+
     def test_combat_commands_link_to_their_workflows(self):
         groups = {
             "combat-state": ("attack-confirm", "auto-repeat-stop", "threat", "combat-log"),
