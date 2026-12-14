@@ -55,6 +55,9 @@ LINKED_TABLES = {
     "dungeon-encounter": "DungeonEncounter.dbc",
     "map-difficulty": "MapDifficulty.dbc",
     "item-base": "Item.db2",
+    "durability-costs": "DurabilityCosts.dbc",
+    "durability-quality": "DurabilityQuality.dbc",
+    "faction-template": "FactionTemplate.dbc",
     "emote": "EmotesText.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "scenario": "Scenario.dbc",
@@ -439,6 +442,31 @@ class ClientCatalog:
             raise ValueError("expected the five-column ItemReforge.dbc from build 18414")
         return {entry: (table.number(row, 1), table.float(row, 2), table.number(row, 3), table.float(row, 4))
                 for entry, row in table.records.items()}
+
+    def vendor_faction(self, template_id):
+        table, _ = self._table("faction-template")
+        if table.fields != 14:
+            raise ValueError("expected the 14-column FactionTemplate.dbc from build 18414")
+        row = table.records.get(template_id)
+        return table.number(row, 1) if row is not None else None
+
+    def repair_factors(self, level, quality, item_class, subclass):
+        costs, _ = self._table("durability-costs")
+        qualities, _ = self._table("durability-quality")
+        if costs.fields != 30 or qualities.fields != 2:
+            raise ValueError("expected build 18414 durability tables")
+        row = costs.records.get(level)
+        factor = qualities.records.get(2 * (quality + 1))
+        # ItemSubClassToDurabilityMultiplierId indexes weapons first, then armor.
+        if item_class == 2 and 0 <= subclass < 21:
+            index = subclass
+        elif item_class == 4 and 0 <= subclass < 8:
+            index = 21 + subclass
+        else:
+            return None
+        if row is None or factor is None:
+            return None
+        return costs.number(row, 1 + index), qualities.float(factor, 1)
 
     def item_price_factor(self, kind, row_id, column):
         table, _ = self._table(kind)

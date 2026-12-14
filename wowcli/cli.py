@@ -4372,9 +4372,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         talents.execute(w, BitWriter, UF_PLAYER_MAX_TALENT_TIERS, UF_UNIT_LEVEL, verb, rest)
         return
     if verb == "repair-list":
-        if rest:
-            raise ValueError("usage: repair-list")
-        repair.report_damage(w, UF_PLAYER_INV_SLOTS,
+        repair.report_damage(w, rest, UF_UNIT_NPC_FLAGS, UF_UNIT_FACTION, UF_PLAYER_INV_SLOTS,
                              (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY), UF_PLAYER_COINAGE)
         return
     if verb == "inventory-state":
@@ -9466,6 +9464,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
         return True
     sale = vendor_sales.parse(args, pos, kv) if verb == "sell" else None
     gear = gear_up.parse(args, kv) if verb == "gear-up" else None
+    repairs = repair.parse_order(verb, args, pos, kv) if verb in ("repair", "repair-all", "repair-item") else None
     preview = bool((sale and sale.preview) or (gear and gear.preview))
     ps.cur_near = _xyz(kv["near"]) if "near" in kv else None
     # HEADLESS_CAREFUL_WITHIN=R (opt-in): the default within= for every step (0 = the old "prefer 25 yd of near=, else any" pick,
@@ -10083,12 +10082,8 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
             if ps.fight_nearby(verb, args, stuck_s, quest):
                 fights += 1
         ps.ok(verb, args, "foes=%d moved=%d fights=%d" % (len(foes), moved, fights))
-    elif verb in ("repair", "repair-all", "repair-item"):
-        entry, target = repair.parse_target(verb, pos)
-        if entry <= 0:
-            raise ValueError("repair NPC entry must be positive")
-        vendor = ps.goto_object(verb, args, entry, ("unit",), float(kv.get("range", 3.5)), timeout, stuck_s,
-                                pred=lambda obj: bool(obj.u32(UF_UNIT_NPC_FLAGS) & repair.REPAIR_FLAG))
+    elif repairs:
+        vendor, target = repair.approach(w, verb, args, repairs, UF_UNIT_NPC_FLAGS, timeout, stuck_s)
         outcome = repair.execute(w, BitWriter, vendor, target, UF_PLAYER_INV_SLOTS,
                                  (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY), UF_PLAYER_COINAGE)
         ps.ok(verb, args, "npc=%d status=%s" % (vendor.guid, outcome["status"]))

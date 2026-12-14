@@ -1,6 +1,8 @@
 """Repair equipped and carried items with the ordinary 18414 NPC request."""
 
-from wowcli.gameplay import equipment, inventory
+import math
+
+from wowcli.gameplay import equipment, inventory, npc_approach, repair_prices
 from wowcli.session import emit_data
 
 
@@ -47,10 +49,49 @@ def read_items(world, inventory_field, durability_fields):
     return rows
 
 
-def report_damage(world, inventory_field, durability_fields, coinage_field):
+def _repairer(obj, npc_flags):
+    return obj.alive() and bool(obj.u32(npc_flags) & REPAIR_FLAG)
+
+
+def report_damage(world, args, npc_flags, faction_field, inventory_field, durability_fields, coinage_field):
+    vendor = None
+    if args:
+        pos, guid = npc_approach.split_guid(args)
+        if len(pos) != 1 or not 0 < int(pos[0]) < 1 << 32:
+            raise ValueError("usage: repair-list [NPC_ENTRY [guid=GUID]]")
+        vendor = world.play.nearest(int(pos[0]), ("unit",), lambda obj: (
+            (guid is None or obj.guid == guid) and _repairer(obj, npc_flags)))
+        if vendor is None:
+            raise ValueError("repair merchant not visible. Check npc-services service=repair")
     items = read_items(world, inventory_field, durability_fields)
     damaged = [row for row in items if row["durability"] < row["max_durability"]]
-    emit_data(world, "repair_list", {"items": damaged, "money_copper": world.play.me().u64(coinage_field)})
+    money = world.play.me().u64(coinage_field)
+    emit_data(world, "repair_list", repair_prices.quote(world, damaged, money, vendor, faction_field))
+
+
+def parse_order(verb, args, pos, options):
+    allowed = {"guid", "wait", "range", "timeout", "stuck", "near", "within", "deaths",
+               "quest", "onlyif", "careful", "crowd"}
+    if len(args) != len(pos) + len(options) or options.keys() - allowed:
+        raise ValueError("unknown or duplicate repair option. Use repair-list to preview costs")
+    entry, target = parse_target(verb, pos)
+    if not 0 < entry < 1 << 32:
+        raise ValueError("repair NPC entry must be positive")
+    guid = npc_approach.exact_guid(args, options)
+    radius, wait = float(options.get("range", 3.5)), float(options.get("wait", 8))
+    if not math.isfinite(radius) or radius <= 0 or not math.isfinite(wait) or wait < 0:
+        raise ValueError("repair range must be positive and wait non-negative")
+    return entry, target, guid, radius, wait
+
+
+def approach(world, verb, args, order, npc_flags, timeout, stuck):
+    entry, target, guid, radius, wait = order
+    vendor = world.play.goto_object(verb, args, entry, ("unit",), radius, timeout, stuck,
+                                    wait_s=wait, pred=lambda obj: _repairer(obj, npc_flags), target_guid=guid)
+    if (vendor is None or world.play.objs.get(vendor.guid) is not vendor or vendor.entry != entry
+            or (guid is not None and vendor.guid != guid) or not _repairer(vendor, npc_flags)):
+        raise ValueError("selected repair merchant is no longer available")
+    return vendor, target
 
 
 def parse_target(command, args):

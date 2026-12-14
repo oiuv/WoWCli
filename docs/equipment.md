@@ -297,14 +297,35 @@ items in place. With two spaces the switch and return both succeeded.
 
 ## Repairs
 
-Use `npc-services [RADIUS]` to find NPCs with the repair flag.
+Use `npc-services 40 service=repair` to find a merchant. For example,
+in Goldshire you can check the cost of repairing your gear with Kurran
+Steele before deciding whether to pay.
+
+```text
+repair-list
+repair-list 74
+repair-item 74 chest
+repair-list 74
+```
+
+Use `guid=GUID` with an NPC entry to select the exact merchant from
+`npc-services`. The selector applies to both estimates and payments.
 
 | Command | Effect |
 | --- | --- |
-| `repair-list` | Show damaged equipped and carried items with their current and maximum durability. |
+| `repair-list` | Show damaged equipped and carried items with current and maximum durability and estimated base prices. |
+| `repair-list NPC_ENTRY [guid=GUID]` | Estimate the price at a visible merchant, including the character's reputation discount. |
 | `repair-item NPC_ENTRY EQUIPMENT_SLOT` | Repair the item in a named or numbered equipment slot, for example `chest`. |
 | `repair-item NPC_ENTRY BAG SLOT` | Repair a carried item. Use the bag and slot in the damage list. |
 | `repair-all NPC_ENTRY` | Ask the merchant to repair equipped and carried items. `repair NPC_ENTRY` does the same. |
+
+Listing costs never moves the character or sends a payment. Check
+`estimated_copper` on each item and on the whole list. The estimate uses
+`DurabilityCosts.dbc`, `DurabilityQuality.dbc` and the standard repair
+rate. It rounds each price down before and after the discount, with a
+minimum of one copper per damaged item. If an item price is unknown,
+the total and `estimated_affordable` are null. A realm with custom rates
+may charge a different amount.
 
 Repairs pay from the character's wallet. A `repair_result` includes the
 durability changes, any remaining damage, and the observed copper spent.
@@ -332,6 +353,14 @@ with automatic placement and an explicit backpack destination, restoring the
 original equipment, items, and bag positions before logging out.
 
 ## Live repair check
+
+On an isolated 18414 realm, a warrior with Friendly Stormwind reputation
+checked four damaged items. Base prices totaled 11 copper. With the
+merchant's 5% discount and per-item rounding the estimate was 8 copper.
+A mismatched merchant GUID left the wallet and durability unchanged.
+Kurran Steele charged 3 copper for the vest and 5 for the remaining
+three items. A repeat cost zero. Relogging confirmed full durability
+and 202 copper left from the original 210.
 
 At Kurran Steele in Goldshire, Aldric tried to repair a broken sword
 with 11 copper. The realm left both the sword and wallet unchanged.

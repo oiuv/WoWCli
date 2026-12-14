@@ -452,7 +452,7 @@ verb in `wowcli/cli.py`.
 | Equip an item | `equip-from BAG SLOT [to=SLOT]`, `equip-from ITEM_GUID_OR_SLOT_NAME to=SLOT`, `unequip SLOT [bag=BAG]`. [Choose a specific item](docs/equipment.md#equip-a-specific-copy) |
 | Gear upgrades | `gear-up preview=1`, `gear-up [bind=1] [junk-below=N]`. [Choose gear and fill bag slots](docs/equipment.md#choose-gear-from-the-bags) |
 | Gear sets | `gear-sets [NAME_OR_INDEX]`, `gear-set-save NAME [ignore=SLOTS] [replace=1]`, `gear-set-use NAME_OR_INDEX [preview=1]`, `gear-set-delete NAME_OR_INDEX [confirm=1]`. [Equipment manager](docs/equipment.md#gear-sets) |
-| Repairs | `repair-list`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Repairs](docs/equipment.md#repairs) |
+| Repairs | `repair-list [NPC_ENTRY [guid=GUID]]`, `repair-item NPC_ENTRY SLOT`, `repair-item NPC_ENTRY BAG SLOT`, `repair-all NPC_ENTRY`. [Estimate costs and repair](docs/equipment.md#repairs) |
 | GM verbs (over SOAP) | `npcguid`, `goguid`, `nearcorpse`, `kill`, `board`, `equip`, `learn`, `masterprobe`, `castself`, `cansee`, `tele-near MAP ENTRY [off=]` |
 
 The real-player verbs, which need no GM help, are described in "Playing without GM help" below.
