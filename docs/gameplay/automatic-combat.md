@@ -53,6 +53,32 @@ same `killer_guid`. The approaching player stopped over 100 yards away
 while another Invoker remained alive. Retrying the dead GUID returned
 `already_dead` with zero kills and no killer.
 
+## Rest between fights
+
+Run `rest full=.8 max=12` to wait up to 12 seconds for 80% health.
+The fraction must be greater than zero and at most 1. The default is
+95% with a 90-second wait under the default settings. Use `max=0`
+for an immediate check. The command stays in place even when dead.
+
+Read `rest_result.status` before the next pull.
+
+| Status | What happened |
+| --- | --- |
+| `ready` | Health met the target at the first check. |
+| `recovered` | Health reached the target while waiting. |
+| `timed_out` | The time limit expired below the target. |
+| `in_combat` or `recent_hit` | Combat, an attacker or a recent melee hit interrupted the rest. |
+| `dead` or `unavailable` | The character is dead or the client lacks health data. |
+
+Compare `initial_health` with `health`, `max_health` and `resume_health`.
+The target rounds up to a whole point and follows changes to maximum
+health. `elapsed_seconds` measures the client wait. With the optional
+`HEADLESS_EAT=1` setting, `food_requested` identifies a food item the
+client tried to use below 70% health. Check actual health for the result.
+
+The separate `rest=` option on `kill` and `collect` limits each automatic
+pause [during a fight](#bound-an-automatic-fight).
+
 ## Bound an automatic fight
 
 Use `kill ENTRY count=1 timeout=SECONDS` to give the whole operation a time

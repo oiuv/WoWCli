@@ -8726,31 +8726,10 @@ class PlayState:
         return sum(q["counts"]) if q else 0
 
     def _careful_rest(self, verb, full=0.95, max_s=None):
-        """careful pull: out of combat, rest until `full` health (or max_s, default 2x HEADLESS_REST_S)."""
-        w = self.w
-        me_ = self.me()
-        if me_ is None or me_.max_health <= 0 or me_.health >= me_.max_health * full or self.attackers() or self.is_dead():
-            return
-        log("%s: careful - resting to full (hp=%d/%d)" % (verb, me_.health, me_.max_health))
-        t_rest, lim = time.time(), (max_s if max_s is not None else max(30.0, self.rest_s * 2))
-        if os.environ.get("HEADLESS_EAT", "0") == "1" and me_.health < me_.max_health * 0.7:
-            # a player eats instead of waiting out the slow out-of-combat regeneration (opt-in; food entries seen in the bags)
-            for food in (117, 77272, 4540, 4541, 4542, 4544, 4601):
-                fnd = self.find_item(food)
-                if fnd:
-                    try:
-                        w.use_item(fnd[0], fnd[1], fnd[2])
-                        log("%s: careful - eating item %d" % (verb, food))
-                        w.pump(2.0)
-                        lim = max(lim, 30.0)
-                    except OSError:
-                        pass
-                    break
-        while time.time() - t_rest < lim and not self.attackers() and not self.hit_recently() and not self.is_dead():
-            m2 = self.me()
-            if m2 is None or m2.health >= m2.max_health * full:
-                break
-            w.pump(1.0)
+        result = combat_rest.wait_for_health(self, full, max_s)
+        if result["elapsed_seconds"] > 0:
+            log("%s: careful rest %s (hp=%s/%s)" % (
+                verb, result["status"], result["health"], result["max_health"]))
 
     def _careful_pick(self, verb, entry, black=(), radius=12.0):
         """careful pull: rest to full, then the live, attackable, untapped unit of `entry` with the fewest other
@@ -9511,6 +9490,11 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
                 return True
         except ValueError:
             pass
+    if verb == "rest":
+        result = combat_rest.manual_rest(ps, args, kv)
+        session.emit_data(w, "rest_result", result)
+        ps.ok(verb, args, "hp=%s/%s status=%s" % (result["health"], result["max_health"], result["status"]))
+        return True
     # Automatic combat handles initial death recovery inside its own deadline.
     automatic_combat = verb in ("kill", "collect")
     if automatic_combat:
@@ -10099,11 +10083,6 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
             if ps.fight_nearby(verb, args, stuck_s, quest):
                 fights += 1
         ps.ok(verb, args, "foes=%d moved=%d fights=%d" % (len(foes), moved, fights))
-    elif verb == "rest":
-        # rest [full=F] [max=S]: wait out of combat until F (default 0.95) of max health.
-        ps._careful_rest(verb, full=float(kv.get("full", 0.95)), max_s=float(kv["max"]) if "max" in kv else None)
-        me_ = ps.me()
-        ps.ok(verb, args, "hp=%s" % ("%d/%d" % (me_.health, me_.max_health) if me_ is not None else "?"))
     elif verb in ("repair", "repair-all", "repair-item"):
         entry, target = repair.parse_target(verb, pos)
         if entry <= 0:
