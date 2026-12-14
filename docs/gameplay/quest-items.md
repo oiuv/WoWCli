@@ -58,6 +58,12 @@ the item. If the client goes on to use it after such an update,
 `quest_on_arrival` preserves that intermediate snapshot. A result with
 `sent=false` can include progress that arrived while approaching.
 
+If `item_use.budget_expired` is true, the approach deadline ended the
+wait after dispatch. Read `item_use.status` and `quest_after` before
+repeating the command. During a local test with a 0.32-second deadline,
+the server confirmed spell 19938 and quest 25134 advanced from 2/4 to
+3/4. The next use walked to a peon 50 yards away and finished at 4/4.
+
 ### Approach a target with a quest item
 
 For *Lazy Peons* (25134), use the quest ID directly. Find a sleeping peon,

@@ -110,6 +110,10 @@ checks it on arrival. If it no longer matches, `target_changed` and
 `sent=false` tell you that the item was not used. Scan again before
 retrying. A sent request includes its filter in `aura_filter`.
 
+After walking, WoWCli checks the bag, slot and item GUID again. If the
+stack moved or disappeared, `inventory_changed` and `sent=false` let you
+rescan your bags before trying again.
+
 In the Valley of Trials two successive uses hit distinct sleeping peons,
 advancing quest 25134 from 2/4 to 4/4. A separate check with the inverse
 filter picked an awake peon and the realm returned `BAD_TARGETS`.
@@ -117,10 +121,16 @@ The character then turned the quest in to NPC 11378.
 
 The entry form emits `item_use_result`. Check its `status` even if the
 command finishes normally. `wait` sets the response window in seconds
-(default 1.5). Increase it for long casts. A timeout leaves the outcome
-unconfirmed. A matched refusal or a confirmed cooldown stops the step
+(default 1.5). Increase it for long casts. A matched refusal or a confirmed
+cooldown stops the step
 unless you supply `fail=ok`. That option keeps the result visible to the
 script. A failure on another cast sequence does not stop this command.
+
+If the overall approach deadline expires after the request, the result
+includes `sent=true` and `budget_expired=true`. Check `status` first. An
+`executed` receipt still confirms the cast even if the bag update is
+pending. With `timed_out`, check the quest log or your bags before
+retrying to avoid spending the same item twice.
 
 On the local realm, item 22218 produced inventory error 39 and no
 consumption. A Snowball cast first returned `UNIT_NOT_INFRONT`. After

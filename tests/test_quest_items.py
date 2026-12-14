@@ -157,6 +157,24 @@ class QuestItemTests(unittest.TestCase):
                           for k in ("quest_before", "quest_on_arrival", "quest_after")], [0, 1, 2])
         self.player.use_item_target.assert_called_once()
 
+    def test_guided_use_preserves_cast_and_quest_credit_when_the_bag_wait_expires(self):
+        self.guided_world()
+
+        def wait(check, timeout):
+            self.world.casts.match_success(PLAYER, {"spell_id": 19938, "cast_sequence": 2,
+                                                    "caster_guid": str(PLAYER), "cast_source_guid": str(ITEM_GUID)})
+            self.log[QUEST]["counts"][0] = 1
+
+        self.player._wait.side_effect = wait
+        self.world.pump.side_effect = ActionDeadlineExceeded()
+        _, result = self.command(f"quest-use {QUEST} on=npc:10556 wait=4 timeout=0.32")
+        self.assertEqual(result["status"], "executed")
+        self.assertTrue(result["sent"])
+        self.assertTrue(result["item_use"]["budget_expired"])
+        self.assertTrue(result["quest_progress_changed"])
+        self.player._wait.assert_called_once()
+        self.player.use_item_target.assert_called_once()
+
     def test_expired_followup_keeps_the_confirmed_cast_without_inventing_credit(self):
         self.guided_world()
 

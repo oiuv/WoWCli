@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from wowcli.cli import ByteReader, run_verb
 from wowcli.gameplay.casting import CastConfirmation
 from wowcli.gameplay.combat_state import CombatState
+from wowcli.session import ActionDeadlineExceeded
 
 
 ITEM_GUID = 4611686018444644096
@@ -83,6 +84,53 @@ class ItemUseTests(unittest.TestCase):
             result = json.loads(world.emit.call_args.kwargs["data"])
             self.assertEqual((result["status"], result["spell_id"]), ("executed", 19938))
             self.assertEqual(world.play.used_targets, {})
+
+    def test_entry_rechecks_the_stack_after_approaching_an_object_or_location(self):
+        for target in ("on=npc:10556", "at=go:123", "at=4,5,6"):
+            for changed in (None, (255, 28, ITEM_GUID + 1), (255, 29, ITEM_GUID)):
+                with self.subTest(target=target, changed=changed):
+                    w = self.entry_world()
+                    w.play.find_item.side_effect = [(255, 28, ITEM_GUID), changed]
+                    run_verb(w, None, "use-item 117 " + target + " fail=ok", strict=True)
+                    result = json.loads(w.emit.call_args.kwargs["data"])
+                    self.assertEqual((result["status"], result["sent"], result["item_guid"]),
+                                     ("inventory_changed", False, str(ITEM_GUID)))
+                    w.use_item.assert_not_called()
+                    w.play.use_item_target.assert_not_called()
+                    w.play.stuck.assert_not_called()
+
+    def test_entry_keeps_only_observed_evidence_at_the_deadline(self):
+        for status in ("executed", "rejected", "consumed", "timed_out"):
+            with self.subTest(status=status):
+                w = self.entry_world()
+
+                def wait(check, _timeout):
+                    if status == "executed":
+                        w.casts.match_success(71, {"spell_id": 19938, "cast_sequence": 2, "caster_guid": "71",
+                                                   "cast_source_guid": str(ITEM_GUID)})
+                    elif status == "rejected":
+                        w.inventory_failure = (39, (ITEM_GUID, 0))
+                    elif status == "consumed":
+                        w.play.item_count.return_value = 2
+                    raise ActionDeadlineExceeded()
+
+                w.play._wait = wait
+                run_verb(w, None, "use-item 117 on=npc:10556 fail=ok", strict=True)
+                result = json.loads(w.emit.call_args.kwargs["data"])
+                self.assertEqual((result["status"], result["sent"], result["budget_expired"]), (status, True, True))
+                self.assertEqual(result.get("inventory_error"), 39 if status == "rejected" else None)
+                self.assertEqual(result.get("spell_id"), 19938 if status == "executed" else None)
+                self.assertEqual(result["consumed"], int(status == "consumed"))
+                w.play.use_item_target.assert_called_once()
+                w.pump.assert_not_called()
+
+    def test_entry_expiry_before_dispatch_never_sends(self):
+        w = self.entry_world()
+        w.check_action_budget.side_effect = [None, ActionDeadlineExceeded()]
+        with self.assertRaisesRegex(RuntimeError, "command stopped"):
+            run_verb(w, None, "use-item 117 on=npc:10556", strict=True)
+        w.play.use_item_target.assert_not_called()
+        w.use_item.assert_not_called()
 
     def test_bag_and_slot_remain_a_direct_request(self):
         world = self.entry_world()

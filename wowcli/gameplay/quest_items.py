@@ -196,6 +196,7 @@ def _guided(world, quest, args, options, raw):
         else:
             if result["approach_progress_changed"]:
                 result["quest_on_arrival"] = arrival
+            world.check_action_budget()
             return _use(world, result, definition, target, dest, wait, arrival)
         _report(world, result, arrival)
 
@@ -217,11 +218,12 @@ def _use(world, result, definition, target, dest, timeout, before=None):
     deadline = time.monotonic() + timeout
     cast = item_use.confirm(world, item["bag"], item["slot"], int(item["guid"]), item["entry"],
                             timeout=timeout, target_guid=target, dest=dest)
-    result.update(status=cast["status"], target_guid=str(target) if target is not None else None,
+    result.update(status=cast["status"], sent=cast["sent"], target_guid=str(target) if target is not None else None,
                   destination=dest, item_use=cast)
     # A periodic effect can credit the quest a tick after the item cast.
     remaining = min(CREDIT_GRACE, deadline - time.monotonic())
-    if cast["status"] == "executed" and remaining > 0 and snapshot(world, quest, definition) == before:
+    if (cast["status"] == "executed" and not cast.get("budget_expired") and remaining > 0
+            and snapshot(world, quest, definition) == before):
         try:
             world.play._wait(lambda: snapshot(world, quest, definition) != before, remaining,
                              step=min(0.1, remaining))

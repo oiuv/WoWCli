@@ -5,7 +5,7 @@ import math
 from wowcli.gameplay import auras, inventory, npc_approach, targeting
 from wowcli.gameplay.casting import ground_destination
 from wowcli.gameplay.flight_route import MAP_COORD_LIMIT
-from wowcli.session import emit_data
+from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
 USAGE = "usage: use-item-confirm BAG SLOT [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]"
@@ -73,6 +73,7 @@ def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_gu
     initial_count = world.play.item_count(entry)
     active = world.play.combat.blocking_cooldown(world.char_guid, item_id=entry)
     sequence = None
+    expired = False
     if active:
         result = {"status": "cooldown", "cooldown": active}
     else:
@@ -82,12 +83,20 @@ def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_gu
                 world.use_item(bag, slot, guid, sequence=sequence)
             else:
                 world.play.use_item_target(bag, slot, guid, target_guid=target_guid, dest=dest, sequence=sequence)
-            world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid), timeout)
+            try:
+                world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid), timeout)
+            except ActionDeadlineExceeded:
+                # pump() checks the deadline after it has decoded the last batch.
+                expired = True
             result = world.casts.result or _inventory_rejection(world, guid)
             if result and result["status"] == "executed":
                 world.play.combat.observe_item_cast(world.char_guid, entry, result["spell_id"], world.client_catalog)
-                # The bag update can follow the cast confirmation.
-                world.pump(0.5)
+                # A late bag update is useful but must not erase the cast receipt.
+                if not expired:
+                    try:
+                        world.pump(0.5)
+                    except ActionDeadlineExceeded:
+                        expired = True
 
     remaining = world.play.item_count(entry)
     consumed = max(0, initial_count - remaining)
@@ -102,7 +111,10 @@ def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_gu
     if dest is not None:
         result = dict(result, requested_destination=dest)
     summary = inventory.describe_item(world, guid, entry, initial_count)
+    if expired:
+        result = dict(result, budget_expired=True)
     return dict(result, item_id=entry, item_guid=str(guid), name=summary["name"], bag=bag, slot=slot,
+                sent=sequence is not None,
                 equipped=equipped, cast_sequence=sequence, consumed=consumed, remaining_in_bags=remaining)
 
 
@@ -206,7 +218,8 @@ def use_carried(world, args, positional, options, timeout, stuck, quest):
     if not found:
         play.stuck("use-item", args, f"item-not-in-bags item={entry}", quest)
     bag, slot, guid = found
-    if approaches_object(options):
+    guided = approaches_object(options)
+    if guided:
         target, dest = approach(world, args, options, timeout, stuck, quest, entry, aura_filter, requested)
         if target is None and dest is None:
             play.ok("use-item", args, "target-unavailable" if aura_filter else "target-gone")
@@ -217,6 +230,15 @@ def use_carried(world, args, positional, options, timeout, stuck, quest):
         if dest:
             play.walk_to(lambda: dest, float(options.get("range", 5.0)), "use-item", args,
                          timeout=timeout, stuck_s=stuck, quest=quest)
+    if (guided or dest is not None) and play.find_item(entry) != found:
+        emit_data(world, "item_use_result", {"status": "inventory_changed", "sent": False, "item_id": entry,
+                                             "item_guid": str(guid), "bag": bag, "slot": slot})
+        if options.get("fail") != "ok":
+            play.stuck("use-item", args, f"inventory-changed item={entry}", quest)
+        play.ok("use-item", args, "inventory-changed")
+        return
+    if guided:
+        world.check_action_budget()
     result = confirm(world, bag, slot, guid, entry, timeout=wait, target_guid=target, dest=dest)
     if requested:
         result["approach_guid"] = str(requested)
