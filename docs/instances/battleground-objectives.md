@@ -299,7 +299,9 @@ or another named gate to hurl a boulder. Defenders can use
 `pvp-siege fire DEMOLISHER_GUID` from a cannon to fire a rocket at the
 demolisher's observed position. The `pvp_siege_result` reports the cast
 and the observed health change. Destruction is confirmed by the
-corresponding personal scoreboard counter. Use `vehicle-exit` to leave
+corresponding personal scoreboard counter. Check [building events](../combat-state.md#combat-log)
+with `combat-log type=building` for the actual hit credited to your
+character. Use `vehicle-exit` to leave
 the seat.
 
 On an isolated 5.4.8 realm, Alliance and Horde attackers each boarded

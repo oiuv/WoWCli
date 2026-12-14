@@ -9,6 +9,39 @@ from wowcli.gameplay import combat_log
 
 
 class CombatLogTests(unittest.TestCase):
+    def test_building_receipts_keep_vehicle_player_and_gate_distinct(self):
+        player, source, target = 0x0700000000000004, 0xF13000706D0049F4, 0xF11002E6C100084A
+        world = SimpleNamespace(char_guid=player, emit=Mock(),
+                                play=SimpleNamespace(objs={source: SimpleNamespace(entry=28781)}),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+        wire = bytes.fromhex("32 77 eb c0 bb 00 00 f0 09 f0 4b 11 48 31 a0 0f 00 00 03 05 f5 06 c0 6c e7 71")
+        log = combat_log.CombatLog()
+        row = log.receive(world, 0x14BF, ByteReader(wire))
+        self.assertEqual((row["source_guid"], row["player_guid"], row["target_guid"]),
+                         (str(source), str(player), str(target)))
+        self.assertEqual((row["source_entry"], row["target_entry"], row["spell_id"]), (28781, None, 48064))
+        self.assertEqual((row["method"], row["amount"], row["health_delta"]), ("damage", 4000, -4000))
+        self.assertNotIn("effective_amount", row)
+        self.assertEqual(world.emit.call_args.args, ("combat_event",))
+        for args in ([], [str(player)], [str(source)], [str(target)], ["all"], [str(player + 1)]):
+            log.execute(world, args, {"type": "building"})
+            rows = json.loads(world.emit.call_args.kwargs["data"])["events"]
+            self.assertEqual(rows, [] if args == [str(player + 1)] else [row])
+        for invalid in (wire[:-1], wire + b"!", bytes(11)):
+            with self.assertRaises((ValueError, IndexError, struct.error)):
+                log.receive(world, 0x14BF, ByteReader(invalid))
+        self.assertEqual(len(log.events), 1)
+
+    def test_negative_wire_damage_is_a_building_repair_without_unit_healing(self):
+        wire = (bytes.fromhex("ff ff ff 02") + struct.pack("<I", 50003)
+                + bytes.fromhex("27 26 19 23 13 22 09 07 10 12 16 03 06") + struct.pack("<i", -2700)
+                + bytes.fromhex("17 20 00 29 24 15 05 14 04 25"))
+        source, target, row = combat_log.decode_building(ByteReader(wire))
+        self.assertEqual((source, target, row["player_guid"]),
+                         (0x0807060504030201, 0x1817161514131211, str(0x2827262524232221)))
+        self.assertEqual((row["type"], row["method"], row["amount"], row["health_delta"]),
+                         ("building", "repair", 2700, 2700))
+
     def test_instant_kill_reports_a_spell_without_inferring_damage_or_credit(self):
         caster, target = 0x0807060504030201, 0x1817161514131211
         world = SimpleNamespace(char_guid=caster, play=SimpleNamespace(objs={}), emit=Mock(),

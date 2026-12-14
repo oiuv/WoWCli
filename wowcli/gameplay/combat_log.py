@@ -15,7 +15,8 @@ ATTACK_STOP = 0x12AF
 DAMAGE_SHIELD = 0x05F3
 IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
 INSTANT_KILL = 0x09F8
-TYPES = {"damage", "heal", "kill", "summon", "miss", "instakill"}
+BUILDING = 0x14BF
+TYPES = {"damage", "heal", "kill", "summon", "miss", "instakill", "building"}
 
 
 def receive_attack_stop(world, reader):
@@ -44,6 +45,58 @@ def receive_attack_stop(world, reader):
     elif source == world.play.controlled_guid():
         world.pet_attack_stop = (source, victim.value(), dead)
     return source, victim.value(), dead
+
+
+def decode_building(reader):
+    # GameObject::ModifyHealth sends this only to the responsible player.
+    source, target, player = PacketGuid(), PacketGuid(), PacketGuid()
+    source.masks(reader, (2,))
+    target.masks(reader, (2,))
+    player.masks(reader, (7,))
+    target.masks(reader, (4,))
+    player.masks(reader, (3, 5))
+    target.masks(reader, (0,))
+    player.masks(reader, (2, 6))
+    source.masks(reader, (4,))
+    target.masks(reader, (5,))
+    player.masks(reader, (0, 1))
+    target.masks(reader, (1,))
+    source.masks(reader, (0, 3, 6))
+    target.masks(reader, (7,))
+    source.masks(reader, (7, 5))
+    target.masks(reader, (6,))
+    player.masks(reader, (4,))
+    source.masks(reader, (1,))
+    target.masks(reader, (3,))
+
+    source.seqs(reader, (2,))
+    spell = reader.read_u32()
+    player.seqs(reader, (5, 6))
+    target.seqs(reader, (7,))
+    player.seqs(reader, (1,))
+    target.seqs(reader, (1,))
+    player.seqs(reader, (2,))
+    source.seqs(reader, (7, 5))
+    target.seqs(reader, (0, 2, 6))
+    source.seqs(reader, (1, 6))
+    damage = reader.read_i32()
+    target.seqs(reader, (5,))
+    player.seqs(reader, (0,))
+    source.seqs(reader, (0,))
+    player.seqs(reader, (7, 4))
+    target.seqs(reader, (3,))
+    source.seqs(reader, (3,))
+    target.seqs(reader, (4,))
+    source.seqs(reader, (4,))
+    player.seqs(reader, (3,))
+    if not (source.value() and target.value() and player.value()):
+        raise ValueError("missing building event GUID")
+    # The signed amount precedes clamping to the building's actual health.
+    return source.value(), target.value(), {
+        "type": "building", "spell_id": spell, "player_guid": str(player.value()),
+        "amount": abs(damage), "health_delta": -damage,
+        "method": "damage" if damage > 0 else "repair" if damage < 0 else "unchanged",
+    }
 
 
 def decode_damage_shield(reader):
@@ -297,7 +350,8 @@ def decode_spell_summons(reader):
 
 
 DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill, INSTANT_KILL: decode_instakill,
-            IMMUNITY: decode_immunity, SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
+            BUILDING: decode_building, IMMUNITY: decode_immunity,
+            SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
 
 
 class CombatLog:
@@ -360,7 +414,8 @@ class CombatLog:
                 self.spell_names[spell] = item["name"] if item else None
             row["spell_name"] = self.spell_names[spell]
         self.events.append(row)
-        if world.char_guid and world.char_guid in (source, target):
+        if world.char_guid and (world.char_guid in (source, target)
+                                or row.get("player_guid") == str(world.char_guid)):
             emit_data(world, "combat_event", row)
         return row
 
@@ -376,16 +431,16 @@ class CombatLog:
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
-            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]")
+            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill|building]")
         limit = int(options.get("limit", 25))
         if not 1 <= limit <= 200:
             raise ValueError("combat-log limit must be between 1 and 200")
         kind = options.get("type")
         if kind and kind not in TYPES:
-            raise ValueError("combat-log type must be damage, heal, kill, summon, miss, or instakill")
+            raise ValueError("combat-log type must be damage, heal, kill, summon, miss, instakill, or building")
         scoped = not args or args[0].lower() != "all"
         guid = str(int(args[0], 0)) if scoped and args else str(world.char_guid) if scoped else None
         matches = [row for row in self.events
-                   if (guid is None or guid in (row["source_guid"], row["target_guid"]))
+                   if (guid is None or guid in (row["source_guid"], row["target_guid"], row.get("player_guid")))
                    and (not kind or kind == row["type"])]
         emit_data(world, "combat_log", {"guid": guid, "type": kind, "events": matches[-limit:]})

@@ -142,7 +142,7 @@ remained. The dummy cleared its table after combat.
 
 ## Combat log
 
-Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]` during play.
+Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill|building]` during play.
 Omitting the GUID selects events involving the current character.
 Use a [unit reference](gameplay/casting.md#use-a-unit-reference) such as `@focus` to filter by a visible unit. The
 `all` selector reads any events the realm sent to this client's view.
@@ -159,6 +159,22 @@ The amount includes overkill. Effective damage subtracts that excess.
 Healing entries report the attempted amount after absorb and the amount
 of overheal. Effective healing subtracts the overheal. The kill event
 records the player to whom the realm credited the kill.
+
+Use `combat-log type=building` for damage and repairs to destructible
+objects such as [battleground gates](instances/battleground-objectives.md#strand-of-the-ancients).
+`player_guid` identifies the player who received the report. The actual
+source can be a vehicle. Filter by the player, source or target GUID.
+`method` identifies damage or repair, `amount` is the magnitude and
+`health_delta` is negative for damage. The server reports the amount
+before applying the building's health limits. Use gate state and the
+scoreboard to check destruction and credit separately. A zero spell ID
+means that the building report did not identify a spell.
+
+On Strand of the Ancients the driver's cast (52338) triggered a separate
+1,000-point hit (52339) on the Green Gate. Only the driver received
+that building record. Filtering by driver, vehicle or gate returned the
+same event. [The four-player check](playtests/pvp.md#strand-of-the-ancients-round-changes-and-gates)
+also covered an on-foot attacker and repairs.
 
 Filter with `combat-log type=instakill` to see instant-kill effects, including
 a caster sacrificing a summon. `SMSG_SPELLINSTAKILLLOG` identifies the caster,

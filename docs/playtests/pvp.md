@@ -264,6 +264,20 @@ fixture used GM positioning and lowered the west gate's health to 18,000.
 
 ## Strand of the Ancients round changes and gates
 
+Four ordinary characters tested [building events](../combat-state.md#combat-log)
+in a small match with the usual gate health. The driver reached the Green
+Gate from the dock, triggered 1,000 damage and saw the bar fall from 100%
+to 90.6%. The gate icon still said `intact`. The other attacker walked from
+the opposite dock to the Blue Gate. The blast (52408) reported 4,500 damage
+and the bar fell from 100% to 58.8%. Neither player received the other's
+report. Both defenders saw the damaged Blue Gate without either damage
+record.
+
+A defender then walked to the Blue Gate. A test GM temporarily granted
+Repair Building (57586) to check the protocol. One cast produced two
+positive health deltas, 48 and 49, on the same gate GUID. Both records
+carried spell ID 0. The GM removed the temporary spell after the check.
+
 On a separate isolated realm, two ordinary players entered Strand of the
 Ancients and received the 120-second preparation timer. The attackers
 breached the gates and used the Titan Relic. Both sides received the

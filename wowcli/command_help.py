@@ -41,7 +41,7 @@ COMMAND_HELP = {
                   "profession-inspect NAME_OR_GUID SKILL_ID [spell=RECIPE_ID]",
                   "profession-recipes SKILL_ID [spell=ID]", "craft SPELL_ID [count=N] [preview=1]", "combat-state [GUID]", "control-state [limit=N] [wait-mover=SECONDS]", "combo-points [limit=N]", "runes [limit=N]", "cooldowns [item=ID|spell=ID]",
                   "cooldown-modifiers [spell=ID|category=ID]", "spell-info SPELL_ID [NAME_OR_GUID]", "spell-focus SPELL_ID",
-                  "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill]",
+                  "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill|building]",
                   "rotation-preview [NAME_OR_GUID]",
                   "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [until=COND] [loot=1] [optional=1] [timeout=SECONDS]",
                   "threat [GUID] [wait=SECONDS] | threat all", "cast SPELL_ID [GUID]",
