@@ -554,7 +554,7 @@ its last position, so a later verb for the same entry walks back there.
 | `sell VENDOR junk` / `sell VENDOR items=a,b` / `sell VENDOR all` | [Sell whole stacks](docs/gameplay/merchants.md#selling-whole-stacks). Use `preview=1` to check the items and price first, and `except=a,b` to keep selected entries. Only `junk` checks active quest requirements. |
 | `destroy ITEM_ENTRY [count=N] [guid=ITEM_GUID] [preview=1]` | [Preview or permanently destroy carried items](docs/bags.md#destroy-carried-items). The count is a total across stacks. Omitting it destroys all matching copies. |
 | `spirit-healer [ENTRY]` | As a ghost (it releases first if needed), walk to the spirit healer (default 6491), talk to it and accept the resurrection (`CMSG_SPIRIT_HEALER_ACTIVATE`). |
-| `cast-on SPELL ENTRY [range=R] [min=M] [go=1]` | Walk into range (default 20 yd) of the nearest ENTRY, face it, target it and cast SPELL. After a line-of-sight or range failure it moves closer (never nearer than `min=`) and tries again, up to 4 times; then STUCK. |
+| `cast-on SPELL ENTRY [guid=GUID] [range=R] [min=M] [go=1]` | [Approach a spell target](docs/gameplay/casting.md#approach-a-spell-target), filter by aura and check the result. Range and line-of-sight retries keep the same target. |
 | [`spellclick ENTRY [guid=GUID] [vehicle=1]`](docs/vehicles.md#click-one-unit-or-board-a-vehicle) | Walk to a specific unit and click it. `vehicle=1` waits for an observed seat. |
 | `vehicle-cast SLOT\|SPELL [target=ENTRY] [at=x,y,z] [aim=PITCH] [speed=S]` | Cast an action-bar spell of the vehicle. For destination-only spells, `target=` uses the object's position and `at=` supplies the point directly. See [vehicle commands](docs/vehicles.md) for state and cast results. |
 | [`pet-bar [SLOT SPELL_ID\|clear]`](docs/hunter-pets.md#arrange-pet-spell-slots) | Inspect, replace or clear combat pet spell buttons. |
@@ -608,7 +608,7 @@ More options: `kill ... until=COND` (ends when the objective is already done), `
 `kill ... vehicle=1` (keep a vehicle seat; otherwise a seated character steps out first, or logs STUCK `in-vehicle`),
 `kill ... deaths=N`. `kill` counts a target that yields with quest credit (a faction swap or "not attackable") or vanishes right
 after the credit as a kill, fights the unit it last swung at (else the most damaged attacker) before a fresh one, and rests out of combat before the next pull when health is below 60 % (`HEADLESS_REST_S`, default 45 s).
-`cast-on ... fresh=1` (one cast per target), `use-item ... at=go:ENTRY|npc:ENTRY` (ground target at the nearest such object),
+`cast-on ... fresh=1` (skip targets with confirmed casts), `use-item ... at=go:ENTRY|npc:ENTRY` (ground target at the nearest such object),
 `use-item ... fail=ok` (a failed use is logged, not STUCK; `on=` never picks a dead unit or one whose use already failed),
 `spellclick ... optional=1` and `talk ... optional=1` (nothing to click / no gossip is OK), `talk ... go=1` (a gameobject
 with a gossip menu). `talk` accepts a quest window (quest list, details) as the NPC's answer. `equip` of an item that is

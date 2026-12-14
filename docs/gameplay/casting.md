@@ -55,9 +55,8 @@ a target change, use `focus @target` or its GUID.
   your character and its observed target. Read `attack_stop_result` for
   `stopped` or `unconfirmed`. The server can stay silent when you are
   already idle. A creature can keep attacking you after you stop swinging.
-- `cast-on SPELL_ID ENTRY [range=R] [min=M] [go=1]` approaches a matching
-  unit, faces it and casts. The default approach range is 20 yards.
-  Use `min=8` for an ability that needs a gap or `go=1` for a game object.
+- [`cast-on SPELL_ID ENTRY`](#approach-a-spell-target) approaches a matching
+  unit or game object, faces it and checks the cast result.
 - `cast-at SPELL_ID X,Y,Z` aims a ground spell at world coordinates.
 - `probe-attack ENTRY at=X,Y,Z [seconds=S]` approaches the matching unit
   closest to the given point and **starts a real melee attack**. It counts
@@ -66,6 +65,42 @@ a target change, use `focus @target` or its GUID.
   chat lines. Matching ignores case and treats underscores in a key as
   spaces. Use a distinctive scripted prompt in a trusted setting because
   a player message can also trigger the cast.
+
+## Approach a spell target
+
+Use `nearby` to identify a unit, then pass its entry and optional GUID.
+Replace `GUID` with the chosen row's full GUID.
+
+```text
+nearby 60 kind=unit entry=17131
+cast-on 1130 17131 guid=GUID range=15 timeout=20
+auras GUID spell=1130
+```
+
+- `range=` defaults to 20 yards. `min=8` prefers a target at least
+  eight yards away for a spell such as Charge. `go=1` selects a game
+  object. Use [cast-confirm](#confirm-a-cast) to cast without walking.
+- `aura=ID` selects a unit showing that aura. `without-aura=ID` requires
+  a complete list for that unit. The client checks again after walking.
+  `fresh=1` skips targets with a confirmed execution in this session
+  for this spell and entry.
+- `timeout=` covers the entire command, including travel and retries.
+  `wait=` limits the wait for each spell result to eight seconds by
+  default. A shorter overall timeout still applies.
+
+After selecting a target, the client keeps that GUID on range, facing
+and line-of-sight retries. The `cast_on_result` event lists each attempt,
+its distance and cast sequence. Check `cast.hits` and `cast.misses` for
+an `executed` spell. A `rejected` spell includes the realm's reason.
+`timed_out` after sending leaves the result unknown. Check the target's
+auras or quest credit before sending another request. A missing target
+can stop the command before any cast.
+
+On an isolated 18414 realm, an orc hunter marked a selected Talbuk
+Thorngrazer while a second one stood closer. Arcane Shot first returned
+`OUT_OF_RANGE` at 63.84 yards, then hit the same GUID at 31.93 yards.
+A paladin cast Herb Gathering on two selected Peacebloom nodes and
+looted four Peacebloom in total.
 
 ## Observe spell results
 

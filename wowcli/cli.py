@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
+from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -9414,6 +9414,10 @@ def run_play_verb(w, args_cli, verb, rest):
     """The real-player verbs. Returns False when the line is an old-style verb of the same name (group `accept`,
     bag/slot `use-item`, guid `spellclick`, GM `kill` without an entry) so run_verb handles it as before."""
     pos, kv = _kv_split(rest)
+    if verb == "cast-on":
+        request = cast_on.parse(rest, pos, kv)
+        with npc_approach.interaction_budget(w, verb, rest, pos[1:], kv):
+            return _run_play_verb(w, args_cli, verb, rest, pos, kv, cast_request=request)
     if verb in ("accept", "accept-go", "turnin", "turnin-go") and (verb != "accept" or len(pos) >= 2):
         if len(pos) != 2 or not 0 < int(pos[1]) < 1 << 32:
             raise ValueError(f"usage: {verb} ENTRY QUEST_ID [guid=GUID] [wait=S] [timeout=S]")
@@ -9433,7 +9437,7 @@ def run_play_verb(w, args_cli, verb, rest):
     return _run_play_verb(w, args_cli, verb, rest, pos, kv)
 
 
-def _run_play_verb(w, args_cli, verb, rest, pos, kv):
+def _run_play_verb(w, args_cli, verb, rest, pos, kv, *, cast_request=None):
     ps = w.play
     if verb == "accept" and len(pos) < 2:
         return False
@@ -9933,54 +9937,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv):
         w.move_guid = None
         ps.ok(verb, args, "pos=%s" % ps.pos_str())
     elif verb == "cast-on":
-        # cast-on SPELL ENTRY [range=R] [go=1] [wait=S] - walk into range of the nearest ENTRY, face it and cast SPELL
-        spell, entry = int(pos[0]), int(pos[1])
-        kinds = ("go",) if kv.get("go", "0") not in ("0", "") else ("unit",)
-        rng = float(kv.get("range", 20.0))
-        min_rng = float(kv.get("min", 0.0))            # e.g. Charge: min=8
-        # fresh=1: never the same target twice (one cast per NPC, e.g. entertaining partygoers)
-        used_co = ps.used_targets.setdefault((verb, spell, entry), set()) if kv.get("fresh", "0") == "1" else set()
-        res = None
-        for attempt in range(5):
-            # a target already between min= and range=: cast from here (a charge needs the gap, a mob closes it)
-            inwin = [x for x in ps.objects_of(entry, kinds) if (x.kind == "go" or x.alive()) and x.guid not in used_co
-                     and min_rng + 1.0 <= _d3(x.position(), w.pos) <= rng]
-            if inwin:
-                o = min(inwin, key=lambda x: _d3(x.position(), w.pos))
-            else:
-                o = ps.goto_object(verb, args, entry, kinds, rng, timeout, stuck_s, quest=quest,
-                                   pred=lambda x: (x.kind == "go" or x.alive()) and x.guid not in used_co)
-            ps.face(o.position())
-            w.set_selection(o.guid)
-            log("%s: try %d target=%d hp=%d dist=%.1f" % (verb, attempt + 1, o.guid, o.health, _d3(o.position(), w.pos)))
-            t0 = time.time()
-            w.cast(spell, o.guid)
-            res = ps._cast_result(spell, t0, float(kv.get("wait", 1.5)))
-            if res is None:
-                break
-            if res in (SPELL_FAILED_LINE_OF_SIGHT, SPELL_FAILED_OUT_OF_RANGE):
-                rng = max(min_rng + 1.0, rng / 2.0)       # closer (round the obstacle) and try again
-                log("%s: %s - moving to %.0f yd and casting again" % (verb, SPELL_FAILED_NAMES.get(res), rng))
-                continue
-            if res == SPELL_FAILED_UNIT_NOT_INFRONT:
-                w.orientation = (w.orientation + 1.0) % (2 * math.pi)
-                continue
-            if res == 132 and o.position():                     # TOO_CLOSE: step back out past min=
-                tp = o.position()
-                dx, dy = w.pos[0] - tp[0], w.pos[1] - tp[1]
-                dl = math.hypot(dx, dy) or 1.0
-                back = max(min_rng, 5.0) + 3.0
-                spot = (tp[0] + dx / dl * back, tp[1] + dy / dl * back, w.pos[2])
-                log("%s: TOO_CLOSE - stepping back to %.0f yd" % (verb, back))
-                ps.walk_to(lambda: spot, 1.0, verb, args, timeout=60, stuck_s=stuck_s, fail="return")
-                rng = back + 1.0
-                continue
-            break
-        if res is not None:
-            ps.stuck(verb, args, "cast-failed result=%d(%s)" % (res, SPELL_FAILED_NAMES.get(res, "?")), quest)
-        if kv.get("fresh", "0") == "1":
-            used_co.add(o.guid)
-        ps.ok(verb, args, "target=%d quest=%s" % (o.guid, ps.quest_state_str(quest)))
+        cast_on.execute(w, args, cast_request, timeout, stuck_s, quest)
     elif verb == "sell":
         fields = (UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
         rows = vendor_sales.plan(w, BitWriter, sale, fields)
