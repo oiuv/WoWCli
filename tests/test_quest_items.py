@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from wowcli.cli import _session_budget, run_verb
 from wowcli.gameplay.casting import CastConfirmation
 from wowcli.gameplay.combat_state import CombatState
+from wowcli.session import ActionDeadlineExceeded
 
 
 QUEST = 25134
@@ -115,16 +116,64 @@ class QuestItemTests(unittest.TestCase):
 
         def changed_aura(*args, **options):
             self.player.combat.auras.clear()
+            self.log[QUEST]["counts"][0] = 1
             return peon
 
         self.player.goto_object.side_effect = changed_aura
         event, result = self.command(f"quest-use {QUEST} on=npc:10556 aura=17743")
         self.assertEqual((event, result["status"], result["sent"]), ("quest_use_result", "target_changed", False))
-        self.player.quest_status.side_effect = ["incomplete", "complete"]
+        self.assertTrue(result["approach_progress_changed"])
+        self.assertTrue(result["quest_progress_changed"])
+        self.assertEqual(result["quest_after"]["objectives"][0]["progress"], 1)
+        self.player.quest_status.side_effect = ["incomplete", "incomplete", "complete"]
         _, result = self.command(f"quest-use {QUEST} on=npc:10556")
         self.assertEqual(result["status"], "quest_changed")
         self.player.use_item_target.assert_not_called()
         self.world.use_item.assert_not_called()
+
+    def test_delayed_credit_after_cast_is_distinct_from_progress_while_walking(self):
+        peon = self.guided_world()
+
+        def approach(*args, **kwargs):
+            self.log[QUEST]["counts"][0] = 1
+            return peon
+
+        def wait(check, timeout, step=None):
+            if step is None:
+                self.world.casts.match_success(PLAYER, {"spell_id": 19938, "cast_sequence": 2,
+                                                        "caster_guid": str(PLAYER), "cast_source_guid": str(ITEM_GUID)})
+            else:
+                self.assertFalse(check())
+                self.assertLessEqual(timeout, 1.5)
+                self.log[QUEST]["counts"][0] = 2
+            self.assertTrue(check())
+
+        self.player.goto_object.side_effect = approach
+        self.player._wait.side_effect = wait
+        _, result = self.command(f"quest-use {QUEST} on=npc:10556")
+        self.assertEqual(result["status"], "executed")
+        self.assertTrue(result["approach_progress_changed"])
+        self.assertEqual([result[k]["objectives"][0]["progress"]
+                          for k in ("quest_before", "quest_on_arrival", "quest_after")], [0, 1, 2])
+        self.player.use_item_target.assert_called_once()
+
+    def test_expired_followup_keeps_the_confirmed_cast_without_inventing_credit(self):
+        self.guided_world()
+
+        def wait(check, timeout, step=None):
+            if step is not None:
+                self.assertLessEqual(timeout, 0.8)
+                raise ActionDeadlineExceeded()
+            self.world.casts.match_success(PLAYER, {"spell_id": 19938, "cast_sequence": 2,
+                                                    "caster_guid": str(PLAYER), "cast_source_guid": str(ITEM_GUID)})
+
+        self.player._wait.side_effect = wait
+        _, result = self.command(f"quest-use {QUEST} on=npc:10556 wait=0.8")
+        self.assertEqual(self.player._wait.call_count, 2)
+        self.assertEqual(result["status"], "executed")
+        self.assertFalse(result["approach_progress_changed"])
+        self.assertFalse(result["quest_progress_changed"])
+        self.player.use_item_target.assert_called_once()
 
     def test_invalid_guided_quest_targets_do_not_move_or_cast(self):
         self.guided_world()

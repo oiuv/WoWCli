@@ -1,13 +1,15 @@
 """Use quest source items and discover quests offered by carried items."""
 
 import math
+import time
 
 from wowcli.gameplay import inventory, item_use, npc_approach, quest_acceptance, quest_progress
-from wowcli.session import emit_data
+from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
 COMMANDS = {"quest-item", "quest-use"}
 APPROACH_TIMEOUT = 300.0
+CREDIT_GRACE = 1.5
 
 
 def describe(world, quest):
@@ -175,6 +177,7 @@ def _guided(world, quest, args, options, raw):
         if world.play.is_dead():
             raise ValueError("the player must be alive to use a quest item")
         item = result["item"]
+        result["quest_before"] = snapshot(world, quest, definition)
         target, dest = item_use.approach(world, raw, options, timeout, 30, quest, item["entry"],
                                          aura, requested, verb="quest-use")
         if requested:
@@ -182,28 +185,47 @@ def _guided(world, quest, args, options, raw):
         if aura:
             result["aura_filter"] = {"spell_id": aura[0], "without": aura[1]}
         # Walking pumps world updates. Do not use a different stack or a stale quest.
+        arrival = snapshot(world, quest, definition)
+        result["approach_progress_changed"] = arrival != result["quest_before"]
         if target is None and dest is None:
             result.update(status="target_changed", sent=False)
-        elif (current := world.play.quest_status(quest)) != result["quest_status"]:
-            result.update(status="quest_changed", sent=False, quest_status=current)
+        elif arrival["status"] != result["quest_status"]:
+            result.update(status="quest_changed", sent=False)
         elif world.play.find_item(item["entry"]) != (item["bag"], item["slot"], int(item["guid"])):
             result.update(status="inventory_changed", sent=False)
         else:
-            return _use(world, result, definition, target, dest, wait)
-        emit_data(world, "quest_use_result", result)
+            if result["approach_progress_changed"]:
+                result["quest_on_arrival"] = arrival
+            return _use(world, result, definition, target, dest, wait, arrival)
+        _report(world, result, arrival)
 
 
-def _use(world, result, definition, target, dest, timeout):
+def _report(world, result, after):
+    result.update(quest_after=after, quest_status=after["status"],
+                  quest_progress_changed=result["quest_before"] != after)
+    emit_data(world, "quest_use_result", result)
+
+
+def _use(world, result, definition, target, dest, timeout, before=None):
     quest = result["quest"]
     if world.play.is_dead():
         raise ValueError("the player must be alive to use a quest item")
 
-    before = snapshot(world, quest, definition)
+    if before is None:
+        before = result["quest_before"] = snapshot(world, quest, definition)
     item = result["item"]
+    deadline = time.monotonic() + timeout
     cast = item_use.confirm(world, item["bag"], item["slot"], int(item["guid"]), item["entry"],
                             timeout=timeout, target_guid=target, dest=dest)
-    after = snapshot(world, quest, definition)
     result.update(status=cast["status"], target_guid=str(target) if target is not None else None,
-                  destination=dest, item_use=cast, quest_before=before, quest_after=after,
-                  quest_progress_changed=before != after)
-    emit_data(world, "quest_use_result", result)
+                  destination=dest, item_use=cast)
+    # A periodic effect can credit the quest a tick after the item cast.
+    remaining = min(CREDIT_GRACE, deadline - time.monotonic())
+    if cast["status"] == "executed" and remaining > 0 and snapshot(world, quest, definition) == before:
+        try:
+            world.play._wait(lambda: snapshot(world, quest, definition) != before, remaining,
+                             step=min(0.1, remaining))
+        except ActionDeadlineExceeded:
+            # The walk and use share an outer timeout. Keep the confirmed cast.
+            pass
+    _report(world, result, snapshot(world, quest, definition))

@@ -45,9 +45,18 @@ or `@focus`. The same references work with [use-item-confirm](../bags.md#use-an-
 when you choose a bag and slot. `item_use.requested_target_guid` keeps
 your requested target separate from the spell's hit list.
 
-`quest_use_result` includes the observed item result and snapshots of the
-quest before and after use. A spell can execute before an objective
-changes. Use `quest-journal` to check a later update.
+Read the item result and the quest log separately. A successful cast can
+precede its credit. If the quest is still unchanged, `quest-use` watches
+for up to another 1.5 seconds within the remaining wait budget. It stops
+as soon as the log changes. For a slower script, check `quest-journal` or
+[wait for the objective](quest-progress.md#wait-for-one-objective).
+
+In `quest_use_result`, compare `quest_before` and `quest_after`.
+`quest_progress_changed` covers the whole command. When walking,
+`approach_progress_changed` identifies updates received before using
+the item. If the client goes on to use it after such an update,
+`quest_on_arrival` preserves that intermediate snapshot. A result with
+`sent=false` can include progress that arrived while approaching.
 
 ### Approach a target with a quest item
 
@@ -89,6 +98,15 @@ In Northshire, a warrior aimed at a burning field with
 before the quest changed. The next journal update showed 1/8. Check
 [the specific objective](quest-progress.md#wait-for-one-objective)
 before retrying a cast that showed no immediate progress.
+
+With the follow-up wait, two more casts reported the transitions from
+4/8 to 5/8 and from 5/8 to 6/8 in their respective results. One ground
+cast then changed the count from 6/8 to 8/8. The warrior returned to
+Milly and received 210 copper and two items.
+
+On a second character, a fire went out during the approach. The
+objective went from 1/8 to 2/8 with `approach_progress_changed=true`,
+`status=target_changed` and `sent=false`. No second item use was sent.
 
 ### Check an item received on acceptance
 
