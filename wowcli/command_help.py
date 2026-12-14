@@ -19,6 +19,8 @@ COMMAND_HELP = {
                "quest-journal [QUEST_ID]", "quest-turnins [QUEST_ID ...]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
                "quest-from-item ENTRY|ITEM_GUID [accept=QUEST_ID]", "quest-from-item BAG SLOT [accept=QUEST_ID]",
                "quest-item QUEST_ID", "quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]",
+               "quest-use QUEST_ID on=npc:ENTRY|go:ENTRY [guid=GUID] [aura=ID|without-aura=ID] [range=R] [wait=S] [timeout=S]",
+               "quest-use QUEST_ID at=npc:ENTRY|go:ENTRY [guid=GUID] [range=R] [wait=S] [timeout=S]",
                "accept GIVER_ENTRY QUEST_ID [guid=GUID] [wait=S] [timeout=S]", "abandon QUEST_ID [timeout=SECONDS]",
                "quest-offer GIVER_ENTRY QUEST_ID [go=1] [guid=GUID] [wait=S] [timeout=S]", "quest-claim QUEST_ID [ITEM_ID]",
                "quest-share QUEST_ID", "quest-share-state", "quest-share-accept [QUEST_ID]",

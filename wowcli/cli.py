@@ -4578,7 +4578,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in quest_items.COMMANDS:
         positional, options = _kv_split(rest)
-        quest_items.execute(w, verb, positional, options)
+        quest_items.execute(w, verb, positional, options, rest)
         return
     if verb in quest_sharing.COMMANDS:
         w.quest_sharing.execute(w, verb, rest)
@@ -5290,6 +5290,10 @@ def _session_budget(args_cli, steps, catalog=None):
         parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
+        if verb == "quest-use":
+            _, opts = _kv_split(parts[1:])
+            if "timeout" not in opts and item_use.approaches_object(opts):
+                t = quest_items.APPROACH_TIMEOUT
         if verb == "halion" and len(parts) > 1 and parts[1] in halion.PORTALS:
             t = halion.TIMEOUT
         if verb == "kalecgos" and parts[1:2] == ["enter"]:

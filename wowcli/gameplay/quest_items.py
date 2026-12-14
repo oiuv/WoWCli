@@ -2,11 +2,12 @@
 
 import math
 
-from wowcli.gameplay import inventory, item_use, quest_acceptance, quest_progress
+from wowcli.gameplay import inventory, item_use, npc_approach, quest_acceptance, quest_progress
 from wowcli.session import emit_data
 
 
 COMMANDS = {"quest-item", "quest-use"}
+APPROACH_TIMEOUT = 300.0
 
 
 def describe(world, quest):
@@ -120,19 +121,22 @@ def from_item(world, writer, args, options):
     emit_data(world, "quest_from_item", result)
 
 
-def execute(world, verb, args, options):
+def execute(world, verb, args, options, raw):
     if verb == "quest-item":
         if len(args) != 1 or options:
             raise ValueError("usage: quest-item QUEST_ID")
-    elif (not 1 <= len(args) <= 2 or options.keys() - {"at", "timeout"}
-          or (len(args) == 2 and "at" in options)):
-        raise ValueError("usage: quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]")
+    elif not args or len(raw) != len(args) + len(options):
+        raise ValueError("expected quest-use QUEST_ID with at most one value per option")
 
     quest = int(args[0])
     if not 1 <= quest <= 0xFFFFFFFF:
         raise ValueError("quest ID is out of range")
     if world.play.me() is None:
         raise ValueError("player state has not arrived yet")
+    if item_use.approaches_object(options):
+        return _guided(world, quest, args, options, raw)
+    if len(args) > 2 or options.keys() - {"at", "timeout"} or (len(args) == 2 and "at" in options):
+        raise ValueError("usage: quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]")
 
     result, definition = describe(world, quest)
     if verb == "quest-item":
@@ -146,6 +150,51 @@ def execute(world, verb, args, options):
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be finite and positive")
     target, dest = item_use.resolve_use(world, args[1] if len(args) == 2 else None, options.get("at"))
+    _use(world, result, definition, target, dest, timeout)
+
+
+def _guided(world, quest, args, options, raw):
+    allowed = {"on", "at", "guid", "range", "aura", "without-aura", "timeout", "wait"}
+    if len(args) != 1 or options.keys() - allowed or ("on" in options and "at" in options):
+        raise ValueError("usage: quest-use QUEST_ID on=npc:ENTRY|go:ENTRY [guid=GUID] [range=R]")
+    spec = options.get("on", options.get("at"))
+    kind, _, entry = spec.partition(":")
+    if kind not in ("npc", "go") or not entry.isdecimal():
+        raise ValueError("expected npc:ENTRY or go:ENTRY for a quest item")
+    timeout = float(options.get("timeout", APPROACH_TIMEOUT))
+    wait = float(options.get("wait", 8))
+    if not all(math.isfinite(n) and n > 0 for n in (timeout, wait)):
+        raise ValueError("wait and timeout must be finite and positive")
+    aura = item_use.parse_aura_filter(raw, options)
+    requested = npc_approach.exact_guid(raw, options)
+    with npc_approach.interaction_budget(world, "quest-use", raw, [entry], options, quest=quest):
+        result, definition = describe(world, quest)
+        if result["status"] != "ready":
+            emit_data(world, "quest_use_result", result)
+            return
+        if world.play.is_dead():
+            raise ValueError("the player must be alive to use a quest item")
+        item = result["item"]
+        target, dest = item_use.approach(world, raw, options, timeout, 30, quest, item["entry"],
+                                         aura, requested, verb="quest-use")
+        if requested:
+            result["approach_guid"] = str(requested)
+        if aura:
+            result["aura_filter"] = {"spell_id": aura[0], "without": aura[1]}
+        # Walking pumps world updates. Do not use a different stack or a stale quest.
+        if target is None and dest is None:
+            result.update(status="target_changed", sent=False)
+        elif (current := world.play.quest_status(quest)) != result["quest_status"]:
+            result.update(status="quest_changed", sent=False, quest_status=current)
+        elif world.play.find_item(item["entry"]) != (item["bag"], item["slot"], int(item["guid"])):
+            result.update(status="inventory_changed", sent=False)
+        else:
+            return _use(world, result, definition, target, dest, wait)
+        emit_data(world, "quest_use_result", result)
+
+
+def _use(world, result, definition, target, dest, timeout):
+    quest = result["quest"]
     if world.play.is_dead():
         raise ValueError("the player must be alive to use a quest item")
 

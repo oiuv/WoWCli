@@ -49,6 +49,47 @@ your requested target separate from the spell's hit list.
 quest before and after use. A spell can execute before an objective
 changes. Use `quest-journal` to check a later update.
 
+### Approach a target with a quest item
+
+For *Lazy Peons* (25134), use the quest ID directly. Find a sleeping peon,
+check its GUID, then have the character approach it and use the blackjack.
+
+```text
+quest-item 25134
+nearby 95 kind=unit entry=10556 aura=17743
+quest-use 25134 on=npc:10556 aura=17743 range=3 wait=6 timeout=42
+quest-journal 25134
+```
+
+Use `guid=GUID` to choose a specific spawn. Omit it to let the client
+choose a nearby matching target. `aura=ID` and `without-aura=ID` require a confirmed
+aura state with `on=npc:ENTRY`. A unit whose aura list is unknown will not
+match either filter.
+
+Use `on=go:ENTRY` for an object. To aim at a location, use `at=go:ENTRY` or
+`at=npc:ENTRY` instead. The latter two aim above the selected object's
+origin. Direct targets and `at=X,Y,Z` still require you to be in range.
+
+For approaches, `range` defaults to five yards. `timeout` covers the full
+operation (300 seconds by default). `wait` limits the reply wait to eight
+seconds by default. Check the item result and the updated objectives before
+repeating the command. If the target stops matching, the quest status changes
+or the item moves during the walk, the client can report `target_changed`,
+`quest_changed` or `inventory_changed` with `sent=false`.
+
+On an isolated build 18414 realm, an orc walked up to a sleeping peon
+88.49 yards away. Spell 19938 hit the selected GUID and the quest
+advanced to 1/4. A request for that same peon with the sleep filter
+timed out without another cast. With the GUID omitted, the character
+woke two nearby sleepers. A fourth hit completed the quest and the
+turn-in awarded 270 copper. The next request returned `not_in_log`.
+
+In Northshire, a warrior aimed at a burning field with
+`quest-use 26391 at=npc:42940 guid=GUID range=3`. The item cast succeeded
+before the quest changed. The next journal update showed 1/8. Check
+[the specific objective](quest-progress.md#wait-for-one-objective)
+before retrying a cast that showed no immediate progress.
+
 ### Check an item received on acceptance
 
 ```text

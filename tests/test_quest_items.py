@@ -1,9 +1,10 @@
 import json
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.cli import run_verb
+from wowcli.cli import _session_budget, run_verb
 from wowcli.gameplay.casting import CastConfirmation
 from wowcli.gameplay.combat_state import CombatState
 
@@ -40,6 +41,101 @@ class QuestItemTests(unittest.TestCase):
         run_verb(self.world, None, line, strict=True)
         event = self.world.emit.call_args.args[0]
         return event, json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_script_budget_includes_search_and_movement_only_for_guided_use(self):
+        args = SimpleNamespace(hold=0)
+        for target in ("on=npc:1", "at=go:2"):
+            self.assertEqual(_session_budget(args, [f"quest-use 1 {target}"]), 364)
+            self.assertEqual(_session_budget(args, [f"quest-use 1 {target} timeout=42"]), 106)
+        self.assertEqual(_session_budget(args, ["quest-use 1 self"]), 74)
+
+    def guided_world(self):
+        self.world.action_budget = Mock(return_value=nullcontext())
+        self.world.check_action_budget = Mock()
+        self.world.client_catalog.spell_dispel_type = lambda _: None
+        self.player.face = Mock()
+        self.player._wait = Mock()
+        self.player.used_targets = {}
+        peon = self.player.objs[TARGET]
+        peon.guid, peon.alive = TARGET, lambda: True
+        self.player.combat.auras[TARGET] = {0: (0, {"spell_id": 17743, "caster_guid": str(TARGET),
+                                                 "flags": 2, "remaining_ms": None})}
+        self.player.goto_object = Mock(return_value=peon)
+        return peon
+
+    def test_guided_quest_item_checks_aura_and_reports_actual_quest_credit(self):
+        peon = self.guided_world()
+
+        def wait(check, _):
+            self.world.casts.match_success(PLAYER, {"spell_id": 19938, "cast_sequence": 2,
+                                                     "caster_guid": str(PLAYER), "cast_source_guid": str(ITEM_GUID)})
+            self.assertTrue(check())
+            self.log[QUEST]["counts"][0] = 1
+
+        self.player._wait.side_effect = wait
+        line = f"quest-use {QUEST} on=npc:10556 guid={TARGET} aura=17743 range=3 timeout=27"
+        event, reply = self.command(line)
+        self.assertEqual(event, "quest_use_result")
+        self.assertEqual(reply["status"], "executed")
+        self.assertEqual(reply["target_guid"], str(TARGET))
+        self.assertEqual(reply["aura_filter"], {"spell_id": 17743, "without": False})
+        self.assertTrue(reply["quest_progress_changed"])
+        self.world.action_budget.assert_called_once_with(27)
+        self.assertEqual(self.player.goto_object.call_args.args[0], "quest-use")
+        self.assertEqual(self.player.goto_object.call_args.args[2:5], (10556, ("unit",), 3))
+        self.assertEqual(self.player.goto_object.call_args.kwargs["target_guid"], TARGET)
+        self.assertTrue(self.player.goto_object.call_args.kwargs["pred"](peon))
+        self.assertEqual(self.player.use_item_target.call_args.kwargs["target_guid"], TARGET)
+
+    def test_guided_quest_item_rechecks_inventory_after_walking(self):
+        peon = self.guided_world()
+
+        def approach(*args, **options):
+            self.player.find_item.return_value = (255, 29, ITEM_GUID + 1)
+            return peon
+
+        self.player.goto_object.side_effect = approach
+        _, result = self.command(f"quest-use {QUEST} on=npc:10556")
+        self.assertEqual(result["status"], "inventory_changed")
+        self.player.use_item_target.assert_not_called()
+        self.world.use_item.assert_not_called()
+
+    def test_guided_use_aims_above_the_selected_object(self):
+        obj = self.guided_world()
+        obj.kind = "go"
+        _, result = self.command(f"quest-use {QUEST} at=go:123 guid={TARGET} wait=2")
+        self.assertEqual(result["destination"], [1, 2, 5])
+        self.assertIsNone(result["target_guid"])
+        self.assertEqual(result["approach_guid"], str(TARGET))
+        self.assertEqual(self.player.use_item_target.call_args.kwargs["dest"], (1, 2, 5))
+        self.assertEqual(self.player._wait.call_args.args[1], 2)
+
+    def test_changed_quest_or_aura_stops_before_casting(self):
+        peon = self.guided_world()
+
+        def changed_aura(*args, **options):
+            self.player.combat.auras.clear()
+            return peon
+
+        self.player.goto_object.side_effect = changed_aura
+        event, result = self.command(f"quest-use {QUEST} on=npc:10556 aura=17743")
+        self.assertEqual((event, result["status"], result["sent"]), ("quest_use_result", "target_changed", False))
+        self.player.quest_status.side_effect = ["incomplete", "complete"]
+        _, result = self.command(f"quest-use {QUEST} on=npc:10556")
+        self.assertEqual(result["status"], "quest_changed")
+        self.player.use_item_target.assert_not_called()
+        self.world.use_item.assert_not_called()
+
+    def test_invalid_guided_quest_targets_do_not_move_or_cast(self):
+        self.guided_world()
+        for spec in ("guid=1", "range=2", "aura=5", "on=go:7 aura=5", "on=npc:7 aura=3 aura=4",
+                     "on=go:1 guid=1 guid=2", "on=npc:7 at=1,2,3", "self on=go:7", "on=npc:1 range=nan",
+                     "on=npc:1 on=npc:2", "on=go:5 wait=0", "at=go:2 aura=7"):
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                self.command(f"quest-use {QUEST} {spec}")
+        self.player.goto_object.assert_not_called()
+        self.player.use_item_target.assert_not_called()
+        self.world.use_item.assert_not_called()
 
     def test_quest_item_can_use_the_saved_focus(self):
         self.world.unit_focus_guid = TARGET

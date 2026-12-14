@@ -30,7 +30,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 ## Gameplay
 
 - [Find and complete quests](quest-discovery.md) · [Read a quest dialog](gameplay/quest-dialog.md) · [Find turn-ins](quest-discovery.md#find-quest-turn-ins)
-- [Quest items and world objects](gameplay/quest-items.md) · [Collect items](gameplay/quest-items.md#collect-quest-objects) · [Track and share quests](gameplay/quest-progress.md) · [Wait for one objective](gameplay/quest-progress.md#wait-for-one-objective)
+- [Quest items and world objects](gameplay/quest-items.md) · [Use a quest item on approach](gameplay/quest-items.md#approach-a-target-with-a-quest-item) · [Collect items](gameplay/quest-items.md#collect-quest-objects) · [Track and share quests](gameplay/quest-progress.md) · [Wait for one objective](gameplay/quest-progress.md#wait-for-one-objective)
 - [Talk to NPCs](gossip.md) · [Escort an NPC](escort.md) · [Use NPC services](npc-services.md)
 - [Character sheet](combat-state.md#character-sheet) · [Experience](combat-state.md#experience-and-level-gains)
 - [Talents and specializations](talents.md) · [Glyphs](talents.md#learn-a-glyph) · [Achievements](achievements.md) · [Reputation](reputation.md)
