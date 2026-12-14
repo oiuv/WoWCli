@@ -21,12 +21,13 @@ and clean logout have been verified on a live realm. Route generation has been v
 | Game client | Log in as a player and run game commands. Expand the commands people and AI agents can use for movement, interaction, combat, and other gameplay. |
 | Client data | Inspect extracted spell, item, battle pet, and flight node tables offline. The map extraction workflow reuses the server's extractors. |
 
-Prioritize roleplay (RP) and player-versus-environment (PvE) play. This includes
-character expression, NPC dialogue, quests, exploration, combat, group play,
-dungeons, raids and wild pet battles. Existing PvP commands remain available.
-Further arena, battleground, world PvP, dueling and player pet battle features
-are on hold. The storefront and social administration features such as guild
-recruitment and calendar management also remain on hold.
+Prioritize the features ordinary players use for roleplay (RP) and PvE. This
+includes character expression, NPC dialogue, quests, exploration, combat,
+dungeons, raids, wild pet battles, and the communication and group coordination
+that support those activities. Existing PvP commands remain available. Further
+PvP development, the paid storefront, social calendar extensions, and guild
+administration and recruitment workflows are deferred. See the
+[development priorities](FEATURES.md#开发优先级).
 
 Ordinary in-game trade includes NPC merchants, player auctions, and the Black Market Auction House.
 
