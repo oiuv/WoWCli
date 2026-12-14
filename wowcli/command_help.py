@@ -110,7 +110,7 @@ COMMAND_HELP = {
                  "vehicle-wait [on|off] [timeout=SECONDS]"],
     "Food and drink": ["refreshments [food|drink]", "eat [ITEM_ID_OR_NAME]", "drink [ITEM_ID_OR_NAME]"],
     "Posture": ["posture", "sit", "stand", "kneel", "sleep"],
-    "Emotes": ["emotes [NAME_OR_ID]", "emote NAME_OR_ID [TARGET_GUID|self]"],
+    "Emotes": ["emotes [NAME_OR_ID]", "emote NAME_OR_ID [TARGET_GUID|self]", "me TEXT", "yell TEXT"],
     "NPC conversations": ["gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "gossip-menu",
                           'gossip-choose ID|text="TEXT" [revision=N] [code="TEXT"]',
                           "talk ENTRY [option=TEXT] [go=1] [guid=GUID] [wait=S] [timeout=S]",

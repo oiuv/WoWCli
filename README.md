@@ -400,6 +400,7 @@ verb in `wowcli/cli.py`.
 | Guild bank | `guild-bank`, item and money transfers, tab purchases and voucher redemption, tab notes and logs. [Guild bank guide](docs/social/guild-bank.md) |
 | Chat channels | `channels`, `join-channel NAME [ID]`, `leave-channel NAME`, `channel-members NAME`, `channel-say NAME TEXT`, `channel-history [NAME]`. [Channel guide](docs/social/contacts.md#chat-channels) |
 | Online players | `who [NAME] [min=N] [max=N] [zone=ID[,ID]] [class=ID[,ID]] [race=ID[,ID]] [guild="NAME"] [text="TERM"]`. [Player search](docs/social/contacts.md#find-online-players) |
+| Roleplay speech | [`me TEXT`, `yell TEXT`](docs/social/contacts.md#roleplay-speech) |
 | Text emotes | `emotes [NAME_OR_ID]`, `emote NAME_OR_ID [TARGET_GUID\|self]`. [Text emotes](docs/social/contacts.md#text-emotes) |
 | Player whispers | `whisper NAME TEXT`, `reply TEXT`, `whispers [NAME_OR_GUID]`. [Private messages](docs/social/contacts.md#player-whispers) |
 | Inspect | `inspect PLAYER_NAME_OR_GUID`. [Player inspection](docs/social/contacts.md#inspect-a-nearby-player) |

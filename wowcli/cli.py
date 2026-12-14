@@ -72,7 +72,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, speech, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, RANGED_CLASSES, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
@@ -192,6 +192,8 @@ CMSG_MOVE_TELEPORT_ACK = 0x0078
 SMSG_MOVE_TELEPORT = 0x0B39
 
 CMSG_MESSAGECHAT_SAY = 0x0A9A
+CMSG_MESSAGECHAT_EMOTE = 0x103E
+CMSG_MESSAGECHAT_YELL = 0x04AA
 CMSG_MESSAGECHAT_PARTY = 0x109A
 CMSG_MESSAGECHAT_RAID = 0x083E
 CMSG_MESSAGECHAT_WHISPER = 0x123E
@@ -1137,6 +1139,7 @@ class WorldClient:
         self.achievements = achievements.Achievements()
         self.titles = titles.Titles()
         self.social = social.Contacts()
+        self.speech = speech.Speech()
         self.whispers = whispers.Whispers()
         self.channels = channels.ChatChannels()
         self.guild = guild.Guild()
@@ -2013,6 +2016,7 @@ class WorldClient:
                 self.emit("chat", type=msg["type_name"], lang=msg["lang"],
                            frm=msg.get("sender_name") or msg.get("sender_guid"),
                            msg=json.dumps(msg["message"]))
+                self.speech.receive_message(msg)
                 self.whispers.receive_message(self, msg)
                 self.channels.receive_message(self, msg)
         elif op in whispers.NOTICES:
@@ -2743,20 +2747,21 @@ class WorldClient:
     # --- S1a: chat send/parse -----------------------------------------------
     _CHAT_SEND_OPCODES = {
         "say": CMSG_MESSAGECHAT_SAY, "party": CMSG_MESSAGECHAT_PARTY,
+        "me": CMSG_MESSAGECHAT_EMOTE, "yell": CMSG_MESSAGECHAT_YELL,
         "raid": CMSG_MESSAGECHAT_RAID, "whisper": CMSG_MESSAGECHAT_WHISPER,
         "guild": CMSG_MESSAGECHAT_GUILD,   # same layout as say (ChatHandler.cpp: textLen bits(8) + msg)
     }
 
     def send_chat(self, chat_type, message, target=None, language=None):
-        """CMSG_MESSAGECHAT_{SAY,PARTY,RAID,WHISPER} (ChatHandler.cpp:46-266):
-        u32 lang, then bits(8) textLen [+ bits(9) receiverLen for whisper],
+        """CMSG_MESSAGECHAT_* (ChatHandler.cpp). Custom emotes omit the
+        language field. Otherwise u32 lang, then bits(8) textLen [+ bits(9) receiverLen for whisper],
         then the raw string(s) - msg first, then the whisper target name.
         LANG_UNIVERSAL is rejected for real messages, so default to the
         caller's racial language."""
         op = self._CHAT_SEND_OPCODES[chat_type]
         lang = language if language is not None else self.language
         msg_b = message.encode("utf-8")
-        body = struct.pack("<I", lang)
+        body = b"" if chat_type == "me" else struct.pack("<I", lang)
         bw = BitWriter()
         bw.bits(len(msg_b), 8)
         to_b = b""
@@ -4120,6 +4125,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in social.COMMANDS:
         w.social.execute(w, verb, line)
+        return
+    if verb in speech.CHAT_TYPES:
+        w.speech.execute(w, verb, line)
         return
     if verb in whispers.COMMANDS:
         w.whispers.execute(w, verb, line)

@@ -62,6 +62,30 @@ Choose the audience before sending. Use `say TEXT` for nearby players,
 `guild-chat TEXT` for the guild. Each command sends a real message on
 the active character.
 
+## Roleplay speech
+
+Use `me TEXT` to describe an action in your own words. Write the part that
+follows your character's name. For a built-in gesture, use a
+[text emote](#text-emotes) such as `emote wave`. Use `yell TEXT` to call
+out over a wider area in your character's language. Both commands broadcast
+to nearby players.
+
+```text
+me unfolds a weathered map and points north.
+yell Meet at the bridge!
+```
+
+Use one line of up to 255 UTF-8 bytes. Avoid a leading `.` or `!`, which
+the realm can interpret as a command. `chat_sent` records the send.
+`speech_result` reports the action, text and status. A matching echo from
+your character within three seconds gives `confirmed`. If the status is
+`unconfirmed`, check the chat before repeating the line. Other players may
+have heard it.
+
+Two ordinary characters on an isolated build 18414 realm exchanged English
+and Chinese actions and shouts. Each sender saw the matching echo and each
+recipient received the original message with the correct sender and type.
+
 ## Player whispers
 
 | Command | Effect |
