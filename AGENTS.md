@@ -20,8 +20,9 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 ## Development direction
 
 - Keep [FEATURES.md](FEATURES.md) current. Add new in-scope work when discovered, mark active work in the pending section, move verified work to the matching topic under completed work, and record native client features deferred until after the core work. Track specific client and data-tool capabilities in the list. Move work blocked by the server to the waiting-for-server-fixes subsection under pending work. Keep a short note on the observed failure and name the handler or data involved when known.
-- Use the same gameplay operations for people and AI scripts. Prioritize the actions and observations needed for AI to play and test quests, exploration, combat, grouping, and instances. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
-- Defer native storefront and social administration features until core development and known bug fixes are complete.
+- Use the same gameplay operations for people and AI scripts. Prioritize roleplay (RP) and PvE, including character expression, NPC dialogue, quests, exploration, combat, group play, instances and wild pet battles. Follow the [project scope and priorities](README.md#project-scope) when extending the toolkit.
+- Keep existing PvP commands available. Defer further PvP work, including arenas, battlegrounds, world PvP, duels and player pet battles. Keep storefront and social administration extensions on hold.
+- Record server issues briefly in `FEATURES.md`. Wait for the operator to fix them before resuming that work or retesting. Preserve notes on deferred PvP issues under deferred work.
 - Prefer machine-readable output for analysis and gameplay events. Identify the client build and data source where relevant. Preserve the distinction between the action requested, the client observation, and the server result.
 - Define repeatable scenarios with a starting state, objective, and observable outcome. Use the [wild pet battle playtest](docs/pets/wild-pet-battle.md#live-check--2026-12-08) as the first end-to-end example, including a blue-quality capture verified after relogging.
 
