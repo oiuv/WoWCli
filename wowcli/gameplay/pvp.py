@@ -461,10 +461,12 @@ class PvpMatch:
             result["alterac_mines"] = pvp_alterac.mines_snapshot(world, objectives)
             result["alterac_commanders"] = pvp_alterac.commanders_snapshot(world)
         elif world.map_id == pvp_conquest.MAP_ID:
+            result["visible_gates"] = pvp_objects.visible_gates(world, pvp_conquest.GATE_NAMES, objectives)
             result["capture_banners"] = pvp_conquest.visible_banners(world, objectives)
             result["seaforium_piles"] = pvp_conquest.visible_piles(world)
             result["gunship_portals"] = pvp_conquest.visible_portals(world)
         elif world.map_id == pvp_strand.MAP_ID:
+            result["visible_gates"] = pvp_objects.visible_gates(world, pvp_strand.GATE_NAMES, objectives)
             result["capture_banners"] = pvp_strand.visible_banners(world, objectives)
             result["titan_relic"] = pvp_strand.visible_relic(world, objectives)
             result["siege_vehicles"] = pvp_strand_siege.visible(world, objectives)

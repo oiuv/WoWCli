@@ -197,6 +197,12 @@ counts and the status of the docks, hangar, quarry, refinery, workshop and
 both keeps. It also reports each keep's front, west and east gates as
 `unbreached` or `breached`. Changes to these fields emit `pvp_objective`.
 
+For gate health, check `pvp-status` under `visible_gates`. Each loaded
+gate has a name, entry, GUID, position and distance. `health_byte` is the
+0–255 bar and `health_pct` is the rounded percentage. Both are null
+when no health field is available. `state` comes from the map icon.
+Off-screen gates may still have a known state in `objectives`.
+
 Nearby flags appear in `capture_banners` with position, distance, current state
 and whether the flag is locked. Use `pvp-capture docks` or substitute
 `hangar`, `quarry`, `refinery`, `workshop`, `alliance_keep` or `horde_keep`.
@@ -253,7 +259,9 @@ window.
 
 Queue with `bg-join 9`. `pvp-status` reports the attacking and defending
 teams, the owner of each capturable graveyard and the state of all six gates.
-A gate can be `intact`, `damaged` or `destroyed`.
+A gate can be `intact`, `damaged` or `destroyed`. As on
+[Isle of Conquest](#isle-of-conquest), `visible_gates` gives the health
+bar separately. A partially damaged gate can still show `intact` on the map.
 
 Nearby graveyard flags appear under `capture_banners` with their positions and
 lock status. Use `pvp-capture left_graveyard`, `pvp-capture right_graveyard`

@@ -12,6 +12,7 @@ GATE_ENTRIES = {
     "green_gate": 190722, "yellow_gate": 190727, "blue_gate": 190724,
     "red_gate": 190726, "purple_gate": 190723, "ancient_gate": 192549,
 }
+GATE_NAMES = {entry: name for name, entry in GATE_ENTRIES.items()}
 TIMER_VISIBLE_FIELD = 3564
 ROUND_END_FIELD = 3557
 WORLD_FIELDS = {TIMER_VISIBLE_FIELD: "round_timer_visible", ROUND_END_FIELD: "round_ends_at"}

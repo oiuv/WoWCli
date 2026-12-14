@@ -13,6 +13,7 @@ GATES = {
     "horde_west_gate": (195496, -1.5708),
     "horde_east_gate": (195495, 1.5708),
 }
+GATE_NAMES = {entry: name for name, (entry, _) in GATES.items()}
 BOMBS = {"keep": 47030, "workshop": 46847}
 PILE_SOURCES = {195332: "keep", 195333: "keep", 195237: "workshop"}
 GUNSHIP_PORTALS = {"alliance": 195320, "horde": 195326}

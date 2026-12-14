@@ -1046,6 +1046,29 @@ class PvpMatchTests(unittest.TestCase):
         self.assertEqual(self.emitted[-1][1]["previous_gate_health_pct"], 30.2)
         self.assertEqual(self.emitted[-1][1]["gate_health_pct"], 12.2)
 
+    def test_visible_gates_keep_health_separate_from_the_world_state(self):
+        for map_id, entry, name, state in ((607, 190722, "green_gate", "intact"),
+                                          (628, 195496, "horde_west_gate", "unbreached")):
+            with self.subTest(map_id=map_id):
+                self.world.map_id = map_id
+                self.match.objective_icons = {name: state}
+                gate = SimpleNamespace(kind="go", guid=17, entry=entry, position=lambda: (13, 24, 30),
+                                       u32=Mock(return_value=(231 << 24) | 0xFFFFFF))
+                self.world.play = SimpleNamespace(objs={17: gate})
+                data = self.match.snapshot(self.world)
+                row, = data["visible_gates"]
+                self.assertEqual((row["gate"], row["guid"], row["state"]), (name, "17", state))
+                self.assertEqual((row["health_byte"], row["health_pct"], row["distance"]), (231, 90.6, 5))
+                gate.u32.assert_called_once_with(0x012, None)
+                gate.u32.return_value = 0
+                self.assertEqual(self.match.snapshot(self.world)["visible_gates"][0]["health_pct"], 0)
+                gate.u32.return_value = None
+                self.assertIsNone(self.match.snapshot(self.world)["visible_gates"][0]["health_pct"])
+                self.world.play.objs.clear()
+                off_screen = self.match.snapshot(self.world)
+                self.assertEqual(off_screen["visible_gates"], [])
+                self.assertEqual(off_screen["objectives"][name], state)
+
     def test_strand_siege_side_switch_and_clickable_vehicles(self):
         self.world.map_id = 607
         self.world.play.objs = {

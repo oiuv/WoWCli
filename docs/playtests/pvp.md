@@ -264,6 +264,13 @@ fixture used GM positioning and lowered the west gate's health to 18,000.
 
 ## Strand of the Ancients round changes and gates
 
+After relogging on Strand, two characters saw the same Green Gate at
+90.6% and the repaired Blue Gate at 59.6%. A later hit took the Green
+Gate from 81.6% to 72.5% on the driver's display. Both clients showed
+the same health byte (185) while the map icon still said `intact`.
+On Isle of Conquest the three visible Alliance gates each showed a full
+bar (255) and `unbreached`.
+
 Four ordinary characters tested [building events](../combat-state.md#combat-log)
 in a small match with the usual gate health. The driver reached the Green
 Gate from the dock, triggered 1,000 damage and saw the bar fall from 100%
