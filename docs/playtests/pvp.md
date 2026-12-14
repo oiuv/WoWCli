@@ -9,6 +9,14 @@
 
 ## Arena pickups and starting areas
 
+A rated 2v2 on map 572 checked preparation in two waves. One player per
+team entered first. Each saw the teammate join, and all four players saw
+the opposing pair's GUIDs and specializations match the other players'
+own character panels (Arms and Holy against Protection and Marksmanship).
+When one warrior left, the hunter saw that teammate's departure. After
+settlement all four returned to their original maps with no retained
+opponents or teammate changes.
+
 Four ordinary level-90 characters queued for 2v2 skirmishes on an
 isolated 18414 realm. The fixture selected the arena. Both Shadow
 Sight positions were claimed on Nagrand, Blade's Edge, Ruins of

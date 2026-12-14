@@ -2,7 +2,22 @@
 
 [PvP scores and status](../pvp.md) · [Queue for a match](../instances/battlegrounds.md) · [Live checks](../playtests/pvp.md)
 
-[Arena Shadow Sight](#arena-shadow-sight) · [Dalaran Sewers](#dalaran-sewers)
+[Opponent specializations](#opponents-during-preparation) · [Arena Shadow Sight](#arena-shadow-sight) · [Dalaran Sewers](#dalaran-sewers)
+
+## Opponents during preparation
+
+After accepting an invitation, run `pvp-status`. Each entry in
+`arena_opponents` has the opposing player's `guid` and `specialization_id`.
+The local `ChrSpecialization.dbc` supplies `specialization_name`,
+`class_id` and `role` (`tank`, `healer` or `damage`). Missing data leaves
+these details null.
+
+The list starts as `null`. Early snapshots can include only some players.
+Each new snapshot replaces the previous list. A change emits
+`pvp_arena_opponents` with `map_id` and `opponents`. Use
+`wait-for evt=pvp_arena_opponents` to wait for an update. Check
+[the alive counts](../pvp.md#read-scores-and-objectives) during the fight,
+since the preparation snapshot can still include defeated opponents.
 
 ## Arena Shadow Sight
 

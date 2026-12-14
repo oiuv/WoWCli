@@ -5,7 +5,7 @@ import time
 from wowcli.gameplay import (
     pvp_alterac, pvp_bases, pvp_conquest, pvp_deepwind, pvp_eye, pvp_flags, pvp_halaa, pvp_hellfire,
     pvp_markers,
-    pvp_mines, pvp_objects, pvp_scoreboard, pvp_sight, pvp_silithus, pvp_strand, pvp_strand_siege, pvp_temple,
+    pvp_mines, pvp_objects, pvp_roster, pvp_scoreboard, pvp_sight, pvp_silithus, pvp_strand, pvp_strand_siege, pvp_temple,
     pvp_terokkar, pvp_tol_barad,
     pvp_wintergrasp, pvp_zangarmarsh,
 )
@@ -17,6 +17,7 @@ INIT_STATES, UPDATE_STATE = 0x1560, 0x121B
 PLAY_SOUND = 0x102A
 BATTLEFIELD_EXIT = 0x0343
 CARRIER_POSITIONS = pvp_markers.CARRIER_POSITIONS
+ROSTER_REPLIES = pvp_roster.REPLIES
 ARENA_MAPS = {559, 562, 572, 617, 618, 980, 1134}
 BATTLEGROUND_MAPS = set(pvp_scoreboard.CUSTOM_STATS)
 ARENA_FIELDS = {0xE10: "horde_alive", 0xE11: "alliance_alive"}
@@ -99,6 +100,7 @@ class PvpMatch:
         self.reset()
 
     def reset(self):
+        self.roster = pvp_roster.MatchRoster()
         self.world_states = {}
         self.flag_positions = {}
         self.flag_carriers = []
@@ -113,6 +115,9 @@ class PvpMatch:
         self.outdoor_state_pending = {}
         self.sewers_waterfall = None
         self.start_countdown = None
+
+    def receive_roster(self, world, opcode, reader):
+        self.roster.receive(world, _mode(world.map_id), opcode, reader)
 
     def observe_start_countdown(self, world, timer):
         if _mode(world.map_id) not in ("battleground", "arena") or (self.scoreboard and self.scoreboard["finished"]):
@@ -432,6 +437,10 @@ class PvpMatch:
             "scoreboard": self.scoreboard, "last_result": self.last_result,
             "start_countdown": self.estimated_start_countdown(world.map_id),
         }
+        if mode in ("arena", "battleground"):
+            result["team_changes"] = list(self.roster.changes)
+        if mode == "arena":
+            result["arena_opponents"] = self.roster.opponents
         if world.map_id in OUTDOOR_MAPS:
             result["zone_id"] = self.outdoor_zone
             if battlefield:

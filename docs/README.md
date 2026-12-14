@@ -66,7 +66,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Challenge mode](challenge-mode.md) · [Scenarios](scenarios.md) · [Proving Grounds](scenarios.md#proving-grounds)
 - [PvP](pvp.md) · [Player duels](gameplay/duels.md)
 - [Outdoor PvP](gameplay/outdoor-pvp.md) · [Leave an outdoor battlefield](gameplay/outdoor-pvp.md#leave-an-outdoor-battlefield)
-- [Battleground and arena queues](instances/battlegrounds.md) · [Battleground objectives](instances/battleground-objectives.md) · [Arenas](instances/arenas.md)
+- [Battleground and arena queues](instances/battlegrounds.md) · [Battleground objectives](instances/battleground-objectives.md) · [Arena opponents, pickups and hazards](instances/arenas.md)
 
 ## Items and equipment
 

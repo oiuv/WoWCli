@@ -42,6 +42,13 @@ reports the time left once the attack begins.
 For flag positions, returns and deliveries, see
 [Take, return and deliver flags](instances/battleground-objectives.md#take-return-and-deliver-flags).
 
+In battlegrounds and arenas, `team_changes` holds the last 16 teammate
+arrivals and departures observed on this map. Each `pvp_team_change`
+event carries `map_id`, `guid` and `change` (`joined` or `left`). Players
+already in the match when you enter may have no event. This history and
+the [arena opponent list](instances/arenas.md#opponents-during-preparation)
+clear on map change.
+
 Arena objectives report the number of players alive on each side.
 The `world_states` field preserves the realm's numeric IDs and values.
 

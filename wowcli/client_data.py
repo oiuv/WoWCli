@@ -15,6 +15,7 @@ from wowcli.gameplay.area_triggers import AreaTrigger
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SPECIALIZATION_ROLES = {0: "tank", 1: "healer", 2: "damage"}
 TABLES = {
     "spell": "Spell.dbc",
     "item": "Item-sparse.db2",
@@ -866,17 +867,16 @@ class ClientCatalog:
         table, _ = self._table("specialization")
         if table.fields != 14:
             raise ValueError("expected the 14-column ChrSpecialization.dbc from build 18414")
-        roles = {0: "tank", 1: "healer", 2: "damage"}
         choices = []
         for specialization_id, row in table.records.items():
             if table.number(row, 2) != class_id:
                 continue
             choices.append({"id": specialization_id, "tab": table.number(row, 5),
-                            "role": roles.get(table.number(row, 7)), "name": table.text(row, 11),
+                            "role": SPECIALIZATION_ROLES.get(table.number(row, 7)), "name": table.text(row, 11),
                             "description": table.text(row, 12)})
         return sorted(choices, key=lambda row: row["tab"])
 
-    def specialization_name(self, specialization_id):
+    def specialization_profile(self, specialization_id):
         try:
             table, _ = self._table("specialization")
         except FileNotFoundError:
@@ -884,7 +884,14 @@ class ClientCatalog:
         if table.fields != 14:
             raise ValueError("expected the 14-column ChrSpecialization.dbc from build 18414")
         row = table.records.get(specialization_id)
-        return table.text(row, 11) if row is not None else None
+        if row is None:
+            return None
+        return {"class_id": table.number(row, 2), "name": table.text(row, 11),
+                "role": SPECIALIZATION_ROLES.get(table.number(row, 7))}
+
+    def specialization_name(self, specialization_id):
+        profile = self.specialization_profile(specialization_id)
+        return profile["name"] if profile else None
 
     def item_use_cooldown(self, item_id, spell_id):
         table, _ = self._table("item")

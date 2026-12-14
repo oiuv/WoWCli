@@ -1756,6 +1756,11 @@ class WorldClient:
                         self.pvp_match.apply_initial(self, initial)
             except (ValueError, IndexError, struct.error) as exc:
                 log("Initial world states decode failed: %s" % exc)
+        elif op in pvp.ROSTER_REPLIES:
+            try:
+                self.pvp_match.receive_roster(self, op, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("PvP roster decode failed: %s" % exc)
         elif op == pvp_scoreboard.REPLY:
             try:
                 self.pvp_match.receive_scoreboard(self, ByteReader(body))
