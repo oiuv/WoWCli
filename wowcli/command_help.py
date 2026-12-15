@@ -249,6 +249,8 @@ COMMAND_HELP = {
               "divine-shield [preview=1] [timeout=SECONDS] [wait=SECONDS]",
               "ice-block [preview=1] [timeout=SECONDS] [wait=SECONDS] | ice-block cancel",
               "cold-snap [preview=1] [timeout=SECONDS]",
+              "alter-time [preview=1] [timeout=SECONDS] | alter-time return [preview=1] [timeout=SECONDS] | "
+              "alter-time status [wait=SECONDS]",
               "evocation [preview=1] [timeout=SECONDS] | evocation status [wait=SECONDS]",
               "rune-of-power [place [at=X,Y,Z|on=TARGET] [preview=1] [timeout=SECONDS] [wait=SECONDS]]",
               "vampiric-blood [preview=1] [timeout=SECONDS] [wait=SECONDS]",
@@ -541,6 +543,7 @@ _COMMAND_GUIDES = {
     "gameplay/divine-shield": ("divine-shield",),
     "gameplay/ice-block": ("ice-block",),
     "gameplay/cold-snap": ("cold-snap",),
+    "gameplay/alter-time": ("alter-time",),
     "gameplay/evocation": ("evocation",),
     "gameplay/rune-of-power": ("rune-of-power",),
     "gameplay/vampiric-blood": ("vampiric-blood",),

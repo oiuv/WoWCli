@@ -62,7 +62,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
-    atonement, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell,
+    alter_time, atonement, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -4711,6 +4711,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "channel-heal":
         w.play.channel_healing.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "alter-time":
+        w.play.alter_time.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "evocation":
         w.play.evocation.execute(w, rest, *_kv_split(rest))
         return
@@ -5581,7 +5584,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -7307,6 +7310,7 @@ class PlayState:
         self.channel_healing = channel_healing.ChannelHealing()
         self.evocation = evocation.Evocation(UF_UNIT_POWER, UF_UNIT_MAX_POWER)
         self.temporal_shield_observer = None
+        self.alter_time = alter_time.AlterTime(UF_UNIT_POWER)
         self.rune_of_power = rune_of_power.RuneOfPower()
         self.healing_auras = {verb: healing_auras.HealingAuras(verb) for verb in healing_auras.SPELLS}
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
@@ -7823,12 +7827,14 @@ class PlayState:
             if op == combat_state.AURA_UPDATE:
                 active = [tracker for tracker in self.healing_auras.values() if tracker.profile.spell in self.known_spells]
                 temporal = self.temporal_shield_observer
-                if active or temporal is not None or self.evocation.pending is not None or self.evocation.last is not None:
+                if (active or temporal is not None or self.evocation.pending is not None
+                        or self.evocation.last is not None or self.alter_time.window is not None):
                     def aura_update(guid, before, current):
                         for tracker in active:
                             tracker.observe_auras(w.char_guid, guid, before, current)
                         if guid == w.char_guid:
                             self.evocation.observe(w)
+                            self.alter_time.observe_auras(w, current)
                             if temporal is not None:
                                 temporal(current)
 
@@ -8218,6 +8224,7 @@ class PlayState:
             self.teleport_arrival = {"map_id": self.w.map_id, "position": self.w.pos, "kind": "same_map"}
             if trans and transports.is_world_transport(tg.value()):
                 self.teleport_arrival["transport_guid"] = tg.value()
+            self.alter_time.observe_teleport(self.w, self.teleport_arrival)
             self.reset_area_triggers()
         log("[MOVE] server teleport -> (%.1f, %.1f, %.1f)%s" % (x, y, z, " on transport" if trans else ""))
 
@@ -9606,6 +9613,8 @@ class PlayState:
                 w.send_packet(CMSG_MOVE_SPLINE_DONE, struct.pack("<I", spline) + movement)
                 session.emit_data(w, "taxi_spline_done", {"map": map_id, "position": position, "spline_id": spline})
         self.cutscenes.tick(self.w)
+        if self.alter_time.window is not None:
+            self.alter_time.tick(self.w)
 
     def _parse_action_bar(self, body):
         self.control_bar = vehicles.decode_control_bar(ByteReader(body))
