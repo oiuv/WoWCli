@@ -13,11 +13,18 @@ from wowcli.session import emit_data
 POWER_WORD_SHIELD = 17
 WEAKENED_SOUL = 6788
 LIFE_COCOON = 116849
-SPELLS = {POWER_WORD_SHIELD: "Power Word: Shield", 123258: "Power Word: Shield", LIFE_COCOON: "Life Cocoon"}
-ABSORB_EFFECTS = {spell: ((0, "school"),) for spell in (*SPELLS, spirit_shell.SHIELD)}
+SACRED_SHIELD, HOLY_SACRED_SHIELD = 20925, 148039
+HOLY_SACRED_OVERRIDE, SACRED_ABSORB = 148040, 65148
+SACRED_SHIELD_SPELLS = (SACRED_SHIELD, HOLY_SACRED_SHIELD)
+SPELLS = {POWER_WORD_SHIELD: "Power Word: Shield", 123258: "Power Word: Shield", LIFE_COCOON: "Life Cocoon",
+          SACRED_SHIELD: "Sacred Shield", HOLY_SACRED_SHIELD: "Sacred Shield"}
+ABSORB_EFFECTS = {spell: ((0, "school"),) for spell in
+                  (POWER_WORD_SHIELD, 123258, LIFE_COCOON, spirit_shell.SHIELD, SACRED_ABSORB)}
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 6.0
-SHIELD_USAGE = "usage: shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS]"
+SACRED_WAIT = 7.0
+SHIELD_USAGE = ("usage: shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] "
+                "[wait=SECONDS for Sacred Shield]")
 STATE_USAGE = "usage: shields [NAME_OR_GUID|@party1|self] [wait=SECONDS]"
 COMMANDS = {"shield", "shields"}
 
@@ -43,12 +50,18 @@ def _weakened_soul(state):
                  and aura["remaining_ms"] != 0), None)
 
 
+def _sacred_override(world, spell):
+    if spell == SACRED_SHIELD and auras.active_self_aura(world, HOLY_SACRED_OVERRIDE):
+        return {"spell_id": HOLY_SACRED_SHIELD, "override_aura_id": HOLY_SACRED_OVERRIDE}
+    return None
+
+
 def _effect_spells(world):
     if not world.play.spellbook_seen:
         return []
     spells = []
     for spell in sorted(world.play.known_spells.intersection(SPELLS)):
-        override = spell_override(world, spell)
+        override = spell_override(world, spell) or _sacred_override(world, spell)
         effective = override["spell_id"] if override else spell
         if effective in SPELLS:
             spells.append({"spell_id": spell, "effective_spell_id": effective, "name": SPELLS[effective]})
@@ -71,6 +84,7 @@ def _state(world, token, wait):
         effects = ABSORB_EFFECTS
     names = dict(SPELLS)
     names[spirit_shell.SHIELD] = "Spirit Shell"
+    names[SACRED_ABSORB] = "Sacred Shield"
 
     def snapshot():
         state = play.combat.snapshot(guid)
@@ -88,15 +102,18 @@ def _state(world, token, wait):
             shield = _describe(aura, effects[spell], names[spell])
             if shield["absorb_effects"]:
                 shields.append(shield)
+        sacred = [aura for aura in state["auras"]
+                  if aura["spell_id"] in SACRED_SHIELD_SPELLS and aura["remaining_ms"] != 0]
         return {"aura_baseline_received": state["aura_baseline_received"], "shields": shields,
-                "weakened_soul": _weakened_soul(state)}
+                "weakened_soul": _weakened_soul(state), "sacred_shields": sacred}
 
     def signature(view):
         shields = [(row["spell_id"], row["caster_guid"], row["slot"],
                     tuple((effect["index"], effect["remaining_absorb"]) for effect in row["absorb_effects"]))
                    for row in view["shields"]]
         lockout = view["weakened_soul"]
-        return (view["aura_baseline_received"], shields, lockout["slot"] if lockout else None)
+        sacred = [(aura["spell_id"], aura["caster_guid"], aura["slot"]) for aura in view["sacred_shields"]]
+        return (view["aura_baseline_received"], shields, sacred, lockout["slot"] if lockout else None)
 
     def context_matches():
         return world.play is play and world.map_id == map_id and world.char_guid == caster
@@ -118,7 +135,57 @@ def _state(world, token, wait):
                 previous_weakened_soul=first["weakened_soul"], **snapshot())
 
 
-def _apply(world, spell, token, preview, timeout):
+def _active_aura(play, guid, spell, caster):
+    observed = auras.observed_aura(play.combat.auras.get(guid, {}), spell, caster)
+    return observed if observed and auras.reported_aura(observed)["remaining_ms"] != 0 else None
+
+
+def _pulse_change(previous, current):
+    if current is None:
+        return "removed" if previous is not None else None
+    change = auras.observed_change(previous, current)
+    if change is None and previous and _capacity(previous[2], 0) != _capacity(current[2], 0):
+        return "capacity_changed"
+    return change
+
+
+def _observe_sacred(world, unit, effective, prior, checkpoint, wait, same_session):
+    play, caster, log = world.play, world.char_guid, world.combat_log
+    guid = unit.guid
+    changes = []
+    current = prior
+    end = "window_elapsed"
+
+    def sample():
+        nonlocal current, end
+        if not same_session():
+            end = "session_changed"
+            return True
+        if play.objs.get(guid) is not unit:
+            end = "target_left_view"
+            return True
+        next_aura = _active_aura(play, guid, SACRED_ABSORB, caster)
+        change = _pulse_change(current, next_aura)
+        if change:
+            aura = (_describe(auras.reported_aura(next_aura), ABSORB_EFFECTS[SACRED_ABSORB], "Sacred Shield")
+                    if next_aura else None)
+            changes.append({"action": change, "aura": aura})
+        current = next_aura
+        if not _active_aura(play, guid, effective, caster):
+            end = "driver_ended"
+            return True
+        return False
+
+    play._wait(sample, wait, step=0.05)
+    pulses = [row for row in changes if row["action"] in ("applied", "refreshed")]
+    damage = [row for row in log.events if row["sequence"] > checkpoint and row["type"] == "damage"
+              and row["target_guid"] == str(guid) and row["absorbed"] > 0]
+    complete = not log.events or log.events[0]["sequence"] <= checkpoint + 1
+    return {"observation_end": end, "pulse_status": "observed" if pulses else "unconfirmed" if wait else "not_requested",
+            "absorb_changes": changes, "absorbed_hits": damage, "damage_history_complete": complete}
+
+
+def _apply(world, spell, token, preview, timeout, wait=0.0):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     result = {"requested_spell_id": spell, "preview": preview, "request_sent": False}
     me = play.me()
@@ -127,7 +194,8 @@ def _apply(world, spell, token, preview, timeout):
         return dict(result, status="unavailable")
     if spell not in play.known_spells:
         return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
-    override = spell_override(world, spell)
+    fallback = _sacred_override(world, spell)
+    override = spell_override(world, spell) or fallback
     effective = override["spell_id"] if override else spell
     if effective not in SPELLS:
         return dict(result, status="not_supported_shield")
@@ -160,6 +228,12 @@ def _apply(world, spell, token, preview, timeout):
         lockout = _weakened_soul(play.combat.snapshot(guid))
         if lockout:
             return dict(result, status="weakened_soul", weakened_soul=lockout)
+    sacred = effective in SACRED_SHIELD_SPELLS
+    if effective == HOLY_SACRED_SHIELD:
+        charges = world.spell_charges.snapshot(spell=effective)["charges"]
+        result["charges_before"] = charges
+        if charges and charges[0]["available"] == 0 and (preview or charges[0]["source"] == "realm"):
+            return dict(result, status="no_charges")
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=effective, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -172,9 +246,13 @@ def _apply(world, spell, token, preview, timeout):
         return auras.observed_aura(play.combat.auras.get(guid, {}), effective, caster)
 
     prior = shield_aura()
+    pulse_before = _active_aura(play, guid, SACRED_ABSORB, caster) if sacred else None
+    checkpoint = world.combat_log.sequence if sacred else None
     deadline = time.monotonic() + timeout
-    cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True)
+    cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True, fallback_override=fallback)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
+    if effective == HOLY_SACRED_SHIELD and same_session():
+        result["charges_after_cast"] = world.spell_charges.snapshot(spell=effective)["charges"]
     if not same_session():
         return dict(result, status="session_changed")
     if cast["status"] != "executed":
@@ -195,6 +273,9 @@ def _apply(world, spell, token, preview, timeout):
     status = auras.observed_change(prior, current)
     if status is None:
         return dict(result, status="aura_unconfirmed")
+    if sacred:
+        observed = _observe_sacred(world, unit, effective, pulse_before, checkpoint, wait, same_session)
+        return dict(result, status=status, driver=auras.reported_aura(current), **observed)
     shield = _describe(auras.reported_aura(current), ABSORB_EFFECTS[effective], SPELLS[effective])
     return dict(result, status=status, shield=shield, weakened_soul=_weakened_soul(play.combat.snapshot(guid)))
 
@@ -215,10 +296,17 @@ def execute(world, verb, args, positional, options):
         return
 
     if (len(positional) != 2 or len(args) != len(positional) + len(options)
-            or options.keys() - {"preview", "timeout"} or options.get("preview", "1") != "1"):
+            or options.keys() - {"preview", "timeout", "wait"} or options.get("preview", "1") != "1"):
         raise ValueError(SHIELD_USAGE)
     spell, target = positional
     if not spell.isdecimal() or int(spell) not in SPELLS:
-        raise ValueError("shield expects 17, 123258, or 116849")
+        raise ValueError("shield expects 17, 123258, 116849, 20925, or 148039")
+    spell = int(spell)
+    sacred = spell in SACRED_SHIELD_SPELLS
+    if "wait" in options and not sacred:
+        raise ValueError(SHIELD_USAGE)
+    wait = float(options.get("wait", SACRED_WAIT if sacred else 0.0))
+    if not math.isfinite(wait) or wait < 0:
+        raise ValueError("shield wait must be finite and nonnegative")
     timeout = _positive(options, "timeout", DEFAULT_TIMEOUT)
-    emit_data(world, "shield_result", _apply(world, int(spell), target, "preview" in options, timeout))
+    emit_data(world, "shield_result", _apply(world, spell, target, "preview" in options, timeout, wait))

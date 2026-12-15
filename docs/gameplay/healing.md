@@ -149,7 +149,8 @@ damage shields on the selected unit. It defaults to yourself. Cast Power
 Word: Shield or Life Cocoon on yourself or a visible group member. The
 preview checks range and cooldown. Ordinary Power Word: Shield
 checks for Weakened Soul. The Divine Insight version has its own spell ID
-and eligibility. Use Stance of the Wise Serpent (115070) for Life Cocoon.
+and eligibility. Use Stance of the Wise Serpent (115070) for Life Cocoon. Use the
+[Sacred Shield guide](sacred-shield.md) for the Paladin talent and its periodic absorb.
 
 `shield_result` confirms a fresh aura after the realm reports a hit.
 `remaining_absorb` is the capacity sent for that aura effect. A null value

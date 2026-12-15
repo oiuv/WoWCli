@@ -46,3 +46,14 @@ class DamageShieldTests(unittest.TestCase):
         self.assertEqual(shields._apply(world, 17, "self", True, 2)["status"], "weakened_soul")
         self.assertEqual(shields._apply(world, 123258, "self", True, 2)["status"], "ready")
         self.assertEqual(shields._apply(world, 116849, "self", True, 2)["status"], "ready")
+
+    def test_sacred_shield_distinguishes_capacity_loss_from_a_new_pulse(self):
+        data = {"effect_mask": 1, "effect_amounts": [413], "stacks_or_charges": 0, "remaining_ms": 6000}
+        first = (1, 10.0, data)
+        weaker = (1, 12.0, dict(data, effect_amounts=[250], remaining_ms=4000))
+        renewed = (1, 16.0, data)
+        self.assertEqual(shields._pulse_change(None, first), "applied")
+        self.assertIsNone(shields._pulse_change(first, (1, 12.0, dict(data, remaining_ms=4000))))
+        self.assertEqual(shields._pulse_change(first, weaker), "capacity_changed")
+        self.assertEqual(shields._pulse_change(weaker, renewed), "refreshed")
+        self.assertEqual(shields._pulse_change(renewed, None), "removed")

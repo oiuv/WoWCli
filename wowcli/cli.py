@@ -5565,7 +5565,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5577,6 +5577,8 @@ def _session_budget(args_cli, steps, catalog=None):
                                     "lights-hammer": lights_hammer.DEFAULT_WAIT,
                                     **dict.fromkeys(ground_protection.SPELLS, ground_protection.DEFAULT_WAIT),
                                     }.get(verb, default_wait)
+                if verb == "shield" and parts[1:2] in (["20925"], ["148039"]):
+                    default_wait = damage_shields.SACRED_WAIT
                 if verb == "lightwell" and parts[1:2] in (["place"], ["click"]):
                     default_wait = lightwell.DEFAULT_WAIT
                 if verb == "atonement" and len(parts) >= 3 and parts[1].isdecimal():

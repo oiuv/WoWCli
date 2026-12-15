@@ -235,7 +235,7 @@ COMMAND_HELP = {
               "channel-heal [740|64843 [preview=1] [timeout=SECONDS]]",
               "channel-heal wait [timeout=SECONDS]",
               "shields [NAME_OR_GUID|@party1|self] [wait=SECONDS]",
-              "shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS]",
+              "shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [wait=SECONDS for Sacred Shield]",
               "heal SPELL_ID NAME_OR_GUID|@party1|self [periodic=1 [wait-tick=SECONDS]] [preview=1] [timeout=SECONDS]",
               "paladin-hand protection|sacrifice|freedom|salvation|purity NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [against=CREATURE_GUID|@target|@focus for salvation] [wait=SECONDS for purity]",
               "guardian-spirit NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [wait=SECONDS]",
