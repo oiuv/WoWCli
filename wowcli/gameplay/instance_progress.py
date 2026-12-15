@@ -40,7 +40,7 @@ def _difficulty(world, map_id, instance_type):
     return None, None
 
 
-def _context(world):
+def instance_context(world):
     catalog, map_id = world.client_catalog, world.map_id
     map_data = _lookup(catalog, "map", map_id)
     instance_type = _INSTANCE_TYPES.get(map_data.get("instance_type"))
@@ -120,7 +120,7 @@ class InstanceProgress:
         credits = credit_index.kills.get(kill["target_entry"]) if credit_index else None
         if not credits:
             return
-        context = _context(world)
+        context = instance_context(world)
         if not context["instance_type"]:
             return
         for match in _matched_encounters(world, context, credits):
@@ -152,7 +152,7 @@ class InstanceProgress:
         caster = world.play.objs.get(int(cast["caster_guid"]))
         if caster is None or caster.kind != "unit" or not caster.entry:
             return
-        context = _context(world)
+        context = instance_context(world)
         if not context["instance_type"]:
             return
         for match in _matched_encounters(world, context, credits):
@@ -178,7 +178,7 @@ class InstanceProgress:
     def observe_loot(self, world, visit_token, kind, records):
         if not records or visit_token is not self.visit_token or world.play.pending_worldport is not None:
             return
-        context = _context(world)
+        context = instance_context(world)
         if not context["instance_type"]:
             return
         bosses = {row["target_guid"]: row["encounter_id"] for row in self.defeats.values() if row["target_guid"]}
@@ -193,7 +193,7 @@ class InstanceProgress:
         ))
 
     def observe_settlement(self, world, completion):
-        context = _context(world)
+        context = instance_context(world)
         if not context["instance_type"] or world.play.pending_worldport is not None:
             return
         dungeon = _lookup(world.client_catalog, "lfg-dungeon", completion["dungeon_id"])
@@ -217,7 +217,7 @@ class InstanceProgress:
     def execute(self, world, args):
         if args:
             raise ValueError("Usage: instance-progress")
-        context = _context(world)
+        context = instance_context(world)
         if world.play.pending_worldport is not None:
             emit_data(world, "instance_progress", dict(context, status="loading"))
             return
@@ -228,9 +228,9 @@ class InstanceProgress:
         visit = self.visit_token
         realm_progress = world.instance_lockouts.current_progress(world, context["difficulty_id"])
         if world.play.pending_worldport is not None:
-            emit_data(world, "instance_progress", dict(_context(world), status="loading"))
+            emit_data(world, "instance_progress", dict(instance_context(world), status="loading"))
             return
-        current = _context(world)
+        current = instance_context(world)
         if visit is not self.visit_token or current != context:
             emit_data(world, "instance_progress", dict(current, status="context_changed"))
             return

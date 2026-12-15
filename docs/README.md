@@ -71,6 +71,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Groups and raids](gameplay/group.md) · [Roles](gameplay/group.md#choose-your-group-role) · [Ready checks](gameplay/group.md#ready-checks)
 - [Teammates in combat](gameplay/group-combat.md) · [Party and role targets](gameplay/group-combat.md#target-a-party-slot-or-role) · [Group health and damage](gameplay/group-combat.md#check-the-group-in-combat) · [Assist a teammate](gameplay/group-combat.md#assist-a-teammate) · [Keep a focus](gameplay/group-combat.md#keep-a-focus)
 - [Minimap pings](gameplay/group.md#read-or-send-a-minimap-ping) · [Ground markers](gameplay/group.md#place-a-ground-marker)
+- [Encounter Journal](instances/encounter-journal.md)
 - [Dungeon and raid guides by expansion](instances/README.md) · [Pandaria boss mechanics](instances/README.md#mists-of-pandaria)
 - [Dungeon bosses](instances/dungeon-bosses.md) · [Mogu'shan Vaults](instances/mogushan-vaults.md) · [Heart of Fear](instances/heart-of-fear.md) · [Other raid bosses](instances/raid-bosses.md)
 - [Dungeon checkpoints and passages](instances/dungeon-travel.md) · [Raid shortcuts and teleporters](instances/raid-travel.md)

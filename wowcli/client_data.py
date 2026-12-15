@@ -9,7 +9,7 @@ import re
 import struct
 from typing import NamedTuple
 
-from wowcli import archaeology_data, bonus_roll_data, encounter_data, portal_data, profession_data, scenario_data, transport_data
+from wowcli import archaeology_data, bonus_roll_data, encounter_data, journal_data, portal_data, profession_data, scenario_data, transport_data
 from wowcli.gameobject_portals import QUEST_PORTALS
 from wowcli.gameplay.area_triggers import AreaTrigger
 
@@ -127,6 +127,7 @@ LINKED_TABLES = {
     "pet-ability-turn": "BattlePetAbilityTurn.db2",
     "pet-ability-effect": "BattlePetAbilityEffect.db2",
     "item-to-pet": "ItemToBattlePet.db2",
+    **{name: layout[0] for name, layout in journal_data.TABLES.items()},
 }
 MOUNT_SKILL = 777
 FOOD_DRINK_CLASS = (0, 5)
@@ -400,6 +401,10 @@ class ClientCatalog:
         branches, _ = self._table("research-branch")
         effects, _ = self._table("spell-effects")
         return archaeology_data.projects(projects, branches, effects)
+
+    @cached_property
+    def encounter_journal(self):
+        return journal_data.EncounterJournal(self)
 
     @cached_property
     def dungeon_encounters(self):
@@ -2106,6 +2111,13 @@ def run_data(args):
     lookup.add_argument("id", type=int)
     lookup.add_argument("--data", type=Path, help="data directory containing dbc/")
     lookup.add_argument("--locale", help="prefer an available locale subdirectory")
+    journal = commands.add_parser("encounter-journal", help="browse native dungeon and raid reference data")
+    journal.add_argument("--data", type=Path, help="data directory containing dbc/")
+    journal.add_argument("--locale", help="prefer an available locale subdirectory")
+    journal.add_argument("query", nargs="*", metavar="QUERY")
+    journal.epilog = ("Queries: instances [name=TEXT], map MAP_ID, instance INSTANCE_ID, "
+                      "boss ENCOUNTER_ID, loot ENCOUNTER_ID. Use difficulty=ID on any detail, "
+                      "or role=tank|healer|damage on a boss.")
     exporters = {"bonus-rolls": (bonus_roll_data.read_dump, "bonus-roll template"),
                  "instance-encounters": (encounter_data.read_dump, "instance encounter credit"),
                  "scenario-pois": (scenario_data.read_dump, "scenario marker"),
@@ -2125,7 +2137,14 @@ def run_data(args):
             else:
                 print(payload, end="")
             return 0
-        result = ClientCatalog(options.data, options.locale).lookup(options.kind, options.id)
+        catalog = ClientCatalog(options.data, options.locale)
+        if options.operation == "encounter-journal":
+            from wowcli.gameplay.encounter_journal import query
+
+            result = query(catalog, options.query)
+            print(json.dumps(result, ensure_ascii=True))
+            return 0 if result["status"] == "observed" else 1
+        result = catalog.lookup(options.kind, options.id)
     except (OSError, ValueError, struct.error) as exc:
         parser.exit(1, f"{exc}\n")
     if result is None:
