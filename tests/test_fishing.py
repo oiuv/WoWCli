@@ -103,7 +103,7 @@ class FishingTests(unittest.TestCase):
         world = SimpleNamespace(play=SimpleNamespace(_wait=lambda check, _timeout: check()), loot_state=state,
                                 emit=Mock())
         failed = [{"entry": 6291, "status": "rejected", "inventory_error": 50}]
-        with patch.object(loot, "_take", return_value=failed), patch.object(loot, "_close") as close:
+        with patch.object(loot, "_take", return_value=(failed, None)), patch.object(loot, "_close") as close:
             result = loot.collect_all(world, BitWriter, 0, 985, keep_incomplete=True)
         close.assert_not_called()
         self.assertEqual((result["close_status"], result["items"]), ("open", failed))

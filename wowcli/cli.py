@@ -5022,8 +5022,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     elif verb == "loot":
         w.loot_open(resolve(rest[0]) if rest else None)
     elif verb == "loot-all":
-        # loot-all [waitSeconds] - take every item + the money of each pending SMSG_LOOT_RESPONSE window, then release
-        w.loot_all(float(rest[0]) if rest else 3.0)
+        if len(rest) > 1:
+            raise ValueError("usage: loot-all [SECONDS]")
+        loot.collect_all(w, BitWriter, float(rest[0]) if rest else 3.0, UF_PLAYER_COINAGE, keep_incomplete=True)
     elif verb == "release":
         # loot release when a guid is given or a loot window is open; spirit
         # release (CMSG_REPOP_REQUEST) otherwise - the spec reuses one verb
@@ -9337,6 +9338,10 @@ class PlayState:
         if result["status"] == "rewarded":
             self.ok(verb, args, "reward-item=%d" % item)
             return True
+        if result["status"] == "rejected":
+            code = result.get("inventory_error", result.get("reason_code"))
+            reason = result.get("inventory_reason", f"code={code}")
+            self.stuck(verb, args, f"reward-rejected {reason}", qid)
         return False
 
     def turnin(self, verb, args, entry, qid, kv):

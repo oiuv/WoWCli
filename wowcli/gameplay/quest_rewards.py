@@ -231,6 +231,8 @@ def claim(world, quest, item, money_field):
         if fresh and player.offer is offer:
             player.offer = None
         result["status"] = "unconfirmed"
+    pending = player.offer
+    result["offer_open"] = bool(pending and pending["quest"] == quest and pending["giver_guid"] == offer["giver_guid"])
     emit_data(world, "quest_claim", result)
     return result
 

@@ -8,14 +8,18 @@ the open windows, copper, item names, stack counts and slot numbers.
 - `loot-take LOOT_GUID SLOT` collects a whole item stack. Use the loot window
   GUID and the slot from its `items` list. The `loot_take` event reports
   `taken` after the slot is removed and the carried item count increases.
+  A refusal includes the realm's `inventory_reason`.
 - `loot-money` collects copper across the open windows. The `loot_money`
   event reports both the offered total and the amount credited to this
   character. The realm can divide the copper among nearby party members.
 - `loot-close [SOURCE_GUID]` closes one window by its source GUID, or closes
   all open windows when called without an argument.
-- `loot-all [SECONDS]` collects available item stacks and copper, then closes
-  the windows. The `loot_all_result` event reports the outcome for each stack,
-  the amount received and the close result.
+- `loot-all [SECONDS]` collects available stacks and copper. If any result
+  needs attention, the command leaves remaining windows open for inspection or
+  retry. `loot_all_result` shows the confirmed stacks, the amount received and
+  `inventory_errors` for the batch. The realm sends these errors without a loot
+  slot, so an uncertain stack stays `unconfirmed`. Use `loot-state` to find the
+  stacks left in the window, then free space and retry `loot-take` or `loot-all`.
 
 With `--instance-history` enabled, confirmed items and copper collected
 directly from corpses and chests inside a dungeon or raid are saved with the
@@ -26,6 +30,15 @@ Check the current window and carried inventory before retrying an
 through `slot_type`. Direct collection uses item slots marked
 `available: true`. The `currencies` list shows currency drops alongside the
 items and copper.
+
+## Retry after a full bag
+
+On an isolated build 18414 realm, an ordinary player opened a corpse
+with two item stacks and one free backpack slot. The batch confirmed the
+first item and the copper, reported `inventory_full` and kept the window
+open. A single take of the remaining stack reported the same inventory
+error. After freeing a slot, the player retried from that window, confirmed
+the second item in the backpack and saw the window close.
 
 ## Who loots a corpse
 

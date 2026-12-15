@@ -173,21 +173,24 @@ def _take(world, writer_type, selections):
         return {(window["loot_guid"], item["slot"]) for window, item in removed
                 if current[item["entry"]] - before[item["entry"]] == expected[item["entry"]]}
 
-    def finished():
-        failure = world.inventory_failure
-        return len(verified()) == len(selections) or (failure is not None and failure[0] != 0)
+    def failure():
+        error = world.inventory_failure
+        return error[0] if error and error[0] and error[1] == (0, 0) else None
 
-    player._wait(finished, 5.0)
-    error = world.inventory_failure
+    # A bulk request can report a failed item before later successful bag updates.
+    # The failure packet has no loot GUID or slot.
+    player._wait(lambda: len(verified()) == len(selections) or (len(selections) == 1 and failure()), 5.0)
     confirmed = verified()
+    code = failure() if len(confirmed) < len(selections) else None
+    error = inventory.failure_details(code) if code is not None else None
     outcome = []
     for window, item in selections:
         loot, slot = window["loot_guid"], item["slot"]
         result = _drop(window, item)
         if (loot, slot) in confirmed:
             result["status"] = "taken"
-        elif error and error[0] and len(selections) == 1:
-            result.update(status="rejected", **inventory.failure_details(error[0]))
+        elif error and len(selections) == 1:
+            result.update(status="rejected", **error)
         else:
             result["status"] = "unconfirmed"
         outcome.append(result)
@@ -197,7 +200,7 @@ def _take(world, writer_type, selections):
             for row in outcome if row["status"] == "taken" and int(row["source_guid"]) in sources
         ]
         world.instance_progress.observe_loot(world, visit_token, "items", recorded)
-    return outcome
+    return outcome, error
 
 
 def _money(world, money_field):
@@ -269,20 +272,25 @@ def _collect_items(world, writer_type, selections, priority_entry):
     # Inventory failures carry no loot slot. Isolate each requested drop so a rejection
     # for an incidental item cannot end collection or consume the last free slot first.
     if priority_entry is None:
-        return _take(world, writer_type, selections) if selections else []
-    results = []
-    other = []
+        rows, error = _take(world, writer_type, selections) if selections else ([], None)
+        return rows, [error] if error else []
+    results, errors, other = [], [], []
     for window, item in selections:
         if item["entry"] != priority_entry:
             other.append((window, item))
             continue
-        row, = _take(world, writer_type, [(window, item)])
-        results.append(row)
-        if _capacity_error(row):
-            return results
+        rows, error = _take(world, writer_type, [(window, item)])
+        results.extend(rows)
+        if error:
+            errors.append(error)
+            if _capacity_error(error):
+                return results, errors
     if other:
-        results.extend(_take(world, writer_type, other))
-    return results
+        rows, error = _take(world, writer_type, other)
+        results.extend(rows)
+        if error:
+            errors.append(error)
+    return results, errors
 
 
 def _capacity_error(row):
@@ -320,17 +328,23 @@ def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False,
                 skipped.append(_drop(window, item))
             else:
                 selections.append((window, item))
-    items = _collect_items(world, writer_type, selections, collection.entry if collection else None)
+    items, errors = _collect_items(world, writer_type, selections, collection.entry if collection else None)
     money = _money(world, money_field)
-    incomplete = any(row["status"] != "taken" for row in items) or money["status"] == "unconfirmed"
-    status = "open" if keep_incomplete and incomplete else _close(
+    count = sum(row["status"] == "taken" for row in items)
+    received = count > 0 or money["status"] == "taken"
+    incomplete = count < len(items) or money["status"] == "unconfirmed"
+    if incomplete:
+        status = "partial" if received else "rejected" if errors else "unconfirmed"
+    else:
+        status = "taken" if received else "empty"
+    close_status = "open" if keep_incomplete and incomplete and state.windows else _close(
         world, {window["source_guid"] for window in state.windows.values()}
     )
-    result = {"items": items, "money": money, "close_status": status}
+    result = {"status": status, "items": items, "money": money,
+              "inventory_errors": errors, "close_status": close_status}
     if collection:
         result.update(loot_policy=collection.policy, collection_entry=collection.entry, skipped_items=skipped)
     emit_data(world, "loot_all_result", result)
-    count = sum(row["status"] == "taken" for row in items)
     world.emit("loot_all", windows=len(windows), items=count, gold=money["received_copper"])
     return result
 
@@ -469,7 +483,7 @@ def execute(world, writer_type, command, args, money_field):
         result = {"status": state.response or "unconfirmed", "source_guid": str(source), **state.snapshot(world)}
     elif command == "loot-take":
         selection = _select(state, int(args[0]), int(args[1]))
-        result = _take(world, writer_type, [selection])[0]
+        (result,), _ = _take(world, writer_type, [selection])
     elif command == "loot-close":
         sources = {window["source_guid"] for window in state.windows.values()}
         if args:

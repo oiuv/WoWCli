@@ -184,13 +184,13 @@ class ItemCollectionTests(unittest.TestCase):
 
     def test_ordinary_loot_remains_batched_and_unavailable_slots_are_skipped(self):
         self.active_window({})
-        with patch.object(loot, "_take", return_value=[]) as take:
+        with patch.object(loot, "_take", return_value=([], None)) as take:
             self.world.loot_all()
             self.assertEqual([item["entry"] for _, item in take.call_args.args[2]], [36, 11583])
             take.assert_called_once()
         self.active_window({})
         self.world.loot_state.windows[7]["items"][1]["available"] = False
-        with patch.object(loot, "_take", return_value=[]) as take:
+        with patch.object(loot, "_take", return_value=([], None)) as take:
             self.world.loot_all(collection=loot.CollectionLoot(11583))
             self.assertEqual([item["entry"] for _, item in take.call_args.args[2]], [36])
 

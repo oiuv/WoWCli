@@ -255,9 +255,12 @@ reported `rewarded`. Read the journal to decide whether to turn in a quest.
 - `quest-claim QUEST_ID [ITEM_ID]` claims an open offer. Supply an item ID
   from the offer when it has multiple choices. A confirmed claim includes
   the server's receipt and any inventory and wallet changes observed by WoWCli.
+  A rejected claim reports the realm's reason, such as `inventory_full`.
+  If `offer_open` is true, free a compatible bag slot and retry the same claim.
 - `turnin GIVER_ENTRY QUEST_ID [reward=INDEX]` opens and claims in one command.
-  The optional choice index starts at zero. Use the two-step flow to inspect
-  the choices before claiming.
+  The optional choice index starts at zero. A rejected reward includes its
+  reason in the command result. Use the two-step flow to inspect the choices
+  before claiming.
 - `turnin-go ENTRY QUEST_ID [reward=INDEX]` turns a quest in at a game
   object. It is equivalent to `turnin ENTRY QUEST_ID go=1` with the same
   reward index.
@@ -266,6 +269,12 @@ reported `rewarded`. Read the journal to decide whether to turn in a quest.
   the item ID instead of its position in the list.
 
 ## Live check
+
+On an isolated build 18414 realm, two ordinary characters tried to claim
+a test item reward from Marshal Dughan with full backpacks. Both the direct
+claim and `turnin` reported `inventory_full` and preserved the reward offer.
+After opening a slot, `quest-claim` and `choose-reward` received the item and
+the completion receipt from the same offers.
 
 An ordinary level 1 paladin found Marshal McBride with `quest-nearby`. Opening his dialog
 started *Beating Them Back!* (28762). The quest reply identified Blackrock Battle Worg

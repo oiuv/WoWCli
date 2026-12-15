@@ -186,7 +186,8 @@ class LootTests(unittest.TestCase):
             inventory_failure=None, send_packet=Mock(), instance_journal=True, instance_progress=tracker,
             client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Refreshing Spring Water"}),
         )
-        result, = loot._take(world, BitWriter, [(window, item)])
+        (result,), error = loot._take(world, BitWriter, [(window, item)])
+        self.assertIsNone(error)
         world.send_packet.assert_called_once_with(packets.STORE, bytes.fromhex("00 00 02 40 2d 02"))
         self.assertEqual((result["status"], result["count"]), ("taken", 2))
         tracker.observe_loot.assert_called_once_with(
@@ -194,6 +195,36 @@ class LootTests(unittest.TestCase):
         )
         world.play.objs[30].kind = "item"
         self.assertEqual(loot._history_sources(world, [window])[1], set())
+
+    def test_bulk_inventory_failure_preserves_later_success_and_the_open_window(self):
+        state = loot.LootSession()
+        window = {"loot_guid": 44, "source_guid": 30, "loot_type": 1, "removed": set(), "money_copper": 0,
+                  "items": [{"entry": 117, "count": 1, "slot": 1, "available": True},
+                            {"entry": 159, "count": 1, "slot": 2, "available": True}]}
+        state.windows[44] = window
+        carried = [(255, 23, 58, 159, 5)]
+
+        def wait(predicate, _timeout):
+            if predicate():  # loot window is already open
+                return True
+            world.inventory_failure = (50, (0, 0))
+            self.assertFalse(predicate())
+            window["removed"].add(2)
+            carried[0] = (255, 23, 58, 159, 6)
+            return predicate()
+
+        world = SimpleNamespace(
+            play=SimpleNamespace(inventory=lambda: carried, _wait=wait), loot_state=state,
+            inventory_failure=None, send_packet=Mock(), loot_release=Mock(), emit=Mock(),
+        )
+        run_verb(world, None, "loot-all", strict=True)
+        event = next(call for call in world.emit.call_args_list if call.args == ("loot_all_result",))
+        result = json.loads(event.kwargs["data"])
+        self.assertEqual((result["status"], result["close_status"]), ("partial", "open"))
+        self.assertEqual([row["status"] for row in result["items"]], ["unconfirmed", "taken"])
+        self.assertEqual(result["inventory_errors"], [{"inventory_error": 50, "inventory_reason": "inventory_full"}])
+        self.assertNotIn("inventory_error", result["items"][0])
+        world.loot_release.assert_not_called()
 
     def test_money_waits_for_the_actual_shared_award_instead_of_the_shown_total(self):
         state = loot.LootSession()

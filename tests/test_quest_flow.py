@@ -244,6 +244,37 @@ class QuestFlowTests(unittest.TestCase):
         self.assertEqual(result["item_deltas"], [{"entry": 159, "count_delta": 2}])
         self.assertIsNone(player.offer)
 
+    def test_full_inventory_claim_keeps_the_offer_available_for_retry(self):
+        quest = 25152
+        active = {quest: {}}
+        offer = {"quest": quest, "giver_guid": "17", "choices": [], "items": [{"entry": 159, "count": 1}]}
+        player = SimpleNamespace(
+            me=lambda: SimpleNamespace(u64=lambda _: 0), quest_log=lambda: active,
+            offer=offer, quest_receipts={}, item_count=lambda _: 0 if active else 1,
+            _wait=lambda check, _: check(),
+        )
+        world = SimpleNamespace(play=player, quest_reward=Mock(), emit=Mock())
+
+        def reject(*_):
+            player.quest_reward_error = (1, quest, 50)
+            player.offer = dict(offer)
+
+        world.quest_reward.side_effect = reject
+        failed = quest_rewards.claim(world, quest, None, 0)
+        self.assertEqual((failed["status"], failed["inventory_reason"]), ("rejected", "inventory_full"))
+        self.assertTrue(failed["offer_open"])
+        self.assertIn(quest, active)
+
+        def accept(*_):
+            active.clear()
+            player.quest_receipts[quest] = {"quest": quest}
+
+        world.quest_reward.side_effect = accept
+        retried = quest_rewards.claim(world, quest, None, 0)
+        self.assertEqual(retried["status"], "rewarded")
+        self.assertFalse(retried["offer_open"])
+        self.assertEqual(retried["item_deltas"], [{"entry": 159, "count_delta": 1}])
+
     def test_outside_choice_is_rejected_before_sending(self):
         player = SimpleNamespace(offer={"quest": 25152, "choices": [{"entry": 159}]})
         world = SimpleNamespace(play=player, quest_reward=Mock())
