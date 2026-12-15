@@ -161,6 +161,37 @@ to the visit when instance history is enabled. An `unconfirmed` result means
 some evidence is missing. Check `currencies`, `inventory-state` and `state`
 to review the character's current balances and inventory.
 
+## Pick a creature's pocket
+
+Use a rogue with Pick Pocket (921) and enter Stealth before approaching a
+living humanoid or undead. Use a full GUID from `nearby` or select the
+creature and pass `@target`.
+
+```text
+cast-confirm 1784
+pickpocket @target preview=1
+pickpocket @target
+```
+
+Preview shows the creature, current distance and whether an approach is
+needed. An actual attempt follows the selected creature within ordinary
+cast range and stops the approach if observed Stealth is lost. The
+realm decides whether the creature is a valid target and whether its
+pocket has loot. The timeout covers the approach, cast and loot response.
+
+The command normally collects the matching pickpocket window. Use
+`pickpocket @target loot=0` to inspect it first with `loot-state`.
+`loot_unavailable` means the realm declined to open the pocket and
+`empty` means the pocket opened with nothing to collect. Corpse loot has
+its own loot type. The command collects only the selected creature's
+pickpocket window.
+
+On 2026-12-15, an ordinary rogue approached Erlan Drudgemoor from 8.01
+yards in Stealth and picked up 290 copper through the selected pocket.
+A repeat returned an empty window. For Surena Caledon, `loot=0` left a
+Minor Healing Potion and 40 copper in the pickpocket window. The rogue
+then collected both with `loot-all`.
+
 ## Pick a lock
 
 Use a rogue with Pick Lock (1804). Run `locked-chests [RADIUS]` to see

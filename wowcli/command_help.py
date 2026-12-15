@@ -138,7 +138,7 @@ COMMAND_HELP = {
         "auction-bid AUCTIONEER_ENTRY AUCTION_ID AMOUNT", "auction-buyout AUCTIONEER_ENTRY AUCTION_ID AMOUNT",
         "black-market-list NPC_ENTRY [ITEM_ENTRY] [mine=1]", "black-market-bid NPC_ENTRY AUCTION_ID ITEM_ENTRY AMOUNT_COPPER",
     ],
-    "Loot": ["locked-chests [RADIUS]", "lockpick item BAG SLOT|ITEM_GUID | go GUID [preview=1] [timeout=SECONDS]",
+    "Loot": ["pickpocket GUID|@target [loot=0|1] [preview=1] [timeout=SECONDS]", "locked-chests [RADIUS]", "lockpick item BAG SLOT|ITEM_GUID | go GUID [preview=1] [timeout=SECONDS]",
              "wrap-gift PAPER_GUID ITEM_GUID [timeout=SECONDS]", "open-item BAG SLOT [timeout=SECONDS]", "loot-nearby [RADIUS]", "loot-assignments [SOURCE_GUID] [limit=N]", "loot-open SOURCE_GUID", "loot-state", "loot-take LOOT_GUID SLOT",
              "loot-money", "loot-close [SOURCE_GUID]", "loot-all [SECONDS]",
              "loot-rolls", "loot-auto-pass [on|off]", "loot-roll pass|need|greed|disenchant [LOOT_GUID SLOT]",
