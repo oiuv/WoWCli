@@ -177,31 +177,43 @@ Hidden, and the corresponding realm flags changed each time.
 
 ## Gather herbs and ore
 
-Learn Herbalism or Mining from a profession trainer. Run
-`gather-nearby [RADIUS]` to list visible herbs and veins within 100 yards
-by default. Each row includes the node GUID, position, profession, and the
-skill rank in the client data. WoWCli uses the realm's game object template
-and the extracted 18414 `Lock.dbc` to identify the profession.
+Learn Herbalism or Mining from a profession trainer. Use the nearby list
+to choose a visible node by GUID or filter the list by profession.
 
-Run `gather NODE_GUID` to approach and collect one of those nodes. It
-uses a learned gathering spell and confirms the stack quantities added to
-the bags. The `gather_result` event includes the selected node and the
-loot result. If the route fails, `approach_failed` leaves the session
-available for another command. If the result is `loot_pending`, use
-`loot-state` to check the window before trying another node.
+```text
+gather-nearby 60 profession=herbalism usable=1
+gather NODE_GUID preview=1
+gather NODE_GUID
+```
+
+The default search radius is 100 yards. Each row includes the profession,
+the skill requirement from the realm's object template and extracted
+18414 `Lock.dbc`, and your base and effective ranks. `usable=1` keeps rows
+whose learned spell and skill requirement have been confirmed. When the
+skill fields are incomplete, the row reports `skill_unconfirmed`.
+
+A preview reports the current requirement and rank deficit while the
+character stays in place. A regular gathering request with sufficient skill
+walks to the chosen node and confirms the items added to the bags. Its
+`gather_result` includes `skill_before`, `skill_after` and `skill_gain`
+after loot collection. An unknown gain is returned as `null`. If the route
+fails, `approach_failed` leaves the session available for another command.
+Use `loot-state` to inspect a window left open by `loot_pending`.
 
 ## Skin a corpse
 
 Learn Skinning from a profession trainer and collect the corpse's ordinary
 loot. Use `gather-nearby` to find corpses listed with
-`profession: "skinning"`. The realm checks the required skill for each
-corpse.
+`profession: "skinning"`. The preview calculates the required skill from the
+corpse's observed level using the realm's 5.4.8 skinning check.
 
 Pass a corpse's GUID to `gather TARGET_GUID` to approach it, skin it,
 and confirm the items added to the bags. If the corpse still has ordinary
 loot, `gather_result` reports `loot_required`. Use
 `loot-open SOURCE_GUID` followed by `loot-all`, then gather the
-same corpse. See the [loot guide](../items/loot.md) for individual loot commands.
+same corpse. When the realm returns `TRY_AGAIN` for a skinning attempt,
+the result includes `retryable: true` and the corpse can be attempted again.
+See the [loot guide](../items/loot.md) for individual loot commands.
 
 ## Live check
 
@@ -228,10 +240,14 @@ An ordinary level 5 character learned Herbalism and Mining from Lien Farner
 in Goldshire. A Peacebloom node yielded three Peacebloom (2447). A Copper Vein
 yielded one Copper Ore (2770) and four Rough Stone (2835). The bags contained
 the same items after reconnecting. Both professions gained a skill point.
+The skill preview showed a 49-point shortfall at rank 1 for Mageroyal and
+Tin Veins. A direct low-rank Mageroyal cast was rejected by the realm.
+Characters with sufficient rank gathered both and confirmed their skill gains.
 
 An ordinary level 4 character learned Skinning from Runda in Razor Hill.
 The character defeated a Dire Mottled Boar and the first gathering request
 reported `loot_required`. After collecting the ordinary loot, the character
 skinned the same corpse and gained one Ruined Leather Scraps (2934).
 A second attempt found the corpse unavailable. The scrap and Skinning rank 2
-were still present after reconnecting.
+were still present after reconnecting. A separate level 24 corpse required
+Skinning rank 120 in the preview and the realm rejected a low-rank attempt.

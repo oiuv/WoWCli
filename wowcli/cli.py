@@ -4747,7 +4747,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         minimap_tracking.execute(w, BitWriter, UF_MINIMAP_TRACKING, rest)
         return
     if verb in gathering.COMMANDS:
-        gathering.execute(w, BitWriter, UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_COINAGE, verb, rest)
+        fields = gathering.Fields(UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_COINAGE, UF_PLAYER_SKILLS, UF_UNIT_LEVEL)
+        gathering.execute(w, BitWriter, fields, verb, rest, *_kv_split(rest))
         return
     if verb in fishing.COMMANDS:
         w.fishing.execute(w, BitWriter, UF_PLAYER_COINAGE, verb, rest)
@@ -5395,7 +5396,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
                     "use-go": 300.0, "use-item": 300.0, "spellclick": 300.0, "wait-quest": 60.0,
-                    "quest-go": quest_navigation.DEFAULT_TIMEOUT,
+                    "quest-go": quest_navigation.DEFAULT_TIMEOUT, "gather": gathering.DEFAULT_BUDGET,
                     "vehicle-wait": 60.0, "wait-map": 120.0, "wait-level": 60.0, "hold": 300.0, "follow": 1800.0,
                     "repeat": 3600.0, "retry": 600.0}
     transport_legs = None
