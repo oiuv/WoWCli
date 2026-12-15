@@ -242,6 +242,31 @@ Master Mana Potion, Flask of the Warm Sun and Mantid Elixir. After the
 healing potion, the mana potion showed the same estimated cooldown.
 A Healthstone retained its bag slot as its charges dropped from three to two.
 
+## First Aid bandages
+
+```text
+consumables bandage
+bandage 255 23
+bandage ITEM_GUID target=@party1 confirm=1 wait=end
+```
+
+`bandage` previews the specified stack and defaults to yourself. A target
+can also be a visible party or raid member. The preview reports the
+item's requirements, the target's health and any Recently Bandaged
+debuff the client has seen. Use `confirm=1` to start the channel.
+
+`bandage_result` reports the item-use receipt and matching periodic
+heals. By default it returns after the first healing tick and debuff
+are observed, or when the channel ends first. Use `wait=end` for the
+ticks observed through the end of the channel. Afterwards, `cast-state`
+and `combat-log` show ongoing casts and healing. Damage or movement can
+interrupt the channel.
+
+On an isolated 18414 realm, a player used Heavy Windwool Bandage (72986)
+on a party member. The eight ticks restored 96,000 health. A second attempt
+reported Recently Bandaged with the same stack count. The player then
+bandaged themself and used the cast stop command after the first tick.
+
 ## Recovery food and drink
 
 Use `refreshments [food|drink]` to find carried food and drink. The list

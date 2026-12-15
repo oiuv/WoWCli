@@ -9,7 +9,7 @@ from wowcli.session import emit_data
 
 
 COMMANDS = {"consumables", "consume"}
-SUBCLASSES = {1: "potion", 2: "elixir", 3: "flask"}
+SUBCLASSES = {1: "potion", 2: "elixir", 3: "flask", 7: "bandage"}
 CATEGORIES = {*SUBCLASSES.values(), "healthstone"}
 
 
@@ -53,7 +53,7 @@ def _cooldown(world, entry, spells, timers):
     return None
 
 
-def _describe(world, picked, skills_field, charge_field, timers):
+def describe(world, picked, skills_field, charge_field, timers):
     bag, slot, guid, entry, count = picked
     templates = world.item_templates
     template = templates.records.get(entry)
@@ -130,12 +130,12 @@ def execute(world, writer, fields, verb, args, positional, options):
     templates = world.item_templates
     if verb == "consumables":
         if options or len(args) > 1 or (args and args[0] not in CATEGORIES):
-            raise ValueError("usage: consumables [potion|elixir|flask|healthstone]")
+            raise ValueError("usage: consumables [potion|elixir|flask|healthstone|bandage]")
         picked = [row for row in player.inventory() if row[3]]
         templates.fetch(world, writer, [(guid, entry) for _, _, guid, entry, _ in picked],
                         appearance=True, allow_missing=True)
         timers = player.combat.cooldown_snapshot(world.char_guid)
-        rows = [_describe(world, row, skills_field, charge_field, timers) for row in picked]
+        rows = [describe(world, row, skills_field, charge_field, timers) for row in picked]
         items = [row for row in rows if row.get("kind") and (not args or row["kind"] == args[0])]
         unknown = sorted({row["item_id"] for row in rows if row["status"] == "item_data_unavailable"})
         emit_data(world, "consumables", {"items": items, "unavailable_item_ids": unknown})
@@ -153,8 +153,10 @@ def execute(world, writer, fields, verb, args, positional, options):
     templates.fetch(world, writer, [(guid, entry)], appearance=True, allow_missing=True,
                     timeout=min(5.0, max(0.0, deadline - monotonic())))
     timers = player.combat.cooldown_snapshot(world.char_guid)
-    data = _describe(world, picked, skills_field, charge_field, timers)
+    data = describe(world, picked, skills_field, charge_field, timers)
     data["preview"] = options.get("confirm") != "1"
-    if data["status"] == "ready" and not data["preview"]:
+    if data.get("kind") == "bandage":
+        data["status"] = "use_bandage_command"
+    elif data["status"] == "ready" and not data["preview"]:
         data = _use(world, picked, data, charge_field, power_field, deadline)
     emit_data(world, "consume_result", data)
