@@ -64,9 +64,14 @@ def _swim(world, goal, deadline):
         return "arrived"
 
     map_id, correction = world.map_id, play.pos_corrected
+
+    def position_changed():
+        return world.map_id != map_id or play.pending_worldport is not None or play.pos_corrected != correction
+
     with movement_mode(world):
         try:
             world.move_forward(start, heading, start=True, pitch=pitch)
+            world._observe_walk_area_triggers()
             while covered < distance:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -76,7 +81,7 @@ def _swim(world, goal, deadline):
                     return "movement_locked"
                 step = min(HEARTBEAT, (distance - covered) / speed, remaining)
                 world.pump(step)
-                if world.map_id != map_id or play.pending_worldport is not None or play.pos_corrected != correction:
+                if position_changed():
                     return "position_changed"
                 if play.is_dead():
                     return "character_unavailable"
@@ -86,6 +91,14 @@ def _swim(world, goal, deadline):
                 covered = min(distance, covered + step * min(speed, next_speed))
                 point = tuple(a + (b - a) * covered / distance for a, b in zip(start, goal))
                 world.move_forward(point, heading, pitch=pitch)
+                crossed = world._observe_walk_area_triggers()
+                if crossed and covered == distance:
+                    # A trigger at the endpoint can transfer the character after its final movement update.
+                    world.pump(min(HEARTBEAT, max(0.0, deadline - time.monotonic())))
+                    if position_changed():
+                        return "position_changed"
+                    if play.is_dead():
+                        return "character_unavailable"
             return "arrived"
         finally:
             if world.map_id == map_id and play.pending_worldport is None and not play.is_dead():

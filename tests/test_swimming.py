@@ -1,12 +1,62 @@
 import struct
+import time
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from navpath import water
 from wowcli.gameplay import swimming
+from wowcli.gameplay.area_triggers import AreaTrigger, AreaTriggerTracker
 
 
 class SwimmingTests(unittest.TestCase):
+    @staticmethod
+    def swimmer(tracker):
+        world = SimpleNamespace(
+            pos=(0, 0, -5), orientation=0, map_id=0,
+            play=SimpleNamespace(extra_move_flags=0, pos_corrected=0, pending_worldport=None,
+                                 rooted=False, is_dead=lambda: False, swim_speed=lambda: 4.0),
+            move_stop=Mock(),
+        )
+        transitions = []
+
+        def forward(position, *_args, **_options):
+            world.pos = position
+
+        def observe():
+            changes = tracker.observe(world.map_id, world.pos)
+            transitions.extend(changes)
+            return bool(changes)
+
+        world.move_forward = forward
+        world._observe_walk_area_triggers = observe
+        world.pump = Mock()
+        return world, transitions
+
+    def test_normal_swimming_reports_enter_and_leave_once(self):
+        trigger = AreaTrigger(5877, 0, (4, 0, -5), 0, 1.1, (0, 0, 0), 0)
+        world, transitions = self.swimmer(AreaTriggerTracker([trigger]))
+        result = swimming._swim(world, (8, 0, -5), time.monotonic() + 10)
+        self.assertEqual(result, "arrived")
+        self.assertEqual(transitions, [(5877, True), (5877, False)])
+        self.assertEqual(world.pos, (8, 0, -5))
+        world.move_stop.assert_called_once_with()
+
+    def test_waits_for_position_change_at_the_last_trigger_sample(self):
+        trigger = AreaTrigger(1, 0, (4, 0, -5), 0, 0.5, (0, 0, 0), 0)
+        world, transitions = self.swimmer(AreaTriggerTracker([trigger]))
+
+        def pump(_seconds):
+            if transitions:
+                world.pos = (80, 0, -5)
+                world.play.pos_corrected += 1
+
+        world.pump.side_effect = pump
+        result = swimming._swim(world, (4, 0, -5), time.monotonic() + 10)
+        self.assertEqual(result, "position_changed")
+        self.assertEqual(transitions, [(1, True)])
+        self.assertEqual(world.pos, (80, 0, -5))
+
     def test_water_column_reads_height_samples_and_local_liquid_bounds(self):
         height = struct.pack("<4sIff", b"MHGT", 1, -50, -50)
         liquid = struct.pack("<4sHHBBBBf", b"MLIQ", 1, 2, 6, 4, 2, 2, 0)

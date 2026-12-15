@@ -730,7 +730,9 @@ are both submerged. The client checks the direct segment against
 Each step uses the swim speed reported by the server, including changes
 from effects such as Aquatic Form. Use `state` to read
 `swim_speed_yards_per_second` and `swim_result` to read the outcome, the
-requested coordinates and the resulting client position.
+requested coordinates and the resulting client position. Swimming also
+reports area-trigger entry and exit. If a trigger moves the character
+during the swim, check the `position_changed` result for the new state.
 
 On an isolated 5.4.8 realm, ordinary characters swam to server-confirmed
 points in Vashj'ir and off the Stormwind coast. The dive and diagonal ascent
@@ -738,6 +740,14 @@ used swim speeds reported by the realm. Testing covered the base speed
 (4.72 yards per second), Aquatic Form (7.08) and Sea Legs (10.34). The
 above-water destination returned `submerged_path_unavailable` while
 the character stayed at the starting point.
+
+On 2026-12-15, an ordinary character scouted the cave for Gimme Shelter!
+(25587), then swam back to the entrance. The earlier client reached the
+entrance without recording the second objective. With swimming trigger
+tracking enabled, the same swim completed it. The test realm also loaded
+the manual Abyssal Seahorse area rules. The character summoned mount
+`75207`, swam through the entrance, and dismounted. The observed swim
+speed in that location was 10.34 yards per second both times.
 
 ## Scheduled transport data
 
