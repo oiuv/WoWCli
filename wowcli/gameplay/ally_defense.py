@@ -4,7 +4,8 @@ import math
 import time
 
 from wowcli.gameplay import (
-    auras, damage_observation, ice_block, spell_info, spirit_shell, targeting, vampiric_blood, vampiric_embrace,
+    auras, damage_observation, ice_block, incanters_ward, spell_info, spirit_shell, targeting,
+    vampiric_blood, vampiric_embrace,
 )
 from wowcli.gameplay.combat_state import VIGILANCE
 from wowcli.gameplay.paladin_hand import FORBEARANCE
@@ -26,6 +27,7 @@ SPELLS = {
     "ironbark": IRONBARK,
     "vigilance": VIGILANCE,
     "anti-magic-shell": ANTI_MAGIC_SHELL,
+    "incanters-ward": incanters_ward.SPELL,
     "divine-protection": DIVINE_PROTECTION,
     "divine-shield": DIVINE_SHIELD,
     "ice-block": ice_block.SPELL,
@@ -38,7 +40,7 @@ LOCKOUTS = {
     DIVINE_SHIELD: (FORBEARANCE, "forbearance"),
     ice_block.SPELL: (ice_block.HYPOTHERMIA, "hypothermia"),
 }
-SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS
+SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, incanters_ward.SPELL, vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -192,6 +194,8 @@ def _cast(world, spell, token, preview, timeout, wait):
     before = current_aura()
     harmful_before = damage_observation.harmful_auras(play, guid) if lockout_rule else {}
     glyph_before = auras.active_self_aura(world, ice_block.GLYPH_IMMUNITY) if spell == ice_block.SPELL else None
+    ward_bonus_before = (auras.active_self_aura(world, incanters_ward.DAMAGE_BONUS)
+                         if spell == incanters_ward.SPELL and wait else None)
     checkpoint = world.combat_log.sequence
     started = time.monotonic()
     deadline = started + timeout
@@ -235,6 +239,12 @@ def _cast(world, spell, token, preview, timeout, wait):
                 result["glyph_followup"] = ice_block.followup(world, result["glyph_active"], glyph_before,
                                                               context_status)
         return result
+    if spell == incanters_ward.SPELL:
+        result.update(incanters_ward.ward_fields(result["aura"]))
+        if wait:
+            result["ward_observation"] = incanters_ward.observe(world, applied, ward_bonus_before, checkpoint,
+                                                               wait, context_status)
+        return result
     if spell == DIVINE_PROTECTION:
         result["reduction_pct"] = _divine_reduction(result["aura"])
     if spell == vampiric_embrace.SPELL:
@@ -255,6 +265,9 @@ def _cast(world, spell, token, preview, timeout, wait):
 
 def execute(world, verb, args, positional, options):
     spell = SPELLS[verb]
+    if spell == incanters_ward.SPELL and args == ["status"]:
+        incanters_ward.execute_status(world)
+        return
     if spell == ice_block.SPELL and args == ["cancel"]:
         emit_data(world, "ice_block", ice_block.cancel(world))
         return
@@ -267,6 +280,8 @@ def execute(world, verb, args, positional, options):
             or set(options) - allowed or options.get("preview", "1") != "1"):
         if spell == vampiric_embrace.SPELL:
             raise ValueError(vampiric_embrace.USAGE)
+        if spell == incanters_ward.SPELL:
+            raise ValueError(incanters_ward.USAGE)
         if spell == ice_block.SPELL:
             raise ValueError(ice_block.USAGE)
         if spell == spirit_shell.ACTIVATION:
