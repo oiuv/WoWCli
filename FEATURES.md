@@ -17,6 +17,7 @@
 
 ### 等待服务端修复
 
+- 猎人误导 `34477` 与盗贼嫁祸诀窍 `57934`（触发光环后，开怪仇恨仍记在施法者名下。`Spell::EffectRedirectThreat` 只写 `Unit::_redirectThreatInfo`，未接入 `ThreatManager::AddThreat` 使用的重定向列表）
 - 术士跨地图召唤（协助完成后，异图队友收不到邀请。`Spell::DoAllEffectOnTarget` 的远程分支仍按施法者地图查找目标）
 
 仅记录现象与定位线索，等服务端修复后再继续开发或复测。
