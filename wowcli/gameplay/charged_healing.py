@@ -17,14 +17,17 @@ class ChargedSpell:
     auras: dict[int, int]
     instant_spell: int | None = None
     instant_proc: int | None = None
+    steady_mode: str = "on_damage"
+    required_aura: int | None = None
 
     def mode(self, spell):
-        return "instant" if spell == self.instant_spell else "on_damage"
+        return "instant" if spell == self.instant_spell else self.steady_mode
 
 
 SPELLS = {
     "prayer-of-mending": ChargedSpell(33076, 33110, {33076: 41635, 123259: 123262}, 123259, 123267),
     "earth-shield": ChargedSpell(974, 379, {974: 974}),
+    "renewing-mist": ChargedSpell(115151, 119611, {115151: 119611}, steady_mode="periodic", required_aura=115070),
 }
 DEFAULT_TIMEOUT = 5.0
 FRIENDLY_RANGE = {"min": 0., "max": 40.}
@@ -70,10 +73,7 @@ class ChargedHealing:
         if row["spell_id"] == self.profile.heal and row["source_guid"] == str(caster):
             self._record(dict(row, combat_sequence=row["sequence"]))
 
-    def _snapshot(self, world, since):
-        earliest = self.events[0]["sequence"] - 1 if self.events else self.sequence
-        since = earliest if since is None else since
-        events = [row for row in self.events if row["sequence"] > since]
+    def carriers(self, world):
         carriers = []
         for guid, slots in world.play.combat.auras.items():
             if guid not in world.play.objs:
@@ -82,7 +82,13 @@ class ChargedHealing:
                 aura = auras.reported_aura(observed)
                 if aura["remaining_ms"] != 0:
                     carriers.append({"target_guid": str(guid), "charges": aura["stacks_or_charges"], "aura": aura})
-        return {"carriers": carriers, "events": events, "since_sequence": since, "last_sequence": self.sequence,
+        return carriers
+
+    def _snapshot(self, world, since):
+        earliest = self.events[0]["sequence"] - 1 if self.events else self.sequence
+        since = earliest if since is None else since
+        events = [row for row in self.events if row["sequence"] > since]
+        return {"carriers": self.carriers(world), "events": events, "since_sequence": since, "last_sequence": self.sequence,
                 "history_complete": since >= earliest,
                 "healing": combat_log.healing_totals(row for row in events if row["type"] == "heal")}
 
@@ -105,11 +111,11 @@ class ChargedHealing:
         if profile.spell not in play.known_spells:
             return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
 
+        if profile.required_aura is not None and not auras.active_self_aura(world, profile.required_aura):
+            return dict(result, status="stance_required", required_aura_id=profile.required_aura)
         fallback = None
-        if profile.instant_proc is not None:
-            observed = auras.observed_aura(play.combat.auras.get(caster, {}), profile.instant_proc, caster)
-            if observed and auras.reported_aura(observed)["remaining_ms"] != 0:
-                fallback = {"spell_id": profile.instant_spell, "override_aura_id": profile.instant_proc}
+        if profile.instant_proc is not None and auras.active_self_aura(world, profile.instant_proc):
+            fallback = {"spell_id": profile.instant_spell, "override_aura_id": profile.instant_proc}
         override = spell_override(world, profile.spell) or fallback
         expected = override["spell_id"] if override else profile.spell
         if expected not in profile.auras:

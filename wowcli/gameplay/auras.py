@@ -73,6 +73,14 @@ def reported_aura(observed):
     return dict(data, slot=slot, remaining_ms=remaining)
 
 
+def active_self_aura(world, spell):
+    caster = world.char_guid
+    observed = observed_aura(world.play.combat.auras.get(caster, {}), spell, caster)
+    if observed is not None and reported_aura(observed)["remaining_ms"] != 0:
+        return observed
+    return None
+
+
 def observed_change(before, current):
     if current is None:
         return None
