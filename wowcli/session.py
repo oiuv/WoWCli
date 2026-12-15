@@ -5,6 +5,7 @@ import queue
 import threading
 import time
 
+from navpath.nav import NavTimeout
 from wowcli.command_help import COMMAND_HELP as COMMAND_HELP
 
 
@@ -196,7 +197,7 @@ def run_interactive(world, dispatch, stream, *, reconnect=None, attempts=0):
                 in_flight = result
                 try:
                     dispatch(world, command)
-                except (SystemExit, ValueError) as exc:
+                except (SystemExit, ValueError, NavTimeout) as exc:
                     details = exc.details if isinstance(exc, GameplayStopped) else {}
                     emit_data(world, "command_result", dict(result, status="error", error=str(exc), **details))
                     continue

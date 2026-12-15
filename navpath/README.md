@@ -74,6 +74,12 @@ The one-shot forms print a single JSON object. The exit code is 0 when `ok` is t
 Send one JSON object per line. Each request gets exactly one line back, in order. Any `id` you
 send is echoed in the answer. Tiles stay cached between requests.
 
+The Python wrapper gives each request up to 60 seconds, including time spent
+waiting for another query. A shorter command deadline takes priority. A helper
+that gets stuck on a request is stopped. The next query starts a fresh helper
+and loads tiles again. A process that exits mid-request gets one retry within
+the same deadline.
+
 | request | answer |
 |---|---|
 | `{"op":"path","map":0,"from":[x,y,z],"to":[x,y,z]}` | `ok`, `partial`, `path` `[[x,y,z],...]`, `points`, `length`, `end`, `polys`, `rounds`, `start_dist`, `end_dist`, `far_start`, `far_end`, `tiles_loaded`, `expansions`, `ms` |

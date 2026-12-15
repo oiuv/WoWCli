@@ -196,6 +196,11 @@ Both stayed in place for a missing GUID.
 
 ## Walk to coordinates
 
+If path planning reaches its deadline, `goto_result` reports
+`navigation_timeout`. This applies to route previews and movement. The command
+stops at the current position. You can issue another command in the same
+session, and the next navigation query restarts the helper if necessary.
+
 If you have a guide's zone percentages, [convert the pin to world coordinates](travel/locations.md#convert-a-guides-coordinates) first.
 
 To check a direct walking route before moving, use the same point and

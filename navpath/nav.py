@@ -14,14 +14,19 @@ Configuration (environment):
     MOP_NAVPATH_EXE  path of the navpath executable (default: build/ next to this file)
 """
 
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 import json
+import math
 import os
+import queue
 import subprocess
 import sys
 import threading
+import time
 
 __all__ = [
-    "NavError", "NavClient", "default_data_dir", "default_exe",
+    "NavError", "NavTimeout", "NavClient", "limit_deadline", "default_data_dir", "default_exe",
     "find_path", "query_path", "nearest", "height", "close",
 ]
 
@@ -36,6 +41,43 @@ _DATA_CANDIDATES = (
 
 class NavError(RuntimeError):
     """The navpath process could not be started or stopped answering."""
+
+
+class NavTimeout(NavError):
+    """Navigation did not finish within the request deadline."""
+
+
+DEFAULT_TIMEOUT = 60.0
+_deadline = ContextVar("navpath_deadline", default=None)
+
+
+@contextmanager
+def limit_deadline(deadline):
+    """Cap native queries at a caller's absolute monotonic deadline."""
+    current = _deadline.get()
+    token = _deadline.set(deadline if current is None else min(current, deadline))
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def _exchange(proc, requests):
+    with suppress(OSError), proc.stdin, proc.stdout:
+        while True:
+            task = requests.get()
+            if task is None:
+                return
+            line, reply = task
+            try:
+                proc.stdin.write(line)
+                proc.stdin.flush()
+                answer = proc.stdout.readline()
+            except (OSError, ValueError):
+                answer = ""
+            reply.put(answer)
+            if not answer:
+                return
 
 
 def default_data_dir():
@@ -71,11 +113,15 @@ def _vec(p, n=3):
 class NavClient:
     """One navpath --serve subprocess. Thread-safe; requests are serialised."""
 
-    def __init__(self, data_dir=None, exe=None, extra_args=()):
+    def __init__(self, data_dir=None, exe=None, extra_args=(), timeout=DEFAULT_TIMEOUT):
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("navpath timeout must be finite and positive")
+        self.timeout = timeout
         self.data_dir = data_dir or default_data_dir()
         self.exe = exe or default_exe()
         self.extra_args = list(extra_args)
         self._proc = None
+        self._requests = None
         self._lock = threading.Lock()
         self._next_id = 1
 
@@ -92,25 +138,33 @@ class NavClient:
             [self.exe, "--data", self.data_dir, "--serve"] + self.extra_args,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             universal_newlines=True, bufsize=1, creationflags=flags)
+        self._requests = queue.Queue()
+        threading.Thread(target=_exchange, args=(self._proc, self._requests),
+                         name="navpath I/O", daemon=True).start()
+
+    def _stop(self, force=False):
+        proc = self._proc
+        if proc is None:
+            return
+        self._requests.put(None)
+        try:
+            if not force:
+                try:
+                    proc.wait(timeout=0.25)
+                    return
+                except subprocess.TimeoutExpired:
+                    pass
+            proc.kill()
+            proc.wait(timeout=1)
+        except OSError:
+            if proc.poll() is None:
+                raise
+        finally:
+            self._proc = self._requests = None
 
     def close(self):
         with self._lock:
-            proc, self._proc = self._proc, None
-            if proc is None:
-                return
-            try:
-                if proc.poll() is None:
-                    proc.stdin.write('{"op":"quit"}\n')
-                    proc.stdin.flush()
-                    proc.wait(timeout=5)
-            except (OSError, ValueError, subprocess.TimeoutExpired):
-                proc.kill()
-            finally:
-                for f in (proc.stdin, proc.stdout):
-                    try:
-                        f.close()
-                    except OSError:
-                        pass
+            self._stop()
 
     def __enter__(self):
         return self
@@ -119,33 +173,45 @@ class NavClient:
         self.close()
 
     def request(self, req):
-        """Send one request dict, return the answer dict. Restarts a dead process once."""
-        with self._lock:
-            req = dict(req)
-            req["id"] = self._next_id
+        """Send one request within its budget, retrying a dead helper once."""
+        deadline = time.monotonic() + self.timeout
+        caller = _deadline.get()
+        if caller is not None:
+            deadline = min(deadline, caller)
+        if not self._lock.acquire(timeout=max(0.0, deadline - time.monotonic())):
+            raise NavTimeout("timed out waiting for a navigation query")
+        try:
+            req = dict(req, id=self._next_id)
             self._next_id += 1
             line = json.dumps(req, separators=(",", ":")) + "\n"
-            for attempt in (1, 2):
-                if self._proc is None or self._proc.poll() is not None:
+            for _ in range(2):
+                if time.monotonic() >= deadline:
+                    raise NavTimeout("navigation deadline reached")
+                if self._proc is not None and self._proc.poll() is not None:
+                    self._stop(force=True)
+                if self._proc is None:
                     self._start()
+                reply = queue.Queue(maxsize=1)
+                self._requests.put((line, reply))
                 try:
-                    self._proc.stdin.write(line)
-                    self._proc.stdin.flush()
-                    answer = self._proc.stdout.readline()
-                except (OSError, ValueError):
-                    answer = ""
+                    answer = reply.get(timeout=max(0.0, deadline - time.monotonic()))
+                except queue.Empty:
+                    self._stop(force=True)
+                    raise NavTimeout(f"navpath timed out during {req.get('op', 'query')}") from None
                 if answer:
-                    resp = json.loads(answer)
-                    if resp.get("id") != req["id"]:
-                        raise NavError("navpath answer out of order: %r" % (resp,))
+                    try:
+                        resp = json.loads(answer)
+                    except ValueError as exc:
+                        self._stop(force=True)
+                        raise NavError("invalid navpath response") from exc
+                    if not isinstance(resp, dict) or resp.get("id") != req["id"]:
+                        self._stop(force=True)
+                        raise NavError("navpath answer out of order")
                     return resp
-                # process died mid-request: restart and retry once
-                try:
-                    self._proc.kill()
-                except OSError:
-                    pass
-                self._proc = None
+                self._stop(force=True)
             raise NavError("navpath stopped answering")
+        finally:
+            self._lock.release()
 
     # -- queries ------------------------------------------------------------
     def query_path(self, map_id, start, end, step=None, **opts):

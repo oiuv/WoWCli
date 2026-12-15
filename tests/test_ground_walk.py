@@ -29,6 +29,18 @@ class GroundWalkTests(unittest.TestCase):
         data, = [call.kwargs["data"] for call in self.world.emit.call_args_list if call.args[0] == "goto_result"]
         return json.loads(data)
 
+    def test_native_timeout_returns_a_result_without_movement_or_direct_fallback(self):
+        self.world.play.nav_path.return_value = (None, "navigation_timeout")
+        self.world.play.nav_path.side_effect = None
+
+        for preview in ("", " preview=1"):
+            with self.subTest(preview=preview):
+                self.world.emit.reset_mock()
+                result = self.walk("12,0,0 timeout=1" + preview)
+                self.assertEqual((result["status"], result["reason"]),
+                                 ("navigation_timeout", "navigation_timeout"))
+        self.world.move_forward.assert_not_called()
+
     def teleport(self):
         w = self.world
         w.pos = (3688, 3577, 473)

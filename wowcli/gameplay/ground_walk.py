@@ -1,7 +1,9 @@
 """Walk a fixed target until arrival or a server transfer replaces the move."""
 
 import math
+import time
 
+from navpath import nav
 from wowcli.gameplay import mounts, movement_speed
 
 
@@ -21,7 +23,7 @@ def checked_route(play, start, goal, radius, info):
     if not points:
         info["reason"] = {"nonav": "navigation_unavailable", "error": "navigation_error",
                           "nopath": "no_mesh_path"}.get(status, status)
-        return None, "no_path"
+        return None, "navigation_timeout" if status == "navigation_timeout" else "no_path"
     end = points[-1]
     info.update(path_end=end, gap=math.dist(end, goal), partial=status == "partial",
                 path_length=sum(math.dist(a, b) for a, b in zip(points, points[1:])))
@@ -71,6 +73,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     walking = options.get("walk") == "1"
     pace = {"mode": "walk", "yards_per_second": play.walk_speed()} if walking else {}
     info = {}
+    deadline = time.monotonic() + timeout
 
     def checked(start, end):
         return checked_route(play, start, end, radius, info)
@@ -79,8 +82,9 @@ def execute(world, args, positionals, options, timeout, stuck_s):
         result = {"preview": True, "map_id": origin, "position": world.pos, "destination": goal, **pace}
         if within_range(world.pos, goal, radius):
             return dict(result, status="in_range")
-        points, _ = checked(world.pos, goal)
-        return dict(result, status="route_available" if points else "no_path", **info)
+        with nav.limit_deadline(deadline):
+            points, status = checked(world.pos, goal)
+        return dict(result, status="route_available" if points else status, **info)
 
     # Only send ground steps backed by the navigation mesh or a verified link.
     # A partial path is sufficient if its last point meets the requested range.
@@ -88,9 +92,10 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     previous = play.extra_move_flags
     play.extra_move_flags = movement_speed.WALKING if walking else flags
     try:
-        outcome = play.walk_to(lambda: goal, radius, "goto-path", args, timeout=timeout,
-                               stuck_s=stuck_s, stop_on_transfer=True, require_path=ground,
-                               pathfinder=checked if ground else None)
+        with nav.limit_deadline(deadline):
+            outcome = play.walk_to(lambda: goal, radius, "goto-path", args, timeout=timeout,
+                                   stuck_s=stuck_s, stop_on_transfer=True, require_path=ground,
+                                   pathfinder=checked if ground else None)
     finally:
         play.extra_move_flags = previous
 
@@ -98,8 +103,8 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     if outcome == "ok":
         play.ok("goto-path", args, "pos=%s" % play.pos_str())
         result["status"] = "arrived"
-    elif outcome == "no_path":
-        result.update(status="no_path", **info)
+    elif outcome in ("no_path", "navigation_timeout"):
+        result.update(status=outcome, **info)
     elif outcome == "transfer" and play.pending_worldport is not None:
         result.update(status="transfer_pending", target_map_id=play.pending_worldport)
     elif outcome == "transfer":

@@ -53,6 +53,7 @@ from contextlib import ExitStack, closing, contextmanager
 
 from wowcli import character_options, character_rename, characters, command_help, realm_notices, session
 from wowcli.gameplay import item_collection, quest_navigation
+from navpath import nav as navigation
 from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
@@ -2241,7 +2242,8 @@ class WorldClient:
         deadline = time.monotonic() + timeout
         self._action_deadline = deadline if previous is None else min(deadline, previous)
         try:
-            yield
+            with navigation.limit_deadline(self._action_deadline):
+                yield
         finally:
             self._action_deadline = previous
 
@@ -6732,7 +6734,6 @@ def attach_movement_log(w, spec, out_path=""):
 # Read-only lookups (spawn positions from the world DB, see db_spawns) are optional hints only.
 # ===========================================================================
 
-NAVPATH_DIR = os.path.join(PROJECT_ROOT, "navpath")
 
 SMSG_DESTROY_OBJECT = 0x14C2
 SMSG_MONSTER_MOVE = 0x1A07
@@ -6890,24 +6891,8 @@ TYPEID_NAMES = {0: "object", 1: "item", 2: "container", 3: "unit", 4: "player", 
 
 NAV_Z_LIFT = 0.5
 
-_NAV_MODULE = None
-
-
 def nav_module():
-    """The navmesh pathfinder (navpath/nav.py: find_path(map_id, start_xyz, end_xyz) -> [(x,y,z), ...] or None),
-    imported once. Missing module = None: callers walk a straight line and log NAV-FALLBACK."""
-    global _NAV_MODULE
-    if _NAV_MODULE is None:
-        try:
-            if NAVPATH_DIR not in sys.path:
-                sys.path.insert(0, NAVPATH_DIR)
-            import nav as _nav            # noqa: E402 - optional module, imported on first use
-            _NAV_MODULE = _nav
-            log("NAV module loaded from %s" % getattr(_nav, "__file__", NAVPATH_DIR))
-        except Exception as exc:          # noqa: BLE001 - any import problem means "no navmesh"
-            _NAV_MODULE = False
-            log("NAV-FALLBACK navmesh module unavailable (%s: %s); walking straight lines" % (type(exc).__name__, exc))
-    return _NAV_MODULE or None
+    return navigation
 
 
 def db_spawns(kind, entry, map_id):
@@ -8311,6 +8296,8 @@ class PlayState:
                 # a partial path (transport, portal, off-mesh goal) still gets this character most of the way
                 pts = nav.find_path(int(self.w.map_id), tuple(start), tuple(end), step=step, allow_partial=True)
                 status = "partial"
+        except navigation.NavTimeout:
+            return None, "navigation_timeout"
         except Exception as exc:          # noqa: BLE001
             log("NAV-FALLBACK find_path raised %s: %s" % (type(exc).__name__, exc))
             return None, "error"
@@ -8456,12 +8443,19 @@ class PlayState:
                     # fly=1 (goto-path): a flying mount/vehicle goes straight through the air, no navmesh
                     if self.extra_move_flags & 0x1000000:
                         pts, status = None, "fly"
-                    elif pathfinder is not None:
-                        pts, status = pathfinder(w.pos, goal)
-                    elif require_path:
-                        pts, status = self.nav_path(w.pos, goal, allow_partial=False)
                     else:
-                        pts, status = self.nav_path(w.pos, goal)
+                        deadline = time.monotonic() + max(0.0, timeout - (now - t0))
+                        with navigation.limit_deadline(deadline):
+                            if pathfinder is not None:
+                                pts, status = pathfinder(w.pos, goal)
+                            elif require_path:
+                                pts, status = self.nav_path(w.pos, goal, allow_partial=False)
+                            else:
+                                pts, status = self.nav_path(w.pos, goal)
+                    if pts is None and status == "navigation_timeout":
+                        if require_path or fail == "return":
+                            return "navigation_timeout" if require_path else "stuck"
+                        self.stuck(verb, args, status, quest)
                     if pts is None and status == "deck_unreachable":
                         if fail == "return":
                             return "no_path"
