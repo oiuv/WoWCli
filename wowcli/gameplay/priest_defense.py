@@ -1,17 +1,19 @@
-"""Cast Guardian Spirit and observe its rescue heal on the same player."""
+"""Cast targeted Priest defenses and verify their effects from observed packets."""
 
 import math
 import time
 
-from wowcli.gameplay import auras, spell_info, targeting
+from wowcli.gameplay import auras, damage_observation, spell_info, targeting
 from wowcli.session import emit_data
 
 
-SPELL = 47788
+GUARDIAN_SPIRIT = 47788
+PAIN_SUPPRESSION = 33206
+SPELLS = {"guardian-spirit": GUARDIAN_SPIRIT, "pain-suppression": PAIN_SUPPRESSION}
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
-USAGE = "usage: guardian-spirit NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [wait=SECONDS]"
+USAGE = "usage: {} NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [wait=SECONDS]"
 
 
 def _observe_rescue(world, unit, applied, checkpoint, wait, context_status):
@@ -29,7 +31,7 @@ def _observe_rescue(world, unit, applied, checkpoint, wait, context_status):
         nonlocal heal, ended
         if context_status():
             return True
-        current = auras.observed_aura(combat.auras.get(unit.guid, {}), SPELL, applied[2]["caster_guid"])
+        current = auras.observed_aura(combat.auras.get(unit.guid, {}), GUARDIAN_SPIRIT, applied[2]["caster_guid"])
         aura_ended = (current is None or current[:2] != applied[:2]
                       or auras.reported_aura(current)["remaining_ms"] == 0)
         for event in reversed(log.events):
@@ -54,14 +56,14 @@ def _observe_rescue(world, unit, applied, checkpoint, wait, context_status):
     return {"status": "aura_ended" if ended is not None else "unconfirmed"}
 
 
-def _cast(world, token, preview, timeout, wait):
+def _cast(world, spell, token, preview, timeout, wait):
     play, caster, map_id = world.play, world.char_guid, world.map_id
-    result = {"spell_id": SPELL, "preview": preview, "request_sent": False}
+    result = {"spell_id": spell, "preview": preview, "request_sent": False}
     me = play.me()
     if (me is None or world.pos is None or map_id is None or play.pending_worldport is not None
             or play.is_dead() or play.on_taxi() or world._mguid() != caster):
         return dict(result, status="unavailable")
-    if SPELL not in play.known_spells:
+    if spell not in play.known_spells:
         return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
 
     guid = targeting.resolve(world, token)
@@ -84,20 +86,23 @@ def _cast(world, token, preview, timeout, wait):
         return dict(result, status="target_dead")
 
     reach = me.combat_reach + unit.combat_reach
-    bounds = spell_info.range_bounds(math.dist(world.pos, position), reach, 0, FRIENDLY_RANGE, SPELL)
+    bounds = spell_info.range_bounds(math.dist(world.pos, position), reach, 0, FRIENDLY_RANGE, spell)
     result["range"] = bounds
     if bounds["status"] != "in_range":
         return dict(result, status="out_of_range")
     if preview:
-        cooldown = play.combat.blocking_cooldown(caster, spell_id=SPELL, catalog=world.client_catalog,
+        cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
         return dict(result, status="cooldown", cooldown=cooldown) if cooldown else dict(result, status="ready")
 
     def current_aura():
-        return auras.observed_aura(play.combat.auras.get(guid, {}), SPELL, caster)
+        return auras.observed_aura(play.combat.auras.get(guid, {}), spell, caster)
+
+    def same_session():
+        return world.play is play and world.char_guid == caster and world.map_id == map_id
 
     def context_status():
-        if world.play is not play or world.char_guid != caster or world.map_id != map_id:
+        if not same_session():
             return "session_changed"
         if play.objs.get(guid) is not unit:
             return "target_left_view"
@@ -106,7 +111,7 @@ def _cast(world, token, preview, timeout, wait):
     before = current_aura()
     checkpoint = world.combat_log.sequence
     deadline = time.monotonic() + timeout
-    cast = world.casts.run(world, SPELL, guid, timeout, check_cooldown=True)
+    cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
     if status := context_status():
         return dict(result, status=status)
@@ -130,17 +135,21 @@ def _cast(world, token, preview, timeout, wait):
     if not seen:
         return dict(result, status="aura_unconfirmed")
     result.update(status="applied", aura=auras.reported_aura(applied))
-    if wait:
+    if wait and spell == GUARDIAN_SPIRIT:
         result["rescue"] = _observe_rescue(world, unit, applied, checkpoint, wait, context_status)
+    elif wait:
+        slot, stamp, _ = applied
+        result["damage_observation"] = damage_observation.observe_damage(world, same_session, unit, slot, stamp, wait)
     return result
 
 
-def execute(world, args, positional, options):
+def execute(world, verb, args, positional, options):
     if (len(positional) != 1 or len(args) != len(positional) + len(options)
             or set(options) - {"preview", "timeout", "wait"} or options.get("preview", "1") != "1"):
-        raise ValueError(USAGE)
+        raise ValueError(USAGE.format(verb))
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     wait = float(options.get("wait", 0))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(wait) or wait < 0:
-        raise ValueError("guardian-spirit requires a finite positive timeout and a finite nonnegative wait")
-    emit_data(world, "guardian_spirit", _cast(world, positional[0], "preview" in options, timeout, wait))
+        raise ValueError(f"{verb} requires a finite positive timeout and a finite nonnegative wait")
+    result = _cast(world, SPELLS[verb], positional[0], "preview" in options, timeout, wait)
+    emit_data(world, verb.replace("-", "_"), result)

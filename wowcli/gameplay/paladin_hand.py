@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import purity, salvation, spell_info, targeting
+from wowcli.gameplay import damage_observation, salvation, spell_info, targeting
 from wowcli.session import emit_data
 
 
@@ -222,8 +222,8 @@ def _run(world, action, token, preview, timeout, *, against=None, target_field=N
             return dict(result, status="session_changed")
         result["threat_observation"] = observation.result()
     if spell == PURITY and wait:
-        result["damage_observation"] = purity.observe_damage(world, same_session, unit,
-                                                             applied[spell]["slot"], applied_stamps[spell], wait)
+        result["damage_observation"] = damage_observation.observe_damage(
+            world, same_session, unit, applied[spell]["slot"], applied_stamps[spell], wait)
         if not same_session():
             return dict(result, status="session_changed")
     return dict(result, status="applied")

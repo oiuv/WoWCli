@@ -1,4 +1,4 @@
-"""Summarize recipient damage observed during an owned Hand of Purity aura."""
+"""Summarize incoming damage while a confirmed aura is active."""
 
 DIRECT_METHODS = {"spell", "melee", "damage_shield"}
 
