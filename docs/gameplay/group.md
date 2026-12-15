@@ -7,6 +7,7 @@
 | Coordinate | [Minimap ping](#read-or-send-a-minimap-ping) · [Target icons](#refresh-the-roster-and-mark-targets) · [Ground markers](#place-a-ground-marker) · [Ready check](#ready-checks) |
 | Help a teammate | <a name="target-a-party-slot-or-role"></a>[Party slots and roles](group-combat.md#target-a-party-slot-or-role) · <a name="follow-a-teammate"></a>[Follow](group-combat.md#follow-a-teammate) · <a name="assist-a-teammate"></a>[Assist](group-combat.md#assist-a-teammate) · <a name="keep-a-focus"></a>[Focus](group-combat.md#keep-a-focus) |
 | Check the party | <a name="check-the-group-in-combat"></a>[Combat state](group-combat.md#check-the-group-in-combat) · <a name="find-harmful-effects-on-teammates"></a>[Harmful effects](group-combat.md#find-harmful-effects-on-teammates) · <a name="check-a-distant-member"></a>[Distant members](group-combat.md#check-a-distant-member) |
+| Summon a teammate | [Warlock ritual and summon requests](#summon-a-party-or-raid-member) |
 | Organize a raid | [Convert](#convert-a-party-or-raid) · [Roles](#choose-your-group-role) · [Assistants](#assign-a-raid-assistant) · [Subgroups](#move-a-raid-member-between-subgroups) |
 | Set difficulty | <a name="dungeon-difficulty"></a>[Dungeons](../instances/lockouts.md#dungeon-difficulty) · <a name="raid-difficulty"></a>[Raids](../instances/lockouts.md#raid-difficulty) |
 | Manage a save | <a name="check-an-instance-exit-warning"></a>[Exit warnings](../instances/lockouts.md#check-an-instance-exit-warning) · <a name="instance-lockouts"></a>[Lockouts](../instances/lockouts.md#instance-lockouts) · <a name="read-instance-save-notices"></a>[Save notices](../instances/lockouts.md#read-instance-save-notices) · <a name="check-the-scheduled-reset"></a>[Reset schedule](../instances/lockouts.md#check-the-scheduled-reset) · <a name="reset-instances"></a>[Manual reset](../instances/lockouts.md#reset-instances) |
@@ -61,8 +62,41 @@ In a three-player test, all three clients saw the same new leader. Only
 the removed player saw `removed`. The two remaining players then saw
 `disbanded` when one left, and both rosters cleared.
 
-Use `summon-accept` to accept a pending summon or `summon-accept decline`
-to refuse it. Check `location` for your arrival after accepting.
+## Summon a party or raid member
+
+For a warlock ritual, group with two helpers and the player you want to
+summon. The warlock and both helpers should stand together, out of combat.
+Use `summon-state` to find visible summon objects within 20 yards and read
+their `guid`, `stage` and `distance`. Stand within 5 yards to interact.
+
+1. The warlock runs `summon-ritual`. A `ritual_opened` result gives the
+   `opening_ritual` object's GUID. Both nearby helpers run
+   `summon-assist OBJECT_GUID` with that GUID. The warlock should stay
+   still until the `open_portal` appears in `summon-state`.
+2. A nearby member runs `summon-member PORTAL_GUID NAME_OR_GUID` with the
+   `open_portal` GUID and the recipient's roster name or player GUID.
+   `member_ritual_opened` gives the new `member_ritual` object's GUID.
+   Keep the recipient selected and stand still until the next step finishes.
+   A `rejected` result includes the realm's spell failure.
+3. Another nearby member runs `summon-assist OBJECT_GUID` with the
+   `member_ritual` GUID. `assist_sent` reports that the click was sent. The
+   recipient's `summon_request` event confirms that the realm sent an offer.
+4. The recipient runs `summon-state` to check the summoner, destination zone and
+   remaining time. Run `summon-accept` to travel or `summon-accept decline`
+   to refuse. Add `from=GUID` to answer only the named summoner's latest
+   offer. `arrived` includes the fresh server teleport's map and position.
+   `arrival_unconfirmed` means the client sent the response but did not
+   observe a completed teleport before the timeout.
+
+Add `preview=1` to check a ritual, member selection or assistance without
+sending the action. `timeout=SECONDS` sets how long to wait for an opening
+ritual, a member ritual or teleport arrival. The default is 15 seconds.
+
+Four ordinary characters verified the complete ritual on an isolated 5.4.8
+realm. The first offer was declined and the character stayed in place.
+The second offer was accepted and the realm confirmed the landing beside
+the summoner. In the cross-map test the helper completed the member ritual,
+but the realm sent no offer to the distant player.
 
 ## Read or send a minimap ping
 

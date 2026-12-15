@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, unstuck
+from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, summoning, targeting, totems, unit_casts, unit_references, unstuck
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -250,9 +250,7 @@ CMSG_SET_SELECTION = 0x0740
 CMSG_REPOP_REQUEST = 0x134A
 CMSG_RECLAIM_CORPSE = 0x03D3
 CMSG_RESURRECT_RESPONSE = 0x0B0C
-CMSG_SUMMON_RESPONSE = 0x0A33
 SMSG_RESURRECT_REQUEST = 0x1062
-SMSG_SUMMON_REQUEST = 0x081F
 
 # --- S2 additions (issue #191): area triggers, transport-relative movement,
 # duel step verb, item-on-item use. Opcodes verified against src/server/game/
@@ -1057,7 +1055,7 @@ class WorldClient:
         self.bonus_rolls = bonus_rolls.BonusRolls()
         self.pandaren_faction = pandaren.FactionSelection()
         self.resurrect_request_guid = None
-        self.summon_request_guid = None
+        self.summons = summoning.Summons()
         # S2 (issue #191): area-trigger enter/leave edge tracking and
         # on-transport movement state.
         self._at_inside = set()
@@ -2118,8 +2116,11 @@ class WorldClient:
                 log("trade decode failed for 0x%04X: %s" % (op, exc))
         elif op == SMSG_RESURRECT_REQUEST:
             self._parse_resurrect_request(body)
-        elif op == SMSG_SUMMON_REQUEST:
-            self._parse_summon_request(body)
+        elif op == summoning.REQUEST:
+            try:
+                self.summons.receive(self, body)
+            except (ValueError, IndexError, struct.error) as exc:
+                log("summon request decode failed: %s" % exc)
         elif op == SMSG_SPELLNONMELEEDAMAGELOG:
             # a spell hit on (or by) this character - logged, and counted as a hit in melee_log so attackers() /
             # hit_by() see a caster whose target field never showed this character (four Smashes, no pull-back)
@@ -3767,27 +3768,6 @@ class WorldClient:
         self.emit("res_response", accept=int(accept))
         self.resurrect_request_guid = None
 
-    def summon_accept(self, accept=True):
-        """CMSG_SUMMON_RESPONSE (MovementPackets.cpp:376-396): bits
-        [1,3,5,2,Accept,7,0,4,6], byteseq [0,1,6,3,5,4,2,7]. Needs a prior
-        SMSG_SUMMON_REQUEST."""
-        if self.summon_request_guid is None:
-            log("summon-accept: no pending SMSG_SUMMON_REQUEST")
-            return
-        g = self.summon_request_guid
-        gb = g.to_bytes(8, "little")
-        bw = BitWriter()
-        for idx in (1, 3, 5, 2):
-            bw.bit(gb[idx] != 0)
-        bw.bit(1 if accept else 0)
-        for idx in (7, 0, 4, 6):
-            bw.bit(gb[idx] != 0)
-        body = bw.flush() + guid_byte_seq(g, (0, 1, 6, 3, 5, 4, 2, 7))
-        self.send_packet(CMSG_SUMMON_RESPONSE, body)
-        log("sent CMSG_SUMMON_RESPONSE accept=%s guid=%d" % (accept, g))
-        self.emit("summon_response", accept=int(accept))
-        self.summon_request_guid = None
-
     def _parse_resurrect_request(self, body):
         """SMSG_RESURRECT_REQUEST (Spell.cpp:5774-5814)."""
         try:
@@ -3812,26 +3792,6 @@ class WorldClient:
             self.emit("res_request", frm=guid, spell=spell_id)
         except (IndexError, struct.error) as exc:
             log("SMSG_RESURRECT_REQUEST parse failed: %s" % exc)
-
-    def _parse_summon_request(self, body):
-        """SMSG_SUMMON_REQUEST (SpellEffects.cpp:4817-4839)."""
-        try:
-            r = ByteReader(body)
-            gm = [0] * 8
-            for idx in (0, 6, 3, 2, 1, 4, 7, 5):
-                gm[idx] = r.read_bit()
-            g = [0] * 8
-            g[4] = r.read_byte_seq(gm[4])
-            r.read_u32()                            # zone
-            g[7] = r.read_byte_seq(gm[7]); g[3] = r.read_byte_seq(gm[3]); g[1] = r.read_byte_seq(gm[1])
-            r.read_u32()                             # delay
-            g[2] = r.read_byte_seq(gm[2]); g[6] = r.read_byte_seq(gm[6])
-            g[5] = r.read_byte_seq(gm[5]); g[0] = r.read_byte_seq(gm[0])
-            guid = int.from_bytes(bytes(g), "little")
-            self.summon_request_guid = guid
-            self.emit("summon_request", frm=guid)
-        except (IndexError, struct.error) as exc:
-            log("SMSG_SUMMON_REQUEST parse failed: %s" % exc)
 
 
 # ---------------------------------------------------------------------------
@@ -4825,6 +4785,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in group_combat.COMMANDS:
         group_combat.execute(w, rest, UF_UNIT_TARGET, UNIT_FLAG_IN_COMBAT)
         return
+    if verb in summoning.COMMANDS:
+        summoning.execute(w, verb, rest, *_kv_split(rest), UF_GO_CREATED_BY, UF_UNIT_TARGET)
+        return
     if verb in party.COMMANDS:
         party.execute(w, verb, rest)
         return
@@ -5012,8 +4975,6 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.reclaim_corpse()
     elif verb == "res-accept":
         w.res_accept(accept=(not rest or rest[0].lower() not in ("no", "decline", "0")))
-    elif verb == "summon-accept":
-        w.summon_accept(accept=(not rest or rest[0].lower() not in ("no", "decline", "0")))
     # --- S2 (issue #191) -----------------------------------------------------
     elif verb == "areatrigger":
         w.areatrigger(int(rest[0]), entered=int(rest[1]) if len(rest) > 1 else 1)

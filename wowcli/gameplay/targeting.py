@@ -140,7 +140,7 @@ def _snapshot(world, field, source):
             "target": _describe(world, field, selected)}
 
 
-def _select(world, field, guid):
+def select(world, field, guid):
     result = {"request_sent": False, "requested_guid": str(guid) if guid else None}
     if guid is None:
         return dict(result, status="unknown_target")
@@ -196,10 +196,10 @@ def execute(world, field, command, args):
         if view["status"] != "observed":
             result = {"status": view["status"], "request_sent": False, "requested_guid": None}
         else:
-            result = _select(world, field, int(view["target"]["guid"]))
+            result = select(world, field, int(view["target"]["guid"]))
         result["source_guid"] = view["source_guid"]
     else:
         guid = 0 if args[0].casefold() in ("clear", "0") else resolve(world, args[0])
-        result = _select(world, field, guid)
+        result = select(world, field, guid)
     current = _selection(world, field, world.char_guid)
     emit_data(world, "target_result", dict(result, command=command, target=_describe(world, field, current)))
