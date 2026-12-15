@@ -4,13 +4,14 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import spell_info, targeting
+from wowcli.gameplay import salvation, spell_info, targeting
 from wowcli.session import emit_data
 
 
 PROTECTION = 1022
 SACRIFICE = 6940
 FREEDOM = 1044
+SALVATION = 1038
 FORBEARANCE = 25771
 SACRIFICE_GLYPH = 1068
 CLEMENCY_TALENT = 17593
@@ -18,10 +19,12 @@ SPELLS = {
     "protection": (PROTECTION, "Hand of Protection"),
     "sacrifice": (SACRIFICE, "Hand of Sacrifice"),
     "freedom": (FREEDOM, "Hand of Freedom"),
+    "salvation": (SALVATION, "Hand of Salvation"),
 }
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
-USAGE = "usage: paladin-hand protection|sacrifice|freedom TARGET_GUID|NAME|@party1|self [preview=1] [timeout=SECONDS]"
+USAGE = ("usage: paladin-hand protection|sacrifice|freedom|salvation TARGET [preview=1] "
+         "[timeout=SECONDS] [against=CREATURE_GUID|@target|@focus for salvation]")
 
 
 def _active(combat, guid):
@@ -66,7 +69,7 @@ def _from_caster(combat, guid, caster, spells):
             if aura["spell_id"] in spells and aura["caster_guid"] == str(caster)}
 
 
-def _run(world, action, token, preview, timeout):
+def _run(world, action, token, preview, timeout, *, against=None, target_field=None):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     spell, name = SPELLS[action]
     result = {"preview": preview, "request_sent": False, "spell_id": spell, "spell_name": name}
@@ -122,6 +125,14 @@ def _run(world, action, token, preview, timeout):
         movement_before, baseline = _movement_impairments(play.combat, guid, effect_masks)
         result.update(movement_impairments_before=list(movement_before.values()),
                       target_aura_baseline_received=baseline)
+
+    observation = None
+    if against is not None:
+        creature = salvation.resolve_creature(world, against, target_field)
+        if creature is None:
+            return dict(result, status="invalid_creature")
+        observation = salvation.Observation(play, creature, guid, target_field)
+        result["threat_observation"] = observation.before()
 
     charges = _charges(world, spell)
     if charges is not None:
@@ -198,14 +209,23 @@ def _run(world, action, token, preview, timeout):
                       effect_evidence="aura_removed_after_cast" if removed else None)
     if spell == PROTECTION and FORBEARANCE not in applied:
         return dict(result, status="forbearance_unconfirmed")
+    if observation is not None:
+        play._wait(lambda: not same_session() or observation.collect(),
+                   max(0.0, deadline - time.monotonic()), step=0.05)
+        if not same_session():
+            return dict(result, status="session_changed")
+        result["threat_observation"] = observation.result()
     return dict(result, status="applied")
 
 
-def execute(world, args, positional, options):
+def execute(world, args, positional, options, target_field):
     if (len(positional) != 2 or positional[0] not in SPELLS or len(args) != len(positional) + len(options)
-            or set(options) - {"preview", "timeout"} or options.get("preview", "1") != "1"):
+            or set(options) - {"preview", "timeout", "against"} or options.get("preview", "1") != "1"
+            or ("against" in options and (positional[0] != "salvation" or not options["against"]))):
         raise ValueError(USAGE)
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("paladin-hand timeout must be finite and positive")
-    emit_data(world, "paladin_hand", _run(world, *positional, "preview" in options, timeout))
+    result = _run(world, *positional, "preview" in options, timeout, against=options.get("against"),
+                  target_field=target_field)
+    emit_data(world, "paladin_hand", result)

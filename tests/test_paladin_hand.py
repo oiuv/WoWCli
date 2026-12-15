@@ -10,7 +10,7 @@ CASTER, ALLY, GUEST = 10, 20, 30
 
 class PaladinHandTests(unittest.TestCase):
     def setUp(self):
-        play = Mock(known_spells={hand.PROTECTION, hand.SACRIFICE, hand.FREEDOM}, spellbook_seen=True, pending_worldport=None)
+        play = Mock(known_spells={hand.PROTECTION, hand.SACRIFICE, hand.FREEDOM, hand.SALVATION}, spellbook_seen=True, pending_worldport=None)
         play.is_dead.return_value = False
         play.on_taxi.return_value = False
         play.talent_layout = SimpleNamespace(active_group=0, groups=[SimpleNamespace(glyph_ids=[0, 0])])
@@ -129,3 +129,68 @@ class PaladinHandTests(unittest.TestCase):
         self.assertEqual(result["status"], "applied")
         self.assertEqual(result["effect_evidence"], "aura_removed_after_cast")
         self.assertEqual([aura["spell_id"] for aura in result["removed_movement_impairments"]], [339])
+
+    def salvation_creature(self):
+        enemy = Mock(guid=99, entry=95, kind="unit", alive=Mock(return_value=True),
+                     attackable=Mock(return_value=True), u64=Mock(return_value=ALLY))
+        self.play.objs[99] = enemy
+        self.play.me().u64.return_value = 99
+        self.play.threat = SimpleNamespace(tables={99: SimpleNamespace(changed=0, victim=ALLY, values={ALLY: 500})})
+        return enemy
+
+    def test_salvation_watches_new_victim_without_reusing_threat_snapshot(self):
+        enemy = self.salvation_creature()
+
+        def wait(ready, timeout, step):
+            if hand.SALVATION not in self.play.combat.auras.get(ALLY, {}):
+                self.aura(ALLY, hand.SALVATION)
+            else:
+                enemy.u64.return_value = CASTER
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = hand._run(self.world, "salvation", "Aly", False, 2, against="@target", target_field=8)
+        observed = result["threat_observation"]
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(observed["status"], "victim_changed")
+        self.assertEqual(observed["victim_before_guid"], str(ALLY))
+        self.assertEqual(observed["victim_during_guid"], str(CASTER))
+        self.assertEqual(observed["threat_before"]["amount"], 500)
+        self.assertIsNone(observed["threat_during"])
+
+    def test_salvation_preview_does_not_cast_and_stale_threat_cannot_prove_a_change(self):
+        self.salvation_creature()
+        preview = hand._run(self.world, "salvation", "Aly", True, 2, against="@target", target_field=8)
+        self.assertEqual(preview["status"], "ready")
+        self.assertFalse(preview["request_sent"])
+        self.assertEqual(preview["threat_observation"]["creature_guid"], "99")
+        self.world.casts.run.assert_not_called()
+
+        def wait(ready, timeout, step):
+            self.aura(ALLY, hand.SALVATION)
+            ready()
+
+        self.play._wait.side_effect = wait
+        result = hand._run(self.world, "salvation", "Aly", False, 2, against="@target", target_field=8)
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(result["threat_observation"]["status"], "unconfirmed")
+        self.assertIsNone(result["threat_observation"]["threat_during"])
+
+    def test_salvation_uses_fresh_threat_victim_when_unit_target_lags(self):
+        enemy = self.salvation_creature()
+
+        def wait(ready, timeout, step):
+            if hand.SALVATION not in self.play.combat.auras.get(ALLY, {}):
+                self.aura(ALLY, hand.SALVATION)
+            else:
+                self.play.threat.tables[99] = SimpleNamespace(changed=1, victim=CASTER, values={ALLY: 0, CASTER: 92})
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = hand._run(self.world, "salvation", "Aly", False, 2, against="@target", target_field=8)
+        observed = result["threat_observation"]
+        self.assertEqual(observed["status"], "victim_changed")
+        self.assertEqual(observed["victim_source"], "threat_update")
+        self.assertEqual(observed["victim_during_guid"], str(CASTER))
+        self.assertEqual(observed["threat_during"]["amount"], 0)
+        self.assertEqual(enemy.u64.return_value, ALLY)

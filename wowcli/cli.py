@@ -4514,7 +4514,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         demonic_gateway.execute(w, rest, *_kv_split(rest), fields)
         return
     if verb == "paladin-hand":
-        paladin_hand.execute(w, rest, *_kv_split(rest))
+        paladin_hand.execute(w, rest, *_kv_split(rest), UF_UNIT_TARGET)
         return
     if verb in grip.COMMANDS:
         grip.execute(w, verb, rest, *_kv_split(rest))

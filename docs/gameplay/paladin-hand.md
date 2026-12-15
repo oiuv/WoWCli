@@ -71,3 +71,34 @@ The protection aura reported six seconds. Two repeat root casts returned
 The command showed a cooldown after one ordinary use. A second Paladin
 with Clemency successfully cast on themselves and a party member, and
 the command reported a cooldown on the third request during recharge.
+
+## Hand of Salvation
+
+```text
+paladin-hand salvation @party1 against=@target preview=1
+paladin-hand salvation @party1 against=@target
+paladin-hand salvation @party1
+```
+
+Hand of Salvation temporarily reduces the party or raid member's threat.
+Pass a visible creature using `against=CREATURE_GUID`, `against=@target`
+or `against=@focus` to observe that enemy without changing your selection.
+Preview reports its current victim, the latest available threat value for
+the recipient, and the age of that snapshot.
+
+`status=applied` confirms the spell aura. The separate `threat_observation`
+can report `victim_changed` if the creature turns from the recipient to
+another target, or `threat_reduced` if a fresh realm snapshot shows a lower
+value for the recipient. If the realm sends neither observation during the
+confirmation window, `threat_observation.status` is `unconfirmed`.
+Use `auras @party1 spell=1038 wait-gone=12` to watch the aura expire.
+
+### Hand of Salvation live check
+
+On a local build 18414 realm, a Paladin and another party member both
+established threat on a creature. Hand of Salvation took the other
+member's threat from 1480 to zero. The fresh threat update reported
+the Paladin as the new victim, and the combat log recorded two hits on
+the Paladin. After the ten-second aura expired, the threat update again
+reported 1480 and the original victim. A subsequent preview showed the
+remaining cooldown.
