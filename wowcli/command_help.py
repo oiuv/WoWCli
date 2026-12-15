@@ -149,7 +149,7 @@ COMMAND_HELP = {
                        "corpse-return [via=water|via=entrance [preview=1]] [timeout=SECONDS]", "corpse-reclaim",
                        "spirit-healer [ENTRY]", "res-accept [decline]"],
     "Gathering": ["minimap-tracking [on|off SPELL_ID_OR_NAME]", "gather-nearby [RADIUS]", "gather TARGET_GUID"],
-    "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
+    "Fishing": ["fish-pools [RADIUS]", "fish [pool=GUID [preview=1]] [timeout=SECONDS]", "fish-state"],
     "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
     "Group": ["group-state [refresh]", "group-member NAME_OR_GUID", "group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]",

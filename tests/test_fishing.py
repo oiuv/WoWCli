@@ -107,3 +107,71 @@ class FishingTests(unittest.TestCase):
             result = loot.collect_all(world, BitWriter, 0, 985, keep_incomplete=True)
         close.assert_not_called()
         self.assertEqual((result["close_status"], result["items"]), ("open", failed))
+
+class FishingPoolTests(unittest.TestCase):
+    POOL = 0xF110000000000025
+    OTHER = 0xF11000000000002A
+
+    def setup_attempt(self, *, landing=(10, 20, 30), source=POOL):
+        self.attempt = attempt = fishing.Fishing(8, 18)
+        self.pool = pool = SimpleNamespace(kind="go", guid=self.POOL, entry=3100, u32=lambda _: 25 << 8,
+                                           position=lambda: (10, 20, 30))
+        player = SimpleNamespace(me=lambda: object(), is_dead=lambda: False, known_spells={131474},
+                                 objs={pool.guid: pool}, cast_control=SimpleNamespace(active=None))
+        discovery = SimpleNamespace(game_objects={3100: {"name": "School", "fishing_radius": 4}}, prime_givers=Mock())
+        self.world = world = SimpleNamespace(play=player, map_id=0, pos=(0, 20, 30), char_guid=OWNER,
+                                            _mguid=lambda: OWNER, quest_discovery=discovery,
+                                            casts=SimpleNamespace(run=Mock(return_value={"status": "executed"})),
+                                            emit=Mock(), loot_state=loot.LootSession(), move_face=Mock(),
+                                            send_packet=Mock())
+
+        def wait(check, _timeout):
+            if attempt.phase == "casting":
+                player.objs[GUID] = bobber = _bobber()
+                bobber.position = lambda: landing
+                if check():
+                    return True
+                attempt.receive(world, fishing.CUSTOM_ANIM, _animation(GUID))
+            return check()
+
+        def use(guid):
+            self.assertEqual(guid, GUID)
+            world.loot_state.windows[source] = {"source_guid": source, "loot_type": fishing.FISHING_LOOT}
+
+        player._wait = wait
+        world.gameobject_use = Mock(side_effect=use)
+
+    def test_named_pool_confirms_its_source_and_interacts_only_with_the_bobber(self):
+        self.setup_attempt()
+        world = self.world
+        summary = {"items": [{"status": "taken", "count": 1}], "close_status": "closed"}
+        with patch.object(loot, "collect_all", return_value=summary) as collect:
+            result = self.attempt.run(world, BitWriter, 985, 30, pool_guid=self.POOL)
+        self.assertEqual(result["status"], "caught")
+        self.assertEqual(result["loot_source_guid"], str(self.POOL))
+        self.assertEqual(result["pool"]["guid"], str(self.POOL))
+        world.move_face.assert_called_once_with(0.)
+        world.casts.run.assert_called_once_with(world, 131474, None, 5.)
+        world.gameobject_use.assert_called_once_with(GUID)
+        collect.assert_called_once()
+
+    def test_missed_school_cancels_only_the_observed_fishing_channel(self):
+        self.setup_attempt(landing=(10, 28, 30))
+        self.world.play.cast_control.active = SimpleNamespace(kind="channel", spell_id=131476)
+        result = self.attempt.run(self.world, BitWriter, 985, 30, pool_guid=self.POOL)
+        self.assertEqual(result["status"], "missed_pool")
+        self.assertTrue(result["cancel_requested"])
+        self.world.send_packet.assert_called_once_with(fishing.CANCEL_CHANNELING, struct.pack("<I", 131476))
+        self.world.gameobject_use.assert_not_called()
+
+    def test_preview_and_unexpected_source_leave_loot_untouched(self):
+        self.setup_attempt(source=self.OTHER)
+        with patch.object(loot, "collect_all") as collect:
+            preview = self.attempt.run(self.world, BitWriter, 985, 30, pool_guid=self.POOL, preview=True)
+            self.assertEqual(preview["status"], "ready")
+            self.world.move_face.assert_not_called()
+            self.world.casts.run.assert_not_called()
+            result = self.attempt.run(self.world, BitWriter, 985, 30, pool_guid=self.POOL)
+        self.assertEqual(result["status"], "different_loot_source")
+        self.assertEqual(result["loot_source_guid"], str(self.OTHER))
+        collect.assert_not_called()

@@ -125,6 +125,8 @@ def decode_game_object(reader):
     type_data_1 = reader.read_u32()
     if result["type"] == 8:  # GAMEOBJECT_TYPE_SPELL_FOCUS
         result.update(focus_id=type_data_0, focus_radius=type_data_1)
+    elif result["type"] == 25:  # GAMEOBJECT_TYPE_FISHINGHOLE
+        result["fishing_radius"] = type_data_0
     _skip_words(reader, 5)
     type_data_7 = reader.read_u32()
     _skip_words(reader, 24)
