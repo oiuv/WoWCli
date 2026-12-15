@@ -66,6 +66,42 @@ a target change, use `focus @target` or its GUID.
   spaces. Use a distinctive scripted prompt in a trusted setting because
   a player message can also trigger the cast.
 
+## Cast while moving
+
+`cast-move` starts a checked move of up to 20 yards on foot and casts a spell
+during the move. It uses the same straight path checks as
+[`step`](../travel/movement-forces.md#step-without-turning). Use a
+unit reference or `at=X,Y,Z` for a ground spell. The move keeps your
+current facing.
+
+```text
+face-target @target
+cast-move 116 left 16 @target preview=1
+cast-confirm 108839 @self
+cast-move 116 left 16 @target
+```
+
+In this Mage example, the Ice Floes talent lets Frostbolt continue
+while strafing. Keep the target in spell range and leave enough distance
+to move through the cast. The realm applies its usual spell and
+movement rules. Preview checks the route and any reported cooldown
+without moving or casting.
+
+Read `cast_move_result` for the spell outcome and the separate
+`movement` result. `confirmed_while_moving` means the realm
+confirmed execution after horizontal movement and before the move
+ended. For a channel, `channel.observed_while_moving` reports whether
+the channel stayed active after a movement update. Use `cast-state` to
+follow a channel that is still running.
+
+On an isolated 18414 realm, Frostbolt returned `MOVING` without
+Ice Floes and hit the selected kobold after about 14 yards of
+strafing with Ice Floes active. A Restoration Shaman used
+Spiritwalker's Grace to cast Healing Wave on themselves and place
+Healing Rain on the ground while strafing. An Affliction Warlock
+with Kil'jaeden's Cunning kept Malefic Grasp active while moving
+and completed the channel with all four damage ticks.
+
 ## Approach a spell target
 
 Use `nearby` to identify a unit, then pass its entry and optional GUID.

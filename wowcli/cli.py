@@ -62,7 +62,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
-    alter_time, atonement, blink, cold_snap, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
+    alter_time, atonement, blink, cast_move, cold_snap, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -4499,6 +4499,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in ("cast-state", "cast-stop"):
         w.play.cast_control.execute(w, verb, rest)
+        return
+    if verb == "cast-move":
+        cast_move.execute(w, nav_module(), rest, *_kv_split(rest))
         return
     if verb == "cast-confirm":
         w.casts.execute(w, rest)

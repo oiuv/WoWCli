@@ -42,6 +42,13 @@ class ReferenceTests(unittest.TestCase):
         self.run_command("cast 555")
         w.cast.assert_called_with(555, None)
 
+    def test_moving_cast_resolves_its_target_slot(self):
+        world = self.world
+        with patch.object(cli, "nav_module", return_value=None), patch.object(cli.cast_move, "execute") as execute:
+            self.run_command("cast-move 331 left 18 @self preview=1")
+            args = ["331", "left", "18", str(world.char_guid)]
+            execute.assert_called_once_with(world, None, [*args, "preview=1"], args, {"preview": "1"})
+
     def test_grips_resolve_the_live_target_and_party_anchor(self):
         w = self.world
         w.party = cli.party.Party()

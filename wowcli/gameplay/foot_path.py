@@ -62,7 +62,7 @@ def sample(distances, points, distance):
 
 
 def follow(world, distances, points, direction, facing, speed, *, stop_reason=None, timeout=None,
-           allowed_move_flags=0):
+           allowed_move_flags=0, start_action=None):
     """Follow a validated line at current speed. Never stop at a stale position."""
     play, map_id, length = world.play, world.map_id, distances[-1]
     arrival, correction = play.teleport_arrival, play.pos_corrected
@@ -77,6 +77,8 @@ def follow(world, distances, points, direction, facing, speed, *, stop_reason=No
     reason = None
     world.move_direction(direction, points[0], facing, start=True)
     try:
+        if start_action is not None:
+            start_action()
         while moved < length:
             current = speed()
             if current <= 0:

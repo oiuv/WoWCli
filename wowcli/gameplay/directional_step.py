@@ -72,25 +72,30 @@ def _route(world, terrain, heading, length):
     return reason, (distances, line)
 
 
-def execute(world, args, terrain):
-    direction, length, preview = _arguments(args)
+def plan(world, terrain, direction, length):
     play, map_id, origin, facing = world.play, world.map_id, world.pos, world.orientation
-    result = {"direction": direction, "yards": length, "preview": preview, "map_id": map_id,
+    result = {"direction": direction, "yards": length, "map_id": map_id,
               "start": origin, "orientation": facing, "movement_sent": False}
     if reason := foot_path.blocked(world):
-        return dict(result, status=reason)
+        return dict(result, status=reason), None
     speed = play.run_back_speed if direction == "back" else play.run_speed
     initial = speed()
     if initial <= 0:
-        return dict(result, status="cannot_move")
+        return dict(result, status="cannot_move"), None
     reason, route = _route(world, terrain, facing + ANGLES[direction], length)
     if reason:
-        return dict(result, status=reason)
+        return dict(result, status=reason), None
 
     distances, points = route
     result.update(destination=points[-1], yards_per_second=initial, duration_ms=round(1000 * length / initial))
-    if preview:
-        return dict(result, status="ready")
+    return dict(result, status="ready"), (distances, points, speed)
 
-    result.update(foot_path.follow(world, distances, points, direction, facing, speed))
+
+def execute(world, args, terrain):
+    direction, length, preview = _arguments(args)
+    result, route = plan(world, terrain, direction, length)
+    result["preview"] = preview
+    if route is not None and not preview:
+        distances, points, speed = route
+        result.update(foot_path.follow(world, distances, points, direction, result["orientation"], speed))
     return result
