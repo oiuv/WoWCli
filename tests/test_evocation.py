@@ -27,6 +27,17 @@ class EvocationTests(unittest.TestCase):
                                          cast_sequence=5)
         self.tracker.last = self.channel
 
+    def test_rune_talent_replaces_evocation_even_if_both_spell_ids_are_listed(self):
+        play = self.world.play
+        play.known_spells = {evocation.SPELL, evocation.rune_of_power.SPELL}
+        play.is_dead = play.on_taxi = lambda: False
+        self.world._mguid = lambda: self.world.char_guid
+        for preview in (False, True):
+            report = self.tracker._start(self.world, preview, 5)
+            self.assertEqual(report["status"], "spell_replaced")
+            self.assertEqual(report["replacement_command"], "rune-of-power")
+            self.assertFalse(report["request_sent"])
+
     def test_records_fresh_buff_and_freezes_samples_after_channel_ends(self):
         self.tracker.observe(self.world)
         self.assertEqual(self.channel.snapshot()["status"], "channeling")

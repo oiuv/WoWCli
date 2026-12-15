@@ -2,10 +2,22 @@
 
 import math
 
+from wowcli.packet import PacketGuid
 
+
+DESPAWN = 0x108B
 CASTER = 0x008
 DURATION = 0x00A
 SPELL_ID = 0x00B
+
+
+def decode_despawn(reader):
+    guid = PacketGuid()
+    guid.masks(reader, (0, 2, 4, 1, 7, 3, 6, 5))
+    guid.seqs(reader, (0, 2, 4, 5, 7, 3, 1, 6))
+    if reader.remaining():
+        raise ValueError("unexpected area trigger despawn trailer")
+    return guid.value()
 
 
 def describe(area):

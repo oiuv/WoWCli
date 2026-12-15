@@ -2,7 +2,8 @@
 
 Use Evocation on a Mage to recover mana. The start command returns
 once the realm confirms the channel, so you can issue a follow-up
-command while it is running.
+command while it is running. If you have selected [Rune of Power](rune-of-power.md),
+use its placement command in place of Evocation.
 
     evocation preview=1
     evocation

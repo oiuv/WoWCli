@@ -61,7 +61,10 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
-from wowcli.gameplay import atonement, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell, spell_click, uplift, void_shift
+from wowcli.gameplay import (
+    atonement, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell,
+    rune_of_power, spell_areas, spell_click, uplift, void_shift,
+)
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
@@ -4558,6 +4561,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in ground_protection.SPELLS:
         ground_protection.execute(w, verb, rest, *_kv_split(rest), UF_UNIT_FACTION)
         return
+    if verb == "rune-of-power":
+        w.play.rune_of_power.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "lightwell":
         lightwell.execute(w, rest, *_kv_split(rest), (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
         return
@@ -5482,6 +5488,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "lights-hammer": lights_hammer.DEFAULT_TIMEOUT,
                     "lightwell": lightwell.DEFAULT_TIMEOUT,
                     **dict.fromkeys(ground_protection.SPELLS, ground_protection.DEFAULT_TIMEOUT),
+                    "rune-of-power": rune_of_power.DEFAULT_TIMEOUT,
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
@@ -5574,7 +5581,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5585,6 +5592,7 @@ def _session_budget(args_cli, steps, catalog=None):
                                     "tremor-totem": tremor_totem.DEFAULT_WAIT,
                                     "lights-hammer": lights_hammer.DEFAULT_WAIT,
                                     **dict.fromkeys(ground_protection.SPELLS, ground_protection.DEFAULT_WAIT),
+                                    "rune-of-power": rune_of_power.DEFAULT_WAIT,
                                     }.get(verb, default_wait)
                 if verb == "shield" and parts[1:2] in (["20925"], ["148039"]):
                     default_wait = damage_shields.SACRED_WAIT
@@ -7298,6 +7306,7 @@ class PlayState:
         self.cast_control = cast_control.CastControl()
         self.channel_healing = channel_healing.ChannelHealing()
         self.evocation = evocation.Evocation(UF_UNIT_POWER, UF_UNIT_MAX_POWER)
+        self.rune_of_power = rune_of_power.RuneOfPower()
         self.healing_auras = {verb: healing_auras.HealingAuras(verb) for verb in healing_auras.SPELLS}
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
@@ -7824,6 +7833,8 @@ class PlayState:
             if power and power[0] == w.char_guid:
                 combat_state.merge_player_power(self, power[1], UF_UNIT_POWER)
                 self.evocation.observe(w)
+        elif op == spell_areas.DESPAWN:
+            self.rune_of_power.receive_despawn(ByteReader(body))
         elif op == SMSG_DESTROY_OBJECT:
             r = MvReader(body)
             g = MvGuid()

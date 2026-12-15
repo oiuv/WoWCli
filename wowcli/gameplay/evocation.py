@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-from wowcli.gameplay import auras
+from wowcli.gameplay import auras, rune_of_power
 from wowcli.gameplay.cast_control import SpellActivity
 from wowcli.session import emit_data
 
@@ -130,6 +130,9 @@ class Evocation:
         if (unit is None or map_id is None or play.pending_worldport is not None or play.is_dead()
                 or play.on_taxi() or world._mguid() != guid):
             return dict(result, status="unavailable")
+        if rune_of_power.SPELL in play.known_spells:
+            return dict(result, status="spell_replaced", replacement_spell_id=rune_of_power.SPELL,
+                        replacement_command="rune-of-power")
         if SPELL not in play.known_spells:
             return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
         if play.cast_control.active is not None:

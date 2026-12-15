@@ -26,7 +26,8 @@ COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state
             "crowd-control": 0, "crowd-control-state": 0, "raid-debuff": 0,
             "death-grip": 0, "gorefiends-grasp": 0, "symbiosis": 0,
             "ring-of-frost": "on", "solar-beam": 1, "wild-mushroom": 1, "holy-prism": 0,
-            "lights-hammer": "on", "lightwell": "on", "anti-magic-zone": "on", "power-word-barrier": "on"}
+            "lights-hammer": "on", "lightwell": "on", "anti-magic-zone": "on", "power-word-barrier": "on",
+            "rune-of-power": "on"}
 
 
 def group_targets(group, char_guid):
