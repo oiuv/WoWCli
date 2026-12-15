@@ -84,6 +84,9 @@ COMMAND_HELP = {
                    "demonic-circle [place|teleport] [preview=1] [timeout=SECONDS]",
                    "demonic-gateway", "demonic-gateway place X,Y,Z [preview=1] [timeout=SECONDS]",
                    "demonic-gateway use GUID [to=GUID] [preview=1] [timeout=SECONDS]",
+                   "mage-travel",
+                   "mage-travel teleport|portal DESTINATION_OR_SPELL_ID [preview=1] [timeout=SECONDS]",
+                   "mage-travel use PORTAL_GUID [preview=1] [timeout=SECONDS]",
                    "step left|right|back|forward YARDS [preview=1]",
                    "jump [forward] [preview=1]", "movement-effects [limit=N]", "movement-force [wait=SECONDS|wait-gone=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
@@ -425,6 +428,7 @@ _COMMAND_GUIDES = {
     "travel/zen-pilgrimage": ("zen-pilgrimage",),
     "travel/demonic-circle": ("demonic-circle",),
     "travel/demonic-gateway": ("demonic-gateway",),
+    "travel/mage-travel": ("mage-travel",),
     "travel/environment": ("environment",),
     "travel/locations": ("location", "vignettes", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }

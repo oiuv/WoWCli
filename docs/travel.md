@@ -506,6 +506,11 @@ round trip. A separate observer checked their positions after each
 direction. A fresh Death Knight and a warrior stayed in place when
 the quest and class restrictions applied.
 
+### Mage city travel
+
+Use [mage city travel](travel/mage-travel.md) to list learned destinations,
+cast a personal teleport, or open a portal for the party.
+
 ### Warlock Demonic Circle
 
 A warlock can [place a Demonic Circle](travel/demonic-circle.md) and return to it
