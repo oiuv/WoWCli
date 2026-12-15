@@ -1,0 +1,92 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from wowcli.gameplay import paladin_hand as hand
+
+
+CASTER, ALLY, GUEST = 10, 20, 30
+
+
+class PaladinHandTests(unittest.TestCase):
+    def setUp(self):
+        play = Mock(known_spells={hand.PROTECTION, hand.SACRIFICE}, spellbook_seen=True, pending_worldport=None)
+        play.is_dead.return_value = False
+        play.on_taxi.return_value = False
+        play.talent_layout = SimpleNamespace(active_group=0, groups=[SimpleNamespace(glyph_ids=[0, 0])])
+        play.objs = {guid: Mock(kind="player", combat_reach=1.5, entry=0, alive=Mock(return_value=True),
+                                position=Mock(return_value=(10, 0, 0))) for guid in (CASTER, ALLY, GUEST)}
+        play.me.return_value = play.objs[CASTER]
+        play.combat.auras = {}
+        play.combat.snapshot.side_effect = lambda guid: {
+            "auras": [dict(aura, slot=slot) for slot, (_, aura) in play.combat.auras.get(guid, {}).items()],
+            "aura_baseline_received": True,
+        }
+        play.combat.blocking_cooldown.return_value = None
+        self.play = play
+        self.world = SimpleNamespace(play=play, char_guid=CASTER, char_name="Paladin", map_id=0, pos=(0, 0, 0),
+                                     _mguid=lambda: CASTER, client_catalog=None, casts=Mock(),
+                                     resolve_target={"Aly": ALLY, "Guest": GUEST}.get,
+                                     party=SimpleNamespace(group={"members": [{"guid": str(ALLY), "name": "Aly"}]}))
+        self.world.casts.run.return_value = {"status": "executed", "hits": [str(ALLY)]}
+
+    def aura(self, guid, spell, stamp=1, source=CASTER, amounts=()):
+        self.play.combat.auras.setdefault(guid, {})[spell] = (
+            stamp, {"spell_id": spell, "caster_guid": str(source), "remaining_ms": 8000, "effect_amounts": amounts})
+
+    def run_hand(self, action="protection", token="Aly", preview=False):
+        return hand._run(self.world, action, token, preview, 2)
+
+    def test_prior_forbearance_from_any_caster_blocks_protection(self):
+        self.aura(ALLY, hand.FORBEARANCE, source=GUEST)
+        result = self.run_hand()
+        self.assertEqual(result["status"], "forbearance")
+        self.assertEqual(result["forbearance"]["caster_guid"], str(GUEST))
+        self.world.casts.run.assert_not_called()
+
+    def test_protection_confirms_both_effects_from_the_requested_caster(self):
+        def wait(ready, timeout, step):
+            self.aura(ALLY, hand.PROTECTION)
+            self.aura(ALLY, hand.FORBEARANCE, source=GUEST)
+            self.assertFalse(ready())
+            self.aura(ALLY, hand.FORBEARANCE, stamp=2)
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = self.run_hand()
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual([aura["spell_id"] for aura in result["auras"]], [hand.PROTECTION, hand.FORBEARANCE])
+
+    def test_old_sacrifice_aura_does_not_confirm_another_cast(self):
+        self.aura(ALLY, hand.SACRIFICE)
+        self.play._wait.side_effect = lambda ready, timeout, step: self.assertFalse(ready())
+        result = self.run_hand(action="sacrifice")
+        self.assertEqual(result["status"], "aura_unconfirmed")
+
+    def test_sacrifice_preview_reports_the_glyph_and_never_casts(self):
+        result = self.run_hand(action="sacrifice", preview=True)
+        self.assertEqual(result["sacrifice_mode"], "damage_transfer")
+        self.play.talent_layout.groups[0].glyph_ids[1] = hand.SACRIFICE_GLYPH
+        result = self.run_hand(action="sacrifice", preview=True)
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["sacrifice_mode"], "damage_reduction")
+        self.play.talent_layout = None
+        result = self.run_hand(action="sacrifice", preview=True)
+        self.assertEqual(result["sacrifice_mode"], "unknown")
+        self.world.casts.run.assert_not_called()
+
+    def test_sacrifice_reports_the_amounts_observed_in_the_aura(self):
+        def wait(ready, timeout, step):
+            self.aura(ALLY, hand.SACRIFICE, amounts=[0.0, 0.0, -30.0])
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = self.run_hand(action="sacrifice")
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual((result["damage_transfer_pct"], result["damage_reduction_pct"]), (0.0, 30.0))
+
+    def test_protection_accepts_self_and_sacrifice_requires_a_teammate(self):
+        self.assertEqual(self.run_hand(token="self", preview=True)["status"], "ready")
+        self.assertEqual(self.run_hand(action="sacrifice", token="self")["status"], "self_target")
+        self.assertEqual(self.run_hand(token="Guest")["status"], "outside_group")
+        self.world.casts.run.assert_not_called()
