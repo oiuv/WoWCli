@@ -67,3 +67,38 @@ redistributed health between them.
 Searing, Earthbind and Grounding Totems confirmed their fire, earth and air
 slots. Both players saw an enemy hit Earthbind Totem before it disappeared
 from the earth slot.
+
+## Earthbind and Earthgrab control
+
+```text
+earth-totem place preview=1
+earth-totem place
+earth-totem
+```
+
+The learned Earthbind action places Earthbind or its Earthgrab talent
+replacement. The preview checks the spell, cooldown and earth slot.
+The totem applies control to creatures in a nominal 10-yard area around
+its observed placement.
+
+Read `earth_totem.targets` for the aura each creature received from your
+totem. Earthbind reports a `slow`. Earthgrab reports `root`,
+`root_lockout` and `slow` separately. The lockout prevents another
+Earthgrab root on the same creature and subsequent pulses can slow it.
+
+After the totem appears, `place` watches for the first observed slow
+from Earthbind, or the first creature seen with both a root and a slow
+from Earthgrab. It returns after up to five seconds by default.
+Use `wait=SECONDS` to adjust that window. `place` keeps the effects
+seen during the observation. Run `earth-totem` again to see only active
+auras when the earth slot's latest placement used either control totem.
+`effect_status=not_observed` means the placement was confirmed and no
+matching aura was seen during that command.
+
+### Earthbind and Earthgrab live check
+
+On a local build 18414 realm, Earthbind reported a slow from its totem.
+A shaman with the Earthgrab talent cast the same action and saw an enemy
+receive the root and root-lockout aura, followed by the slow from the
+next pulse. After dismissing either totem, the active-slot result was empty and
+`earth-totem` still reported the lingering effects.
