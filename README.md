@@ -354,8 +354,8 @@ Use `nearby` to find visible objects, sorted by distance. It reports the total n
 of matches and returns up to 20 by default. Use [`nearby 30 kind=player`](docs/travel/locations.md#identify-nearby-players)
 to look up character names. Use `face-target GUID` before a cast that requires facing.
 [Unit references](docs/gameplay/casting.md#use-a-unit-reference) such as `@target` and `@targettarget`
-work across commands. Use `help @target` to list them. During Eagle Eye or Far Sight, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
-to scout around the spell. Read gameplay events for quest completion, rewards, and cast failures. Game observations
+work across commands. Use `help @target` to list them. During Eagle Eye, Far Sight or Mind Vision, use [`nearby 30 from=focus`](docs/travel/locations.md#scout-with-a-spell)
+to scout around the focus. Read gameplay events for quest completion, rewards, and cast failures. Game observations
 are emitted as `EVT ... EVENT data={...}`. Send `exit` or close stdin to log out.
 Check [`session_logout`](docs/client/session-recovery.md#exit-and-relog) for confirmation.
 An interactive exit returns code 1 if the realm refuses logout or confirmation never arrives.

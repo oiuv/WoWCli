@@ -187,17 +187,28 @@ cast-stop 6197
 nearby 30
 ```
 
-During the channel the realm updates visibility around the spell.
-`from=focus` measures `distance` from the spell's position. Check
+A priest with Mind Vision (2096) can look through a visible unit.
+The focus moves with that unit. Use a party reference or a visible GUID.
+
+```text
+cast-confirm 2096 @party1
+nearby 30 from=focus
+cast-stop 2096
+```
+
+During the channel the realm updates visibility around the focus.
+`from=focus` measures `distance` from the focus position. Check
 `player_distance` for the distance from your character before planning a
 move or interaction. `from=player` is the default. Both views use the
 objects currently visible to the client. End the channel to restore local
 visibility.
 
 Check `status` on focus queries. `observed` includes the confirmed
-`focus_guid`, `spell_id` and position. `no_focus` means there is no
-active scouting channel. `unconfirmed` means its matching object has
-yet to arrive. Both return `matched: null`. Only `matched: 0` indicates
+`focus_guid`, `spell_id` and position. `position_source` is `spell_focus`
+for a remote point and `unit_focus` for Mind Vision. `no_focus` means
+there is no active scouting channel. `unconfirmed` means the client is
+still waiting for the focus object or a matching channel target. Both return
+`matched: null`. Only `matched: 0` indicates
 a scan with no matches.
 
 ## Live check
@@ -213,6 +224,10 @@ A hunter and a shaman scouted each other's positions 579.02 yards apart.
 Each saw the other at the spell's center and stayed at the original
 coordinates. Stopping either channel restored the local view. The
 hunter also regained the local view after the full 60-second channel.
+
+A priest used Mind Vision on a teammate and a nearby NPC. The focus
+followed the teammate when they moved. The priest stayed at the original
+position and stopping either channel cleared the focus.
 
 Two ordinary characters on an isolated build 18414 realm reported their
 positions in Goldshire, Stormwind City and Dawn's Blossom. Converting

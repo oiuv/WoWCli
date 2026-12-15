@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 from wowcli.cli import PlayState, TrackedObject
-from wowcli.gameplay import far_sight, world_view
+from wowcli.gameplay import cast_control, far_sight, world_view
 from wowcli.gameplay.social import Contacts
 
 
@@ -65,6 +65,22 @@ class FarSightTests(unittest.TestCase):
         check("unconfirmed")
         self.play.cast_control.active = None
         check("no_focus")
+
+    def test_mind_vision_follows_the_unit_matching_the_channel_fields(self):
+        self.play.cast_control.active.spell_id = far_sight.MIND_VISION
+        self.player.fields.update({far_sight.FOCUS: 3, far_sight.FOCUS + 1: 0})
+        target = self.play.objs[3]
+        self.player.fields.update({cast_control.CHANNEL_SPELL_FIELD: far_sight.MIND_VISION,
+                                   cast_control.CHANNEL_OBJECT_FIELD: 9})
+        self.assertEqual(far_sight.observe(self.world)["status"], "unconfirmed")
+        self.player.fields[cast_control.CHANNEL_OBJECT_FIELD] = target.guid
+        first = far_sight.observe(self.world)
+        self.assertEqual((first["focus_guid"], first["position_source"]), ("3", "unit_focus"))
+        target.pos = (113, 0, 0)
+        self.assertEqual(far_sight.observe(self.world)["position"], (113, 0, 0))
+        self.assertEqual(self.world.pos, (0, 0, 0))
+        self.player.fields[cast_control.CHANNEL_SPELL_FIELD] = 0
+        self.assertEqual(far_sight.observe(self.world)["status"], "unconfirmed")
 
     def test_channel_ends_while_waiting_for_object_update(self):
         self.play.objs.pop(self.focus.guid)
