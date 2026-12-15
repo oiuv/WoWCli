@@ -252,6 +252,7 @@ COMMAND_HELP = {
               "cold-snap [preview=1] [timeout=SECONDS]",
               "alter-time [preview=1] [timeout=SECONDS] | alter-time return [preview=1] [timeout=SECONDS] | "
               "alter-time status [wait=SECONDS]",
+              "mirror-image [preview=1] [timeout=SECONDS] | mirror-image status [wait=SECONDS|wait-gone=SECONDS]",
               "evocation [preview=1] [timeout=SECONDS] | evocation status [wait=SECONDS]",
               "rune-of-power [place [at=X,Y,Z|on=TARGET] [preview=1] [timeout=SECONDS] [wait=SECONDS]]",
               "vampiric-blood [preview=1] [timeout=SECONDS] [wait=SECONDS]",
@@ -545,6 +546,7 @@ _COMMAND_GUIDES = {
     "gameplay/ice-block": ("ice-block",),
     "gameplay/cold-snap": ("cold-snap",),
     "gameplay/alter-time": ("alter-time",),
+    "gameplay/mirror-image": ("mirror-image",),
     "gameplay/evocation": ("evocation",),
     "gameplay/rune-of-power": ("rune-of-power",),
     "gameplay/vampiric-blood": ("vampiric-blood",),

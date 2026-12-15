@@ -62,7 +62,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
-    alter_time, atonement, blink, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell,
+    alter_time, atonement, blink, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -1892,6 +1892,8 @@ class WorldClient:
                 self.play.auto_repeat.release(self, reply)
                 self.play.death_gate.observe(self.char_guid, reply)
                 self.play.capacitor_totem.observe_spell(reply)
+                if reply["spell_id"] in mirror_image.ATTACK_SPELLS:
+                    self.play.mirror_image_casts.observe(self, reply, (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
                 if self.play.windwalk_spell_observer is not None:
                     self.play.windwalk_spell_observer(reply)
                 self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
@@ -4714,6 +4716,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "channel-heal":
         w.play.channel_healing.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "mirror-image":
+        mirror_image.execute(w, rest, *_kv_split(rest), (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
+        return
     if verb == "alter-time":
         w.play.alter_time.execute(w, rest, *_kv_split(rest))
         return
@@ -5587,7 +5592,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5610,7 +5615,10 @@ def _session_budget(args_cli, steps, catalog=None):
                         default_wait = profile[3]
                 if verb == "interrupt" and "next-spell" in options:
                     default_wait = interrupts.DEFAULT_WAIT
-                wait = float(options.get("wait-tick" if verb == "heal" else "wait", default_wait))
+                wait_key = "wait-tick" if verb == "heal" else "wait"
+                if verb == "mirror-image" and "wait-gone" in options:
+                    wait_key = "wait-gone"
+                wait = float(options.get(wait_key, default_wait))
             except ValueError:
                 wait = 0
             if math.isfinite(wait) and wait > 0:
@@ -7314,6 +7322,7 @@ class PlayState:
         self.evocation = evocation.Evocation(UF_UNIT_POWER, UF_UNIT_MAX_POWER)
         self.temporal_shield_observer = None
         self.alter_time = alter_time.AlterTime(UF_UNIT_POWER)
+        self.mirror_image_casts = mirror_image.MirrorImageCasts()
         self.rune_of_power = rune_of_power.RuneOfPower()
         self.healing_auras = {verb: healing_auras.HealingAuras(verb) for verb in healing_auras.SPELLS}
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
