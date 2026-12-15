@@ -295,6 +295,35 @@ realm. The warrior's banked chest item blocked the request until restored.
 The paladin needed two bag spaces. With one space the client left all
 items in place. With two spaces the switch and return both succeeded.
 
+## Show or hide armor and draw weapons
+
+`appearance [NAME_OR_GUID]` reports visible appearance settings for yourself or
+a nearby player. Change only your own settings:
+
+```text
+appearance helm hide
+appearance cloak show
+appearance weapon melee
+appearance weapon ranged
+appearance weapon sheathed
+```
+
+Helm and cloak settings apply to their equipped items. Weapon mode controls
+whether the character sheathes weapons or displays equipped melee or ranged
+weapons. Use `inventory-state` to check which items the character is wearing.
+Another player's appearance can be queried by full GUID or known name once the
+player is visible.
+
+Changes wait up to two seconds for the realm's field update. Set `wait=SECONDS`
+to choose a different limit. Each `appearance_result` records the requested
+value, whether a packet was sent, and the observed appearance. A setting that
+already matches returns `unchanged` without a packet. If the realm does not
+report the requested value before the limit, the result is `unconfirmed`.
+
+On 2026-12-15, two ordinary characters on a local 18414 realm verified that
+visibility changes and all three weapon modes reached the observer. The acting
+character logged out and back in with both visibility settings intact.
+
 ## Repairs
 
 Use `npc-services 40 service=repair` to find a merchant. For example,

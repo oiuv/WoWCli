@@ -270,6 +270,8 @@ COMMAND_HELP = {
                   "socket-gems ITEM_GUID|EQUIPMENT_SLOT N=GEM_GUID [N=GEM_GUID ...] [replace=1] [preview=1]",
                   "reforge-options ITEM_GUID|EQUIPMENT_SLOT", "reforge-item NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT FROM TO",
                   "reforge-remove NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT",
+                  "appearance [NAME_OR_GUID]", "appearance helm|cloak show|hide [wait=SECONDS]",
+                  "appearance weapon sheathed|melee|ranged [wait=SECONDS]",
                   "transmog-state SLOT", "transmog-options SLOT", "transmog-item NPC_ENTRY SLOT SOURCE_GUID|void:GUID",
                   "transmog-remove NPC_ENTRY SLOT",
                   "void-storage-list NPC_ENTRY", "void-storage-unlock NPC_ENTRY",

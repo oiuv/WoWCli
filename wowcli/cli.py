@@ -57,7 +57,7 @@ from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import directional_step, emote_animations, step_packets
+from wowcli.gameplay import appearance, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -4418,6 +4418,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in void_storage.COMMANDS:
         fields = (UF_PLAYER_FLAGS, UF_UNIT_NPC_FLAGS, UF_ITEM_ENCHANTMENT, UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_EXPIRATION)
         w.void_storage.execute(w, BitWriter, packed_guid, fields, verb, rest)
+        return
+    if verb == "appearance":
+        appearance.execute(w, UF_PLAYER_FLAGS, UF_UNIT_BYTES_2, rest)
         return
     if verb in transmog.COMMANDS:
         fields = (UF_PLAYER_INV_SLOTS, UF_PLAYER_VISIBLE_ITEMS, UF_UNIT_NPC_FLAGS, UF_PLAYER_FLAGS)
