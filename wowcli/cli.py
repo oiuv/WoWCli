@@ -5347,7 +5347,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "intervene": intervene.DEFAULT_TIMEOUT, "leap-of-faith": leap_of_faith.DEFAULT_TIMEOUT,
                     "raid-defense": raid_defense.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
-                    "war-banner": war_banners.DEFAULT_TIMEOUT,
+                    "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,
                     "paladin-hand": paladin_hand.DEFAULT_TIMEOUT, "mass-dispel": mass_dispel.DEFAULT_TIMEOUT,
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
                     "group-heal": group_healing.DEFAULT_TIMEOUT, "ground-heal": ground_healing.DEFAULT_TIMEOUT,
@@ -5427,7 +5427,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt"}:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place"}:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0

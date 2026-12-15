@@ -105,6 +105,7 @@ LINKED_TABLES = {
     "spell-interrupts": "SpellInterrupts.dbc",
     "spell-reagents": "SpellReagents.db2",
     "spell-totems": "SpellTotems.dbc",
+    "summon-properties": "SummonProperties.dbc",
     "totem-category": "TotemCategory.dbc",
     "gem-properties": "GemProperties.dbc",
     "reforge": "ItemReforge.dbc",
@@ -1453,6 +1454,25 @@ class ClientCatalog:
         """Join each Lock.dbc skill type to SpellEffect.EffectMiscValue."""
         return {spell for skill, _ in self.lock_skills(lock_id)
                 for spell in self._open_lock_effects.get(skill, ())}
+
+    @cached_property
+    def totem_summons(self):
+        """Map spells to (element slot, creature entry) for slotted totem summons."""
+        effects, _ = self._table("spell-effects")
+        properties, _ = self._table("summon-properties")
+        if effects.fields != 30 or properties.fields != 6:
+            raise ValueError("expected build 18414 SpellEffect and SummonProperties tables")
+        summons = {}
+        for row in effects.records.values():
+            if effects.number(row, 2) != 28 or effects.number(row, 1) != 0:  # SPELL_EFFECT_SUMMON
+                continue
+            summon = properties.records.get(effects.number(row, 14))
+            if summon is None or properties.number(summon, 3) != 4:  # SUMMON_TYPE_TOTEM
+                continue
+            slot = properties.number(summon, 4)
+            if 1 <= slot <= 4:
+                summons[effects.number(row, 27)] = (slot, effects.number(row, 13))
+        return summons
 
     @cached_property
     def _destination_only_spells(self):
