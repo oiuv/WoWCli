@@ -57,6 +57,26 @@ class CombatLogTests(unittest.TestCase):
         self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["events"], [row])
         self.assertNotIn("effective_amount", row)
 
+    def test_periodic_energize_keeps_reported_amount_when_power_type_is_absent(self):
+        for aura, power in ((21, None), (24, 0), (24, 6)):
+            bits = BitWriter()
+            for _ in range(4):
+                bits.bit(False)
+            bits.bits(1, 21)
+            bits.bit(False)
+            for flag in (True, True, False, True, not power):
+                bits.bit(flag)
+            for _ in range(11):
+                bits.bit(False)
+            payload = struct.pack("<II", 7340, aura)
+            if power:
+                payload += struct.pack("<I", power)
+            payload += struct.pack("<I", 12051)
+            _, _, row = combat_log.decode_periodic(ByteReader(bits.flush() + payload))
+            self.assertEqual((row["spell_id"], row["type"], row["amount"], row["power_type"]),
+                             (12051, "energize", 7340, power))
+            self.assertNotIn("effective_amount", row)
+
     def test_instant_kill_reports_a_spell_without_inferring_damage_or_credit(self):
         caster, target = 0x0807060504030201, 0x1817161514131211
         world = SimpleNamespace(char_guid=caster, play=SimpleNamespace(objs={}), emit=Mock(),

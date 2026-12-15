@@ -273,7 +273,7 @@ def decode_periodic(reader):
     amount, aura_type = reader.read_u32(), reader.read_u32()
     overkill = reader.read_u32() if has_overkill else 0
     absorbed = reader.read_u32() if has_absorb else 0
-    school = reader.read_u32() if has_school else None
+    school_or_power = reader.read_u32() if has_school else None
     source.seqs(reader, (5, 3))
     target.seqs(reader, (4,))
     spell = reader.read_u32()
@@ -285,9 +285,14 @@ def decode_periodic(reader):
     row = {"method": "periodic", "spell_id": spell, "amount": amount,
            "absorbed": absorbed, "critical": critical, "aura_type": aura_type}
     if aura_type in (3, 89):
-        row.update(type="damage", overkill=overkill, effective_amount=max(0, amount - overkill), school_mask=school)
+        row.update(type="damage", overkill=overkill, effective_amount=max(0, amount - overkill),
+                   school_mask=school_or_power)
     elif aura_type in (8, 20):
         row.update(type="heal", overheal=overheal, effective_amount=max(0, amount - overheal))
+    elif aura_type in (21, 24):
+        # The percentage-based power tick omits the power type. The flat
+        # energize packet uses an absent mask to represent mana (type 0).
+        row.update(type="energize", power_type=None if aura_type == 21 else (school_or_power or 0))
     else:
         return None
     return source.value(), target.value(), row
