@@ -1,6 +1,7 @@
 """Read public unit selections and copy a visible target without attacking."""
 
 import math
+import struct
 import time
 
 from wowcli.packet import PacketGuid
@@ -68,6 +69,26 @@ def resolve(world, token):
     if guid > 0xFFFFFFFFFFFFFFFF:
         raise ValueError("GUID out of range")
     return guid
+
+
+def known_friendly(world, local_faction, other_faction):
+    """Check observed friendly reputation or a known alliance between templates."""
+    catalog = world.client_catalog
+    if not local_faction or not other_faction:
+        return False
+    if catalog is None:
+        return local_faction == other_faction
+    try:
+        if not catalog.faction_templates_friendly(local_faction, other_faction):
+            return False
+        faction = catalog.vendor_faction(other_faction)
+    except (OSError, ValueError, struct.error):
+        return local_faction == other_faction
+    forced = world.reputation.reactions.get(faction)
+    if forced is not None:
+        return forced >= 4
+    reputation = world.reputation.for_faction(world, faction) if faction else None
+    return not reputation or not reputation["at_war"]
 
 
 def visible_unit(world, token):

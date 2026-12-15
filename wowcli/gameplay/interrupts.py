@@ -2,6 +2,7 @@
 
 import math
 import struct
+from contextlib import contextmanager
 
 from wowcli.gameplay import spell_info, targeting, unit_casts
 from wowcli.gameplay.spell_overrides import spell_override
@@ -93,10 +94,24 @@ class Interrupts:
     def __init__(self):
         self.pending = None
         self.reply = None
+        self.recording = None
 
     def observe(self, event):
         if self.pending and (event["caster_guid"], event["target_guid"], event["spell_id"]) == self.pending:
             self.reply = event
+        if self.recording is not None:
+            caster, target, spells, events = self.recording
+            if event["caster_guid"] == caster and event["target_guid"] == target and event["spell_id"] in spells:
+                events.append(event)
+
+    @contextmanager
+    def record_cast(self, caster, spells, target):
+        events = []
+        self.recording = (str(caster), str(target), spells, events)
+        try:
+            yield events
+        finally:
+            self.recording = None
 
     def attempt(self, world, args, channel_spell):
         ability, token, expected, next_spells, timeout = _arguments(args)

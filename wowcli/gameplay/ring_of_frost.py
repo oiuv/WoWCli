@@ -1,7 +1,6 @@
 """Place Ring of Frost and read the realm's individual freeze outcomes."""
 
 import math
-import struct
 import time
 
 from wowcli.gameplay import casting, targeting
@@ -44,25 +43,6 @@ def _band(center, position):
     return None
 
 
-def _friendly(world, local_faction, other_faction):
-    catalog = world.client_catalog
-    if not local_faction or not other_faction:
-        return False
-    if catalog is None:
-        return local_faction == other_faction
-    try:
-        if not catalog.faction_templates_friendly(local_faction, other_faction):
-            return False
-        faction = catalog.vendor_faction(other_faction)
-    except (OSError, ValueError, struct.error):
-        return local_faction == other_faction
-    forced = world.reputation.reactions.get(faction)
-    if forced is not None:
-        return forced >= 4
-    reputation = world.reputation.for_faction(world, faction) if faction else None
-    return not reputation or not reputation["at_war"]
-
-
 def _candidates(world, center, faction_field, cast_started=None):
     play = world.play
     local_faction = play.me().u32(faction_field)
@@ -72,7 +52,7 @@ def _candidates(world, center, faction_field, cast_started=None):
             continue
         position = unit.position()
         limits = _band(center, position) if position is not None else None
-        if limits is None or _friendly(world, local_faction, unit.u32(faction_field)):
+        if limits is None or targeting.known_friendly(world, local_faction, unit.u32(faction_field)):
             continue
         auras = play.combat.snapshot(unit.guid)["auras"]
         slots = play.combat.auras.get(unit.guid, {})
