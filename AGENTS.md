@@ -39,6 +39,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - Keep game commands usable with an ordinary player account. The existing GM and SOAP commands are test helpers.
 - Use `data/mmaps/` or set `MOP_NAV_DATA` to the parent directory of `mmaps/`. The client catalog uses `dbc/` under `WOWCLI_DATA`, `MOP_NAV_DATA`, or the local `data/` directory. Extract compatible data with the tools and client version described in [Prepare navigation data](README.md#prepare-navigation-data).
 - Keep extracted assets, build output, credentials, and `wowcli.local.json` local.
+- Use repository-relative paths or configurable locations in tracked files. Keep machine-specific paths in ignored local configuration or local test tooling. Link to the public server source at https://github.com/oiuv/LoA-Pandaria-Playerbots.
 
 ## Verification
 
