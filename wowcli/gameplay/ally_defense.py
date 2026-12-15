@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import auras, damage_observation, spell_info, spirit_shell, targeting, vampiric_blood
+from wowcli.gameplay import auras, damage_observation, spell_info, spirit_shell, targeting, vampiric_blood, vampiric_embrace
 from wowcli.gameplay.combat_state import VIGILANCE
 from wowcli.session import emit_data
 
@@ -23,8 +23,10 @@ SPELLS = {
     "anti-magic-shell": ANTI_MAGIC_SHELL,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
+    "vampiric-embrace": vampiric_embrace.SPELL,
 }
-SELF_CASTS = {ANTI_MAGIC_SHELL, vampiric_blood.SPELL, spirit_shell.ACTIVATION}
+ACTIVATIONS = {spirit_shell.ACTIVATION, vampiric_embrace.SPELL}
+SELF_CASTS = {ANTI_MAGIC_SHELL, vampiric_blood.SPELL} | ACTIVATIONS
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -170,7 +172,9 @@ def _cast(world, spell, token, preview, timeout, wait):
     if not seen:
         return dict(result, status="aura_unconfirmed")
     result.update(status="applied", aura=auras.reported_aura(applied))
-    if spell == vampiric_blood.SPELL:
+    if spell == vampiric_embrace.SPELL:
+        result["combat_log_checkpoint"] = checkpoint
+    elif spell == vampiric_blood.SPELL:
         result["blood_observation"] = vampiric_blood.observe(
             world, unit, applied, result["health_before"], deadline, wait, context_status)
     elif wait and spell == GUARDIAN_SPIRIT:
@@ -186,10 +190,15 @@ def _cast(world, spell, token, preview, timeout, wait):
 
 def execute(world, verb, args, positional, options):
     spell = SPELLS[verb]
+    if spell == vampiric_embrace.SPELL and positional == ["status"]:
+        vampiric_embrace.observe(world, args, options)
+        return
     self_cast = spell in SELF_CASTS
-    allowed = {"preview", "timeout"} if spell == spirit_shell.ACTIVATION else {"preview", "timeout", "wait"}
+    allowed = {"preview", "timeout"} if spell in ACTIVATIONS else {"preview", "timeout", "wait"}
     if (len(positional) != (0 if self_cast else 1) or len(args) != len(positional) + len(options)
             or set(options) - allowed or options.get("preview", "1") != "1"):
+        if spell == vampiric_embrace.SPELL:
+            raise ValueError(vampiric_embrace.USAGE)
         if spell == spirit_shell.ACTIVATION:
             raise ValueError("usage: spirit-shell [preview=1] [timeout=SECONDS]")
         if self_cast:
