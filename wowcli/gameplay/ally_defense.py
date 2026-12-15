@@ -12,6 +12,7 @@ GUARDIAN_SPIRIT = 47788
 PAIN_SUPPRESSION = 33206
 IRONBARK = 102342
 ANTI_MAGIC_SHELL = 48707
+DIVINE_PROTECTION, DIVINE_GLYPH, DIVINE_GLYPH_AURA = 498, 186, 54924
 SHELL_ENERGIZE = 49088
 RUNIC_POWER = 6
 MAGIC_SCHOOLS = 0x7E
@@ -21,12 +22,13 @@ SPELLS = {
     "ironbark": IRONBARK,
     "vigilance": VIGILANCE,
     "anti-magic-shell": ANTI_MAGIC_SHELL,
+    "divine-protection": DIVINE_PROTECTION,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
     "vampiric-embrace": vampiric_embrace.SPELL,
 }
 ACTIVATIONS = {spirit_shell.ACTIVATION, vampiric_embrace.SPELL}
-SELF_CASTS = {ANTI_MAGIC_SHELL, vampiric_blood.SPELL} | ACTIVATIONS
+SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, vampiric_blood.SPELL} | ACTIVATIONS
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -88,6 +90,27 @@ def _shell_report(world, guid, checkpoint, damage):
     }
 
 
+def _divine_preview(world):
+    layout = world.play.talent_layout
+    if auras.active_self_aura(world, DIVINE_GLYPH_AURA):
+        glyph = True
+    elif layout is not None and layout.active_group is not None:
+        glyph = DIVINE_GLYPH in layout.groups[layout.active_group].glyph_ids
+    else:
+        glyph = None
+    expected = None if glyph is None else {"magic": 20 if glyph else 40, "physical": 20 if glyph else 0}
+    return {"glyph_active": glyph, "expected_reduction_pct": expected}
+
+
+def _divine_reduction(aura):
+    amounts = aura["effect_amounts"]
+    result = {}
+    for index, school in enumerate(("magic", "physical")):
+        value = amounts[index] if index < len(amounts) and aura["effect_mask"] & (1 << index) else None
+        result[school] = abs(value) if value is not None and math.isfinite(value) and value <= 0 else None
+    return result
+
+
 def _cast(world, spell, token, preview, timeout, wait):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     result = {"spell_id": spell, "preview": preview, "request_sent": False}
@@ -127,6 +150,8 @@ def _cast(world, spell, token, preview, timeout, wait):
             return dict(result, status="out_of_range")
     if spell == vampiric_blood.SPELL:
         result.update(glyph_active=vampiric_blood.glyph_active(play), health_before=vampiric_blood.health(unit))
+    if spell == DIVINE_PROTECTION:
+        result.update(_divine_preview(world))
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -172,6 +197,8 @@ def _cast(world, spell, token, preview, timeout, wait):
     if not seen:
         return dict(result, status="aura_unconfirmed")
     result.update(status="applied", aura=auras.reported_aura(applied))
+    if spell == DIVINE_PROTECTION:
+        result["reduction_pct"] = _divine_reduction(result["aura"])
     if spell == vampiric_embrace.SPELL:
         result["combat_log_checkpoint"] = checkpoint
     elif spell == vampiric_blood.SPELL:
