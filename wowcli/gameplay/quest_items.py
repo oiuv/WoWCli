@@ -217,7 +217,7 @@ def _use(world, result, definition, target, dest, timeout, before=None):
     item = result["item"]
     deadline = time.monotonic() + timeout
     cast = item_use.confirm(world, item["bag"], item["slot"], int(item["guid"]), item["entry"],
-                            timeout=timeout, target_guid=target, dest=dest)
+                            deadline=deadline, target_guid=target, dest=dest)
     result.update(status=cast["status"], sent=cast["sent"], target_guid=str(target) if target is not None else None,
                   destination=dest, item_use=cast)
     # A periodic effect can credit the quest a tick after the item cast.

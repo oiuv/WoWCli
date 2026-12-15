@@ -46,9 +46,12 @@ when you choose a bag and slot. `item_use.requested_target_guid` keeps
 your requested target separate from the spell's hit list.
 
 Read the item result and the quest log separately. A successful cast can
-precede its credit. If the quest is still unchanged, `quest-use` watches
-for up to another 1.5 seconds within the remaining wait budget. It stops
-as soon as the log changes. For a slower script, check `quest-journal` or
+precede its credit. For an item used in place, `timeout` (eight seconds by
+default) covers the cast reply, subsequent bag updates and quest credit.
+For guided use, `wait` sets that window after the approach, within the
+overall `timeout`. If the log is still unchanged after confirmation,
+`quest-use` watches for up to 1.5 seconds from the remaining window.
+For a slower script, check `quest-journal` or
 [wait for the objective](quest-progress.md#wait-for-one-objective).
 
 In `quest_use_result`, compare `quest_before` and `quest_after`.
@@ -63,6 +66,11 @@ wait after dispatch. Read `item_use.status` and `quest_after` before
 repeating the command. During a local test with a 0.32-second deadline,
 the server confirmed spell 19938 and quest 25134 advanced from 2/4 to
 3/4. The next use walked to a peon 50 yards away and finished at 4/4.
+
+On the isolated 18414 realm, a 0.24-second reply window worked for
+direct quest use, guided quest use, and use by bag and slot.
+All three casts got matching receipts, and the objective advanced from
+1/4 to 4/4. A repeat made during cooldown was rejected with no credit.
 
 ### Approach a target with a quest item
 

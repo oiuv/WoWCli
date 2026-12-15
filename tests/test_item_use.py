@@ -70,7 +70,8 @@ class ItemUseTests(unittest.TestCase):
             world.play.objs[guid] = SimpleNamespace(guid=guid, kind="unit", position=lambda: (1., 2., 3.))
 
             def wait(check, timeout):
-                self.assertEqual(timeout, 5)
+                self.assertGreater(timeout, 0)
+                self.assertLessEqual(timeout, 5)
                 world.casts.receive_failure(struct.pack("<IIB", 138162, 13, 0))
                 self.assertFalse(check())
                 world.casts.match_success(71, {"spell_id": 19938, "cast_sequence": 2, "caster_guid": "71",
@@ -318,7 +319,8 @@ class ItemUseTests(unittest.TestCase):
         world.play.use_item_target = Mock()
 
         def wait(predicate, timeout):
-            self.assertEqual(timeout, 6)
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, 6)
             reply = {"spell_id": 42628, "cast_sequence": 2, "caster_guid": "71", "cast_source_guid": str(ITEM_GUID)}
             world.casts.match_success(world.char_guid, reply)
             self.assertTrue(predicate())
@@ -340,6 +342,26 @@ class ItemUseTests(unittest.TestCase):
                 run_verb(world, None, f"use-item-confirm 255 28 at={at}", strict=True)
         world.use_item.assert_not_called()
         world.play.use_item_target.assert_not_called()
+
+    def test_confirm_spends_only_the_remaining_time_on_bag_updates(self):
+        world = self.build_world()
+        now = 10.0
+
+        def wait(check, timeout):
+            nonlocal now
+            self.assertAlmostEqual(timeout, 0.25)
+            now += 0.20
+            world.casts.match_success(71, {"spell_id": 433, "cast_sequence": 2, "caster_guid": "71",
+                                           "cast_source_guid": str(ITEM_GUID)})
+            self.assertTrue(check())
+
+        world.play._wait = wait
+        with patch("time.monotonic", side_effect=lambda: now):
+            run_verb(world, None, "use-item-confirm 255 28 timeout=0.25", strict=True)
+        world.pump.assert_called_once()
+        self.assertAlmostEqual(world.pump.call_args.args[0], 0.05)
+        data = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((data["status"], data["sent"]), ("executed", True))
 
     def test_item_reports_matched_rejection_without_a_stack_change(self):
         world = self.build_world()

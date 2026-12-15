@@ -121,7 +121,9 @@ The character then turned the quest in to NPC 11378.
 
 The entry form emits `item_use_result`. Check its `status` even if the
 command finishes normally. `wait` sets the response window in seconds
-(default 1.5). Increase it for long casts. A matched refusal or a confirmed
+(default 1.5) for both the cast reply and any following bag updates.
+For `use-item-confirm`, set the same window with `timeout`. Increase it
+for long casts. A matched refusal or a confirmed
 cooldown stops the step
 unless you supply `fail=ok`. That option keeps the result visible to the
 script. A failure on another cast sequence does not stop this command.

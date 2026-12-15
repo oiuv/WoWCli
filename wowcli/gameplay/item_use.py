@@ -1,6 +1,7 @@
 """Use an observed item and report the realm's response and inventory change."""
 
 import math
+import time
 
 from wowcli.gameplay import auras, inventory, npc_approach, targeting
 from wowcli.gameplay.casting import ground_destination
@@ -69,13 +70,21 @@ def execute(world, equipment_field, args, options):
     emit_data(world, "item_use_result", result)
 
 
-def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_guid=None, dest=None):
+def confirm(world, bag, slot, guid, entry, *, timeout=None, deadline=None,
+            equipped=False, target_guid=None, dest=None):
+    """Use one deadline for the cast reply and any following bag updates."""
+    if (timeout is None) == (deadline is None):
+        raise ValueError("provide one item confirmation timeout or deadline")
+    if deadline is None:
+        deadline = time.monotonic() + timeout
     initial_count = world.play.item_count(entry)
     active = world.play.combat.blocking_cooldown(world.char_guid, item_id=entry)
     sequence = None
     expired = False
     if active:
         result = {"status": "cooldown", "cooldown": active}
+    elif time.monotonic() >= deadline:
+        result = {"status": "timed_out"}
     else:
         world.inventory_failure = None
         with world.casts.expect(item_guid=guid) as sequence:
@@ -84,17 +93,20 @@ def confirm(world, bag, slot, guid, entry, *, timeout, equipped=False, target_gu
             else:
                 world.play.use_item_target(bag, slot, guid, target_guid=target_guid, dest=dest, sequence=sequence)
             try:
-                world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid), timeout)
+                remaining = max(0.0, deadline - time.monotonic())
+                world.play._wait(lambda: world.casts.result is not None or _inventory_rejection(world, guid),
+                                 remaining)
             except ActionDeadlineExceeded:
                 # pump() checks the deadline after it has decoded the last batch.
                 expired = True
             result = world.casts.result or _inventory_rejection(world, guid)
             if result and result["status"] == "executed":
                 world.play.combat.observe_item_cast(world.char_guid, entry, result["spell_id"], world.client_catalog)
-                # A late bag update is useful but must not erase the cast receipt.
-                if not expired:
+                # A bag update can follow the cast within the same reply window.
+                remaining = min(0.5, deadline - time.monotonic())
+                if not expired and remaining > 0:
                     try:
-                        world.pump(0.5)
+                        world.pump(remaining)
                     except ActionDeadlineExceeded:
                         expired = True
 

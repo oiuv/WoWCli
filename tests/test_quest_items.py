@@ -2,7 +2,7 @@ import json
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import _session_budget, run_verb
 from wowcli.gameplay.casting import CastConfirmation
@@ -109,7 +109,8 @@ class QuestItemTests(unittest.TestCase):
         self.assertIsNone(result["target_guid"])
         self.assertEqual(result["approach_guid"], str(TARGET))
         self.assertEqual(self.player.use_item_target.call_args.kwargs["dest"], (1, 2, 5))
-        self.assertEqual(self.player._wait.call_args.args[1], 2)
+        self.assertGreater(self.player._wait.call_args.args[1], 0)
+        self.assertLessEqual(self.player._wait.call_args.args[1], 2)
 
     def test_changed_quest_or_aura_stops_before_casting(self):
         peon = self.guided_world()
@@ -220,6 +221,33 @@ class QuestItemTests(unittest.TestCase):
         self.assertEqual((item["entry"], item["bag"], item["slot"], item["count"]), (ITEM, 255, 27, 1))
         self.world.use_item.assert_not_called()
         self.player.use_item_target.assert_not_called()
+
+    def test_short_timeout_covers_confirmation_bag_update_and_quest_credit(self):
+        now = 10.0
+
+        def wait(check, timeout):
+            nonlocal now
+            self.assertAlmostEqual(timeout, 0.25)
+            now += 0.18
+            self.world.casts.match_success(PLAYER, {"spell_id": 19938, "cast_sequence": 2,
+                                                    "caster_guid": str(PLAYER), "cast_source_guid": str(ITEM_GUID)})
+            self.assertTrue(check())
+
+        def pump(seconds):
+            nonlocal now
+            self.assertAlmostEqual(seconds, 0.07)
+            self.log[QUEST]["counts"][0] = 1
+            now += seconds
+
+        self.player._wait = Mock(side_effect=wait)
+        self.world.pump.side_effect = pump
+        with patch("time.monotonic", side_effect=lambda: now):
+            event, result = self.command(f"quest-use {QUEST} {TARGET} timeout=0.25")
+        self.assertEqual((event, result["status"]), ("quest_use_result", "executed"))
+        self.assertEqual(result["quest_after"]["objectives"][0]["progress"], 1)
+        self.assertTrue(result["quest_progress_changed"])
+        self.player._wait.assert_called_once()
+        self.assertAlmostEqual(now, 10.25)
 
     def test_targeted_use_matches_item_source_and_keeps_quest_progress_separate(self):
         def wait(predicate, timeout):
