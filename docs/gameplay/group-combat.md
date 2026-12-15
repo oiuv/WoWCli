@@ -230,6 +230,35 @@ Death Grip. One self-centered Gorefiend's Grasp confirmed three creatures
 landing and returned an explicit grip immunity for a fourth. The same
 result was confirmed with a teammate as the anchor using `@tank`.
 
+## Link a teammate with Symbiosis
+
+A druid who has learned Symbiosis can link a teammate with an active
+specialization. Both characters need to be in the same party or raid.
+Use `symbiosis` by itself to read the observed link from either character.
+
+```text
+symbiosis @party1 preview=1
+symbiosis @party1
+symbiosis
+spell-info 110309
+```
+
+The link result reports `linked` when both auras show a borrowed spell.
+`borrowed_spell_id` comes from the realm's aura amount. The name is
+available with extracted client data. `link_unconfirmed` retains either
+side that was observed. While linked, the druid uses the normal
+`cast-confirm 110309` command with the borrowed spell's required target.
+Check `spell-info 110309` for the active replacement and its targeting
+requirements. The state command reports `not_observed` when no aura
+baseline has arrived for your character.
+
+Run `aura-cancel 110309` as the druid to end the link while staying
+in the party. On an isolated build 18414 realm, a Guardian druid and a
+Protection paladin observed Consecration and Barkskin respectively. The
+druid cast Consecration. Both clients observed removal when leaving the
+group and when the druid canceled the aura. The paladin's Barkskin cast
+received no realm reply. See [waiting for server fixes](../../FEATURES.md#等待服务端修复).
+
 ## Find harmful effects on teammates
 
 ```text

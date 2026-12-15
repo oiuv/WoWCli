@@ -65,7 +65,7 @@ from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
+from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, symbiosis, targeting, taunt, totems, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4526,6 +4526,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "raid-debuff":
         raid_debuffs.execute(w, rest, *_kv_split(rest), UF_UNIT_TARGET)
         return
+    if verb == "symbiosis":
+        symbiosis.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "raid-buff":
         raid_buffs.execute(w, rest, *_kv_split(rest))
         return
@@ -5401,6 +5404,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "intervene": intervene.DEFAULT_TIMEOUT, "leap-of-faith": leap_of_faith.DEFAULT_TIMEOUT,
                     "combat-escape": combat_escape.DEFAULT_TIMEOUT, "raid-debuff": raid_debuffs.DEFAULT_TIMEOUT,
                     "raid-buff": raid_buffs.DEFAULT_TIMEOUT, "raid-defense": raid_defense.DEFAULT_TIMEOUT,
+                    "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
                     "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,
