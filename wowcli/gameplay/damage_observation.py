@@ -1,5 +1,7 @@
 """Summarize incoming damage while a confirmed aura is active."""
 
+import time
+
 from wowcli.gameplay import auras
 
 
@@ -44,3 +46,46 @@ def observe_damage(world, same_session, unit, aura_slot, aura_stamp, wait):
     return {"status": "observed" if direct or periodic else "no_damage_observed",
             "end_reason": end_reason, "direct": direct, "periodic": periodic,
             "periodic_absorbed": sum(event["absorbed"] for event in periodic)}
+
+
+def harmful_auras(play, guid):
+    return {(aura["spell_id"], aura["caster_guid"]): aura for aura in play.combat.snapshot(guid)["auras"]
+            if aura["flags"] & 0x10 and aura["remaining_ms"] != 0}
+
+
+def removed_auras(play, guid, before, started):
+    current = harmful_auras(play, guid)
+    elapsed_ms = (time.monotonic() - started) * 1000
+    return [aura for key, aura in before.items()
+            if key not in current and (aura["remaining_ms"] is None or aura["remaining_ms"] > elapsed_ms)]
+
+
+def observe_immunity(world, unit, applied, checkpoint, wait, context_status):
+    play, log = world.play, world.combat_log
+    guid = str(unit.guid)
+    applied_ms = int((applied[1] - log.started) * 1000)
+    sequence = checkpoint
+    immune = []
+    end_reason = "window_elapsed"
+
+    def collect():
+        nonlocal sequence, end_reason
+        status = context_status()
+        if status:
+            end_reason = status
+            return True
+        slots = play.combat.auras.get(unit.guid, {})
+        current = auras.observed_aura(slots, applied[2]["spell_id"], applied[2]["caster_guid"])
+        if (current is None or auras.observed_change(applied, current) is not None
+                or auras.reported_aura(current)["remaining_ms"] == 0):
+            end_reason = "aura_ended"
+            return True
+        for event in log.events:
+            if (event["sequence"] > sequence and event["time_ms"] >= applied_ms and event["type"] == "miss"
+                    and event["target_guid"] == guid and event["reason_name"] in ("IMMUNE", "IMMUNE2")):
+                immune.append(event)
+        sequence = log.sequence
+        return False
+
+    play._wait(collect, wait, step=0.05)
+    return {"status": "observed" if immune else "unconfirmed", "end_reason": end_reason, "events": immune}

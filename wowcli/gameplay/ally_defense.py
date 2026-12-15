@@ -3,8 +3,11 @@
 import math
 import time
 
-from wowcli.gameplay import auras, damage_observation, divine_shield, spell_info, spirit_shell, targeting, vampiric_blood, vampiric_embrace
+from wowcli.gameplay import (
+    auras, damage_observation, ice_block, spell_info, spirit_shell, targeting, vampiric_blood, vampiric_embrace,
+)
 from wowcli.gameplay.combat_state import VIGILANCE
+from wowcli.gameplay.paladin_hand import FORBEARANCE
 from wowcli.session import emit_data
 
 
@@ -13,6 +16,7 @@ PAIN_SUPPRESSION = 33206
 IRONBARK = 102342
 ANTI_MAGIC_SHELL = 48707
 DIVINE_PROTECTION, DIVINE_GLYPH, DIVINE_GLYPH_AURA = 498, 186, 54924
+DIVINE_SHIELD = 642
 SHELL_ENERGIZE = 49088
 RUNIC_POWER = 6
 MAGIC_SCHOOLS = 0x7E
@@ -23,13 +27,18 @@ SPELLS = {
     "vigilance": VIGILANCE,
     "anti-magic-shell": ANTI_MAGIC_SHELL,
     "divine-protection": DIVINE_PROTECTION,
-    "divine-shield": divine_shield.SPELL,
+    "divine-shield": DIVINE_SHIELD,
+    "ice-block": ice_block.SPELL,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
     "vampiric-embrace": vampiric_embrace.SPELL,
 }
 ACTIVATIONS = {spirit_shell.ACTIVATION, vampiric_embrace.SPELL}
-SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, divine_shield.SPELL, vampiric_blood.SPELL} | ACTIVATIONS
+LOCKOUTS = {
+    DIVINE_SHIELD: (FORBEARANCE, "forbearance"),
+    ice_block.SPELL: (ice_block.HYPOTHERMIA, "hypothermia"),
+}
+SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -153,11 +162,15 @@ def _cast(world, spell, token, preview, timeout, wait):
         result.update(glyph_active=vampiric_blood.glyph_active(play), health_before=vampiric_blood.health(unit))
     if spell == DIVINE_PROTECTION:
         result.update(_divine_preview(world))
-    shield = spell == divine_shield.SPELL
-    if shield:
-        lockout = divine_shield.active_forbearance(play, guid)
+    lockout_rule = LOCKOUTS.get(spell)
+    if spell == ice_block.SPELL:
+        result["glyph_active"] = ice_block.glyph_active(world)
+    if lockout_rule:
+        lockout_spell, lockout_key = lockout_rule
+        lockout = next((aura for aura in play.combat.snapshot(guid)["auras"]
+                        if aura["spell_id"] == lockout_spell and aura["remaining_ms"] != 0), None)
         if lockout is not None:
-            return dict(result, status="forbearance", forbearance=lockout)
+            return dict(result, status=lockout_key, **{lockout_key: lockout})
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -177,7 +190,8 @@ def _cast(world, spell, token, preview, timeout, wait):
         return None
 
     before = current_aura()
-    harmful_before = divine_shield.harmful_auras(play, guid) if shield else {}
+    harmful_before = damage_observation.harmful_auras(play, guid) if lockout_rule else {}
+    glyph_before = auras.active_self_aura(world, ice_block.GLYPH_IMMUNITY) if spell == ice_block.SPELL else None
     checkpoint = world.combat_log.sequence
     started = time.monotonic()
     deadline = started + timeout
@@ -190,18 +204,18 @@ def _cast(world, spell, token, preview, timeout, wait):
     if str(guid) not in cast["hits"]:
         return dict(result, status="target_not_hit")
 
-    applied = forbearance = None
+    applied = confirmed_lockout = None
 
     def aura_arrived():
-        nonlocal applied, forbearance
+        nonlocal applied, confirmed_lockout
         if context_status():
             return True
         current = current_aura()
         if auras.observed_change(before, current) is not None:
             applied = current
-        if shield and applied is not None:
-            forbearance = auras.active_self_aura(world, divine_shield.FORBEARANCE)
-        return applied is not None and (not shield or forbearance is not None)
+        if lockout_rule and applied is not None:
+            confirmed_lockout = auras.active_self_aura(world, lockout_spell)
+        return applied is not None and (not lockout_rule or confirmed_lockout is not None)
 
     seen = play._wait(aura_arrived, max(0.0, deadline - time.monotonic()), step=0.05)
     if status := context_status():
@@ -209,14 +223,17 @@ def _cast(world, spell, token, preview, timeout, wait):
     if applied is None:
         return dict(result, status="aura_unconfirmed")
     result.update(status="applied", aura=auras.reported_aura(applied))
-    if shield:
-        result["harmful_auras_removed"] = divine_shield.removed_auras(play, guid, harmful_before, started)
+    if lockout_rule:
+        result["harmful_auras_removed"] = damage_observation.removed_auras(play, guid, harmful_before, started)
         if not seen:
-            return dict(result, status="forbearance_unconfirmed", forbearance=None)
-        result["forbearance"] = auras.reported_aura(forbearance)
+            return dict(result, status=f"{lockout_key}_unconfirmed", **{lockout_key: None})
+        result[lockout_key] = auras.reported_aura(confirmed_lockout)
         if wait:
-            result["immunity_observation"] = divine_shield.observe_immunity(
-                world, unit, applied, checkpoint, wait, context_status)
+            immunity = damage_observation.observe_immunity(world, unit, applied, checkpoint, wait, context_status)
+            result["immunity_observation"] = immunity
+            if spell == ice_block.SPELL and immunity["end_reason"] == "aura_ended":
+                result["glyph_followup"] = ice_block.followup(world, result["glyph_active"], glyph_before,
+                                                              context_status)
         return result
     if spell == DIVINE_PROTECTION:
         result["reduction_pct"] = _divine_reduction(result["aura"])
@@ -238,6 +255,9 @@ def _cast(world, spell, token, preview, timeout, wait):
 
 def execute(world, verb, args, positional, options):
     spell = SPELLS[verb]
+    if spell == ice_block.SPELL and args == ["cancel"]:
+        emit_data(world, "ice_block", ice_block.cancel(world))
+        return
     if spell == vampiric_embrace.SPELL and positional == ["status"]:
         vampiric_embrace.observe(world, args, options)
         return
@@ -247,6 +267,8 @@ def execute(world, verb, args, positional, options):
             or set(options) - allowed or options.get("preview", "1") != "1"):
         if spell == vampiric_embrace.SPELL:
             raise ValueError(vampiric_embrace.USAGE)
+        if spell == ice_block.SPELL:
+            raise ValueError(ice_block.USAGE)
         if spell == spirit_shell.ACTIVATION:
             raise ValueError("usage: spirit-shell [preview=1] [timeout=SECONDS]")
         if self_cast:

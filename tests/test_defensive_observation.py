@@ -2,10 +2,10 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from wowcli.gameplay import divine_shield
+from wowcli.gameplay import damage_observation
 
 
-class DivineShieldTests(unittest.TestCase):
+class DefensiveObservationTests(unittest.TestCase):
     def test_report_only_harmful_auras_missing_before_their_expected_expiration(self):
         curse = {"spell_id": 34441, "caster_guid": "10", "flags": 0x10, "remaining_ms": 3000}
         expired = dict(curse, spell_id=3439, remaining_ms=200)
@@ -14,8 +14,8 @@ class DivineShieldTests(unittest.TestCase):
         combat = SimpleNamespace(snapshot=lambda guid: {"auras": [still_active, helpful]})
         play = SimpleNamespace(combat=combat)
         before = {(aura["spell_id"], aura["caster_guid"]): aura for aura in (curse, expired, still_active)}
-        with patch.object(divine_shield.time, "monotonic", return_value=20.5):
-            self.assertEqual(divine_shield.removed_auras(play, 30, before, 20), [curse])
+        with patch.object(damage_observation.time, "monotonic", return_value=20.5):
+            self.assertEqual(damage_observation.removed_auras(play, 30, before, 20), [curse])
 
     def test_immunity_requires_fresh_incoming_immune_event_while_shield_is_active(self):
         aura = {"spell_id": 642, "caster_guid": "30", "remaining_ms": None}
@@ -42,6 +42,6 @@ class DivineShieldTests(unittest.TestCase):
 
         target = SimpleNamespace(guid=30)
         world = SimpleNamespace(play=SimpleNamespace(combat=combat, _wait=wait), combat_log=log)
-        report = divine_shield.observe_immunity(world, target, (4, 18.0, aura), 1, 8, lambda: None)
+        report = damage_observation.observe_immunity(world, target, (4, 18.0, aura), 1, 8, lambda: None)
         self.assertEqual(report, {"status": "observed", "end_reason": "aura_ended",
                                   "events": [already_received, incoming]})
