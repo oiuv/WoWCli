@@ -175,6 +175,32 @@ contents with `loot-all`. To leave contents for later, use
 `loot-close SOURCE_GUID`. The realm removes an emptied container from the
 bag.
 
+## Wrap and open a gift
+
+Use `inventory-state` to find the GUIDs of your wrapping paper and the item
+to give. Supply the paper GUID first.
+
+```text
+wrap-gift PAPER_GUID ITEM_GUID [timeout=SECONDS]
+open-item BAG SLOT [timeout=SECONDS]
+```
+
+Both GUIDs can be decimal or hexadecimal. Choose a single unbound item
+that cannot stack and has no unique limit. Equipped items, bags and
+previously wrapped gifts are ineligible. Wrapping uses one sheet of paper.
+The `wrap_gift` event confirms `wrapped` once the server reports the gift
+and the stack decrement. If a result is `unconfirmed`, its observed item
+and paper fields show which updates arrived.
+
+Use the gift's current bag and slot with `open-item`. When a recipient
+receives a gift through the [trade window](../economy/trade.md), they can
+find its position in their own inventory. The `open_item` event reports
+`unwrapped` and returns the original item entry.
+
+On 2026-12-15, two ordinary characters on a local 18414 realm wrapped a
+sword, traded the gift and unwrapped it. A second gift persisted across
+a logout and login, then unwrapped to the original sword with the same GUID.
+
 ## Build 18414 protocol
 
 The source GUID identifies a corpse or container. The loot GUID and slot

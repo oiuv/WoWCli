@@ -59,7 +59,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
-from wowcli.gameplay import hunt, spell_click
+from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
@@ -4672,6 +4672,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in fishing.COMMANDS:
         w.fishing.execute(w, BitWriter, UF_PLAYER_COINAGE, verb, rest)
         return
+    if verb == "wrap-gift":
+        positional, options = _kv_split(rest)
+        gifts.execute(w, BitWriter, UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_GIFT_CREATOR, rest, positional, options)
+        return
     if verb == "open-item":
         positional, options = _kv_split(rest)
         loot.open_item(w, BitWriter, UF_ITEM_DYNAMIC_FLAGS, positional, options)
@@ -6671,6 +6675,7 @@ UF_ENTRY = 0x005
 UF_DYNAMIC_FLAGS = 0x006
 UF_ITEM_OWNER = UF_OBJECT_END + 0x000
 UF_ITEM_CONTAINED = UF_OBJECT_END + 0x002
+UF_ITEM_GIFT_CREATOR = UF_OBJECT_END + 0x006
 UF_ITEM_STACK = UF_OBJECT_END + 0x008
 UF_ITEM_EXPIRATION = UF_OBJECT_END + 0x009
 UF_ITEM_SPELL_CHARGES = UF_OBJECT_END + 0x00A

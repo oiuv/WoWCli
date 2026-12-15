@@ -8,6 +8,7 @@ from wowcli.packet import PacketGuid
 
 BACKPACK = 255
 REFUNDABLE = 0x1000
+WRAPPED = 0x08
 PACK_SLOTS = range(23, 39)
 SWAP_ITEM = 0x035D
 ITEM_TIME_UPDATE = 0x18C1
@@ -48,6 +49,12 @@ REJECTION_REASONS = {
     36: "item_locked",
     38: "player_dead",
     39: "item_unavailable",
+    43: "cannot_wrap_stackable",
+    44: "cannot_wrap_equipped",
+    45: "cannot_wrap_wrapped",
+    46: "cannot_wrap_bound",
+    47: "cannot_wrap_unique",
+    48: "cannot_wrap_bag",
     49: "loot_gone",
     50: "inventory_full",
     51: "bank_full",
@@ -101,13 +108,14 @@ def decode_failure(reader):
     return reader.read_u8(), tuple(item.value() for item in items)
 
 
-def send_move(world, opcode, body, guid, observed, timeout, completed_status):
+def send_move(world, opcode, body, guid, observed, timeout, completed_status, *, related_guids=()):
+    targets = {guid, *related_guids}
     world.inventory_failure = None
     world.send_packet(opcode, body)
 
     def rejected():
         result = world.inventory_failure
-        return result if result and result[0] and guid in result[1] else None
+        return result if result and result[0] and targets.intersection(result[1]) else None
 
     world.play._wait(lambda: observed() or rejected() is not None, timeout)
     if observed():

@@ -11,7 +11,7 @@ from wowcli.session import emit_data, recent_events
 
 LOOTABLE = 0x02
 CORPSE_LOOT = 1
-HAS_LOOT, WRAPPED = 0x04, 0x08
+HAS_LOOT = 0x04
 COMMANDS = {"loot-nearby", "loot-open", "loot-state", "loot-take", "loot-money", "loot-close",
             "loot-assignments"} | master_loot.COMMANDS
 REPLIES = {packets.ASSIGNMENT, packets.RESPONSE, packets.REMOVED, packets.RELEASED, packets.RELEASE_ALL,
@@ -349,7 +349,7 @@ def _carried_at(player, bag, slot):
 
 def _wrapped(world, guid, field):
     item = world.play.objs.get(guid)
-    return bool(item and item.u32(field) & WRAPPED)
+    return bool(item and item.u32(field) & inventory.WRAPPED)
 
 
 def _openable(world, writer_type, guid, entry):
@@ -410,7 +410,7 @@ def open_item(world, writer_type, dynamic_field, args, options):
 
     def unwrapped():
         item = player.objs.get(guid)
-        return item if wrapped and item and item.entry and not item.u32(dynamic_field) & WRAPPED else None
+        return item if wrapped and item and item.entry and not item.u32(dynamic_field) & inventory.WRAPPED else None
 
     world.inventory_failure = None
     if not wrapped:
