@@ -1499,6 +1499,16 @@ class ClientCatalog:
         return {key: sorted(values) for key, values in rows.items()}
 
     @cached_property
+    def direct_heals(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected build 18414 SpellEffect.dbc")
+        # Heal, Heal Max Health and Heal Percent on a selected ally, party or raid member.
+        return frozenset(effects.number(row, 27) for row in effects.records.values()
+                         if effects.number(row, 1) == 0 and effects.number(row, 2) in (10, 67, 136)
+                         and effects.number(row, 25) in (21, 35, 57) and not effects.number(row, 26))
+
+    @cached_property
     def direct_interrupt_spells(self):
         effects, _ = self._table("spell-effects")
         if effects.fields != 30:

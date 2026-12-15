@@ -8,13 +8,14 @@
 group-combat
 target-state @party1
 assist @tank
-cast-confirm 19750 @tank
+heal 19750 @tank
 follow-member @healer range=4
 ```
 
 Check `group_references` on each visible, online member. The paladin
 example casts Flash of Light on the tank while keeping the tank's target
-selected. Use `help @tank` to list the commands that accept
+selected. The [direct healing guide](healing.md) explains the effective
+healing and overheal result. Use `help @tank` to list the commands that accept
 [unit references](casting.md#use-a-unit-reference).
 
 - `@party1` through `@party4` follow the active party roster, skipping

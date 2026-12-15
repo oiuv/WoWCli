@@ -66,6 +66,9 @@ class CommandHelpTests(unittest.TestCase):
     def test_specific_help_points_to_the_action_guide(self):
         self.assertEqual(self.ask("wait-for")["guides"], ["docs/client/waiting.md"])
         self.assertEqual(self.ask("pet-heal")["guides"], ["docs/pets/wild-pet-battle.md"])
+        self.assertEqual(self.ask("heal")["guides"], ["docs/gameplay/healing.md"])
+        self.assertEqual(self.ask("heals")["guides"], ["docs/gameplay/healing.md"])
+        self.assertEqual(self.ask("healthstone")["guides"], ["docs/gameplay/healthstone.md"])
         self.assertEqual(self.ask("bg-resurrect")["guides"], ["docs/gameplay/death-recovery.md"])
 
     def test_group_and_instance_commands_link_to_their_workflows(self):
