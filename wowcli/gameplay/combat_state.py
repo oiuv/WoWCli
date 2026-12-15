@@ -2,6 +2,7 @@
 
 import struct
 import time
+from collections import deque
 from typing import NamedTuple
 
 from wowcli.gameplay import spell_costs
@@ -213,6 +214,8 @@ class CombatState:
         self.auras = {}
         self.complete_auras = set()
         self.cooldowns = {}
+        self.cooldown_clear_sequence = 0
+        self.cooldown_clears = deque(maxlen=64)
         self.history = {}
         self.item_estimates = {}
         self.spell_estimates = {}
@@ -292,6 +295,10 @@ class CombatState:
         now = time.monotonic()
         self.item_estimates.setdefault(guid, {})[spell_id] = Cooldown(
             item_id, category, now + (spell_ms or category_ms) / 1000, now + category_ms / 1000)
+
+    def cleared_since(self, guid, sequence):
+        return {spell for serial, target, spells in self.cooldown_clears
+                if serial > sequence and target == guid for spell in spells}
 
     def _clear_cooldown(self, guid, spell):
         self.cooldowns.get(guid, {}).pop(spell, None)
@@ -489,6 +496,9 @@ class CombatState:
                 guid, cleared = decoder(reader)
                 spells = dict.fromkeys(cleared, 0)
             if is_visible(guid):
+                if opcode in (CLEAR_COOLDOWN, CLEAR_COOLDOWNS):
+                    self.cooldown_clear_sequence += 1
+                    self.cooldown_clears.append((self.cooldown_clear_sequence, guid, tuple(spells)))
                 observed = self.cooldowns.setdefault(guid, {})
                 now = time.monotonic()
                 for spell in list(observed):

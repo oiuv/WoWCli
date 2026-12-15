@@ -26,6 +26,9 @@ when it observes the block ending during the wait or after cancellation.
 Check `glyph_followup` for its status and aura. To check the Frost
 Nova on a visible enemy, use `auras TARGET spell=115757`.
 
+[Cold Snap](cold-snap.md) can clear the Ice Block cooldown. Hypothermia
+still blocks another cast until it ends.
+
 ## Live check
 
 On a local build 18414 realm, Cold Snap reset the Ice Block cooldown
