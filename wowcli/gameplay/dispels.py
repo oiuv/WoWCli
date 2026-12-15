@@ -2,6 +2,7 @@
 
 import math
 import struct
+from contextlib import contextmanager
 
 from wowcli.gameplay import auras, spell_info, targeting
 from wowcli.session import emit_data
@@ -67,8 +68,22 @@ class Dispels:
         self.logs = []
 
     def observe(self, event):
-        if self.pending and (event["caster_guid"], event["target_guid"], event["spell_id"]) == self.pending:
+        if self.pending is None:
+            return
+        caster, target, spells = self.pending
+        if (event["caster_guid"] == caster and (target is None or event["target_guid"] == target)
+                and event["spell_id"] in spells):
             self.logs.append(event)
+
+    @contextmanager
+    def record_cast(self, caster, spells, target=None):
+        self.pending = (str(caster), str(target) if target is not None else None, spells)
+        self.logs = []
+        try:
+            yield self.logs
+        finally:
+            self.pending = None
+            self.logs = []
 
     def attempt(self, world, args):
         if len(args) not in (2, 3) or (len(args) == 3 and not args[-1].startswith("if-aura=")):
@@ -93,9 +108,7 @@ class Dispels:
         if timer:
             return dict(result, status="cooldown", cooldown=timer)
 
-        self.pending = (str(world.char_guid), str(unit.guid), spell)
-        self.logs = []
-        try:
+        with self.record_cast(world.char_guid, (spell,), unit.guid) as logs:
             cast = world.casts.run(world, spell, unit.guid, 3.0)
             result.update(request_sent=True, cast=cast)
             if cast["status"] == "rejected":
@@ -105,14 +118,11 @@ class Dispels:
             if cast["status"] == "executed":
                 # Individual effects of one spell can produce separate replies.
                 def replied():
-                    return any(expected is None or expected in log["aura_ids"] for log in self.logs)
+                    return any(expected is None or expected in log["aura_ids"] for log in logs)
 
                 if not replied():
                     world.play._wait(replied, 1.5, step=0.05)
-            return dict(result, status=_outcome(self.logs, expected), logs=self.logs)
-        finally:
-            self.pending = None
-            self.logs = []
+            return dict(result, status=_outcome(logs, expected), logs=logs)
 
     def cleanse(self, world, args):
         tokens, options = [], {}

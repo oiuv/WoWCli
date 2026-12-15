@@ -136,6 +136,37 @@ of the Elements (1490), and a priest removed Frostbolt (116) and Blood
 Plague (55078). The realm reported each removal. A monk without Internal
 Medicine received no magic dispel match for Frostbolt and sent no cast.
 
+## Place Mass Dispel
+
+```text
+mass-dispel @party1 preview=1
+mass-dispel self
+mass-dispel at=120.0,74.0,56.5 timeout=6
+```
+
+A priest who has learned Mass Dispel can choose a ground point within 30
+yards. Coordinates refer to the current map. A visible unit name, GUID or
+reference uses that unit's current position as the center of the cast.
+The spell searches an area with a 15-yard radius around the point.
+
+A preview sends no cast. It shows harmful magic on visible group members,
+helpful magic on visible creatures observed targeting the group, and magic
+auras on other nearby units whose relationship is uncertain. The realm
+decides each unit's actual eligibility, including immunities and glyphs.
+
+The `mass_dispel` event includes the selected point, the cast reply and
+per-target spell dispel logs. The friendly effect uses spell ID `32375`
+and the triggered hostile effect uses `32592`. `dispelled` means at least
+one removal was logged. `partially_dispelled` means the logs also include
+a failed removal. `unconfirmed` means the cast executed without a
+matching removal or failure log within the observation window.
+
+On an isolated 18414 realm, one cast removed Frost Nova from two teammates
+and Blessing of Kings from two creatures around the selected point. The
+second creature was 12 yards from the center. A creature 25 yards away
+retained its blessing, and the tank retained Serpent Sting. Each confirmed
+removal appeared in the spell dispel log and in a separate aura check.
+
 ## Confirm a dispel or spell steal
 
 ```text

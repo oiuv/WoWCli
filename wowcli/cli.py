@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, conjured_food, demonic_circle, demonic_gateway, follow_member, group_combat, healthstone, intervene, leap_of_faith, mage_travel, object_opening, paladin_hand, party_resurrection, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
+from wowcli.gameplay import cast_on, conjured_food, demonic_circle, demonic_gateway, follow_member, group_combat, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4571,6 +4571,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in totems.COMMANDS:
         w.play.totems.execute(w, packed_guid, verb, rest)
         return
+    if verb == "mass-dispel":
+        mass_dispel.execute(w, rest, *_kv_split(rest), UF_UNIT_TARGET)
+        return
     if verb in ("dispel", "dispels", "cleanse"):
         w.dispels.execute(w, verb, rest)
         return
@@ -5315,7 +5318,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     **dict.fromkeys(conjured_food.COMMANDS, conjured_food.DEFAULT_TIMEOUT),
                     "intervene": intervene.DEFAULT_TIMEOUT, "leap-of-faith": leap_of_faith.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
-                    "paladin-hand": paladin_hand.DEFAULT_TIMEOUT,
+                    "paladin-hand": paladin_hand.DEFAULT_TIMEOUT, "mass-dispel": mass_dispel.DEFAULT_TIMEOUT,
                     "resurrect": party_resurrection.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
