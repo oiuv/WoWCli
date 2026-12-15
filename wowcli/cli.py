@@ -65,7 +65,7 @@ from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
+from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4510,6 +4510,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "paladin-hand":
         paladin_hand.execute(w, rest, *_kv_split(rest))
         return
+    if verb in grip.COMMANDS:
+        grip.execute(w, verb, rest, *_kv_split(rest))
+        return
     if verb == "taunt":
         taunt.execute(w, rest, *_kv_split(rest), UF_UNIT_TARGET)
         return
@@ -5399,6 +5402,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "combat-escape": combat_escape.DEFAULT_TIMEOUT, "raid-debuff": raid_debuffs.DEFAULT_TIMEOUT,
                     "raid-buff": raid_buffs.DEFAULT_TIMEOUT, "raid-defense": raid_defense.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
+                    **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
                     "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,
                     "paladin-hand": paladin_hand.DEFAULT_TIMEOUT, "mass-dispel": mass_dispel.DEFAULT_TIMEOUT,
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
@@ -6933,6 +6937,7 @@ UNIT_NPC_FLAG_SPELLCLICK = 0x01000000
 CMSG_MOVE_SPLINE_DONE = 0x11D9
 UNIT_FLAG_TAXI_FLIGHT = 0x00100000
 SPLINEFLAG_FLYING = 0x00000200
+SPLINEFLAG_PARABOLIC = 0x02000000
 SPLINEFLAG_TRANSPORT_ENTER = 0x8000
 SPLINEFLAG_TRANSPORT_EXIT = 0x10000
 TYPEID_NAMES = {0: "object", 1: "item", 2: "container", 3: "unit", 4: "player", 5: "gameobject",
@@ -7019,6 +7024,7 @@ class TrackedObject:
         self.pos = None
         self.o = 0.0
         self.spline = None
+        self.last_parabolic_spline = None
         self.speeds = {}
         self.seen = time.time()
 
@@ -7726,6 +7732,8 @@ class PlayState:
                     driven = self.vehicle and g == self.vehicle_control_guid and g == w.move_guid
                     o.spline = (_MvSpline(now, mm["pts"], mm["duration"], mm["flags"], facing)
                                 if mm["duration"] or facing is not None or driven else None)
+                    if o.kind == "unit" and mm["duration"] and mm["flags"] & SPLINEFLAG_PARABOLIC:
+                        o.last_parabolic_spline = o.spline
                     o.pos = mm["pts"][-1]
         elif op == SMSG_PLAYER_MOVE:
             mi = mv_read_status(body, MV_SEQ_PLAYER_MOVE)

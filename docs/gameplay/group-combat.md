@@ -195,6 +195,40 @@ Frostbolt with the personal spell. In a party test, Mass Spell Reflection
 applied to both warriors. Watching the teammate returned the creature's
 Fireball reflection on that teammate.
 
+## Pull enemies with a Death Knight
+
+`death-grip` pulls one NPC toward you. `gorefiends-grasp` pulls nearby
+enemies toward the selected anchor. The anchor can be yourself, a visible
+teammate or a visible NPC. Omitting the anchor uses your own position.
+
+Use `nearby 35 kind=unit` to find a GUID. For an external target or anchor,
+face it before casting. The preview checks range, facing when client data is
+available, and cooldown. The area preview estimates a 20-yard radius with
+each NPC's combat reach. The realm determines faction, line of sight and
+immunity when it processes the cast.
+
+```text
+death-grip 17379391365750568889 preview=1
+face-target 17379391365750568889
+death-grip 17379391365750568889
+gorefiends-grasp preview=1
+gorefiends-grasp self
+gorefiends-grasp @tank preview=1
+```
+
+The `grip_result` event retains the original `cast` reply. In the group
+result, `targets` reports individual observed NPC results and
+`landed_count` counts confirmed arrivals. A `landed` result includes
+the start, destination, travel duration and confirmed position from server
+movement. `movement_started` means the jump was observed while arrival
+was still unconfirmed. `movement_unconfirmed` means the hit arrived without
+usable movement evidence. `immune` reports an explicit spell miss from the
+realm. Use the [threat commands](taunt.md) to inspect aggro.
+
+On an isolated build 18414 realm, a Death Knight pulled one creature with
+Death Grip. One self-centered Gorefiend's Grasp confirmed three creatures
+landing and returned an explicit grip immunity for a fourth.
+
 ## Find harmful effects on teammates
 
 ```text
