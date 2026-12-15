@@ -16,7 +16,7 @@ REFERENCES = {
     "@pettarget": "the unit selected by your pet",
     "@vehicle": "the vehicle you are riding",
 }
-# The value identifies the positional argument that accepts a unit GUID.
+# Each value identifies a positional slot or option that accepts a unit GUID.
 COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state": 0, "face-target": 0, "combat-state": 0,
             "pet-attack-confirm": 0, "pet-move": 0, "pickpocket": 0,
             "follow-member": 0, "taunt": 0, "war-banner": 1, "intervene": 0, "leap-of-faith": 0, "profession-inspect": 0, "pet-inspect": 0, "attack": 0, "attack-confirm": 0, "attack-state": 0,
@@ -24,7 +24,8 @@ COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state
             "paladin-hand": 1, "heal": 1, "group-heal": 1, "ground-heal": 1, "shields": 0, "shield": 1, "use-item": 1, "use-item-confirm": 2, "quest-use": 1,
             "interrupt": 1, "spell-info": 1, "rotation-preview": 0, "threat": 0, "combat-log": 0, "auras": 0, "dispel": 1, "cleanse": 0, "mass-dispel": 0,
             "crowd-control": 0, "crowd-control-state": 0, "raid-debuff": 0,
-            "death-grip": 0, "gorefiends-grasp": 0, "symbiosis": 0}
+            "death-grip": 0, "gorefiends-grasp": 0, "symbiosis": 0,
+            "ring-of-frost": "on", "solar-beam": 1, "wild-mushroom": 1}
 
 
 def group_targets(group, char_guid):
@@ -80,17 +81,27 @@ def _resolve(world, target_field, summon_field, key):
 
 
 def expand(world, target_field, summon_field, command, args):
-    if not any(arg.startswith("@") for arg in args):
-        return args
-    positional = [i for i, arg in enumerate(args) if "=" not in arg]
     slot = COMMANDS[command]
-    if len(positional) <= slot:
-        raise ValueError(f"missing unit argument for {command}")
-    index = positional[slot]
-    key = args[index].casefold()
+    if isinstance(slot, str):
+        prefix = slot + "="
+        options = [i for i, arg in enumerate(args) if arg.startswith(prefix)]
+        if not any(args[i].startswith(prefix + "@") for i in options):
+            return args
+        if len(options) != 1:
+            raise ValueError(f"expected one {prefix}TARGET for {command}")
+        index = options[0]
+    else:
+        prefix = ""
+        if not any(arg.startswith("@") for arg in args):
+            return args
+        positional = [i for i, arg in enumerate(args) if "=" not in arg]
+        if len(positional) <= slot:
+            raise ValueError(f"missing unit argument for {command}")
+        index = positional[slot]
+    key = args[index][len(prefix):].casefold()
     if key not in REFERENCES or any(arg.startswith("@") for i, arg in enumerate(args) if i != index):
         raise ValueError(f"invalid unit reference for {command}. Use help @target")
     if command == "cast" and any(arg.startswith("item=") for arg in args):
         raise ValueError("cast accepts either a unit or an item")
     guid = _resolve(world, target_field, summon_field, key)
-    return [*args[:index], str(guid), *args[index + 1:]]
+    return [*args[:index], f"{prefix}{guid}", *args[index + 1:]]

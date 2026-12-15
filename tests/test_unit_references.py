@@ -56,6 +56,23 @@ class ReferenceTests(unittest.TestCase):
             self.run_command("gorefiends-grasp @tank")
             grip.assert_called_with(w, "gorefiends-grasp", [str(w.leader_guid)], [str(w.leader_guid)], {})
 
+    def test_class_area_spells_resolve_the_documented_targets(self):
+        w = self.world
+        self.select(w.char_guid, self.npc)
+        with (patch.object(cli.solar_beam, "execute") as beam,
+              patch.object(cli.ring_of_frost, "execute") as ring,
+              patch.object(cli.wild_mushroom, "execute") as mushroom):
+            self.run_command("solar-beam cast @target if-spell=133")
+            self.assertEqual(beam.call_args.args[2], ["cast", str(self.npc)])
+            self.assertEqual(beam.call_args.args[3], {"if-spell": "133"})
+            self.run_command("ring-of-frost place on=@target preview=1")
+            self.assertEqual(ring.call_args.args[2], ["place"])
+            self.assertEqual(ring.call_args.args[3], {"on": str(self.npc), "preview": "1"})
+            self.run_command("wild-mushroom plant @self")
+            self.assertEqual(mushroom.call_args.args[2], ["plant", str(w.char_guid)])
+            with self.assertRaisesRegex(ValueError, "expected one on="):
+                self.run_command("ring-of-frost place on=@self on=@target")
+
     def test_pet_target_tracks_pet_selection_independently(self):
         w = self.world
         self.select(self.pet, self.npc)
