@@ -219,7 +219,9 @@ python -m wowcli --batch --script steps.txt --hold 10
 `--cmd play` is the default. It enters the world and reads commands from stdin
 until you send `exit` or close the input stream. `--interactive` is an optional
 spelling of the same mode. Use `--batch` to log out after the startup commands
-and any explicit `--hold` time. `--batch` and `--interactive` apply only to play mode.
+and any explicit `--hold` time. `--batch` and `--interactive` apply only to play
+mode. When both `--script` and `--step` are supplied, the script runs first.
+Startup commands keep the default play session online once they finish.
 
 Other modes include `test` (auth only), `login` (auth and world handshake), [`characters`, `character-options`, `character-name` or `create`](docs/client/characters.md)
 (list the roster, check race and class choices, preview a name or create a character), [`rename`](docs/client/characters.md#complete-a-required-rename)

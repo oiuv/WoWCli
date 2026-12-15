@@ -10336,79 +10336,109 @@ def _default(env, key, fallback, local):
 def main():
     _stall_watchdog_start()
     local = _load_local_defaults()
-    ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
-                                 epilog="Browse game commands with python -m wowcli help. "
-                                        "Explore client data with python -m wowcli data --help.")
-    ap.add_argument("--cmd", default="play", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options", "rename"],
-                    help="play opens a persistent session by default. test checks auth and login checks both handshakes.")
-    ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
-    ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
-    ap.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)))
-    # No built-in account or password: pass them, set MOP_ACCOUNT / MOP_PASSWORD, or use a local defaults file.
-    ap.add_argument("--account", default=_default("MOP_ACCOUNT", "account", None, local))
-    ap.add_argument("--password", default=_default("MOP_PASSWORD", "password", None, local))
-    ap.add_argument("--char",
-                    help="name, GUID or counter. auto/0 picks the first listed character, first-ready skips locked entries")
-    ap.add_argument("--realm", type=int, default=1)
-    ap.add_argument("--queue", type=int, default=0, help="battleground type id to queue")
-    ap.add_argument("--accept", action="store_true", help="accept the popup and enter")
-    ap.add_argument("--bf-accept", action="store_true", default=os.environ.get("MOP_BF_ACCEPT", "") == "1",
-                    help="#900/#898: accept Wintergrasp/Tol Barad battlefield-manager entry (war) and queue invites")
-    ap.add_argument("--hold", type=int, metavar="SECONDS", help="extra time in the world before --batch exits")
-    ap.add_argument("--max-session", type=int, default=0,
-                    help="#875: hard wall-clock limit for --step/--script sessions (0 = auto: hold + step timeouts + overhead + 60 s)")
-    ap.add_argument("--trace", action="store_true", help="log every packet")
-    ap.add_argument("--invite", default="",
-                    help="character name to invite into the group before anything else "
-                         "(issue #53: puts a bot in the player's group so the in-battleground "
-                         "master/follow behaviour can be observed)")
-    ap.add_argument("--duel-guid", type=int, default=0,
-                    help="botchecks: send a duel request to this character guid (raw counter)")
-    ap.add_argument("--events-out", default="",
-                    help="botchecks: write a JSON summary of observed events to this path")
-    ap.add_argument("--new-name", help="--cmd rename: new name for a character marked for rename (requires --char)")
-    ap.add_argument("--create-name", default="", help="--cmd create: new character name")
-    ap.add_argument("--create-race", type=int, default=0, help="race ID for create, character-name or character-options (2=Orc, 24=Pandaren)")
-    ap.add_argument("--create-class", type=int, default=0, help="class ID for create or character-options (1=Warrior, 10=Monk)")
-    ap.add_argument("--create-gender", type=int, default=0, help="create or character-name: 0=male, 1=female")
-    # Each scripted step uses the same command dispatcher.
-    ap.add_argument("--script", default="", help="file of newline-separated commands to run after login")
-    mode = ap.add_mutually_exclusive_group()
-    mode.add_argument("--batch", action="store_true", help="run the startup steps and log out without reading stdin")
-    mode.add_argument("--interactive", action="store_true", help="explicit spelling of the default persistent play mode")
-    ap.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
-                    help="retry a lost interactive world connection, then pause until resume (default: 0)")
-    ap.add_argument("--event-log", help="write gameplay events to a new JSON Lines file")
-    ap.add_argument("--instance-history", metavar="FILE", help="record instance visits in a reusable SQLite file")
-    ap.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
-                    help="enable an optional Python plugin for this play session (repeatable)")
-    ap.add_argument("--step", action="append", default=[],
-                    help="one verb line to run after login; repeatable, runs in order given. "
-                         "#470 start-zone verbs: "
-                         "gossip-hello <npc|rawguid> (CMSG_GOSSIP_HELLO, logs options); "
-                         "gossip-select <optionId|text=SUBSTR> [code=TXT] [guid=G] [menu=M] "
-                         "(CMSG_GOSSIP_SELECT_OPTION, uses last gossip menu); "
-                         "faction-select <horde|alliance> (confirm a neutral Pandaren faction choice); "
-                         "gameobject-use|gameobject-report-use <rawguid|entry:spawnId> (CMSG_GAMEOBJ_USE/REPORT_USE; "
-                         "entry:spawnId builds the static GO guid); "
-                         "attack <npc|rawguid> / attack-stop [wait=SECONDS] (CMSG_ATTACKSWING / CMSG_ATTACKSTOP); "
-                         "spellclick <npc|rawguid> (CMSG_SPELLCLICK). 'npc' = guid cached by the npcguid verb. "
-                         "pump SECONDS to process gameplay updates.")
-    ap.add_argument("--log-movement", default="",
-                    help="#747: log every movement packet received for these movers as MOVEPKT lines: 'all' (every "
-                         "other player), 'units' (every unit), or a comma list of names and/or DB guid counters")
-    ap.add_argument("--log-movement-out", default="",
-                    help="#747: append the MOVEPKT lines to this file instead of stdout (the summary goes to both)")
-    # SOAP (worldserver.conf SOAP.Enabled/IP/Port) for the GM verbs; the account needs GM level 3 (administrator).
-    ap.add_argument("--soap-host", default=_default("MOP_SOAP_HOST", "soap_host", "127.0.0.1", local))
-    ap.add_argument("--soap-port", type=int, default=int(_default("MOP_SOAP_PORT", "soap_port", 7878, local)))
-    ap.add_argument("--soap-user", default=_default("MOP_SOAP_USER", "soap_user", None, local))
-    ap.add_argument("--soap-pass", default=_default("MOP_SOAP_PASSWORD", "soap_pass", None, local))
-    # #209 round-6 rule (review of S9 round 5): a walk-on driver must gate every step on the
-    # SERVER's own authoritative position, never on this client's self.pos - see the
-    # "wait-for-server-pos" verb below.
-    ap.add_argument("--server-log", default=_default("MOP_SERVER_LOG", "server_log", "Server.log", local),
-                    help="Server.log path to read [PROBE] lines from for wait-for-server-pos")
+    ap = argparse.ArgumentParser(
+        prog="python -m wowcli",
+        usage="%(prog)s [--cmd MODE] [--char CHARACTER] [--batch | --interactive] [options]",
+        description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples\n"
+            "  python -m wowcli --char NAME                         Enter the game and stay connected\n"
+            '  python -m wowcli --batch --step "state"              Read character state and log out\n'
+            "  python -m wowcli --cmd test                          Check account authentication\n"
+            "\n"
+            "Browse gameplay commands with python -m wowcli help [COMMAND].\n"
+            "Get a machine-readable gameplay catalog with python -m wowcli help --json.\n"
+            "Explore client data with python -m wowcli data --help."
+        ),
+    )
+
+    session_args = ap.add_argument_group("Session and startup commands")
+    session_args.add_argument(
+        "--cmd", default="play", metavar="MODE",
+        choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options", "rename"],
+        help="play (default) enters the game. test checks account authentication and exits. "
+             "login checks the auth and world handshakes and exits. "
+             "Other modes are characters, create, character-name, character-options, rename and botchecks.",
+    )
+    mode = session_args.add_mutually_exclusive_group()
+    mode.add_argument("--batch", action="store_true",
+                      help="play only. Run startup commands, wait for any --hold, then log out. Do not read stdin.")
+    mode.add_argument("--interactive", action="store_true",
+                      help="play only. The default runs startup commands and stays online, reading stdin "
+                           "until exit or end of input.")
+    session_args.add_argument("--step", action="append", default=[], metavar="COMMAND",
+                              help="Run a gameplay command at startup. Repeat to run commands in the given order.")
+    session_args.add_argument("--script", default="", metavar="FILE",
+                              help="Run commands from a file, one per line, before any --step commands.")
+    session_args.add_argument("--hold", type=int, metavar="SECONDS", help="Time to wait before --batch logs out.")
+    session_args.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
+                              help="Persistent play only. Retry a lost world connection, then wait for resume. Default 0.")
+    session_args.add_argument("--max-session", type=int, default=0, metavar="SECONDS",
+                              help="Time limit for --step and --script playback. With 0, derive it from the startup commands and hold time.")
+
+    connection = ap.add_argument_group("Connection and character selection")
+    connection.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local),
+                            help="Realm hostname or IP address.")
+    connection.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)),
+                            help="Authentication port. Built-in default 3724.")
+    connection.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)),
+                            help="World server port. Built-in default 8085.")
+    connection.add_argument("--account", default=_default("MOP_ACCOUNT", "account", None, local),
+                            help="Game account. Can also come from MOP_ACCOUNT or wowcli.local.json.")
+    connection.add_argument("--password", default=_default("MOP_PASSWORD", "password", None, local),
+                            help="Game account password. Can also come from MOP_PASSWORD or wowcli.local.json.")
+    connection.add_argument("--realm", type=int, default=1, help="Realm ID from the server list. Default 1.")
+    connection.add_argument("--char", metavar="CHARACTER",
+                            help="Character name, full GUID or counter. auto/0 selects the first listed character. "
+                                 "first-ready skips locked characters.")
+
+    character = ap.add_argument_group("Character setup")
+    character.add_argument("--create-name", default="", metavar="NAME", help="Name for --cmd create.")
+    character.add_argument("--create-race", type=int, default=0, metavar="RACE_ID",
+                           help="Race ID for create, character-name or character-options. For example, 24 is Pandaren.")
+    character.add_argument("--create-class", type=int, default=0, metavar="CLASS_ID",
+                           help="Class ID for create or character-options. For example, 10 is Monk.")
+    character.add_argument("--create-gender", type=int, default=0, metavar="GENDER",
+                           help="Gender for create or character-name. Male is 0 and female is 1.")
+    character.add_argument("--new-name", metavar="NAME",
+                           help="New name for --cmd rename. Select the character with --char.")
+
+    records = ap.add_argument_group("Plugins and records")
+    records.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
+                         help="Enable a plugin for play. Repeat to enable more than one.")
+    records.add_argument("--event-log", metavar="FILE", help="Write game events to a JSON Lines file during play.")
+    records.add_argument("--instance-history", metavar="FILE", help="Save instance visits in a reusable SQLite file during play.")
+
+    playtest = ap.add_argument_group("Playtest tools")
+    playtest.add_argument("--invite", default="", metavar="NAME", help="Invite a character to your group after entering the game.")
+    playtest.add_argument("--queue", type=int, default=0, metavar="TYPE_ID",
+                          help="Queue for a battleground type at startup. Use with --batch in play mode.")
+    playtest.add_argument("--accept", action="store_true", help="Accept the battleground invitation from --queue.")
+    playtest.add_argument("--bf-accept", action="store_true", default=os.environ.get("MOP_BF_ACCEPT", "") == "1",
+                          help="Accept Wintergrasp or Tol Barad battlefield and queue invitations.")
+    playtest.add_argument("--duel-guid", type=int, default=0, metavar="COUNTER",
+                          help="Send a duel request to a character counter in --cmd botchecks.")
+    playtest.add_argument("--events-out", default="", metavar="FILE", help="Write the --cmd botchecks summary as JSON.")
+
+    diagnostics = ap.add_argument_group("Diagnostics")
+    diagnostics.add_argument("--trace", action="store_true", help="Log packets.")
+    diagnostics.add_argument("--log-movement", default="", metavar="MOVERS",
+                             help="Log MOVEPKT lines for all, units, or a comma-separated list of names or GUID counters.")
+    diagnostics.add_argument("--log-movement-out", default="", metavar="FILE",
+                             help="Append movement packet lines to a file and print the summary to both outputs.")
+    diagnostics.add_argument("--server-log", default=_default("MOP_SERVER_LOG", "server_log", "Server.log", local),
+                             metavar="FILE", help="Server log to read for wait-for-server-pos.")
+
+    gm = ap.add_argument_group("GM tools")
+    gm.add_argument("--soap-host", default=_default("MOP_SOAP_HOST", "soap_host", "127.0.0.1", local),
+                    help="Server hostname or IP address for GM commands over SOAP.")
+    gm.add_argument("--soap-port", type=int, default=int(_default("MOP_SOAP_PORT", "soap_port", 7878, local)),
+                    help="SOAP port. Built-in default 7878.")
+    gm.add_argument("--soap-user", default=_default("MOP_SOAP_USER", "soap_user", None, local),
+                    help="Administrator account for SOAP.")
+    gm.add_argument("--soap-pass", default=_default("MOP_SOAP_PASSWORD", "soap_pass", None, local),
+                    help="Password for the SOAP account.")
     args = ap.parse_args()
     if args.cmd == "rename":
         try:

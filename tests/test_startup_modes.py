@@ -1,6 +1,6 @@
 import io
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import Mock, patch
 
 from wowcli import cli
@@ -14,6 +14,22 @@ class StartupModeTests(unittest.TestCase):
                 patch.object(cli.plugins, "load"), patch.object(cli, "_run_client") as run:
             cli.main()
             return run.call_args.args[0]
+
+    def test_help_groups_startup_options_and_points_to_gameplay_commands(self):
+        stdout = io.StringIO()
+        with redirect_stdout(stdout), self.assertRaises(SystemExit) as error:
+            self.parse("--help")
+        self.assertEqual(error.exception.code, 0)
+        help_text = stdout.getvalue()
+        headings = ("Session and startup commands", "Connection and character selection", "Character setup",
+                    "Plugins and records", "Playtest tools", "Diagnostics", "GM tools", "Examples")
+        positions = [help_text.index(heading) for heading in headings]
+        self.assertEqual(positions, sorted(positions))
+        session_help = help_text[positions[0]:positions[1]]
+        for option in ("--cmd MODE", "--batch", "--interactive", "--step COMMAND", "--script FILE"):
+            self.assertIn(option, session_help)
+        self.assertIn('python -m wowcli --batch --step "state"', help_text)
+        self.assertIn("python -m wowcli help [COMMAND]", help_text)
 
     def test_play_persists_by_default_even_with_startup_commands(self):
         for options in ((), ("--cmd", "play", "--step", "state"), ("--script", "login.txt"),
