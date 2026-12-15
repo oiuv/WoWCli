@@ -299,14 +299,17 @@ class TaxiMovementTests(unittest.TestCase):
         player.taxi_spline = (0, 0, 42, (50.0, 0.0, 0.0))
         player.tick()
         self.assertTrue(player.on_taxi())
+        self.assertEqual(player.taxi_position()["taxi"]["status"], "awaiting_spline")
 
         player._own_spline({"flags": SPLINEFLAG_FLYING, "transport": None, "duration": 1000,
-                            "id": 43, "pts": [(100.0, 0.0, 0.0)]})
+                            "id": 43, "pts": [world.pos, (100.0, 0.0, 0.0)]})
         self.assertEqual(player.taxi_spline[2], 43)
+        self.assertEqual(player.taxi_position()["taxi"]["spline_id"], 43)
         _, map_id, spline, position = player.taxi_spline
         player.taxi_spline = (0, map_id, spline, position)
         player.tick()
         self.assertFalse(player.on_taxi())
+        self.assertEqual(player.taxi_position(), {})
         self.assertEqual(world.pos, (100.0, 0.0, 0.0))
         self.assertEqual([struct.unpack_from("<I", call.args[1])[0]
                           for call in world.send_packet.call_args_list], [42, 43])

@@ -55,6 +55,28 @@ class LocationTests(unittest.TestCase):
         self.assertEqual(self.world.emit.call_args.args, (event,))
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def test_taxi_position_is_estimated_for_display_and_cleared_at_handoff(self):
+        world, play = self.world, self.world.play
+        world.npc_services.taxi_next_spline_by = 99.0
+        with patch("wowcli.cli.time.monotonic", return_value=10.0) as now:
+            play._own_spline({"flags": cli.SPLINEFLAG_FLYING, "transport": None, "duration": 10000,
+                              "id": 70, "pts": [world.pos, (-5, -20, 10), (-5, -10, 10)]})
+            now.return_value = 15.0
+            result = self.command("location", "location")
+            self.assertEqual(result["position"], [-5, -20, 10])
+            self.assertEqual(result["position_source"], "taxi_spline_estimate")
+            self.assertEqual(result["last_known_position"], [-15, -20, 10])
+            self.assertEqual(result["taxi"]["segment_remaining_seconds"], 5.0)
+            self.assertEqual(world.pos, (-15, -20, 10))
+
+            play._on_packet(cli.SMSG_NEW_WORLD, struct.pack("<fIfff", 7., 1, 8., 9., 0.))
+            world.map_id = 1
+            play.pending_worldport = None
+            current = self.command("location", "location")
+            self.assertEqual(current["position"], [7., 8., 9.])
+            self.assertEqual(current["position_source"], "last_known")
+            self.assertEqual(current["taxi"]["status"], "awaiting_spline")
+
     def test_phase_shift_replaces_the_current_map_snapshot(self):
         self.world.char_guid = 0x0807060504030201
         self.assertIsNone(self.command("location", "location")["phase_shift"])

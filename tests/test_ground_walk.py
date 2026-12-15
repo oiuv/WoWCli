@@ -41,6 +41,13 @@ class GroundWalkTests(unittest.TestCase):
                                  ("navigation_timeout", "navigation_timeout"))
         self.world.move_forward.assert_not_called()
 
+    def test_ground_route_during_taxi_does_not_report_arrival_or_start_moving(self):
+        self.world.play.on_taxi = Mock(return_value=True)
+        row = self.walk("0,0,0")
+        self.assertEqual(row["status"], "on_taxi")
+        self.world.play.nav_path.assert_not_called()
+        self.world.move_forward.assert_not_called()
+
     def teleport(self):
         w = self.world
         w.pos = (3688, 3577, 473)

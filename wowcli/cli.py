@@ -4016,8 +4016,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         if me is None:
             raise SystemExit("player state has not arrived yet")
         session.emit_data(w, "player_state", {
-            "character": w.char_name, "guid": str(w.char_guid), "map": w.map_id, "position": w.pos,
-            **transports.passenger_fields(w),
+            "character": w.char_name, "guid": str(w.char_guid), "map": w.map_id,
+            **location.position_view(w), **transports.passenger_fields(w),
             "level": me.u32(UF_UNIT_LEVEL), "health": me.health, "max_health": me.max_health,
             "experience": {"current": me.u32(UF_PLAYER_XP), "next_level_at": me.u32(UF_PLAYER_NEXT_XP)},
             "money_copper": w.play.money_copper(),
@@ -7163,6 +7163,7 @@ class PlayState:
         self.entry_error = None
         self.own_spline = None          # (t_end, end_pos) of a server spline moving this character
         self.taxi_spline = None         # (t_end, map, spline_id, end_pos) awaiting client confirmation
+        self._taxi_motion = None        # Read-only position estimate for the active spline
         self.errors = {}
         self.parsed_updates = 0
         self.auto_shot = set()
@@ -7205,6 +7206,21 @@ class PlayState:
         me = self.me()
         return (self.taxi_spline is not None or self.w.npc_services.awaiting_taxi_spline()
                 or bool(me and me.u32(UF_UNIT_FLAGS) & UNIT_FLAG_TAXI_FLIGHT))
+
+    def taxi_position(self):
+        if not self.on_taxi():
+            return {}
+        spline = self._taxi_motion
+        if (spline is None or self.taxi_spline is None or self.pending_worldport is not None
+                or self.taxi_spline[1] != self.w.map_id):
+            return {"position_source": "last_known", "taxi": {"status": "awaiting_spline"}}
+        now = time.monotonic()
+        return {"position": spline.pos_at(now), "position_source": "taxi_spline_estimate",
+                "last_known_position": self.w.pos, "taxi": {
+                    "status": "in_flight", "spline_id": self.taxi_spline[2],
+                    "segment_end_position": spline.pts[-1],
+                    "segment_remaining_seconds": round(max(0.0, spline.end_t() - now), 3),
+                }}
 
     def _movement_speed(self, mode, default):
         me = self.me()
@@ -7691,6 +7707,7 @@ class PlayState:
             self.threat.tables.clear()
             self.vehicle_flight.reset()
             self.passenger_offset = None
+            self.own_spline = self.taxi_spline = self._taxi_motion = None
             self.pos_corrected += 1
             self.pending_worldport = mapid
             keep = {g: ob for g, ob in self.objs.items() if g == w.char_guid or ob.typeid in (1, 2)}
@@ -7930,6 +7947,7 @@ class PlayState:
             session.emit_data(self.w, "vehicle_changed", current)
 
     def _own_spline(self, mm):
+        self._taxi_motion = None
         fl = mm["flags"]
         if fl & SPLINEFLAG_TRANSPORT_EXIT:
             self._set_vehicle(False, "spline-exit")
@@ -7955,6 +7973,8 @@ class PlayState:
             self.own_spline = (end, destination)
             if mm["duration"] and fl & SPLINEFLAG_FLYING and self.on_taxi():
                 self.taxi_spline = (end, self.w.map_id, mm["id"], destination)
+                if len(mm["pts"]) > 1:
+                    self._taxi_motion = _MvSpline(time.monotonic(), mm["pts"], mm["duration"], fl)
 
     def reset_area_triggers(self):
         # A transfer does not walk out of the old area. A stale leave can
@@ -7990,7 +8010,7 @@ class PlayState:
         self.pos_corrected += 1
         if g.value() == self.w.char_guid:
             # A teleport supersedes the pending endpoint of an interrupted move or vehicle exit.
-            self.own_spline = None
+            self.own_spline = self._taxi_motion = None
             if not trans or tg.value() != self.vehicle_guid:
                 self.passenger_offset = None
             if not trans:
@@ -9374,7 +9394,7 @@ class PlayState:
             self._observe_vehicle()
         if self.taxi_spline is not None and now >= self.taxi_spline[0]:
             _, map_id, spline, position = self.taxi_spline
-            self.taxi_spline = None
+            self.taxi_spline = self._taxi_motion = None
             w = self.w
             if map_id == w.map_id:
                 w.npc_services.finish_taxi_spline(map_id, position)

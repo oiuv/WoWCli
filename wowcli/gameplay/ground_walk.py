@@ -68,6 +68,8 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     if options.get("fly", "0") not in ("0", ""):
         flags |= FLYING
     preview = options.get("preview", "0") == "1"
+    if play.on_taxi():
+        return {"status": "on_taxi", "preview": preview, "map_id": origin, "position": world.pos, "destination": goal}
     if preview and (flags or play.vehicle):
         raise ValueError("preview requires an ordinary ground destination")
     walking = options.get("walk") == "1"

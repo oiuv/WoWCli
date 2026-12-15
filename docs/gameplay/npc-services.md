@@ -137,9 +137,21 @@ A numeric destination can still request a direct flight if
 `TaxiPath.dbc` is unavailable.
 
 The realm determines the actual charge, including any reputation discount.
-A `taxi_take` result of `accepted` (code 8) confirms departure.
-Check `state` for `on_taxi=false` and the destination position to
-confirm arrival. Multi-leg requests use `CMSG_ACTIVATE_TAXI_EXPRESS`.
+A `taxi_take` result of `accepted` (code 8) confirms that the realm accepted
+the flight request. While flying, `state` and `location` report
+`position_source: taxi_spline_estimate`, the estimated position and the
+remaining time on the current segment. `last_known_position` keeps the
+underlying movement position available. Between segments, the position
+source is `last_known` until the next spline arrives.
+
+Check `state` for `on_taxi=false` and the destination position to confirm
+arrival. `goto-path` reports `on_taxi` if requested before landing.
+Multi-leg requests use `CMSG_ACTIVATE_TAXI_EXPRESS`.
+
+On an isolated build 18414 realm, an ordinary character flew from
+Stormwind to Sentinel Hill. Both commands updated the position estimate
+while the remaining time counted down. `goto-path` returned `on_taxi`
+in flight and reached a nearby ground destination after landing.
 
 ## Hearthstone
 

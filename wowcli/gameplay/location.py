@@ -86,12 +86,18 @@ def zones(world, args):
     return {"zones": rows}
 
 
+def position_view(world):
+    """Report an in-flight estimate without changing the movement position."""
+    return {"position": world.pos, **world.play.taxi_position()}
+
+
 def current(world):
     world.play.sync_driver_spline(time.time())
     map_id = world.map_id
     if world.pos is None or map_id is None or world.play.pending_worldport is not None:
         raise ValueError("wait for the character's map and position")
-    x, y, _ = world.pos
+    view = position_view(world)
+    x, y, _ = view["position"]
     catalog = world.client_catalog
     area = _terrain(catalog, map_id, x, y)
     zone = world.zone_id
@@ -99,7 +105,7 @@ def current(world):
     if not zone and area and area["parent_area_id"] is not None:
         zone = area["parent_area_id"] or area["id"]
         source = "terrain"
-    result = {"map_id": map_id, "map_name": entry_name(catalog, "map", map_id), "position": world.pos,
+    result = {"map_id": map_id, "map_name": entry_name(catalog, "map", map_id), **view,
               "zone_id": zone, "zone_name": entry_name(catalog, "area", zone), "zone_source": source,
               "terrain_area": area, "percent": None, "phase_shift": world.phase_shift}
     try:
