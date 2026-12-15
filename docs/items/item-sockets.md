@@ -1,6 +1,6 @@
 # Equipment sockets
 
-Log in with `python -m wowcli --cmd play --interactive`. Run `inventory-state` to find the GUID of each stack of gems and of any gear in your bags. The commands below use example GUIDs.
+Log in with `python -m wowcli`. Run `inventory-state` to find the GUID of each stack of gems and of any gear in your bags. The commands below use example GUIDs.
 
 ```text
 item-sockets chest

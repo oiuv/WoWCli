@@ -1,6 +1,6 @@
 # NPC conversations
 
-Use a normal `--cmd play --interactive` session. Find NPC entries with
+Start `python -m wowcli` to open a live session. Find NPC entries with
 `nearby RADIUS kind=unit`. Use `kind=go` to find game objects.
 
 For a portal, chest or door, use `nearby 15 kind=go entry=181576`.

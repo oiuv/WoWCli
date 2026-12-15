@@ -9,7 +9,7 @@ Git 只跟踪本说明、[忽略规则](.gitignore) 和 [角色信息示例](exa
 按[连接说明](../README.md#pointing-it-at-a-server)配置服务器、账号和角色。在 WoWCli 项目根目录执行以下命令。
 
 ```powershell
-python -m wowcli --cmd play --interactive --plugin plugins_local.examples.character_preview
+python -m wowcli --plugin plugins_local.examples.character_preview
 ```
 
 登录后，在 WoWCli 会话中输入以下两条命令。
@@ -31,7 +31,7 @@ plugin character-preview level
 
 ```powershell
 Copy-Item -LiteralPath plugins_local/examples/character_preview.py -Destination plugins_local/my_preview.py
-python -m wowcli --cmd play --interactive --plugin plugins_local.my_preview
+python -m wowcli --plugin plugins_local.my_preview
 ```
 
 文件名决定启动参数里的模块路径，`create_plugin()` 返回的名字决定会话命令。刚复制的版本仍用 `plugin character-preview level`。要同时启用原版和副本，先把副本中的 `character-preview` 改成独立的名字，例如 `my-preview`，并同步修改 `USAGE`。

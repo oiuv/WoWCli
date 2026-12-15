@@ -79,6 +79,7 @@ def finish_interactive(world):
     if world is None or world.s.fileno() == -1:
         return False
     try:
+        world.instance_progress.flush_history(world)
         result = logout_result(world)
         emit_data(world, "session_logout", result)
         return result["confirmed"]

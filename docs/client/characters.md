@@ -18,7 +18,7 @@ character, pass its name or GUID as `--char`.
 ## Choose a login character
 
 ```powershell
-python -m wowcli --cmd play --char first-ready --interactive
+python -m wowcli --char first-ready
 ```
 
 Use an explicit name, full decimal GUID or numeric `counter` to keep a script
@@ -122,7 +122,7 @@ warrior and then enter the world on that character.
 
 ```powershell
 python -m wowcli --cmd create --create-name Testone --create-race 2 --create-class 1
-python -m wowcli --cmd play --char Testone --interactive
+python -m wowcli --char Testone
 ```
 
 Wait for `CHAR_CREATE_SUCCESS` before logging in. If creation times out,

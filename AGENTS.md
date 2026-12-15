@@ -4,7 +4,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 ## Project layout
 
-- Run `python -m wowcli` from the repository root. `wowcli/__main__.py` is the package entry point.
+- Run `python -m wowcli` from the repository root for a persistent play session. Keep one process and its stdin open across gameplay commands. Use `--once` for a finite in-game check or select an explicit handshake mode. `wowcli/__main__.py` is the package entry point.
 - `wowcli/cli.py` currently hosts authentication, the world session, command dispatch, and gameplay actions that have yet to move into their own modules.
 - `wowcli/session.py` provides persistent stdin commands. `wowcli/command_help.py` catalogs their usage and guide paths. Update it alongside new verbs and moved guides. `wowcli/client_data.py` reads extracted tables.
 - `wowcli/packet.py` holds the shared bit writer, byte reader and packed GUID helpers. Import these from the packet module in new protocol code.

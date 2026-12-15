@@ -188,14 +188,17 @@ It is ignored by git; keep credentials out of version control.
 ## Usage
 
 ```
-# auth handshake only
-python -m wowcli --account TESTACC --password PASS --cmd test
+# log in once and keep sending commands to this process
+python -m wowcli --char NAME
 
-# log in, stay in the world for 60 s
-python -m wowcli --account TESTACC --password PASS --cmd play --hold 60
+# run one in-game command, then log out
+python -m wowcli --once --char NAME --step "state"
 
-# queue for Warsong Gulch (battleground type 2), accept the invite, stay 5 minutes
-python -m wowcli --cmd play --queue 2 --accept --hold 300
+# check the auth handshake only
+python -m wowcli --cmd test
+
+# check the auth and world handshakes without entering as a character
+python -m wowcli --cmd login
 
 # list the classes for a neutral Pandaren
 python -m wowcli --cmd character-options --create-race 24
@@ -206,16 +209,19 @@ python -m wowcli --cmd character-name --create-race 24 --create-gender 1
 # create a character from the character-select screen
 python -m wowcli --cmd create --create-name Testone --create-race 2 --create-class 1
 
-# log in and run steps in order
-python -m wowcli --cmd play --hold 120 \
-    --step "invite Somebot" --step "wait-for group members=2 timeout=30" --step "say hello"
+# run startup steps, then keep reading commands from stdin
+python -m wowcli --step "state" --step "quest-journal"
 
-# same, steps read from a file (one verb line per line)
-python -m wowcli --cmd play --script steps.txt
+# run a finite test script and optionally wait before logging out
+python -m wowcli --once --script steps.txt --hold 10
 ```
 
-`--cmd` is one of `test` (auth only), `login` (auth + world handshake), `play` (log a character
-in), [`characters`, `character-options`, `character-name` or `create`](docs/client/characters.md)
+`--cmd play` is the default. It enters the world and reads commands from stdin
+until you send `exit` or close the input stream. `--interactive` is an optional
+spelling of the same mode. Use `--once` to log out after the startup commands
+and any explicit `--hold` time.
+
+Other modes include `test` (auth only), `login` (auth and world handshake), [`characters`, `character-options`, `character-name` or `create`](docs/client/characters.md)
 (list the roster, check race and class choices, preview a name or create a character), [`rename`](docs/client/characters.md#complete-a-required-rename)
 (complete a rename required by the realm), or `botchecks` (record bot interactions with
 `--duel-guid` and `--events-out`). `--trace` logs every packet,
@@ -293,7 +299,7 @@ independently, so scripts can request a section in one step.
 
 ## Interactive gameplay
 
-Start `python -m wowcli --cmd play --interactive` using the normal account settings.
+Start `python -m wowcli` using the normal account settings.
 Use `--char NAME` for a specific character. `--char first-ready` skips characters
 that require attention. Enter one command per line.
 Start with `help topics` for a short list of categories or `help` for the full catalog.
@@ -311,8 +317,9 @@ query includes `guides` with repository-relative paths. A miss returns an
 empty command map and `suggestions` for close spellings. `help topics`
 returns the number of usages in each category under `topics`.
 
-An agent can send JSON requests over the same stdin stream and wait for
-observations before sending its next action.
+Launch WoWCli once for the play session. An agent can keep that process and
+its stdin pipe open, send JSON requests one at a time, and read the results
+before sending the next action.
 
 ```text
 {"id":"player","command":"state"}
@@ -368,7 +375,7 @@ and query the realm for the state of any uncertain operation. See
 [interactive recovery](docs/client/session-recovery.md) for automation and event details.
 
 Record structured gameplay events during a test run with
-`python -m wowcli --cmd play --interactive --event-log playtest.jsonl`.
+`python -m wowcli --event-log playtest.jsonl`.
 The file contains one JSON event per line, with elapsed milliseconds and typed
 fields. Choose a new filename for each run. Console output is still available.
 
@@ -650,6 +657,8 @@ and prints `CREATE-RESULT code=<n> name=<ResponseCodes name>`. The exit code is 
 
 ## Logging out
 
-By default the character stays in the world until the server times the socket out, so a test
-driver can keep using it after the script exits. Set `WOWCLI_LOGOUT=1` to send a clean logout
-when the session ends.
+Send `exit` or close stdin to leave a live play session. `--once` requests the
+same logout after its startup steps and optional hold. Wait for the
+`session_logout` event before starting a new session for that character.
+An ordinary character may need to wait for the realm's logout countdown.
+The separate `--cmd botchecks` harness supports `WOWCLI_LOGOUT=1` for a clean logout.

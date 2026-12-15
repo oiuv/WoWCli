@@ -1,6 +1,6 @@
 # NPC services
 
-Start a player session with `python -m wowcli --cmd play --interactive`.
+Start a player session with `python -m wowcli`.
 
 | Activity | Guides |
 | --- | --- |

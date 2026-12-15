@@ -3,7 +3,7 @@
 Enable the bundled quest progress plugin for one play session.
 
 ```powershell
-python -m wowcli --cmd play --interactive --plugin quest-tracker
+python -m wowcli --plugin quest-tracker
 ```
 
 Run `plugins` or `help` to find available commands. Run
@@ -65,7 +65,7 @@ The [personal plugin directory](../../plugins_local/README.md) includes a
 Run it from the repository root.
 
 ```powershell
-python -m wowcli --cmd play --interactive --plugin plugins_local.examples.character_preview
+python -m wowcli --plugin plugins_local.examples.character_preview
 ```
 
 In the session, run `plugins` and then `plugin character-preview level`.
@@ -76,7 +76,7 @@ are ignored by Git. Only the guide, ignore rules and original example are tracke
 
 ```powershell
 Copy-Item -LiteralPath plugins_local/examples/character_preview.py -Destination plugins_local/my_preview.py
-python -m wowcli --cmd play --interactive --plugin plugins_local.my_preview
+python -m wowcli --plugin plugins_local.my_preview
 ```
 
 The module path changes with the filename. The plugin name and command come

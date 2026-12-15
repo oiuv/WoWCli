@@ -234,7 +234,7 @@ character had an empty lock list.
 Enable local history and reuse the same file for later sessions.
 
 ```powershell
-python -m wowcli --cmd play --interactive --char NAME --instance-history data/instance-history.sqlite
+python -m wowcli --char NAME --instance-history data/instance-history.sqlite
 ```
 
 Run `instance-history` for recent recorded visits, or use

@@ -1,6 +1,6 @@
 # Quest discovery and navigation
 
-Start `python -m wowcli --cmd play --interactive`. Use `quest-nearby` to find
+Start `python -m wowcli`. Use `quest-nearby` to find
 quest NPCs and objects in view. It checks up to 100 yards by default.
 
 | Activity | Guides |

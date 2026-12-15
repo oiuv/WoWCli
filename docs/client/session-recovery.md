@@ -3,7 +3,7 @@
 Enable recovery for an interactive session using the usual realm and account settings.
 
 ```powershell
-python -m wowcli --cmd play --interactive --char NAME --reconnect 3 --event-log playtest.jsonl
+python -m wowcli --char NAME --reconnect 3 --event-log playtest.jsonl
 ```
 
 The attempt count applies per outage. On a lost connection the client signs

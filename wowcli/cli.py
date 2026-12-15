@@ -8,9 +8,9 @@ player (walked by Map::Update) - unlike the injected socketless PlayerbotMgr::Lo
 sessions that the engine never dispatches for.
 
 Typical use from the repository root (see README.md):
-  python -m wowcli --account ACC --password PASS --cmd test
-  python -m wowcli --account ACC --password PASS --cmd play --queue 9 --accept --hold 300
-  python -m wowcli --account ACC --password PASS --cmd play --queue 9   # just queue, no accept
+  python -m wowcli --account ACC --char NAME
+  python -m wowcli --once --step "state"
+  python -m wowcli --cmd test
 
 Connection settings come from, in order: the command line, environment variables
 (MOP_ACCOUNT, MOP_PASSWORD, MOP_CHAR_GUID, MOP_HOST, MOP_AUTH_PORT, MOP_WORLD_PORT, MOP_SOAP_HOST,
@@ -10325,7 +10325,8 @@ def main():
     ap = argparse.ArgumentParser(prog="python -m wowcli", description="WoWCli game client for World of Warcraft 5.4.8 (18414)",
                                  epilog="Browse game commands with python -m wowcli help. "
                                         "Explore client data with python -m wowcli data --help.")
-    ap.add_argument("--cmd", default="test", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options", "rename"])
+    ap.add_argument("--cmd", default="play", choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options", "rename"],
+                    help="play opens a persistent session by default. test checks auth and login checks both handshakes.")
     ap.add_argument("--host", default=_default("MOP_HOST", "host", "127.0.0.1", local))
     ap.add_argument("--auth-port", type=int, default=int(_default("MOP_AUTH_PORT", "auth_port", 3724, local)))
     ap.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)))
@@ -10339,7 +10340,7 @@ def main():
     ap.add_argument("--accept", action="store_true", help="accept the popup and enter")
     ap.add_argument("--bf-accept", action="store_true", default=os.environ.get("MOP_BF_ACCEPT", "") == "1",
                     help="#900/#898: accept Wintergrasp/Tol Barad battlefield-manager entry (war) and queue invites")
-    ap.add_argument("--hold", type=int, default=30, help="seconds to stay in world")
+    ap.add_argument("--hold", type=int, metavar="SECONDS", help="extra time in the world before --once exits")
     ap.add_argument("--max-session", type=int, default=0,
                     help="#875: hard wall-clock limit for --step/--script sessions (0 = auto: hold + step timeouts + overhead + 60 s)")
     ap.add_argument("--trace", action="store_true", help="log every packet")
@@ -10357,8 +10358,10 @@ def main():
     ap.add_argument("--create-class", type=int, default=0, help="class ID for create or character-options (1=Warrior, 10=Monk)")
     ap.add_argument("--create-gender", type=int, default=0, help="create or character-name: 0=male, 1=female")
     # Each scripted step uses the same command dispatcher.
-    ap.add_argument("--script", default="", help="file of newline-separated verb lines to run after login")
-    ap.add_argument("--interactive", action="store_true", help="read commands from stdin in the active play session")
+    ap.add_argument("--script", default="", help="file of newline-separated commands to run after login")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--once", action="store_true", help="run the startup steps and log out without reading stdin")
+    mode.add_argument("--interactive", action="store_true", help="explicit spelling of the default persistent play mode")
     ap.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
                     help="retry a lost interactive world connection, then pause until resume (default: 0)")
     ap.add_argument("--event-log", help="write gameplay events to a new JSON Lines file")
@@ -10416,10 +10419,19 @@ def main():
             characters.validate_name_request(args.create_race, args.create_gender)
         except ValueError as exc:
             ap.error(str(exc))
-    if args.interactive and args.cmd != "play":
-        ap.error("--interactive requires --cmd play")
+    if (args.once or args.interactive) and args.cmd != "play":
+        ap.error("--once and --interactive apply to play mode")
+    args.interactive = args.cmd == "play" and not args.once
+    if args.interactive and args.hold is not None:
+        ap.error("--hold in play mode requires --once")
+    if args.hold is not None and args.hold < 0:
+        ap.error("--hold must be non-negative")
+    if args.hold is None:
+        args.hold = 0 if args.cmd == "play" else 30
+    if args.interactive and (args.queue or args.accept):
+        ap.error("use bg-join and bg-accept in a live session, or pass --once with --queue")
     if args.reconnect < 0 or args.reconnect and not args.interactive:
-        ap.error("--reconnect requires --interactive and a non-negative attempt count")
+        ap.error("--reconnect requires persistent play and a non-negative attempt count")
     if not args.account or args.password is None:
         ap.error("no account: pass --account and --password (or set MOP_ACCOUNT / MOP_PASSWORD)")
     if args.plugin and args.cmd != "play":
@@ -10503,7 +10515,10 @@ def _run_client(args, event_log=None):
     w = _open_world(args, K, event_log)
 
     if args.cmd == "login":
-        w.pump(10)   # auth response burst; time syncs answered
+        try:
+            w.pump(10)  # auth response burst and time sync replies
+        finally:
+            w.s.close()
         return 0
     if args.cmd in ("characters", "character-name", "character-options", "rename"):
         try:
@@ -10546,11 +10561,24 @@ def _run_client(args, event_log=None):
         log("ERROR: player login did not reach SMSG_LOGIN_VERIFY_WORLD")
         w.s.close()
         return 1
-    _PUMP_CLIENT = w   # #8: SOAP calls pump this session; WOWCLI_LOGOUT=1 logs it out at exit
+    _PUMP_CLIENT = w
+    if args.cmd == "botchecks":
+        return _play_in_world(w, args, t0)
+
+    try:
+        code = _play_in_world(w, args, t0)
+    finally:
+        active, _PUMP_CLIENT = _PUMP_CLIENT, None
+        confirmed = session.finish_interactive(active)
+    return code or int(not confirmed)
+
+
+def _play_in_world(w, args, started):
+    char_guid = w.char_guid
     print("LOGIN-OK map=%d pos=(%.1f, %.1f, %.1f)" %
           (w.map_id, w.pos[0], w.pos[1], w.pos[2]), flush=True)
     # Perf harness: time from process start of main() to a fully-loaded world session.
-    print("LOGIN-MS %d" % int((time.time() - t0) * 1000), flush=True)
+    print("LOGIN-MS %d" % int((time.time() - started) * 1000), flush=True)
     w.emit("login", account=args.account, guid=char_guid, map=w.map_id)
     w.emit("pos", x="%.1f" % w.pos[0], y="%.1f" % w.pos[1], z="%.1f" % w.pos[2])
     w.pump(3)
@@ -10571,15 +10599,10 @@ def _run_client(args, event_log=None):
         run_steps(w, args, steps)
 
     if args.interactive:
-        try:
-            exit_code = session.run_interactive(
-                w, lambda world, command: run_verb(world, args, command, strict=True), sys.stdin,
-                reconnect=lambda previous, guid: _reconnect_character(args, previous, guid), attempts=args.reconnect,
-            )
-        finally:
-            w, _PUMP_CLIENT = _PUMP_CLIENT, None
-            confirmed = session.finish_interactive(w)
-        return exit_code or int(not confirmed)
+        return session.run_interactive(
+            w, lambda world, command: run_verb(world, args, command, strict=True), sys.stdin,
+            reconnect=lambda previous, guid: _reconnect_character(args, previous, guid), attempts=args.reconnect,
+        )
 
     if args.cmd == "botchecks":
         # Bot-checks mode: run whatever was requested, then ALWAYS write a JSON
