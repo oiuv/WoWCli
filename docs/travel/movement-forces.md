@@ -163,3 +163,36 @@ reported the same landing within 0.001 yards. The warrior walked back
 using `goto-path`. At the same spot a hunter faced the warrior and used
 Disengage (781). Both clients observed the 14.47-yard backward jump
 and the hunter walked back to the starting point.
+
+## Step off a ledge
+
+Face the lower ground and use `drop preview=1` to inspect the first
+ledge ahead. The command checks the approach, the descending path,
+and the dry landing surface against extracted terrain and models.
+
+```text
+drop preview=1
+drop
+drop edge=12 max-drop=30 preview=1
+```
+
+`edge` sets how far to look ahead and defaults to 8 yards. The
+command accepts at most 20 yards for this approach. `max-drop` sets
+the allowed vertical distance and defaults to 14 yards. Set it
+explicitly to plan a higher drop. Gravity follows the normal or
+slow-fall movement state reported for your character.
+
+Read `drop_result` for expected and final positions. `landed`
+means the client sent its normal landing packet and kept the final
+position through the observation period. `fall_damage` contains
+any fall-damage packets received from the realm. Combat and
+regeneration can also affect the health values.
+
+On an isolated 18414 realm, the default limit stopped a planned
+21-yard fall before movement. An explicit 30-yard limit allowed
+the fall and the realm reported environmental damage. With Slow
+Fall active, a second player took a longer route through the air
+and landed without a fall-damage packet. A nearby player observed
+both landing positions. When Slow Fall expired during a third
+descent, the client recalculated the landing and the realm reported
+normal fall damage.

@@ -30,8 +30,17 @@ def _supported(data, collision, map_id, point):
 
 
 def clear_arc(collision, map_id, start, end, heading, duration):
-    """Sample an ordinary jump with clearance for the head and both sides."""
     dx, dy = end[0] - start[0], end[1] - start[1]
+
+    def position(t):
+        return (start[0] + dx * t / duration, start[1] + dy * t / duration,
+                start[2] + JUMP_SPEED * t - knockback.GRAVITY * t * t / 2)
+
+    return trace_arc(collision, map_id, start, end, heading, duration, position)
+
+
+def trace_arc(collision, map_id, start, end, heading, duration, position):
+    """Sample a trajectory with clearance for the head and both sides."""
     offsets = [(-math.sin(heading) * w, math.cos(heading) * w, h)
                for w in (-.38, 0., .38) for h in (.05, .9, 2.)]
     previous = start
@@ -39,10 +48,7 @@ def clear_arc(collision, map_id, start, end, heading, duration):
     steps = math.ceil(duration / .05)
     for i in range(1, steps + 1):
         t = duration * i / steps
-        point = (start[0] + dx * i / steps, start[1] + dy * i / steps,
-                 start[2] + JUMP_SPEED * t - knockback.GRAVITY * t * t / 2)
-        if i == steps:
-            point = end
+        point = end if i == steps else position(t)
         for offset in offsets:
             a = tuple(x + d for x, d in zip(previous, offset))
             b = tuple(x + d for x, d in zip(point, offset))

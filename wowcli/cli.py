@@ -65,7 +65,7 @@ from wowcli.gameplay import (
     alter_time, atonement, blink, cast_move, cold_snap, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
-from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
+from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
@@ -4012,6 +4012,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         if not math.isfinite(duration) or duration < 0:
             raise ValueError("wait duration must be finite and non-negative")
         w.pump(duration)
+        return
+    if verb == "drop":
+        ledge_drop.execute(w, nav_module(), rest, *_kv_split(rest))
         return
     if verb == "step":
         session.emit_data(w, "step_result", directional_step.execute(w, rest, nav_module()))

@@ -77,11 +77,11 @@ def _terrain_contact(data, map_id, origin, launch, start, end):
     return middle, (x, y, ground)
 
 
-def landing(collision, map_id, origin, launch, data=None):
+def landing(collision, map_id, origin, launch, data=None, *, time_limit=4.0):
     """Stop at the first descending contact with a floor, never at a wall or ceiling."""
-    for frame in range(1, 81):
+    for frame in range(1, math.ceil(time_limit / 0.05) + 1):
         # Overlap the rays since first_hit excludes the first 0.02 yards.
-        end = frame * 0.05
+        end = min(frame * 0.05, time_limit)
         start = max(0.0, end - 0.055)
         a, b = launch.position(origin, start), launch.position(origin, end)
         hit = collision.first_hit(map_id, a, b)
