@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import auras, damage_observation, spell_info, targeting, vampiric_blood
+from wowcli.gameplay import auras, damage_observation, spell_info, spirit_shell, targeting, vampiric_blood
 from wowcli.gameplay.combat_state import VIGILANCE
 from wowcli.session import emit_data
 
@@ -22,8 +22,9 @@ SPELLS = {
     "vigilance": VIGILANCE,
     "anti-magic-shell": ANTI_MAGIC_SHELL,
     "vampiric-blood": vampiric_blood.SPELL,
+    "spirit-shell": spirit_shell.ACTIVATION,
 }
-SELF_CASTS = {ANTI_MAGIC_SHELL, vampiric_blood.SPELL}
+SELF_CASTS = {ANTI_MAGIC_SHELL, vampiric_blood.SPELL, spirit_shell.ACTIVATION}
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -186,8 +187,11 @@ def _cast(world, spell, token, preview, timeout, wait):
 def execute(world, verb, args, positional, options):
     spell = SPELLS[verb]
     self_cast = spell in SELF_CASTS
+    allowed = {"preview", "timeout"} if spell == spirit_shell.ACTIVATION else {"preview", "timeout", "wait"}
     if (len(positional) != (0 if self_cast else 1) or len(args) != len(positional) + len(options)
-            or set(options) - {"preview", "timeout", "wait"} or options.get("preview", "1") != "1"):
+            or set(options) - allowed or options.get("preview", "1") != "1"):
+        if spell == spirit_shell.ACTIVATION:
+            raise ValueError("usage: spirit-shell [preview=1] [timeout=SECONDS]")
         if self_cast:
             raise ValueError(f"usage: {verb} [preview=1] [timeout=SECONDS] [wait=SECONDS]")
         target = "NAME_OR_GUID|@party1" if spell == VIGILANCE else "NAME_OR_GUID|@party1|self"

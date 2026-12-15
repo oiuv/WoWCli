@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import spell_info, targeting
+from wowcli.gameplay import spell_info, spirit_shell, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -91,7 +91,11 @@ def _run(world, spell, token, preview, timeout):
         result.update(distance_yards=round(distance, 2), range=bounds)
         if bounds["status"] != "in_range":
             return dict(result, status="out_of_range")
+    convertible = effective in spirit_shell.HEALS
+    expected_shell = convertible and spirit_shell.active(play, caster)
     if preview:
+        if convertible:
+            result["spirit_shell_active"] = expected_shell
         center = world.pos if guid == caster else unit.position()
         result["candidates"] = preview_candidates(world, members, center, radius, anchor=unit, shape=shape)
         cooldown = play.combat.blocking_cooldown(caster, spell_id=effective, catalog=world.client_catalog,
@@ -101,6 +105,9 @@ def _run(world, spell, token, preview, timeout):
 
     log = world.combat_log
     previous = log.sequence
+    visible = {guid: play.objs.get(guid) for guid in members} if convertible else {}
+    previous_shields = {guid: spirit_shell.current_shield(play, caster, guid)
+                        for guid, member in visible.items() if member is not None}
     deadline = time.monotonic() + timeout
     cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
@@ -115,6 +122,8 @@ def _run(world, spell, token, preview, timeout):
     effect = cast["spell_id"]
     hits = set(cast["hits"])
     heals = []
+    shields = {}
+    confirmed_heals = set()
 
     def observed():
         if not same_session():
@@ -127,7 +136,16 @@ def _run(world, spell, token, preview, timeout):
                     and row["source_guid"] == str(caster)):
                 heals.append(row)
         heals.reverse()
-        return bool(hits) and hits.issubset(row["target_guid"] for row in heals)
+        confirmed_heals.clear()
+        confirmed_heals.update(row["target_guid"] for row in heals
+                               if not expected_shell or row["amount"] > 0 or row["absorbed"] > 0)
+        if convertible and effect in spirit_shell.HEALS:
+            for guid, before in previous_shields.items():
+                if str(guid) in hits and play.objs.get(guid) is visible[guid]:
+                    shield = spirit_shell.confirmed_shield(play, caster, guid, before)
+                    if shield is not None:
+                        shields[str(guid)] = shield
+        return bool(hits) and hits <= (confirmed_heals | shields.keys())
 
     play._wait(observed, max(0.0, min(1.0, deadline - time.monotonic())), step=0.05)
     if not same_session():
@@ -135,13 +153,17 @@ def _run(world, spell, token, preview, timeout):
     recovered = sum(row["effective_amount"] for row in heals)
     overheal = sum(row["overheal"] for row in heals)
     absorbed = sum(row["absorbed"] for row in heals)
-    unconfirmed = sorted(hits - {row["target_guid"] for row in heals})
+    unconfirmed = sorted(hits - confirmed_heals - shields.keys())
     result.update(heals=heals, effective_amount=recovered, overheal=overheal, absorbed=absorbed,
                   unconfirmed_guids=unconfirmed)
-    if not heals:
-        status = "heal_unconfirmed"
+    if shields or expected_shell:
+        result["shields"] = [shields[guid] for guid in sorted(shields)]
+    if not confirmed_heals and not shields:
+        status = "shield_unconfirmed" if expected_shell else "heal_unconfirmed"
     elif unconfirmed:
         status = "partially_confirmed"
+    elif shields:
+        status = "healed_and_shielded" if confirmed_heals - shields.keys() else "shielded"
     elif recovered:
         status = "healed"
     elif overheal:

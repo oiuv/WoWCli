@@ -1,8 +1,9 @@
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import group_healing as healing
+from wowcli.gameplay import group_healing as healing, spirit_shell
 
 
 CASTER, ANCHOR, SAME_GROUP, OTHER_GROUP, OUTSIDER = 10, 20, 30, 40, 50
@@ -15,6 +16,7 @@ class GroupHealingTests(unittest.TestCase):
         play.is_dead.return_value = False
         play.on_taxi.return_value = False
         play.combat.blocking_cooldown.return_value = None
+        play.combat.auras = {}
         play.objs = {
             guid: Mock(guid=guid, kind="player", combat_reach=1.5, entry=0, health=hp, max_health=100,
                        position=Mock(return_value=(x, 0, 0)), alive=Mock(return_value=True))
@@ -79,6 +81,28 @@ class GroupHealingTests(unittest.TestCase):
         self.assertEqual([row["sequence"] for row in result["heals"]], [4, 5])
         self.assertEqual((result["effective_amount"], result["overheal"]), (40, 60))
         self.assertEqual(result["unconfirmed_guids"], [])
+
+    def test_prayer_confirms_each_recipient_using_only_the_casters_aura(self):
+        stamp = time.monotonic() - 1
+        self.play.combat.auras[CASTER] = {
+            1: (stamp, {"spell_id": spirit_shell.ACTIVATION, "caster_guid": str(CASTER), "remaining_ms": 15000}),
+        }
+        shield = {"spell_id": spirit_shell.SHIELD, "caster_guid": str(CASTER), "remaining_ms": 15000,
+                  "effect_mask": 1, "effect_amounts": [800.0], "stacks_or_charges": 0}
+
+        def wait(ready, seconds, step):
+            now = time.monotonic()
+            self.play.combat.auras[ANCHOR] = {2: (now, shield)}
+            self.play.combat.auras[SAME_GROUP] = {2: (now, dict(shield, caster_guid=str(OTHER_GROUP)))}
+            self.assertFalse(ready())
+            self.play.combat.auras[SAME_GROUP][3] = (now, dict(shield, effect_amounts=[500.0]))
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = self.heal()
+        self.assertEqual(result["status"], "shielded")
+        self.assertEqual([(row["target_guid"], row["remaining_absorb"]) for row in result["shields"]],
+                         [(str(ANCHOR), 800), (str(SAME_GROUP), 500)])
 
     def test_hit_without_healing_remains_unconfirmed(self):
         def wait(ready, seconds, step):

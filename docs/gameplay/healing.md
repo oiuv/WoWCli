@@ -28,6 +28,8 @@ confirmation matches the initial direct heal.
 log arrived. Rejections and misses retain the cast reply. The default
 cast and confirmation window is eight seconds.
 
+Discipline Priests can [convert eligible healing into shields](spirit-shell.md) with Spirit Shell.
+
 ## Apply and refresh periodic healing
 
 ```text

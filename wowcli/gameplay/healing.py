@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auras, ground_healing, group_healing, spell_info, targeting
+from wowcli.gameplay import auras, ground_healing, group_healing, spell_info, spirit_shell, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -149,7 +149,11 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
     previous_aura = auras.observed_aura(previous_slots, effective, caster)
     if previous_aura is not None:
         result["previous_aura"] = auras.reported_aura(previous_aura)
+    convertible = not periodic and effective in spirit_shell.HEALS
+    expected_shell = convertible and spirit_shell.active(play, caster)
     if preview:
+        if convertible:
+            result["spirit_shell_active"] = expected_shell
         cooldown = play.combat.blocking_cooldown(caster, spell_id=effective, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
         return (dict(result, status="cooldown", cooldown=cooldown) if cooldown
@@ -157,6 +161,7 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
 
     combat_log = world.combat_log
     previous = combat_log.sequence
+    previous_shield = spirit_shell.current_shield(play, caster, guid) if convertible else None
     deadline = time.monotonic() + timeout
     cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
@@ -175,24 +180,33 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
     if periodic:
         before = auras.observed_aura(previous_slots, effect, caster)
         return _periodic_result(world, unit, before, deadline, tick_wait, result, same_session)
-    heal = None
+    heal = shield = None
 
     def observed():
-        nonlocal heal
+        nonlocal heal, shield
         if not same_session() or play.objs.get(guid) is not unit:
             return True
+        if convertible and effect in spirit_shell.HEALS and str(guid) in cast["hits"]:
+            shield = spirit_shell.confirmed_shield(play, caster, guid, previous_shield)
         for row in reversed(combat_log.events):
             if row["sequence"] <= previous:
                 break
             if (row["type"] == "heal" and row["method"] == "spell" and row["spell_id"] == effect
                     and row["source_guid"] == str(caster) and row["target_guid"] == str(guid)):
                 heal = row
-                return True
-        return False
+                break
+        return shield is not None or (heal is not None and
+                                      (not expected_shell or heal["amount"] > 0 or heal["absorbed"] > 0))
 
     play._wait(observed, max(0.0, deadline - time.monotonic()), step=0.05)
     if not same_session():
         return dict(result, status="session_changed")
+    if shield is not None:
+        return dict(result, status="shielded", shield=shield, heal=heal)
+    if expected_shell and str(guid) in cast["hits"] and (heal is None or not (heal["amount"] or heal["absorbed"])):
+        if play.objs.get(guid) is not unit:
+            return dict(result, status="target_left_view")
+        return dict(result, status="shield_unconfirmed", heal=heal)
     if heal is None:
         if play.objs.get(guid) is not unit:
             return dict(result, status="target_left_view")

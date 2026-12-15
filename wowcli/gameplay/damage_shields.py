@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import auras, group_healing, spell_info, targeting
+from wowcli.gameplay import auras, group_healing, spell_info, spirit_shell, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.gameplay.spell_requirements import form_requirements
 from wowcli.session import emit_data
@@ -14,7 +14,7 @@ POWER_WORD_SHIELD = 17
 WEAKENED_SOUL = 6788
 LIFE_COCOON = 116849
 SPELLS = {POWER_WORD_SHIELD: "Power Word: Shield", 123258: "Power Word: Shield", LIFE_COCOON: "Life Cocoon"}
-ABSORB_EFFECTS = {spell: ((0, "school"),) for spell in SPELLS}
+ABSORB_EFFECTS = {spell: ((0, "school"),) for spell in (*SPELLS, spirit_shell.SHIELD)}
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 6.0
 SHIELD_USAGE = "usage: shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS]"
@@ -69,7 +69,8 @@ def _state(world, token, wait):
         effects = world.client_catalog.damage_absorb_effects | ABSORB_EFFECTS
     except (AttributeError, OSError, ValueError, struct.error):
         effects = ABSORB_EFFECTS
-    names = SPELLS.copy()
+    names = dict(SPELLS)
+    names[spirit_shell.SHIELD] = "Spirit Shell"
 
     def snapshot():
         state = play.combat.snapshot(guid)

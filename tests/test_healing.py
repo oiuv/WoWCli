@@ -1,10 +1,11 @@
 import struct
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.client_data import ClientCatalog, ClientTable
-from wowcli.gameplay import healing
+from wowcli.gameplay import healing, spirit_shell
 
 
 HEALER, ALLY, OTHER = 10, 20, 30
@@ -20,6 +21,7 @@ class HealingTests(unittest.TestCase):
                      for guid in (HEALER, ALLY, OTHER)}
         play.me.return_value = play.objs[HEALER]
         play.combat.blocking_cooldown.return_value = None
+        play.combat.auras = {}
         catalog = Mock(direct_heals={REGROWTH, FLASH})
         catalog.spell_details.return_value = {"name": "Regrowth", "base_cast_ms": 1500}
         self.log = SimpleNamespace(events=[], sequence=4)
@@ -80,6 +82,46 @@ class HealingTests(unittest.TestCase):
         self.assertEqual(result["heal"]["sequence"], 8)
         self.assertEqual(result["heal"]["effective_amount"], 12)
         self.assertEqual(result["heal"]["overheal"], 28)
+
+    def test_spirit_shell_ignores_consumption_then_reports_a_new_capacity(self):
+        stamp = time.monotonic() - 1
+        self.play.combat.auras[HEALER] = {
+            1: (stamp, {"spell_id": spirit_shell.ACTIVATION, "caster_guid": str(HEALER), "remaining_ms": 15000}),
+        }
+        shell = {"spell_id": spirit_shell.SHIELD, "caster_guid": str(HEALER), "remaining_ms": 15000,
+                 "stacks_or_charges": 0, "effect_mask": 1, "effect_amounts": [1000.0]}
+        slots = self.play.combat.auras[ALLY] = {2: (stamp, shell)}
+        self.world.casts.run.return_value = {"status": "executed", "spell_id": FLASH, "hits": [str(ALLY)]}
+
+        def wait(check, timeout, step):
+            slots[2] = (stamp + 1, dict(shell, remaining_ms=14000, effect_amounts=[600.0]))
+            self.assertFalse(check())
+            slots[2] = (stamp + 1.25, dict(shell, effect_amounts=[1700.0]))
+            self.assertTrue(check())
+
+        self.play._wait.side_effect = wait
+        result = healing._run(self.world, FLASH, "Ally", False, 3)
+        self.assertEqual(result["status"], "shielded")
+        self.assertEqual(result["shield"]["previous_absorb"], 1000)
+        self.assertEqual(result["shield"]["remaining_absorb"], 1700)
+        self.assertEqual(result["shield"]["capacity_delta"], 700)
+
+    def test_positive_heal_still_confirms_if_spirit_shell_was_active_before_cast(self):
+        self.play.combat.auras[HEALER] = {
+            1: (time.monotonic(), {"spell_id": spirit_shell.ACTIVATION, "caster_guid": str(HEALER),
+                                   "remaining_ms": 1000}),
+        }
+        self.world.casts.run.return_value = {"status": "executed", "spell_id": FLASH, "hits": [str(ALLY)]}
+
+        def wait(check, timeout, step):
+            self.log_heal(5)
+            self.log.events[-1]["spell_id"] = FLASH
+            self.assertTrue(check())
+
+        self.play._wait.side_effect = wait
+        result = healing._run(self.world, FLASH, "Ally", False, 3)
+        self.assertEqual(result["status"], "healed")
+        self.assertNotIn("shield", result)
 
     def test_full_overheal_is_a_confirmed_cast(self):
         self.play.objs[ALLY].health = self.play.objs[ALLY].max_health
