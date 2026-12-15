@@ -63,7 +63,7 @@ from wowcli.gameplay import appearance, barber, directional_step, emote_animatio
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
-from wowcli.gameplay import consumables, first_aid, material_processing, spell_reflection
+from wowcli.gameplay import consumables, first_aid, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
@@ -4528,6 +4528,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "raid-defense":
         raid_defense.execute(w, rest, *_kv_split(rest))
+        return
+    if verb == "rogue-poisons":
+        rogue_poisons.execute(w, rest, *_kv_split(rest))
         return
     if verb == "spell-reflect":
         spell_reflection.execute(w, rest, *_kv_split(rest))

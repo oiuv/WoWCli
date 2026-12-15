@@ -228,6 +228,33 @@ aura IDs. `dispel_result` retains the matching logs and cast result.
 - `failed`, `missed`, `rejected` and `unconfirmed` distinguish a failure
   log, a target miss, cast rejection and missing confirmation.
 
+## Rogue poisons
+
+```text
+rogue-poisons
+rogue-poisons apply deadly preview=1
+rogue-poisons apply deadly
+rogue-poisons apply crippling
+rogue-poisons effects @target wait=8
+```
+
+`rogue-poisons` lists learned and active poisons separately for the lethal
+and nonlethal categories. The apply command previews or applies one poison.
+The result reports which existing poison in that category will be replaced
+and confirms the new aura and the old aura's removal. The other category
+can stay active. Use `wound`, `mind-numbing`, `leeching`, or `paralytic`
+to choose another learned poison.
+
+`rogue-poisons effects TARGET` shows visible poison auras applied by your
+rogue and recent matching damage or miss events. With `wait=SECONDS` it
+waits for a fresh application, refresh, stack change, damage, or miss on
+that target. It leaves combat actions to you.
+
+On an isolated 18414 realm, an ordinary rogue applied all six poisons.
+Switching from Deadly to Wound Poison left Crippling Poison active.
+Melee attacks on a PvE target produced Deadly, Crippling, Wound and
+Paralytic Poison receipts for that rogue.
+
 ## Live check
 
 On an isolated 18414 realm, a warrior and paladin both saw Blessing of
