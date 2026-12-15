@@ -506,6 +506,11 @@ round trip. A separate observer checked their positions after each
 direction. A fresh Death Knight and a warrior stayed in place when
 the quest and class restrictions applied.
 
+### Warlock Demonic Circle
+
+A warlock can [place a Demonic Circle](travel/demonic-circle.md) and return to it
+once the realm enables the teleport within range.
+
 ### Peak of Serenity
 
 Monks can [use Zen Pilgrimage](travel/zen-pilgrimage.md) to reach the Peak of Serenity
