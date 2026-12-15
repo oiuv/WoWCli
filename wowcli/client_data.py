@@ -1610,6 +1610,29 @@ class ClientCatalog:
         return {spell: tuple(sorted(slots)) for spell, slots in rows.items()}
 
     @cached_property
+    def tremor_removable_auras(self):
+        """Identify spells with a mechanic dispelled by the Tremor Totem pulse."""
+        spells, _ = self._table("spell")
+        categories, _ = self._table("spell-categories")
+        effects, _ = self._table("spell-effects")
+        if (spells.fields, categories.fields, effects.fields) != (25, 10, 30):
+            raise ValueError("expected build 18414 spell, category and effect data")
+        mechanics = {1: "charm", 5: "fear", 10: "sleep", 23: "turn"}
+        rows = {}
+        for spell, row in spells.records.items():
+            category = categories.records.get(spells.number(row, 13))
+            if category is not None:
+                kind = mechanics.get(categories.number(category, 6))
+                if kind is not None:
+                    rows.setdefault(spell, set()).add(kind)
+        for row in effects.records.values():
+            if effects.number(row, 1) == 0:
+                kind = mechanics.get(effects.number(row, 12))
+                if kind is not None:
+                    rows.setdefault(effects.number(row, 27), set()).add(kind)
+        return {spell: sorted(kinds) for spell, kinds in rows.items()}
+
+    @cached_property
     def movement_impairing_auras(self):
         """Map base-difficulty root and slow aura spells to their effect masks."""
         effects, _ = self._table("spell-effects")

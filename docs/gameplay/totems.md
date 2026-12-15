@@ -168,3 +168,37 @@ preview included the Shaman and the nearby member. The member roughly
 Windwalk removed Entangling Roots already on the nearby member. Two
 more attempts returned `IMMUNE` while protection was active, and the
 root applied again after the totem expired.
+
+## Tremor Totem
+
+```text
+tremor-totem place preview=1
+tremor-totem place
+tremor-totem
+```
+
+Tremor uses the earth slot and clears eligible fear, charm and sleep effects
+from group members around the totem. It can be placed while you are feared
+once the cooldown allows it. Preview shows the current cooldown, visible
+members potentially within 30 yards, and known removable auras. Before
+placement, the preview measures from your character.
+
+After confirmed placement, `removed_controls` lists eligible auras
+observed before the cast that disappeared before their displayed duration
+expired on visible group members within 30 yards of the reported totem
+position. `effect_evidence=aura_removed_after_placement` identifies this
+observation. The realm reports aura changes for this effect.
+
+The default observation window is two seconds when eligible auras are
+present. Use `wait=0` to return after placement or a longer
+`wait=SECONDS` to keep watching those auras. The bare command shows
+the current Tremor Totem in the earth slot and observed eligible effects.
+
+### Tremor Totem live check
+
+On an isolated build 18414 realm, a nearby creature feared the Shaman and
+one party member. Preview showed both auras with more than five seconds
+remaining. The Shaman placed Tremor while feared, and the command reported
+both auras removed before expiry. The group member roughly 52 yards away
+stayed outside the preview. The game confirmed the cooldown after
+placement and the empty earth slot after expiry.

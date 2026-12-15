@@ -65,7 +65,7 @@ from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, transcendence, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
+from wowcli.gameplay import capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4652,6 +4652,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         snapshot = w.play.combat.cooldown_snapshot(w.char_guid, catalog=w.client_catalog, **ids)
         session.emit_data(w, "cooldowns", snapshot)
         return
+    if verb == "tremor-totem":
+        tremor_totem.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "windwalk-totem":
         windwalk_totem.execute(w, rest, *_kv_split(rest))
         return
@@ -5450,7 +5453,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
                     "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,
                     "earth-totem": totems.DEFAULT_TIMEOUT, "capacitor-totem": totems.DEFAULT_TIMEOUT,
-                    "windwalk-totem": totems.DEFAULT_TIMEOUT,
+                    "windwalk-totem": totems.DEFAULT_TIMEOUT, "tremor-totem": totems.DEFAULT_TIMEOUT,
                     "wild-mushroom": wild_mushroom.DEFAULT_TIMEOUT,
                     "paladin-hand": paladin_hand.DEFAULT_TIMEOUT, "mass-dispel": mass_dispel.DEFAULT_TIMEOUT,
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
@@ -5531,7 +5534,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "lights-hammer", "gossip-choose"}:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "gossip-choose"}:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5539,6 +5542,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     default_wait = {"earth-totem": earth_totem.DEFAULT_WAIT,
                                     "capacitor-totem": capacitor_totem.DEFAULT_WAIT,
                                     "windwalk-totem": windwalk_totem.DEFAULT_WAIT,
+                                    "tremor-totem": tremor_totem.DEFAULT_WAIT,
                                     "lights-hammer": lights_hammer.DEFAULT_WAIT}.get(verb, default_wait)
                 if verb == "interrupt" and "next-spell" in options:
                     default_wait = interrupts.DEFAULT_WAIT
