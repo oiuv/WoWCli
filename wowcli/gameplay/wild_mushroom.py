@@ -26,11 +26,7 @@ def _owned(world, owner_fields):
     for unit in world.play.objs.values():
         if unit.kind != "unit" or unit.entry != MUSHROOM_ENTRY or not unit.alive():
             continue
-        owner = unit.u64(owner_fields[0]) or unit.u64(owner_fields[1])
-        if not owner:
-            caster, spell = world.combat_log.summons.get(unit.guid, (0, 0))
-            if spell in PLACEMENT_SPELLS:
-                owner = caster
+        owner = combat_log.summon_owner(world.combat_log, unit, owner_fields, PLACEMENT_SPELLS)
         if owner == world.char_guid:
             yield unit
 

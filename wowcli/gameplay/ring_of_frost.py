@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import casting, targeting
+from wowcli.gameplay import casting, combat_log, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -25,11 +25,7 @@ def _rings(world, owner_fields):
     for unit in world.play.objs.values():
         if unit.kind != "unit" or unit.entry != RING_ENTRY or not unit.alive():
             continue
-        owner = unit.u64(owner_fields[0]) or unit.u64(owner_fields[1])
-        if not owner:
-            caster, spell = world.combat_log.summons.get(unit.guid, (0, 0))
-            if spell in (SPELL, OVERRIDE_SUMMON):
-                owner = caster
+        owner = combat_log.summon_owner(world.combat_log, unit, owner_fields, (SPELL, OVERRIDE_SUMMON))
         position = unit.position()
         if owner == world.char_guid and position is not None:
             yield unit.guid, {"guid": str(unit.guid), "position": position}

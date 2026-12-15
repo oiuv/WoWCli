@@ -354,6 +354,14 @@ DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kil
             SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
 
 
+def summon_owner(log, unit, owner_fields, spells):
+    owner = unit.u64(owner_fields[0]) or unit.u64(owner_fields[1])
+    if owner:
+        return owner
+    caster, spell = log.summons.get(unit.guid, (0, 0))
+    return caster if spell in spells else 0
+
+
 def healing_totals(heals):
     amounts = ("effective_amount", "overheal", "absorbed")
     totals = dict.fromkeys(amounts, 0)
