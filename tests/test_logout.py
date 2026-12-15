@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli import cli, session
+from wowcli.gameplay import cutscenes
 
 
 class LogoutTests(unittest.TestCase):
@@ -26,24 +27,29 @@ class LogoutTests(unittest.TestCase):
             world.send_packet.assert_called_with(cli.CMSG_LOGOUT_REQUEST)
 
     def test_new_character_finishes_playback_before_leaving_even_during_the_first_tick(self):
-        for attr, opcode in (("cine_complete_at", cli.CMSG_COMPLETE_CINEMATIC),
-                             ("movie_complete_at", cli.CMSG_COMPLETE_MOVIE)):
-            with self.subTest(attr=attr), patch.object(cli, "log"):
+        for trigger, kind in cutscenes.TRIGGERS.items():
+            with self.subTest(kind=kind), patch.object(cli, "log"), patch.object(cutscenes, "monotonic") as clock:
                 world = cli.WorldClient.__new__(cli.WorldClient)
                 world.s, world.char_guid = Mock(), 3
                 world.send_packet, world.auto = Mock(), Mock()
                 world.read_packet = Mock(return_value=(cli.SMSG_LOGOUT_COMPLETE, b""))
                 world.play = cli.PlayState.__new__(cli.PlayState)
                 world.play.w = world
-                world.play.cine_complete_at = world.play.movie_complete_at = 0
-                setattr(world.play, attr, 103)
-                world.play.finish_playback(101)
+                world.client_catalog, world.emit = Mock(), Mock()
+                world.client_catalog.cinematic_cameras.return_value = None
+                playback = world.play.cutscenes = cutscenes.Cutscenes()
+                clock.return_value = 100
+                playback.receive(world, trigger, struct.pack("<I", 81))
+                world.send_packet.reset_mock()
+                clock.return_value = 101
+                playback.tick(world)
                 world.send_packet.assert_not_called()
                 with patch.object(cli.select, "select", return_value=([world.s], [], [])):
                     self.assertTrue(world.logout())
-                world.play.finish_playback(104)
+                clock.return_value = 104
+                playback.tick(world)
                 self.assertEqual([call.args for call in world.send_packet.call_args_list],
-                                 [(opcode, b""), (cli.CMSG_LOGOUT_REQUEST,)])
+                                 [(cutscenes.COMPLETE[kind], b""), (cli.CMSG_LOGOUT_REQUEST,)])
 
     def test_unknown_counter_stops_before_world_entry(self):
         args = SimpleNamespace(cmd="play", trace=False, host="realm", auth_port=3724,

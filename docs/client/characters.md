@@ -161,4 +161,5 @@ A failed reentry leaves the creation status intact. A `created` result with
 loads the roster and reenters the same character. Both mark the active
 character with `active=true`. If you switch away during a new character's
 introduction, the client finishes the pending cinematic or movie before it
-asks the realm to log out.
+asks the realm to log out. Use [`cutscene status`](../gameplay/quest-progress.md#cinematics-and-movies)
+to inspect the current character's introduction and other recent playback.

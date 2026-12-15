@@ -87,6 +87,35 @@ Caravan Delivery* (13975), then accepted when the sender abandoned and
 retook the quest. The same pair shared *Supplies for the Crossroads*
 (5041) manually. Both quests appeared in the receiver's log after login.
 
+## Cinematics and movies
+
+`cutscene status [limit=N]` lists active and recent cinematics and movies
+for the current character session. The default history limit is 10 and the
+retained maximum is 50. Use `limit=0` to show only active playback.
+
+`cutscene_started` carries a `kind` (`cinematic` or `movie`), the ID from
+the realm, and a session sequence number that distinguishes repeats.
+Cinematic camera IDs and asset names are included when the extracted
+client tables provide them. WoWCli runs without a video or camera renderer.
+
+The client sends the playback completion packet automatically after
+three seconds. Use `cutscene skip` to send it immediately for a single
+active entry. If both kinds are active, use `cutscene skip cinematic` or
+`cutscene skip movie`. Switching characters finishes pending playback
+before requesting logout.
+
+`cutscene_completion_sent` identifies the client response. Check the
+quest state or the character's location for the gameplay outcome.
+History marks a request as `superseded` when the realm starts another
+of the same kind before the completion packet is sent.
+
+On 2026-12-15, a new human character received cinematic 81 and resolved
+camera 142 from the extracted tables. The client sent the automatic
+completion packet. A separate ordinary character with the prerequisite
+quest already rewarded replayed Wrathgate movie 14 from Alexstrasza's
+gossip menu. Manual skipping sent one completion packet, and repeating
+the command reported `not_active`.
+
 ## Scripted quest scenes
 
 A conversation or spell can start a scripted scene. WoWCli reports

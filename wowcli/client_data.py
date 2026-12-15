@@ -41,6 +41,8 @@ LINKED_TABLES = {
     "holiday-name": "HolidayNames.dbc",
     "holiday-description": "HolidayDescriptions.dbc",
     "character-races": "ChrRaces.dbc",
+    "cinematic-sequence": "CinematicSequences.dbc",
+    "cinematic-camera": "CinematicCamera.dbc",
     "character-classes": "ChrClasses.dbc",
     "character-pairs": "CharBaseInfo.dbc",
     "area-trigger": "AreaTrigger.dbc",
@@ -260,6 +262,31 @@ class ClientCatalog:
     def titles_by_index(self):
         table, _ = self._table("title")
         return {table.number(row, 4): self.lookup("title", key) for key, row in table.records.items()}
+
+    def cinematic_cameras(self, sequence_id):
+        """Return the camera IDs and extracted asset names when available."""
+        try:
+            sequences, _ = self._table("cinematic-sequence")
+            row = sequences.records.get(sequence_id)
+            if row is None or sequences.fields != 10:
+                return None
+            ids = [camera for column in range(2, 10) if (camera := sequences.number(row, column))]
+        except (OSError, ValueError, struct.error):
+            return None
+
+        try:
+            cameras, _ = self._table("cinematic-camera")
+        except (OSError, ValueError, struct.error):
+            return [{"id": camera, "asset": None} for camera in ids]
+        result = []
+        for camera in ids:
+            row = cameras.records.get(camera)
+            try:
+                asset = cameras.text(row, 1) if row is not None and cameras.fields == 7 else None
+            except (ValueError, struct.error):
+                asset = None
+            result.append({"id": camera, "asset": asset})
+        return result
 
     def holiday_text(self, holiday_id):
         """Resolve the independent name and description links in Holidays.dbc."""

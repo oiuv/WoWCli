@@ -61,7 +61,7 @@ from wowcli.gameplay import appearance, barber, directional_step, emote_animatio
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
-from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
+from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
@@ -2198,7 +2198,7 @@ class WorldClient:
         try:
             # A newly selected character can still be watching its introduction.
             # The logout wait reads packets directly and does not tick playback.
-            self.play.finish_playback()
+            self.play.cutscenes.finish_before_logout(self)
             self.send_packet(CMSG_LOGOUT_REQUEST)
             deadline = time.time() + timeout
             while time.time() < deadline:
@@ -4262,6 +4262,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "scene":
         w.scenes.execute(w, rest)
+        return
+    if verb == "cutscene":
+        w.play.cutscenes.execute(w, rest)
         return
     if verb == "scenario-state":
         w.scenario.execute(w, rest)
@@ -6674,13 +6677,7 @@ CMSG_SPIRIT_HEALER_ACTIVATE = 0x0340
 SMSG_SPIRIT_HEALER_CONFIRM = 0x1EAA
 SMSG_SPELL_START = 0x107A
 CMSG_REQUEST_VEHICLE_EXIT = 0x1DC3
-SMSG_TRIGGER_CINEMATIC = 0x0B01
-SMSG_TRIGGER_MOVIE = 0x1C2E
-CMSG_NEXT_CINEMATIC_CAMERA = 0x1124
-CMSG_COMPLETE_CINEMATIC = 0x1F34
-CMSG_COMPLETE_MOVIE = 0x1362
 SMSG_PET_SPELLS_MESSAGE = 0x095A
-CINEMATIC_WATCH_S = 3.0          # seconds a cinematic / movie "plays" before this client reports it complete
 
 # SharedDefines.h SpellCastResult (the ones a fight loop reacts to)
 SPELL_FAILED_OUT_OF_RANGE = 100
@@ -7102,8 +7099,7 @@ class PlayState:
         self.used_go = {}               # guid -> time (collect from GOs: do not reuse a just-used node)
         self.open_spell_ok = {}         # entry -> opening spell confirmed by this object's loot window
         self._nav_fallback_logged = False
-        self.cine_complete_at = 0.0
-        self.movie_complete_at = 0.0
+        self.cutscenes = cutscenes.Cutscenes()
         self.control_bar = None
         self.used_targets = {}          # (verb, entry) -> guids already used (distinct-target selection)
         self.extra_move_flags = 0       # Per-command ground, swim or flight flags.
@@ -7767,14 +7763,8 @@ class PlayState:
                 if w.move_guid == gv:
                     w.move_guid = None
             self.control.movement.update(w, gv, allow)
-        elif op == SMSG_TRIGGER_CINEMATIC:
-            cid = struct.unpack_from("<I", body, 0)[0] if len(body) >= 4 else 0
-            w.send_packet(CMSG_NEXT_CINEMATIC_CAMERA, b"")
-            self.cine_complete_at = time.time() + CINEMATIC_WATCH_S
-            log("[CINEMATIC] cinematic %d started -> CMSG_NEXT_CINEMATIC_CAMERA (complete in %.0fs)" % (cid, CINEMATIC_WATCH_S))
-        elif op == SMSG_TRIGGER_MOVIE:
-            self.movie_complete_at = time.time() + CINEMATIC_WATCH_S
-            log("[CINEMATIC] movie started (complete in %.0fs)" % CINEMATIC_WATCH_S)
+        elif op in cutscenes.TRIGGERS:
+            self.cutscenes.receive(w, op, body)
         elif op == inventory.ITEM_TIME_UPDATE:
             session.emit_data(w, "item_time_update", inventory.decode_item_time(ByteReader(body)))
         elif op in pet_actions.SPELL_CHANGES:
@@ -9296,18 +9286,7 @@ class PlayState:
                                                timestamp_ms=w._move_ts())
                 w.send_packet(CMSG_MOVE_SPLINE_DONE, struct.pack("<I", spline) + movement)
                 session.emit_data(w, "taxi_spline_done", {"map": map_id, "position": position, "spline_id": spline})
-        self.finish_playback(now)
-
-    def finish_playback(self, now=None):
-        """Complete due cinematics and movies, or skip the remaining playback before logout."""
-        if self.cine_complete_at and (now is None or now >= self.cine_complete_at):
-            self.cine_complete_at = 0.0
-            self.w.send_packet(CMSG_COMPLETE_CINEMATIC, b"")
-            log("[CINEMATIC] sent CMSG_COMPLETE_CINEMATIC")
-        if self.movie_complete_at and (now is None or now >= self.movie_complete_at):
-            self.movie_complete_at = 0.0
-            self.w.send_packet(CMSG_COMPLETE_MOVIE, b"")
-            log("[CINEMATIC] sent CMSG_COMPLETE_MOVIE")
+        self.cutscenes.tick(self.w)
 
     def _parse_action_bar(self, body):
         self.control_bar = vehicles.decode_control_bar(ByteReader(body))

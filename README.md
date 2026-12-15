@@ -646,8 +646,10 @@ Conditions: `quest:Q:complete|rewarded|accepted|none`, `obj:Q:i:COUNT` (objectiv
 quest Q has reached COUNT), `level:N`, `item:ENTRY:N`, `vehicle:on|off`, `map:M`, `dead:0|1`,
 `visible:ENTRY`, `gone:ENTRY`.
 
-Cinematics and movies are acknowledged automatically, as a client that skips them would
-(`CMSG_NEXT_CINEMATIC_CAMERA`, then `CMSG_COMPLETE_CINEMATIC` / `CMSG_COMPLETE_MOVIE` 3 s later).
+Use `cutscene status` to see cinematic and movie IDs, available camera
+metadata and recent playback responses. WoWCli sends playback completion
+after three seconds or when you use `cutscene skip`.
+See [Cinematics and movies](docs/gameplay/quest-progress.md#cinematics-and-movies).
 
 Optional read-only spawn hints: if `MOP_MYSQL_BIN` (path of the `mysql` client) and `MOP_DB_HOST`,
 `MOP_DB_PORT`, `MOP_DB_USER`, `MOP_DB_PASS` and `MOP_DB_WORLD` are set, `goto-npc`, `goto-go` and
