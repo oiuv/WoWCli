@@ -1509,6 +1509,15 @@ class ClientCatalog:
                          and effects.number(row, 25) in (21, 35, 57) and not effects.number(row, 26))
 
     @cached_property
+    def periodic_heals(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected build 18414 SpellEffect.dbc")
+        return frozenset(effects.number(row, 27) for row in effects.records.values()
+                         if effects.number(row, 1) == 0 and effects.number(row, 2) == 6 and effects.number(row, 4) == 8
+                         and effects.number(row, 25) in (21, 35, 57) and not effects.number(row, 26))
+
+    @cached_property
     def direct_interrupt_spells(self):
         effects, _ = self._table("spell-effects")
         if effects.fields != 30:

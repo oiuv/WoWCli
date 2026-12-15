@@ -5398,10 +5398,10 @@ def _session_budget(args_cli, steps, catalog=None):
                     t = max(t, allowance + sum(scheduled.values()))
         for m in re.finditer(r"(?:timeout|lootwait)=(\d+(?:\.\d+)?)", line):
             t = max(t, float(m.group(1)))
-        if verb in {"resurrect", "res-accept", "crowd-control-state"}:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal"}:
             _, options = _kv_split(parts[1:])
             try:
-                wait = float(options.get("wait", 0))
+                wait = float(options.get("wait-tick" if verb == "heal" else "wait", 0))
             except ValueError:
                 wait = 0
             if math.isfinite(wait) and wait > 0:
