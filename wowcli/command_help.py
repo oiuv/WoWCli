@@ -51,7 +51,7 @@ COMMAND_HELP = {
                   "taunt [TARGET_GUID|@target|@focus] [preview=1] [timeout=SECONDS]", "cast SPELL_ID [GUID]",
                   "cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]", "cast-state [NAME_OR_GUID] [wait=SECONDS]",
                   "nearby-casts [range=YARDS]", "cast-stop [SPELL_ID]", "interrupts",
-                  "interrupt SPELL_ID NAME_OR_GUID [if-spell=ID] [wait=SECONDS]",
+                  "interrupt SPELL_ID|auto NAME_OR_GUID [if-spell=ID|next-spell=ID[,ID...]] [wait=SECONDS]",
                   "auras [NAME_OR_GUID] [helpful|harmful] [mine] [spell=ID] [dispel=TYPE] [wait=SECONDS|wait-gone=SECONDS]",
                   "dispels", "dispel SPELL_ID NAME_OR_GUID [if-aura=ID]",
                   "aura-cancel SPELL_ID_OR_NAME", "totems", "totem-dismiss SLOT [guid=GUID]", "face-target GUID",

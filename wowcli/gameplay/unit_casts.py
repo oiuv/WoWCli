@@ -77,7 +77,7 @@ def _nearby(world, args, channel_target, channel_spell):
     emit_data(world, "nearby_casts", {"casts": casts})
 
 
-def watch(world, unit, channel_spell, timeout):
+def watch(world, unit, channel_spell, timeout, *, match=None):
     guid = unit.guid
 
     def current():
@@ -85,11 +85,15 @@ def watch(world, unit, channel_spell, timeout):
             return world.play.cast_control.active
         return _activity(world, unit, channel_spell)
 
+    def matching():
+        activity = current()
+        return activity if activity is not None and (match is None or match(activity)) else None
+
     if timeout:
-        world.play._wait(lambda: world.play.objs.get(guid) is not unit or current() is not None, timeout, step=0.05)
+        world.play._wait(lambda: world.play.objs.get(guid) is not unit or matching() is not None, timeout, step=0.05)
     if world.play.objs.get(guid) is not unit:
         return None, "left_view"
-    active = current()
+    active = matching()
     if active is None:
         return None, "timed_out" if timeout else "no_cast_observed"
     return active, None

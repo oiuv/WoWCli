@@ -237,6 +237,22 @@ it waits up to four seconds for a cast or channel on that unit. The optional
 `if-spell` checks the first activity it sees. A different spell immediately
 returns `different_spell`. The command makes at most one attempt.
 
+The `next-spell` filter waits through other activity from the same caster
+and responds once to a matching spell. Separate multiple spell IDs with
+commas. The default watch is eight seconds. Specify `wait=` to set a
+different limit.
+
+```text
+interrupt auto @focus next-spell=20822,20823 wait=10
+```
+
+`auto` chooses a learned direct interrupt after the matching cast is
+observed. It checks cooldowns and nominal range, and prefers a spell
+whose range can be verified. If none is ready, `no_ready_interrupt`
+lists the candidates and their cooldown or range status. You can still
+choose an explicit spell ID and let the realm evaluate its range.
+`ignored_spell_ids` records the other spells the next-spell watch saw.
+
 Check `request_sent` in `interrupt_result`. With no observed cast, an expired
 wait, a lost target, a mismatched spell or an observed cooldown, it stays
 false. For a sent request, `cast` contains the ordinary cast result. A matching
@@ -249,6 +265,14 @@ In a duel on an isolated 18414 realm, the warrior skipped an idle target,
 timed out on a second check and ignored Flash of Light with a different
 filter. With the commands above, the log confirmed Pummel (6552) interrupted
 Flash of Light (19750). The next check found no active cast.
+
+On a local build 18414 realm, a PvE creature cast Fireball followed
+by Frostbolt. A mage kept a different creature selected and watched the
+caster through its focus. The watch skipped Fireball and selected
+Counterspell for Frostbolt. A nearby warrior received the same interrupt
+log. The mage then waited for another Fireball while Counterspell was
+still on cooldown. The client reported the blocked ability without
+sending a second cast.
 
 ## Stop a cast or channel
 

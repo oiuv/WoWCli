@@ -5347,6 +5347,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
                     "group-heal": group_healing.DEFAULT_TIMEOUT, "ground-heal": ground_healing.DEFAULT_TIMEOUT,
                     "channel-heal": channel_healing.DEFAULT_TIMEOUT, "shield": damage_shields.DEFAULT_TIMEOUT,
+                    "interrupt": interrupts.CAST_TIMEOUT + interrupts.LOG_TIMEOUT,
                     "resurrect": party_resurrection.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
@@ -5421,10 +5422,12 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields"}:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt"}:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
+                if verb == "interrupt" and "next-spell" in options:
+                    default_wait = interrupts.DEFAULT_WAIT
                 wait = float(options.get("wait-tick" if verb == "heal" else "wait", default_wait))
             except ValueError:
                 wait = 0

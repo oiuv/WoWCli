@@ -19,7 +19,7 @@ class InterruptTests(unittest.TestCase):
                                                cli.UF_UNIT_TARGET + 1: self.other >> 32})
         w.group_members = {"ally": self.other}
         w.play.spellbook_seen, w.play.known_spells = True, {6552, 355}
-        w.client_catalog = Mock(direct_interrupt_spells=frozenset({6552, 1766}))
+        w.client_catalog = Mock(direct_interrupt_spells=frozenset({6552, 1766}), learned_replacements={})
         w.client_catalog.lookup.return_value = {"name": "Pummel"}
         w.emit, w.send_packet, w.play._wait = Mock(), Mock(), Mock()
         w.casts.run = Mock(return_value={"status": "executed"})
@@ -106,6 +106,45 @@ class InterruptTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.read()
         self.assertIsNone(w.interrupts.pending)
+
+    def test_next_spell_skips_other_activity_and_auto_casts_once(self):
+        w = self.world
+        self.begin()
+        requested = dict(self.log, spell_id=2139, interrupted_spell_id=20822)
+        w.play.known_spells = {6552, 2139}
+        w.client_catalog.direct_interrupt_spells = {6552, 2139}
+        w.client_catalog.spell_details.side_effect = lambda spell: {
+            "range": {"type": 0, "hostile": {"min": 0, "max": 40 if spell == 2139 else 5}},
+        }
+        w.pos = (0.0, 0.0, 0.0)
+        w.play.objs[self.other].position = Mock(return_value=(20.0, 0.0, 0.0))
+
+        def wait(condition, timeout, **kwargs):
+            self.assertEqual(timeout, 8)
+            self.assertFalse(condition())
+            w.play.cast_control.observe_start(
+                {"spell_id": 20822, "cast_sequence": 2, "flags": 0, "cast_time_ms": 3000}, self.other)
+            self.assertTrue(condition())
+
+        def cast(*args):
+            w.interrupts.observe(requested)
+            return {"status": "executed"}
+
+        w.play._wait.side_effect = wait
+        w.casts.run.side_effect = cast
+        result = self.read("interrupt auto @target next-spell=20822,20823")
+        self.assertEqual(result["expected_spell_ids"], [20822, 20823])
+        self.assertEqual(result["ignored_spell_ids"], [19750])
+        self.assertEqual(result["status"], "interrupted")
+        w.casts.run.assert_called_once_with(w, 2139, self.other, 3.0)
+
+    def test_watch_timeout_never_spends_the_interrupt_on_a_different_spell(self):
+        self.begin()
+        reply = self.read("interrupt 6552 @target next-spell=20822 wait=0.1")
+        self.assertEqual(reply["status"], "timed_out")
+        self.assertEqual(reply["ignored_spell_ids"], [19750])
+        self.assertFalse(reply["request_sent"])
+        self.world.casts.run.assert_not_called()
 
     def test_rejection_miss_and_no_response(self):
         self.begin()
