@@ -95,6 +95,11 @@ _ERROR_SEQS_AFTER_BAG_TYPE = (
 )
 
 
+def item_charges(item, field):
+    values = (item.u32(field + index) for index in range(5))
+    return tuple(abs(value - 0x100000000 if value & 0x80000000 else value) for value in values)
+
+
 def decode_failure(reader):
     if not reader.remaining():
         return None

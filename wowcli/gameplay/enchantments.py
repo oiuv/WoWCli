@@ -95,11 +95,6 @@ def enchantment_field(item, field, slot):
     return tuple(item.u32(field + slot * 3 + offset) for offset in range(3))
 
 
-def item_charges(item, field):
-    values = (item.u32(field + index) for index in range(5))
-    return tuple(abs(value - 0x100000000 if value & 0x80000000 else value) for value in values)
-
-
 class Enchantments:
     def __init__(self):
         self.timers = {}
@@ -199,7 +194,7 @@ class Enchantments:
         timer_sequence = self.timers.get((target.guid, slot), (0,))[0]
         world.inventory_failure = None
 
-        charges_before = item_charges(source.obj, charge_field) if source else ()
+        charges_before = inventory.item_charges(source.obj, charge_field) if source else ()
 
         def spent():
             if source is None:
@@ -209,7 +204,7 @@ class Enchantments:
                 return 1, 0
             current = player.objs.get(source.guid)
             if current is not None and observed == source.count:
-                charges = item_charges(current, charge_field)
+                charges = inventory.item_charges(current, charge_field)
                 if any(old > 0 and old - new == 1 for old, new in zip(charges_before, charges)):
                     return 0, 1
             return 0, 0
