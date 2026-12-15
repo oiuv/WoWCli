@@ -1,9 +1,8 @@
 """Quest and creature queries used by a normal 5.4.8 player session."""
 
-import math
 import struct
 
-from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_turnins
+from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_navigation, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -457,28 +456,11 @@ class QuestDiscovery:
             raise ValueError("quest map reply not received")
         return self.pois[quest]
 
-    def go(self, world, writer, nav, quest, objective_index):
+    def go(self, world, writer, nav, quest, objective_index, height=None, timeout=quest_navigation.DEFAULT_TIMEOUT):
         if nav is None:
             raise ValueError("quest-go requires the local navigation helper")
-        centers = []
-        for marker in self.lookup_markers(world, writer, quest):
-            points = marker["points"]
-            if marker["map"] == world.map_id and marker["objective_index"] == objective_index and points:
-                centers.append(tuple(sum(coords) / len(coords) for coords in zip(*points)))
-        if not centers:
-            raise ValueError("no matching quest marker on the current map")
-        x, y = min(centers, key=lambda center: math.dist(center, world.pos[:2]))
-        z = nav.height(world.map_id, x, y, z=world.pos[2])
-        if z is None:
-            raise ValueError("no navigable surface at the quest marker")
-        destination = x, y, z
-        command_args = [str(quest), str(objective_index)]
-        status = world.play.walk_to(lambda: destination, 4.0, "quest-go", command_args,
-                                    timeout=120.0, stuck_s=15.0)
-        if status != "ok":
-            raise ValueError(f"could not reach quest marker ({status})")
-        return {"quest": quest, "objective_index": objective_index, "destination": destination,
-                "position": world.pos}
+        markers = self.lookup_markers(world, writer, quest)
+        return quest_navigation.walk(world, nav, markers, quest, objective_index, height, timeout)
 
     def describe(self, world, quest_id):
         info = self.quest(world, quest_id)
@@ -508,13 +490,7 @@ class QuestDiscovery:
 
     def execute(self, world, writer, command, args, navigation=None):
         if command == "quest-go":
-            if not 1 <= len(args) <= 2:
-                raise ValueError("usage: quest-go QUEST_ID [OBJECTIVE_INDEX]")
-            quest_id = int(args[0])
-            objective_index = int(args[1]) if len(args) > 1 else -1
-            if not 0 < quest_id <= 0xFFFFFFFF:
-                raise ValueError("quest ID is out of range")
-            data = self.go(world, writer, navigation, quest_id, objective_index)
+            data = self.go(world, writer, navigation, *quest_navigation.arguments(args))
         elif command == "quest-turnins":
             data = quest_turnins.query(world, self, args)
         elif command == "quest-list":

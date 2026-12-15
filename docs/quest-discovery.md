@@ -86,9 +86,23 @@ rewards. NPC and world object names come from server template replies. Item obje
 come from local `Item-sparse.db2` when it is available. `creature-info ENTRY` and
 `object-info ENTRY` provide template details independently.
 
-For an active quest, `quest-poi QUEST_ID` reads its map markers. `quest-go QUEST_ID
-[OBJECTIVE_INDEX]` uses local `mmaps` to walk to the nearest matching marker on the current
-map. Use the objective index from the marker reply. Omitting it selects the turn-in marker.
+For an active quest, `quest-poi QUEST_ID` reads the realm's markers. Use
+`quest-go QUEST_ID [OBJECTIVE_INDEX] [z=HEIGHT] [timeout=S]` to walk to one.
+Use the objective index from the marker reply. Omitting it selects the
+turn-in marker.
+
+The client checks local `mmaps`, including stacked floors. For a marked
+objective area, it tries the center and then the supplied points when
+the center cannot be reached. It reports the chosen `marker_blob`,
+`destination` and final `position`. If you know the intended floor,
+use `z=HEIGHT` to keep candidates within four yards of that elevation.
+Use `timeout=S` to change the 180-second walking limit.
+On the isolated 18414 realm, `quest-go 76 0` reached the Jasperlode mine
+when the marker center had no mesh. The walk triggered the exploration
+credit. `quest-go 60 0` reached the underground marker in the Fargodeep
+mine from the same surface starting point. The character then looted a
+candle and received quest credit.
+
 Use the normal `accept`, `kill`, `collect`, and `turnin` gameplay verbs for quest actions.
 The optional quest runner can plan and carry out active kill objectives. [Quest runner](client/plugins.md#run-a-kill-quest)
 

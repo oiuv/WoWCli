@@ -1,0 +1,61 @@
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from wowcli.gameplay import quest_navigation
+
+
+def marker(blob, points, *, objective=0, map_id=0):
+    return {"blob": blob, "objective_index": objective, "map": map_id, "points": points}
+
+
+class QuestNavigationTests(unittest.TestCase):
+    def setUp(self):
+        self.world = SimpleNamespace(map_id=0, pos=(0, 0, 80), play=Mock())
+        self.nav = Mock()
+
+    def travel(self, markers, height=None):
+        return quest_navigation.walk(self.world, self.nav, markers, 76, 0, height, 180.0)
+
+    def test_region_with_no_center_surface_recovers_at_a_supplied_point(self):
+        pin = marker(2, [[0, 12]])
+        region = marker(1, [[20, 10], [40, 10], [30, 40]])
+        self.nav.height.side_effect = lambda m, x, y, all_levels: [45] if (x, y) == (20, 10) else []
+        self.world.play.nav_path.side_effect = lambda start, end: ([start, end], "ok")
+        self.world.play.walk_to.return_value = "ok"
+
+        row = self.travel([pin, region])
+        self.assertEqual((row["marker_blob"], row["destination"]), (1, (20, 10, 45)))
+        self.nav.height.assert_any_call(0, 30, 20, all_levels=True)
+        self.nav.height.assert_any_call(0, 20, 10, all_levels=True)
+        flags = self.world.play.walk_to.call_args.kwargs
+        self.assertTrue(flags["require_path"])
+        self.assertTrue(flags["stop_on_transfer"])
+        self.assertEqual(flags["timeout"], 180)
+        self.assertEqual(flags["pathfinder"](self.world.pos, row["destination"])[1], "ok")
+
+    def test_disconnected_floor_falls_back_and_explicit_floor_stays_selected(self):
+        self.nav.height.return_value = [25, 80]
+        self.world.play.nav_path.side_effect = lambda start, end: (
+            ([start, (12, 10, 80)], "partial") if end[2] == 80 else ([start, end], "ok")
+        )
+        self.world.play.walk_to.return_value = "ok"
+        points = [marker(1, [[20, 30]])]
+        self.assertEqual(self.travel(points)["destination"], (20, 30, 25))
+        self.assertEqual(self.travel(points, 25)["destination"], (20, 30, 25))
+        with self.assertRaisesRegex(ValueError, "no reachable surface"):
+            self.travel(points, 80)
+        self.assertEqual(self.world.play.walk_to.call_count, 2)
+
+    def test_no_matching_marker_does_not_move(self):
+        with self.assertRaisesRegex(ValueError, "no matching quest marker"):
+            self.travel([marker(1, [[20, 30]], map_id=1), marker(2, [[20, 30]], objective=-1)])
+        self.world.play.walk_to.assert_not_called()
+
+    def test_parameters_are_bounded_and_turn_in_remains_the_default(self):
+        self.assertEqual(quest_navigation.arguments(["76"]), (76, -1, None, 180.0))
+        self.assertEqual(quest_navigation.arguments(["76", "0", "z=-56", "timeout=90"]), (76, 0, -56, 90))
+        for args in ([], ["76", "z=nan"], ["76", "timeout=inf"], ["76", "timeout=0"],
+                     ["76", "z=10", "z=20"], ["0"], ["76", "altitude=76"]):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                quest_navigation.arguments(args)

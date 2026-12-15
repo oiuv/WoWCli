@@ -111,14 +111,14 @@ class QuestObservationTests(unittest.TestCase):
     def test_go_uses_the_nearer_objective_area(self):
         discovery = quests.QuestDiscovery(Mock())
         discovery.lookup_markers = Mock(return_value=[
-            {"map": 0, "objective_index": 0, "points": [[120, 100]]},
-            {"map": 0, "objective_index": 0, "points": [[10, 8], [12, 10]]},
+            {"map": 0, "objective_index": 0, "blob": 1, "points": [[120, 100]]},
+            {"map": 0, "objective_index": 0, "blob": 2, "points": [[10, 8], [12, 10]]},
         ])
         play = SimpleNamespace(walk_to=Mock(return_value="ok"))
         world = SimpleNamespace(map_id=0, pos=(9, 9, 25), play=play)
-        navigation = SimpleNamespace(height=Mock(return_value=26))
+        navigation = SimpleNamespace(height=Mock(return_value=[26]))
         visited = discovery.go(world, BitWriter, navigation, 40, 0)
-        navigation.height.assert_called_once_with(0, 11, 9, z=25)
+        navigation.height.assert_called_once_with(0, 11, 9, all_levels=True)
         self.assertEqual(visited["destination"], (11, 9, 26))
 
     def test_object_response_keeps_localized_name_and_items(self):

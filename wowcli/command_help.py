@@ -17,7 +17,7 @@ COMMAND_HELP = {
     "Quests": ["quest-nearby [RADIUS] [status=available|turn-in|in-progress] [limit=N]", "quest-list GIVER_ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "quest-info QUEST_ID",
                "quest-dialog GIVER_ENTRY QUEST_ID [go=1] [guid=GUID] [wait=S] [timeout=S]",
                "quest-track [QUEST_ID|off]", "quest-choice [pve|pvp confirm=1]",
-               "quest-journal [QUEST_ID]", "quest-turnins [QUEST_ID ...]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX]",
+               "quest-journal [QUEST_ID]", "quest-turnins [QUEST_ID ...]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX] [z=HEIGHT] [timeout=S]",
                "quest-from-item ENTRY|ITEM_GUID [accept=QUEST_ID]", "quest-from-item BAG SLOT [accept=QUEST_ID]",
                "quest-item QUEST_ID", "quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]",
                "quest-use QUEST_ID on=npc:ENTRY|go:ENTRY [guid=GUID] [aura=ID|without-aura=ID] [range=R] [wait=S] [timeout=S]",
