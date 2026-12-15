@@ -202,3 +202,4 @@ Weakened Soul. A monk entered Serpent Stance and applied Life Cocoon.
 Its capacity fell from 81,753 to 71,521, matching 10,232 absorbed
 damage in the recipient's combat log. The shield readout also identified
 a mage's Ice Barrier from the extracted spell data.
+Use the [Ice Barrier guide](ice-barrier.md) for casting and monitoring that shield.

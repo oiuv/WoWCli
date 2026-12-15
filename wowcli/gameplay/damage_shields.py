@@ -1,4 +1,4 @@
-"""Apply allied damage shields and observe capacities sent by the realm."""
+"""Apply damage shields and observe capacities sent by the realm."""
 
 import math
 import struct
@@ -13,18 +13,20 @@ from wowcli.session import emit_data
 POWER_WORD_SHIELD = 17
 WEAKENED_SOUL = 6788
 LIFE_COCOON = 116849
+ICE_BARRIER = 11426
 SACRED_SHIELD, HOLY_SACRED_SHIELD = 20925, 148039
 HOLY_SACRED_OVERRIDE, SACRED_ABSORB = 148040, 65148
 SACRED_SHIELD_SPELLS = (SACRED_SHIELD, HOLY_SACRED_SHIELD)
 SPELLS = {POWER_WORD_SHIELD: "Power Word: Shield", 123258: "Power Word: Shield", LIFE_COCOON: "Life Cocoon",
-          SACRED_SHIELD: "Sacred Shield", HOLY_SACRED_SHIELD: "Sacred Shield"}
+          ICE_BARRIER: "Ice Barrier", SACRED_SHIELD: "Sacred Shield", HOLY_SACRED_SHIELD: "Sacred Shield"}
+WAIT_SPELLS = {*SACRED_SHIELD_SPELLS, ICE_BARRIER}
 ABSORB_EFFECTS = {spell: ((0, "school"),) for spell in
-                  (POWER_WORD_SHIELD, 123258, LIFE_COCOON, spirit_shell.SHIELD, SACRED_ABSORB)}
+                  (POWER_WORD_SHIELD, 123258, LIFE_COCOON, ICE_BARRIER, spirit_shell.SHIELD, SACRED_ABSORB)}
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 6.0
 SACRED_WAIT = 7.0
 SHIELD_USAGE = ("usage: shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] "
-                "[wait=SECONDS for Sacred Shield]")
+                "[wait=SECONDS for Sacred Shield or Ice Barrier]")
 STATE_USAGE = "usage: shields [NAME_OR_GUID|@party1|self] [wait=SECONDS]"
 COMMANDS = {"shield", "shields"}
 
@@ -185,6 +187,48 @@ def _observe_sacred(world, unit, effective, prior, checkpoint, wait, same_sessio
             "absorb_changes": changes, "absorbed_hits": damage, "damage_history_complete": complete}
 
 
+def _observe_barrier(world, unit, applied, checkpoint, wait, same_session):
+    play, log, guid = world.play, world.combat_log, unit.guid
+    since_ms = int((applied[1] - log.started) * 1000)
+    sequence = checkpoint
+    remaining = _capacity(applied[2], 0)
+    changes, hits = [], []
+    reason = "window_elapsed"
+
+    def sample():
+        nonlocal sequence, remaining, reason
+        if not same_session():
+            reason = "session_changed"
+            return True
+        if play.objs.get(guid) is not unit:
+            reason = "target_left_view"
+            return True
+
+        # The final absorbed hit can arrive in the batch that removes the aura.
+        for event in log.events:
+            if (event["sequence"] > sequence and event["time_ms"] >= since_ms and event["type"] == "damage"
+                    and event["target_guid"] == str(guid) and event.get("absorbed", 0) > 0):
+                hits.append(event)
+        sequence = log.sequence
+
+        current = auras.observed_aura(play.combat.auras.get(guid, {}), ICE_BARRIER, guid)
+        if current is None or auras.observed_change(applied, current) is not None:
+            reason = "aura_removed" if current is None else "aura_replaced"
+            remaining = None
+            return True
+        observed = _capacity(current[2], 0)
+        if remaining != observed:
+            changes.append({"previous_absorb": remaining, "remaining_absorb": observed})
+            remaining = observed
+        return False
+
+    play._wait(sample, wait, step=0.05)
+    complete = not log.events or log.events[0]["sequence"] <= checkpoint + 1
+    return {"observation_end": reason, "remaining_absorb": remaining, "capacity_changes": changes,
+            "absorbed_hits": hits, "incoming_absorbed_total": sum(hit["absorbed"] for hit in hits),
+            "damage_history_complete": complete}
+
+
 def _apply(world, spell, token, preview, timeout, wait=0.0):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     result = {"requested_spell_id": spell, "preview": preview, "request_sent": False}
@@ -206,6 +250,8 @@ def _apply(world, spell, token, preview, timeout, wait=0.0):
     if unit is None or unit.kind != "player":
         return dict(result, status="target_not_visible")
     result["target_guid"] = str(guid)
+    if effective == ICE_BARRIER and guid != caster:
+        return dict(result, status="self_only")
     if guid not in group_healing.group_members(world):
         return dict(result, status="outside_group")
     if not unit.alive():
@@ -240,14 +286,16 @@ def _apply(world, spell, token, preview, timeout, wait=0.0):
         return dict(result, status="cooldown", cooldown=cooldown) if cooldown else dict(result, status="ready")
 
     def same_session():
-        return world.play is play and world.char_guid == caster and world.map_id == map_id
+        return (world.play is play and world.char_guid == caster and world.map_id == map_id
+                and play.pending_worldport is None)
 
     def shield_aura():
         return auras.observed_aura(play.combat.auras.get(guid, {}), effective, caster)
 
     prior = shield_aura()
     pulse_before = _active_aura(play, guid, SACRED_ABSORB, caster) if sacred else None
-    checkpoint = world.combat_log.sequence if sacred else None
+    observe = sacred or (effective == ICE_BARRIER and wait > 0)
+    checkpoint = world.combat_log.sequence if observe else None
     deadline = time.monotonic() + timeout
     cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True, fallback_override=fallback)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
@@ -277,6 +325,8 @@ def _apply(world, spell, token, preview, timeout, wait=0.0):
         observed = _observe_sacred(world, unit, effective, pulse_before, checkpoint, wait, same_session)
         return dict(result, status=status, driver=auras.reported_aura(current), **observed)
     shield = _describe(auras.reported_aura(current), ABSORB_EFFECTS[effective], SPELLS[effective])
+    if effective == ICE_BARRIER and wait:
+        result["barrier_observation"] = _observe_barrier(world, unit, current, checkpoint, wait, same_session)
     return dict(result, status=status, shield=shield, weakened_soul=_weakened_soul(play.combat.snapshot(guid)))
 
 
@@ -300,10 +350,10 @@ def execute(world, verb, args, positional, options):
         raise ValueError(SHIELD_USAGE)
     spell, target = positional
     if not spell.isdecimal() or int(spell) not in SPELLS:
-        raise ValueError("shield expects 17, 123258, 116849, 20925, or 148039")
+        raise ValueError("shield expects 17, 123258, 116849, 11426, 20925, or 148039")
     spell = int(spell)
     sacred = spell in SACRED_SHIELD_SPELLS
-    if "wait" in options and not sacred:
+    if "wait" in options and spell not in WAIT_SPELLS:
         raise ValueError(SHIELD_USAGE)
     wait = float(options.get("wait", SACRED_WAIT if sacred else 0.0))
     if not math.isfinite(wait) or wait < 0:

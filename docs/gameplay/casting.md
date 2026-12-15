@@ -121,6 +121,8 @@ sequence, timestamp and hit list. The caster's `cast_result` matched them.
 ## Confirm a cast
 
 Use `cast-confirm SPELL_ID [GUID|at=X,Y,Z] [timeout=SECONDS]` to wait for the realm's result.
+For a completed cast with a tracked cast bar, `pushback_ms` is the
+sum of the delay packets the realm sent for that cast.
 `cast_result` reports `executed`, `rejected`, `cooldown` or `timed_out`.
 `cooldown` means a known timer blocked the request locally.
 The `spell_start` event reports the spell ID, caster, target, and cast time in

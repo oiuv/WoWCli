@@ -57,3 +57,46 @@ class DamageShieldTests(unittest.TestCase):
         self.assertEqual(shields._pulse_change(first, weaker), "capacity_changed")
         self.assertEqual(shields._pulse_change(weaker, renewed), "refreshed")
         self.assertEqual(shields._pulse_change(renewed, None), "removed")
+
+    def test_barrier_keeps_the_final_absorbed_hit_when_the_aura_is_removed(self):
+        aura = {"spell_id": 11426, "caster_guid": "7", "remaining_ms": 60000,
+                "effect_amounts": [1000], "effect_mask": 1, "stacks_or_charges": 0}
+        initial = (4, 11.0, aura)
+        slots = {4: initial[1:]}
+        unit = SimpleNamespace(guid=7)
+        combat = SimpleNamespace(auras={7: slots})
+        first = {"sequence": 2, "time_ms": 1200, "type": "damage", "target_guid": "7", "absorbed": 450}
+        finishing = dict(first, sequence=3, time_ms=1300, absorbed=550)
+        stale = dict(first, sequence=1, time_ms=990, absorbed=17)
+        log = SimpleNamespace(started=10.0, sequence=1, events=[stale])
+
+        def wait(sample, *_args, **_kwargs):
+            slots[4] = (11.2, dict(aura, remaining_ms=59800, effect_amounts=[550]))
+            log.events.append(first)
+            log.sequence = 2
+            self.assertFalse(sample())
+            slots.clear()
+            log.events.append(finishing)
+            log.sequence = 3
+            self.assertTrue(sample())
+
+        world = SimpleNamespace(play=SimpleNamespace(objs={7: unit}, combat=combat, _wait=wait),
+                                combat_log=log)
+        result = shields._observe_barrier(world, unit, initial, 1, 5, lambda: True)
+        self.assertEqual(result["observation_end"], "aura_removed")
+        self.assertIsNone(result["remaining_absorb"])
+        self.assertEqual(result["capacity_changes"], [{"previous_absorb": 1000, "remaining_absorb": 550}])
+        self.assertEqual(result["absorbed_hits"], [first, finishing])
+        self.assertEqual(result["incoming_absorbed_total"], 1000)
+
+    def test_barrier_is_self_only_even_for_a_visible_player(self):
+        player = SimpleNamespace(kind="player")
+        other = SimpleNamespace(kind="player")
+        play = SimpleNamespace(me=lambda: player, pending_worldport=None, known_spells={11426},
+                               spellbook_seen=True, is_dead=lambda: False, on_taxi=lambda: False,
+                               objs={7: player, 8: other})
+        world = SimpleNamespace(char_guid=7, map_id=0, play=play, client_catalog=None, _mguid=lambda: 7,
+                                resolve_target=lambda token: int(token))
+        result = shields._apply(world, 11426, "8", True, 2)
+        self.assertEqual(result["status"], "self_only")
+        self.assertFalse(result["request_sent"])

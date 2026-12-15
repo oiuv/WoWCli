@@ -119,6 +119,7 @@ class SpellActivity:
     outcome: Optional[str] = None
     target_guid: Optional[str] = None
     resumed: bool = False
+    pushback_ms: int = 0
 
     def remaining_ms(self):
         return max(0, round((self.ends_at - time.monotonic()) * 1000))
@@ -127,9 +128,12 @@ class SpellActivity:
         return self.spell_id == spell_id and self.sequence in (None, sequence)
 
     def fields(self):
-        return {"kind": self.kind, "spell_id": self.spell_id,
-                "cast_sequence": self.sequence, "duration_ms": self.duration_ms,
-                "remaining_ms": self.remaining_ms()}
+        result = {"kind": self.kind, "spell_id": self.spell_id,
+                  "cast_sequence": self.sequence, "duration_ms": self.duration_ms,
+                  "remaining_ms": self.remaining_ms()}
+        if self.kind == "cast":
+            result["pushback_ms"] = self.pushback_ms
+        return result
 
 
 class CastControl:
@@ -175,6 +179,7 @@ class CastControl:
                 del self.units[guid]
         if (self.is_casting() and cast["caster_guid"] == str(player_guid)
                 and self.active.matches(cast["spell_id"], cast["cast_sequence"])):
+            cast["pushback_ms"] = self.active.pushback_ms
             self._finish("completed")
             return True
         return False
@@ -222,6 +227,7 @@ class CastControl:
             active = self.active if guid == own else self.units.get(guid)
             if active and active.kind == "cast":
                 active.ends_at += delay / 1000
+                active.pushback_ms += delay
         elif opcode == SPELL_FAILURE and (self.is_casting() or self.stopping is not None
                                           or self.ended_channel is not None or self.units):
             guid, spell_id, sequence = decode_failure(reader)

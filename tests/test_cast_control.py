@@ -40,7 +40,8 @@ class CastControlTests(unittest.TestCase):
     def test_stop_cast_waits_for_own_matching_failure(self):
         self.begin_cast()
         self.receive(cast_control.SPELL_DELAYED, DELAY)
-        self.assertEqual(self.command("cast-state")["remaining_ms"], 10500)
+        view = self.command("cast-state")
+        self.assertEqual((view["remaining_ms"], view["pushback_ms"]), (10500, 500))
 
         def wait(until, timeout):
             self.receive(cast_control.SPELL_FAILURE, CAST_FAILURE[:-1] + bytes([2]))
@@ -93,7 +94,10 @@ class CastControlTests(unittest.TestCase):
         self.assertFalse(self.control.observe_success(PLAYER, dict(reply, caster_guid=str(PLAYER + 1))))
         self.assertFalse(self.control.observe_success(PLAYER, dict(reply, cast_sequence=2)))
         self.assertEqual(self.command("cast-state")["status"], "casting")
+        self.receive(cast_control.SPELL_DELAYED, DELAY)
+        self.receive(cast_control.SPELL_DELAYED, DELAY)
         self.assertTrue(self.control.observe_success(PLAYER, reply))
+        self.assertEqual(reply["pushback_ms"], 1000)
         self.assertFalse(self.control.observe_success(PLAYER, reply))
         self.assertEqual(self.command("cast-state")["status"], "idle")
 
