@@ -168,6 +168,33 @@ On an isolated build 18414 realm, two grouped duelists both saw 164 damage,
 6,559-point overheal contributed zero. The five-second totals expired
 and the group view cleared on leaving the party.
 
+## Warrior spell reflection
+
+```text
+spell-reflect
+spell-reflect personal preview=1
+spell-reflect personal wait=6
+spell-reflect group wait=8 watch=@tank
+combat-log all type=reflect
+```
+
+`personal` uses Spell Reflection (23920). `group` uses Mass Spell Reflection
+(114028). Without an argument, the command shows learned spells, visible
+reflection auras and recent reflections for the party. The cast result
+lists recipients whose new auras arrived from the realm. Setting `wait`
+also waits for a reflected spell on one of those recipients. For group
+reflection, specify `watch=NAME_OR_GUID` to wait for a particular teammate.
+
+The combat log preserves the original caster as `source_guid` and the
+unit that reflected the spell as `target_guid`. The reflected result in
+the launch packet describes the return to the original caster. Any damage
+after the spell travels appears in the ordinary damage log.
+
+On an isolated build 18414 realm, a warrior reflected a creature's
+Frostbolt with the personal spell. In a party test, Mass Spell Reflection
+applied to both warriors. Watching the teammate returned the creature's
+Fireball reflection on that teammate.
+
 ## Find harmful effects on teammates
 
 ```text

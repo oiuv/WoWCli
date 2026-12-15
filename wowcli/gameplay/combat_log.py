@@ -16,7 +16,7 @@ DAMAGE_SHIELD = 0x05F3
 IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
 INSTANT_KILL = 0x09F8
 BUILDING = 0x14BF
-TYPES = {"damage", "heal", "kill", "summon", "miss", "instakill", "building"}
+TYPES = {"damage", "heal", "kill", "summon", "miss", "reflect", "instakill", "building"}
 
 
 def receive_attack_stop(world, reader):
@@ -395,6 +395,16 @@ class CombatLog:
             return self.record(world, source, target, detail)
         return None
 
+    def observe_reflections(self, world, cast):
+        for miss in cast.get("misses", ()):
+            if miss["reason"] != 11:
+                continue
+            self.record(world, int(cast["caster_guid"]), int(miss["guid"]), {
+                "type": "reflect", "method": "spell_go", "spell_id": cast["spell_id"],
+                "cast_sequence": cast["cast_sequence"], "server_time_ms": cast["server_time_ms"],
+                "reflected_result": miss["reflected_result"], "reflected_result_name": miss["reflected_result_name"],
+            })
+
     def damage(self, world, hit, method):
         spell = hit.get("spell")
         if method == "spell":
@@ -453,13 +463,13 @@ class CombatLog:
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
-            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill|building]")
+            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|reflect|instakill|building]")
         limit = int(options.get("limit", 25))
         if not 1 <= limit <= 200:
             raise ValueError("combat-log limit must be between 1 and 200")
         kind = options.get("type")
         if kind and kind not in TYPES:
-            raise ValueError("combat-log type must be damage, heal, kill, summon, miss, instakill, or building")
+            raise ValueError("combat-log type must be damage, heal, kill, summon, miss, reflect, instakill, or building")
         scoped = not args or args[0].lower() != "all"
         guid = str(int(args[0], 0)) if scoped and args else str(world.char_guid) if scoped else None
         matches = [row for row in self.events
