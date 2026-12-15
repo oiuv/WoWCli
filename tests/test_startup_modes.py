@@ -22,22 +22,23 @@ class StartupModeTests(unittest.TestCase):
                 args = self.parse(*options)
                 self.assertEqual(args.cmd, "play")
                 self.assertTrue(args.interactive)
-                self.assertFalse(args.once)
+                self.assertFalse(args.batch)
 
     def test_finite_play_and_handshake_modes_are_explicit(self):
-        args = self.parse("--once", "--step", "state")
-        self.assertTrue(args.once)
+        args = self.parse("--batch", "--step", "state")
+        self.assertTrue(args.batch)
         self.assertFalse(args.interactive)
         self.assertEqual(args.hold, 0)
-        self.assertEqual(self.parse("--once", "--hold", "5").hold, 5)
+        self.assertEqual(self.parse("--batch", "--hold", "5").hold, 5)
         for verb in ("test", "login", "characters", "botchecks"):
             args = self.parse("--cmd", verb)
             self.assertEqual(args.cmd, verb)
             self.assertFalse(args.interactive)
 
     def test_ambiguous_startup_modes_fail_before_login(self):
-        for options in (("--interactive", "--once"), ("--cmd", "login", "--interactive"),
-                        ("--cmd", "test", "--once"), ("--hold", "60"), ("--once", "--reconnect", "3"),
+        for options in (("--interactive", "--batch"), ("--cmd", "login", "--interactive"),
+                        ("--cmd", "test", "--batch"), ("--once",), ("--hold", "60"),
+                        ("--batch", "--reconnect", "3"),
                         ("--queue", "2"), ("--reconnect", "-1")):
             with self.subTest(options=options), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
                 self.parse(*options)

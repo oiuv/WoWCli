@@ -9,7 +9,7 @@ sessions that the engine never dispatches for.
 
 Typical use from the repository root (see README.md):
   python -m wowcli --account ACC --char NAME
-  python -m wowcli --once --step "state"
+  python -m wowcli --batch --step "state"
   python -m wowcli --cmd test
 
 Connection settings come from, in order: the command line, environment variables
@@ -10354,7 +10354,7 @@ def main():
     ap.add_argument("--accept", action="store_true", help="accept the popup and enter")
     ap.add_argument("--bf-accept", action="store_true", default=os.environ.get("MOP_BF_ACCEPT", "") == "1",
                     help="#900/#898: accept Wintergrasp/Tol Barad battlefield-manager entry (war) and queue invites")
-    ap.add_argument("--hold", type=int, metavar="SECONDS", help="extra time in the world before --once exits")
+    ap.add_argument("--hold", type=int, metavar="SECONDS", help="extra time in the world before --batch exits")
     ap.add_argument("--max-session", type=int, default=0,
                     help="#875: hard wall-clock limit for --step/--script sessions (0 = auto: hold + step timeouts + overhead + 60 s)")
     ap.add_argument("--trace", action="store_true", help="log every packet")
@@ -10374,7 +10374,7 @@ def main():
     # Each scripted step uses the same command dispatcher.
     ap.add_argument("--script", default="", help="file of newline-separated commands to run after login")
     mode = ap.add_mutually_exclusive_group()
-    mode.add_argument("--once", action="store_true", help="run the startup steps and log out without reading stdin")
+    mode.add_argument("--batch", action="store_true", help="run the startup steps and log out without reading stdin")
     mode.add_argument("--interactive", action="store_true", help="explicit spelling of the default persistent play mode")
     ap.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
                     help="retry a lost interactive world connection, then pause until resume (default: 0)")
@@ -10433,17 +10433,17 @@ def main():
             characters.validate_name_request(args.create_race, args.create_gender)
         except ValueError as exc:
             ap.error(str(exc))
-    if (args.once or args.interactive) and args.cmd != "play":
-        ap.error("--once and --interactive apply to play mode")
-    args.interactive = args.cmd == "play" and not args.once
+    if (args.batch or args.interactive) and args.cmd != "play":
+        ap.error("--batch and --interactive apply to play mode")
+    args.interactive = args.cmd == "play" and not args.batch
     if args.interactive and args.hold is not None:
-        ap.error("--hold in play mode requires --once")
+        ap.error("--hold in play mode requires --batch")
     if args.hold is not None and args.hold < 0:
         ap.error("--hold must be non-negative")
     if args.hold is None:
         args.hold = 0 if args.cmd == "play" else 30
     if args.interactive and (args.queue or args.accept):
-        ap.error("use bg-join and bg-accept in a live session, or pass --once with --queue")
+        ap.error("use bg-join and bg-accept in a live session, or pass --batch with --queue")
     if args.reconnect < 0 or args.reconnect and not args.interactive:
         ap.error("--reconnect requires persistent play and a non-negative attempt count")
     if not args.account or args.password is None:

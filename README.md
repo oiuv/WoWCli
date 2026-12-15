@@ -192,7 +192,7 @@ It is ignored by git; keep credentials out of version control.
 python -m wowcli --char NAME
 
 # run one in-game command, then log out
-python -m wowcli --once --char NAME --step "state"
+python -m wowcli --batch --char NAME --step "state"
 
 # check the auth handshake only
 python -m wowcli --cmd test
@@ -213,13 +213,13 @@ python -m wowcli --cmd create --create-name Testone --create-race 2 --create-cla
 python -m wowcli --step "state" --step "quest-journal"
 
 # run a finite test script and optionally wait before logging out
-python -m wowcli --once --script steps.txt --hold 10
+python -m wowcli --batch --script steps.txt --hold 10
 ```
 
 `--cmd play` is the default. It enters the world and reads commands from stdin
 until you send `exit` or close the input stream. `--interactive` is an optional
-spelling of the same mode. Use `--once` to log out after the startup commands
-and any explicit `--hold` time.
+spelling of the same mode. Use `--batch` to log out after the startup commands
+and any explicit `--hold` time. `--batch` and `--interactive` apply only to play mode.
 
 Other modes include `test` (auth only), `login` (auth and world handshake), [`characters`, `character-options`, `character-name` or `create`](docs/client/characters.md)
 (list the roster, check race and class choices, preview a name or create a character), [`rename`](docs/client/characters.md#complete-a-required-rename)
@@ -657,7 +657,7 @@ and prints `CREATE-RESULT code=<n> name=<ResponseCodes name>`. The exit code is 
 
 ## Logging out
 
-Send `exit` or close stdin to leave a live play session. `--once` requests the
+Send `exit` or close stdin to leave a live play session. `--batch` requests the
 same logout after its startup steps and optional hold. Wait for the
 `session_logout` event before starting a new session for that character.
 An ordinary character may need to wait for the realm's logout countdown.

@@ -4,7 +4,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 ## Project layout
 
-- Run `python -m wowcli` from the repository root for a persistent play session. Keep one process and its stdin open across gameplay commands. Use `--once` for a finite in-game check or select an explicit handshake mode. `wowcli/__main__.py` is the package entry point.
+- Run `python -m wowcli` from the repository root for a persistent play session. Keep one process and its stdin open across gameplay commands. Use `--batch` for a finite in-game check or select an explicit handshake mode. `wowcli/__main__.py` is the package entry point.
 - `wowcli/cli.py` currently hosts authentication, the world session, command dispatch, and gameplay actions that have yet to move into their own modules.
 - `wowcli/session.py` provides persistent stdin commands. `wowcli/command_help.py` catalogs their usage and guide paths. Update it alongside new verbs and moved guides. `wowcli/client_data.py` reads extracted tables.
 - `wowcli/packet.py` holds the shared bit writer, byte reader and packed GUID helpers. Import these from the packet module in new protocol code.
@@ -31,7 +31,7 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 - Treat the headless client as the AI-facing game client within the WoWCli toolkit. Organize connection, session, state, gameplay actions, and event output as modules with clear responsibilities.
 - Keep core modules and basic gameplay built in. A player or an AI agent must be able to use built-in gameplay with zero plugins enabled.
 - Develop enhancements as opt-in plugins that use the client's documented observations, actions, and events. Keep core gameplay independent of plugin installation and availability.
-- WoWCli defines its own interfaces during the foundation phase. When a foundational CLI, configuration, or event contract changes, update its callers, tests, and documentation together. Preserve interfaces once the project has declared them stable.
+- WoWCli defines its own interfaces during the foundation phase. When a foundational CLI, configuration, or event contract changes, update its callers, tests, and documentation together. Preserve interfaces once the project has declared them stable. Give each new CLI option a single canonical spelling. Add an alias when both spellings are established in actual user workflows.
 - Support increasingly capable AI planning, decision-making, and recovery through the same gameplay operations. Verify protocol changes against the 18414 server implementation.
 
 ## Client behavior and local data
