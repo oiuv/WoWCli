@@ -98,7 +98,8 @@ Use a fresh client directory or fresh extraction output folders for the followin
 Run them in order from the **client root**, keeping `$extractors` set in the same PowerShell session. Continue after each tool completes successfully.
 
 ```powershell
-Set-Location 'C:\Games\WoW-5.4.8-18414'  # Replace with your client root
+$clientRoot = (Resolve-Path -LiteralPath (Read-Host 'Path to the WoW 5.4.8 client directory')).Path
+Set-Location -LiteralPath $clientRoot
 & (Join-Path $extractors 'mapextractor.exe')
 & (Join-Path $extractors 'vmap4extractor.exe')
 New-Item -ItemType Directory -Force -Path .\vmaps, .\mmaps | Out-Null
@@ -117,7 +118,7 @@ directory of `mmaps/`. The original client `Data/` directory supplies the game a
 the extraction tools. `MOP_NAV_DATA` points to wherever the generated `mmaps/` actually resides.
 
 ```powershell
-$env:MOP_NAV_DATA = 'C:\Games\WoW-5.4.8-18414'  # Contains the generated mmaps folder
+$env:MOP_NAV_DATA = $clientRoot
 ```
 
 Return to the WoWCli project root, then build and validate navigation.
