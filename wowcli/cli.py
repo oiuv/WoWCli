@@ -57,7 +57,7 @@ from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import directional_step, step_packets
+from wowcli.gameplay import directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -1151,6 +1151,7 @@ class WorldClient:
         self.guild_members = guild_members.GuildMembers()
         self.guild_bank = guild_bank.GuildBank()
         self.emotes = emotes.Emotes()
+        self.emote_animations = emote_animations.Animations()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
@@ -1602,6 +1603,11 @@ class WorldClient:
                 self.reputation.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("reputation decode failed for 0x%04X: %s" % (op, exc))
+        elif op == emote_animations.BROADCAST:
+            try:
+                self.emote_animations.receive(self, ByteReader(body))
+            except (ValueError, IndexError, struct.error) as exc:
+                log("emote animation decode failed: %s" % exc)
         elif op == emotes.BROADCAST:
             try:
                 self.emotes.receive(self, ByteReader(body))
@@ -4136,6 +4142,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in whispers.COMMANDS:
         w.whispers.execute(w, verb, line)
+        return
+    if verb in emote_animations.COMMANDS:
+        w.emote_animations.execute(w, UF_UNIT_EMOTE_STATE, verb, rest)
         return
     if verb in emotes.COMMANDS:
         w.emotes.execute(w, packed_guid, verb, rest)
@@ -6697,6 +6706,7 @@ UF_UNIT_MOUNT_DISPLAY = UF_OBJECT_END + 0x03F
 UF_UNIT_BYTES_1 = UF_OBJECT_END + 0x044
 UF_UNIT_PET_NUMBER = UF_OBJECT_END + 0x045
 UF_UNIT_NPC_FLAGS = UF_OBJECT_END + 0x04F
+UF_UNIT_EMOTE_STATE = UF_OBJECT_END + 0x051
 UF_UNIT_BYTES_2 = UF_OBJECT_END + 0x078
 UF_UNIT_WILD_BATTLE_PET_LEVEL = UF_OBJECT_END + 0x095
 UF_UNIT_END = UF_OBJECT_END + 0x098

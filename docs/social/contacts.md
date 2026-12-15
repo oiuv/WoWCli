@@ -221,3 +221,30 @@ name when available. `emote_result` is `confirmed` when the realm echoes
 your emote with the requested target. If the echo has a different target,
 the result is `target_unconfirmed`. Check the quest journal separately
 when an NPC uses a gesture as a quest trigger.
+
+## Character animations and poses
+
+Use `emote-animations dance` to search the internal animation names from
+`Emotes.dbc`. Play a one-shot gesture with `emote-animate 3` (wave), or
+hold a pose with `emote-animate STATE_DANCE` (ID 10). Use
+`emote-animate 0` to clear a held pose. Numeric IDs work when the data
+table is unavailable.
+
+`emote_animation_result` confirms a one-shot animation from your own
+broadcast or a pose from your own observed unit fields. The command
+returns `already_active` for a pose that is already set and
+`unconfirmed` when the realm sends neither observation during the wait.
+Use `emote wave` to include the usual text emote in chat.
+
+`emote-animation-state [NAME_OR_GUID]` shows a visible unit's current
+pose and up to ten recent one-shot animations. Omit the target to see
+your own state. Find NPC GUIDs with `nearby`. The `emote_animation`
+event also reports observed one-shot animations as they arrive.
+Repeated identical NPC broadcasts within half a second are grouped
+into one observation.
+
+On an isolated build 18414 realm, two ordinary characters confirmed
+a wave, observed the same dance pose, and saw that pose clear. A repeated
+request for the active pose sent no packet. The second character also
+recorded an NPC's talking animation. The built-in `emote wave` command
+continued to receive its text-emote confirmation.

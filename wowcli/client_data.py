@@ -59,6 +59,7 @@ LINKED_TABLES = {
     "durability-quality": "DurabilityQuality.dbc",
     "faction-template": "FactionTemplate.dbc",
     "emote": "EmotesText.dbc",
+    "emote-animation": "Emotes.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "scenario": "Scenario.dbc",
     "scenario-step": "ScenarioStep.dbc",
@@ -627,6 +628,16 @@ class ClientCatalog:
         if table.fields != 19:
             raise ValueError("expected the 19-column EmotesText.dbc from build 18414")
         return {entry: table.text(row, 1).casefold() for entry, row in table.records.items()}
+
+    def emote_animations(self):
+        table, _ = self._table("emote-animation")
+        if table.fields != 8:
+            raise ValueError("expected the eight-column Emotes.dbc from build 18414")
+        return {
+            entry: {"id": entry, "name": table.text(row, 1),
+                    "mode": "one_shot" if entry and table.number(row, 4) == 0 else "pose"}
+            for entry, row in table.records.items()
+        }
 
     def battlegrounds(self):
         table, _ = self._table("battleground")
