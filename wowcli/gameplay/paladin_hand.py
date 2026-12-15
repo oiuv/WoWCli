@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import salvation, spell_info, targeting
+from wowcli.gameplay import purity, salvation, spell_info, targeting
 from wowcli.session import emit_data
 
 
@@ -12,6 +12,7 @@ PROTECTION = 1022
 SACRIFICE = 6940
 FREEDOM = 1044
 SALVATION = 1038
+PURITY = 114039
 FORBEARANCE = 25771
 SACRIFICE_GLYPH = 1068
 CLEMENCY_TALENT = 17593
@@ -20,11 +21,13 @@ SPELLS = {
     "sacrifice": (SACRIFICE, "Hand of Sacrifice"),
     "freedom": (FREEDOM, "Hand of Freedom"),
     "salvation": (SALVATION, "Hand of Salvation"),
+    "purity": (PURITY, "Hand of Purity"),
 }
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
-USAGE = ("usage: paladin-hand protection|sacrifice|freedom|salvation TARGET [preview=1] "
-         "[timeout=SECONDS] [against=CREATURE_GUID|@target|@focus for salvation]")
+USAGE = ("usage: paladin-hand protection|sacrifice|freedom|salvation|purity TARGET [preview=1] "
+         "[timeout=SECONDS] [against=CREATURE_GUID|@target|@focus for salvation] "
+         "[wait=SECONDS for purity]")
 
 
 def _active(combat, guid):
@@ -58,7 +61,8 @@ def _charges(world, spell):
     if not rows or rows[0]["consumed"] is None:
         return None
     row = rows[0]
-    maximum = (row["base_max_charges"] or 1) + (CLEMENCY_TALENT in layout.selected)
+    clemency = spell != PURITY and CLEMENCY_TALENT in layout.selected
+    maximum = (row["base_max_charges"] or 1) + clemency
     return dict(row, max_charges=maximum, available=max(0, maximum - row["consumed"]))
 
 
@@ -69,7 +73,7 @@ def _from_caster(combat, guid, caster, spells):
             if aura["spell_id"] in spells and aura["caster_guid"] == str(caster)}
 
 
-def _run(world, action, token, preview, timeout, *, against=None, target_field=None):
+def _run(world, action, token, preview, timeout, *, against=None, target_field=None, wait=0):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     spell, name = SPELLS[action]
     result = {"preview": preview, "request_sent": False, "spell_id": spell, "spell_name": name}
@@ -170,6 +174,7 @@ def _run(world, action, token, preview, timeout, *, against=None, target_field=N
         return dict(result, status="target_not_hit")
 
     applied = {}
+    applied_stamps = {}
     removed = {}
 
     def observed():
@@ -178,6 +183,7 @@ def _run(world, action, token, preview, timeout, *, against=None, target_field=N
         for key, (stamp, aura) in _from_caster(play.combat, guid, caster, expected).items():
             if key not in before or stamp != before[key][0]:
                 applied[key] = aura
+                applied_stamps[key] = stamp
         if len(applied) != len(expected):
             return False
         if spell != FREEDOM or not movement_before:
@@ -215,17 +221,26 @@ def _run(world, action, token, preview, timeout, *, against=None, target_field=N
         if not same_session():
             return dict(result, status="session_changed")
         result["threat_observation"] = observation.result()
+    if spell == PURITY and wait:
+        result["damage_observation"] = purity.observe_damage(world, same_session, unit,
+                                                             applied[spell]["slot"], applied_stamps[spell], wait)
+        if not same_session():
+            return dict(result, status="session_changed")
     return dict(result, status="applied")
 
 
 def execute(world, args, positional, options, target_field):
     if (len(positional) != 2 or positional[0] not in SPELLS or len(args) != len(positional) + len(options)
-            or set(options) - {"preview", "timeout", "against"} or options.get("preview", "1") != "1"
-            or ("against" in options and (positional[0] != "salvation" or not options["against"]))):
+            or set(options) - {"preview", "timeout", "against", "wait"} or options.get("preview", "1") != "1"
+            or ("against" in options and (positional[0] != "salvation" or not options["against"]))
+            or ("wait" in options and positional[0] != "purity")):
         raise ValueError(USAGE)
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("paladin-hand timeout must be finite and positive")
+    wait = float(options.get("wait", 0))
+    if not math.isfinite(wait) or wait < 0:
+        raise ValueError("paladin-hand wait must be finite and nonnegative")
     result = _run(world, *positional, "preview" in options, timeout, against=options.get("against"),
-                  target_field=target_field)
+                  target_field=target_field, wait=wait)
     emit_data(world, "paladin_hand", result)

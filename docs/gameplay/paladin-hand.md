@@ -102,3 +102,34 @@ the Paladin as the new victim, and the combat log recorded two hits on
 the Paladin. After the ten-second aura expired, the threat update again
 reported 1480 and the original victim. A subsequent preview showed the
 remaining cooldown.
+
+## Hand of Purity
+
+```text
+paladin-hand purity @party1 preview=1
+paladin-hand purity @party1
+paladin-hand purity @party1 wait=5
+```
+
+Learn Hand of Purity as a Paladin talent. The command checks your target,
+range, and cooldown. `applied` confirms the aura from your own Paladin.
+The normal cast returns when that aura is confirmed.
+
+Set `wait=SECONDS` to observe the recipient's incoming damage while this
+aura is still observed. `damage_observation.direct` and
+`damage_observation.periodic` contain separate combat events.
+`periodic_absorbed` totals the absorbs in the periodic damage packets.
+Those packets can include absorption from other active effects. Compare
+with the same attacker and spell outside the aura to measure the change.
+The observation ends when the window expires or the aura or recipient is
+no longer visible.
+
+### Hand of Purity live check
+
+On a local build 18414 realm, an ordinary Paladin used Hand of Purity on a
+Shaman taking Fireball and Shadow Word: Pain damage. The command confirmed
+the six-second aura and kept the direct Fireball hits separate from the
+periodic ticks. Shadow Word: Pain dealt 495 damage per tick before and
+after the aura. While the aura was active, a tick dealt 89 damage and
+reported 356 absorbed. The observation ended when the aura expired, and
+a subsequent preview reported the cooldown.

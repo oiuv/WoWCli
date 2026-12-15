@@ -235,7 +235,7 @@ COMMAND_HELP = {
               "shields [NAME_OR_GUID|@party1|self] [wait=SECONDS]",
               "shield SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS]",
               "heal SPELL_ID NAME_OR_GUID|@party1|self [periodic=1 [wait-tick=SECONDS]] [preview=1] [timeout=SECONDS]",
-              "paladin-hand protection|sacrifice|freedom|salvation NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [against=CREATURE_GUID|@target|@focus for salvation]",
+              "paladin-hand protection|sacrifice|freedom|salvation|purity NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [against=CREATURE_GUID|@target|@focus for salvation] [wait=SECONDS for purity]",
               "summon-state", "summon-ritual [preview=1] [timeout=SECONDS]",
               "summon-assist OBJECT_GUID [preview=1]",
               "summon-member PORTAL_GUID NAME_OR_GUID [preview=1] [timeout=SECONDS]",

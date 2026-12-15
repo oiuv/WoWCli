@@ -194,3 +194,40 @@ class PaladinHandTests(unittest.TestCase):
         self.assertEqual(observed["victim_during_guid"], str(CASTER))
         self.assertEqual(observed["threat_during"]["amount"], 0)
         self.assertEqual(enemy.u64.return_value, ALLY)
+
+    def test_purity_collects_only_recipient_damage_while_its_aura_is_active(self):
+        self.play.known_spells.add(hand.PURITY)
+        self.play.objs[ALLY].guid = ALLY
+        log = SimpleNamespace(sequence=1, events=[{
+            "sequence": 1, "type": "damage", "target_guid": str(ALLY), "method": "spell", "absorbed": 0,
+        }])
+        self.world.combat_log = log
+
+        def wait(ready, timeout, step):
+            auras = self.play.combat.auras.setdefault(ALLY, {})
+            if hand.PURITY not in auras:
+                self.aura(ALLY, hand.PURITY)
+                self.assertTrue(ready())
+                return
+            log.events.extend([
+                {"sequence": 2, "type": "damage", "target_guid": str(ALLY), "method": "spell", "absorbed": 0},
+                {"sequence": 3, "type": "damage", "target_guid": str(ALLY), "method": "periodic", "absorbed": 380},
+                {"sequence": 4, "type": "damage", "target_guid": str(GUEST), "method": "periodic", "absorbed": 0},
+            ])
+            log.sequence = 4
+            self.assertFalse(ready())
+            del auras[hand.PURITY]
+            log.events.append(
+                {"sequence": 5, "type": "damage", "target_guid": str(ALLY), "method": "periodic", "absorbed": 0},
+            )
+            log.sequence = 5
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = hand._run(self.world, "purity", "Aly", False, 2, wait=5)
+        self.assertEqual(result["status"], "applied")
+        report = result["damage_observation"]
+        self.assertEqual(report["end_reason"], "aura_ended")
+        self.assertEqual([event["sequence"] for event in report["direct"]], [2])
+        self.assertEqual([event["sequence"] for event in report["periodic"]], [3])
+        self.assertEqual(report["periodic_absorbed"], 380)
