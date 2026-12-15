@@ -1,4 +1,4 @@
-# Direct and periodic healing
+# Healing
 
 Use `group-combat injured` to find injured party or raid members and
 `heals` to see your learned direct single-target heals, including names,
@@ -55,6 +55,31 @@ and absorption. `tick_delay_ms` measures the interval after the observed
 aura update. `timed_out` and `aura_ended` describe the tick observation.
 The aura result is retained even if a tick could not be confirmed.
 
+## Heal a group around a teammate
+
+```text
+heals group
+group-heal 596 @party1 preview=1
+group-heal 1064 NAME_OR_GUID
+```
+
+`heals group` lists learned Prayer of Healing, Chain Heal, Circle of
+Healing and Holy Radiance. Choose a visible player in your party or raid
+as the anchor, or use `self`. A preview checks the range to the anchor and
+shows visible candidates, their distances and missing health.
+
+Prayer of Healing previews the anchor's own party or raid subgroup.
+Circle of Healing and Holy Radiance preview nearby group members around
+the anchor. Chain Heal previews the anchor and its possible first bounce.
+The realm chooses the actual recipients, taking range, line of sight
+and spell effects into account.
+
+`group_heal_result.heals` contains the confirmed direct healing logs for
+each recipient. `effective_amount`, `overheal` and `absorbed` are totals
+across those logs. `unconfirmed_guids` lists units named in the cast hits
+whose healing log did not arrive. A result with some confirmed healing and
+some missing records reports `partially_confirmed`.
+
 ## Live check
 
 On a local 18414 realm, a priest's Flash Heal at full health produced zero
@@ -69,3 +94,10 @@ confirmed the next healing tick. A druid applied Rejuvenation and stacked
 Lifebloom from one to two, then confirmed healing from both effects. A
 shaman's Riptide produced an initial direct heal and a separate periodic
 healing event. The tank's own log confirmed the amounts.
+
+On an isolated build 18414 realm, three healers used their spells in a
+six-player raid during creature combat. Prayer of Healing reached the
+selected tank's subgroup. Circle of Healing also reached an injured
+player in the other subgroup. Chain Heal bounced to multiple players,
+and Holy Radiance healed the group around its selected tank. Recipients'
+own combat logs matched the effective healing and overheal for each spell.

@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import spell_info, targeting
+from wowcli.gameplay import group_healing, spell_info, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -28,12 +28,12 @@ def _description(world, spell):
         return {}
 
 
-def _list(world, periodic=False):
+def _list(world, kind="direct"):
     play = world.play
-    result = {"kind": "periodic" if periodic else "direct"}
+    result = {"kind": kind}
     if not play.spellbook_seen:
         return dict(result, status="spellbook_unavailable", spells=[])
-    supported = _spells(world, periodic)
+    supported = group_healing.SPELLS.keys() if kind == "group" else _spells(world, kind == "periodic")
     rows = []
     for spell in sorted(play.known_spells.intersection(supported)):
         override = spell_override(world, spell)
@@ -43,8 +43,11 @@ def _list(world, periodic=False):
             limits = data.get("range") or {}
             row = {"spell_id": spell, "effective_spell_id": effective, "name": data.get("name"),
                    "base_cast_ms": data.get("base_cast_ms"), "range": limits.get("friendly")}
-            if periodic:
+            if kind == "periodic":
                 row["base_duration_ms"] = data.get("base_duration_ms")
+            elif kind == "group":
+                _, shape, radius = group_healing.SPELLS[effective]
+                row.update(targeting=shape, radius_yards=radius)
             rows.append(row)
     return dict(result, status="observed", spells=rows)
 
@@ -235,9 +238,9 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
 
 def execute(world, verb, args, positional, options):
     if verb == "heals":
-        if args not in ([], ["periodic"]):
-            raise ValueError("usage: heals [periodic]")
-        emit_data(world, "heals", _list(world, periodic=bool(args)))
+        if args not in ([], ["periodic"], ["group"]):
+            raise ValueError("usage: heals [periodic|group]")
+        emit_data(world, "heals", _list(world, args[0] if args else "direct"))
         return
     periodic = "periodic" in options
     if (len(positional) != 2 or len(args) != len(positional) + len(options)
