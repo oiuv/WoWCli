@@ -45,7 +45,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Auras](gameplay/auras.md) · [Movement control](gameplay/auras.md#wait-for-movement-control) · [Resume after fear](travel.md#resume-walking-after-fear) · [Dispels and spell steals](gameplay/auras.md#confirm-a-dispel-or-spell-steal)
 - [Spell details and range](gameplay/spell-info.md) · [Facing](gameplay/spell-info.md#check-facing-and-position) · [Aura checks](gameplay/spell-info.md#check-aura-requirements)
 - [Control checks](gameplay/spell-info.md#check-control-effects-before-casting) · [Stance and stealth](gameplay/spell-info.md#check-stance-and-stealth) · [Casting area](gameplay/spell-info.md#check-the-casting-area) · [Shaman totems](gameplay/totems.md)
-- [Healthstones and Soulwells](gameplay/healthstone.md)
+- [Healthstones and Soulwells](gameplay/healthstone.md) · [Conjured food and Refreshment Tables](gameplay/conjured-food.md)
 - [Death and recovery](gameplay/death-recovery.md) · [Spirit release](gameplay/death-recovery.md#track-spirit-release) · [Dungeon corpse runs](gameplay/death-recovery.md#return-through-an-instance-entrance) · [Durability after death](gameplay/death-recovery.md#check-durability-after-death)
 
 ## Travel
