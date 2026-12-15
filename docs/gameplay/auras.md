@@ -143,6 +143,37 @@ observed each aura. The priest broke Polymorph and Sap by dealing damage,
 and Hex ended naturally after its 60-second duration. The rogue's Sap
 preview also caught both missing stealth and a creature in combat.
 
+## Hunter traps
+
+```text
+hunter-traps
+hunter-traps place freezing
+hunter-traps launcher on
+hunter-traps place explosive on=@target preview=1
+hunter-traps place explosive on=@target
+hunter-traps effects explosive @target wait=5
+hunter-traps launcher off
+```
+
+The available traps are Freezing, Ice, Explosive, and Snake. With Trap
+Launcher off, `place` uses your current position. With it on, use
+`at=X,Y,Z` or `on=TARGET` for a remote ground position. `on` takes a
+snapshot of the target's location. The command reports the observed
+owned trap and the difference between its position and the requested
+point. The realm still checks line of sight and terrain.
+
+The effects command reads matching combat events and visible auras for
+the given target. Ice Trap's slow can appear as a self-cast from the
+slowed unit, in which case the event does not identify the hunter.
+Snake Trap also lists visible snakes whose ownership is known. Use
+`wait=SECONDS` to wait for new evidence.
+
+On an isolated build 18414 realm, a hunter placed Snake Trap at their feet
+and observed eight owned snakes. With Trap Launcher active, the same
+placement workflow confirmed Freezing Trap's control aura, Explosive
+Trap's damage, and Ice Trap's 50 percent slow on a creature. The hunter
+then disabled Trap Launcher.
+
 ## Cleanse a teammate
 
 ```text

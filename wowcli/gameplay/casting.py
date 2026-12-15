@@ -375,8 +375,9 @@ class CastConfirmation:
             self.override = None
             self.pet_only = False
 
-    def run(self, world, spell, target, timeout, *, destination=None, item_target=None, check_cooldown=False):
-        override = spell_override(world, spell)
+    def run(self, world, spell, target, timeout, *, destination=None, item_target=None, check_cooldown=False,
+            fallback_override=None):
+        override = spell_override(world, spell) or fallback_override
         if check_cooldown:
             effective = override["spell_id"] if override else spell
             cooldown = world.play.combat.blocking_cooldown(
