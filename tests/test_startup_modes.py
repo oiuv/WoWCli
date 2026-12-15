@@ -26,8 +26,9 @@ class StartupModeTests(unittest.TestCase):
         positions = [help_text.index(heading) for heading in headings]
         self.assertEqual(positions, sorted(positions))
         session_help = help_text[positions[0]:positions[1]]
-        for option in ("--cmd MODE", "--batch", "--interactive", "--step COMMAND", "--script FILE"):
+        for option in ("--cmd MODE", "--batch", "--interactive", "--step COMMAND", "--script FILE", "--invite NAME"):
             self.assertIn(option, session_help)
+        self.assertNotIn("--invite", help_text[positions[4]:positions[5]])
         self.assertIn('python -m wowcli --batch --step "state"', help_text)
         self.assertIn("python -m wowcli help [COMMAND]", help_text)
 

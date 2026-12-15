@@ -10388,6 +10388,9 @@ def main():
                               help="Run a gameplay command at startup. Repeat to run commands in the given order.")
     session_args.add_argument("--script", default="", metavar="FILE",
                               help="Run commands from a file, one per line, before any --step commands.")
+    session_args.add_argument("--invite", default="", metavar="NAME",
+                              help="Invite a character by name after entering the game, then wait 20 seconds before "
+                                   "startup commands. Use invite NAME once online.")
     session_args.add_argument("--hold", type=int, metavar="SECONDS", help="Time to wait before --batch logs out.")
     session_args.add_argument("--reconnect", type=int, default=0, metavar="ATTEMPTS",
                               help="Persistent play only. Retry a lost world connection, then wait for resume. Default 0.")
@@ -10428,7 +10431,6 @@ def main():
     records.add_argument("--instance-history", metavar="FILE", help="Save instance visits in a reusable SQLite file during play.")
 
     playtest = ap.add_argument_group("Playtest tools")
-    playtest.add_argument("--invite", default="", metavar="NAME", help="Invite a character to your group after entering the game.")
     playtest.add_argument("--queue", type=int, default=0, metavar="TYPE_ID",
                           help="Queue for a battleground type at startup. Use with --batch in play mode.")
     playtest.add_argument("--accept", action="store_true", help="Accept the battleground invitation from --queue.")
