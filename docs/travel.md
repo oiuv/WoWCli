@@ -506,6 +506,11 @@ round trip. A separate observer checked their positions after each
 direction. A fresh Death Knight and a warrior stayed in place when
 the quest and class restrictions applied.
 
+### Peak of Serenity
+
+Monks can [use Zen Pilgrimage](travel/zen-pilgrimage.md) to reach the Peak of Serenity
+and use the active return spell to go back to their departure point.
+
 ### Acherus in the Eastern Plaguelands
 
 Death knights can [use Death Gate](travel/death-gate.md) to visit the hold

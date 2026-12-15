@@ -80,6 +80,7 @@ COMMAND_HELP = {
                    "taxi-status NPC_ENTRY [guid=GUID]", "taxi-learn NPC_ENTRY [guid=GUID]", "taxi-list NPC_ENTRY [guid=GUID]", "taxi-route NPC_ENTRY NODE_ID_OR_NAME [guid=GUID]",
                    "taxi-take NPC_ENTRY NODE_ID_OR_NAME [guid=GUID]", "home-location", "bind-home NPC_ENTRY [guid=GUID]",
                    "hearthstone [timeout=SECONDS]", "death-gate [timeout=SECONDS]",
+                   "zen-pilgrimage [return] [preview=1] [timeout=SECONDS]",
                    "step left|right|back|forward YARDS [preview=1]",
                    "jump [forward] [preview=1]", "movement-effects [limit=N]", "movement-force [wait=SECONDS|wait-gone=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
@@ -418,6 +419,7 @@ _COMMAND_GUIDES = {
     "instances/raid-bosses": ("tortos", "immerseus", "halion", "kalecgos"),
     "travel/movement-forces": ("jump", "step", "movement-force", "movement-effects"),
     "travel/death-gate": ("death-gate",),
+    "travel/zen-pilgrimage": ("zen-pilgrimage",),
     "travel/environment": ("environment",),
     "travel/locations": ("location", "vignettes", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }
