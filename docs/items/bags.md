@@ -216,6 +216,32 @@ fire as a ground reference reached 2/8. The final approach began
 80199 lists the caster as its hit, so use the objective to verify the
 effect on nearby fires.
 
+## Potions, elixirs, flasks and Healthstones
+
+```text
+consumables potion
+consumables flask
+consume 255 23
+consume ITEM_GUID confirm=1
+```
+
+`consumables` lists matching items by bag and slot, including level and
+profession requirements, known cooldowns, and remaining Healthstone charges.
+`consume` previews the exact carried item. Use `confirm=1` to use it on
+yourself. Cooldowns inferred from a successful use and client data have
+`estimated: true`. The realm can still reject an item use.
+
+The `consume_result` event reports the item-use reply, the selected stack
+or remaining charges, and any matching self-heal or aura observed during
+confirmation. The before and after resource readings also reflect other
+events that occurred during that time. Ongoing effects can continue after
+the command returns.
+
+On a local 18414 realm, ordinary mages used Master Healing Potion,
+Master Mana Potion, Flask of the Warm Sun and Mantid Elixir. After the
+healing potion, the mana potion showed the same estimated cooldown.
+A Healthstone retained its bag slot as its charges dropped from three to two.
+
 ## Recovery food and drink
 
 Use `refreshments [food|drink]` to find carried food and drink. The list
