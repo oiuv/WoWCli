@@ -511,6 +511,9 @@ the quest and class restrictions applied.
 A warlock can [place a Demonic Circle](travel/demonic-circle.md) and return to it
 once the realm enables the teleport within range.
 
+Warlocks can also [place a Demonic Gateway](travel/demonic-gateway.md) for a party
+or raid to travel between two charged endpoints.
+
 ### Peak of Serenity
 
 Monks can [use Zen Pilgrimage](travel/zen-pilgrimage.md) to reach the Peak of Serenity

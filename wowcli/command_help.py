@@ -82,6 +82,8 @@ COMMAND_HELP = {
                    "hearthstone [timeout=SECONDS]", "death-gate [timeout=SECONDS]",
                    "zen-pilgrimage [return] [preview=1] [timeout=SECONDS]",
                    "demonic-circle [place|teleport] [preview=1] [timeout=SECONDS]",
+                   "demonic-gateway", "demonic-gateway place X,Y,Z [preview=1] [timeout=SECONDS]",
+                   "demonic-gateway use GUID [to=GUID] [preview=1] [timeout=SECONDS]",
                    "step left|right|back|forward YARDS [preview=1]",
                    "jump [forward] [preview=1]", "movement-effects [limit=N]", "movement-force [wait=SECONDS|wait-gone=SECONDS]",
                    "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
@@ -422,6 +424,7 @@ _COMMAND_GUIDES = {
     "travel/death-gate": ("death-gate",),
     "travel/zen-pilgrimage": ("zen-pilgrimage",),
     "travel/demonic-circle": ("demonic-circle",),
+    "travel/demonic-gateway": ("demonic-gateway",),
     "travel/environment": ("environment",),
     "travel/locations": ("location", "vignettes", "map-zones", "map-point", "exploration", "area-info", "nearby"),
 }

@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, demonic_circle, follow_member, group_combat, object_opening, reading, summoning, targeting, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
+from wowcli.gameplay import cast_on, demonic_circle, demonic_gateway, follow_member, group_combat, object_opening, reading, summoning, targeting, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -1989,6 +1989,7 @@ class WorldClient:
             self.scenario.reset()
             self.proving_grounds.reset()
             self.pvp_match.reset()
+            self.combat_log.summons.clear()
             self.play.battleground_revive.reset()
             self.quest_choice.offer = None
             self.zone_id = None
@@ -4463,6 +4464,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "demonic-circle":
         demonic_circle.execute(w, rest, *_kv_split(rest), UF_GO_CREATED_BY)
         return
+    if verb == "demonic-gateway":
+        fields = demonic_gateway.Fields(UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY, UF_UNIT_NPC_FLAGS)
+        demonic_gateway.execute(w, rest, *_kv_split(rest), fields)
+        return
     if verb == "zen-pilgrimage":
         w.play.zen_pilgrimage.execute(w, rest, *_kv_split(rest))
         return
@@ -5268,7 +5273,7 @@ def _session_budget(args_cli, steps, catalog=None):
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "death-gate": death_gate.DEFAULT_TIMEOUT, "zen-pilgrimage": zen_pilgrimage.DEFAULT_TIMEOUT,
-                    "demonic-circle": demonic_circle.DEFAULT_TIMEOUT,
+                    "demonic-circle": demonic_circle.DEFAULT_TIMEOUT, "demonic-gateway": demonic_gateway.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,

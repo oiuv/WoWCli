@@ -358,6 +358,7 @@ class CombatLog:
     def __init__(self):
         self.started = time.monotonic()
         self.events = deque(maxlen=512)
+        self.summons = {}
         self.spell_names = {}
         self.sequence = 0
 
@@ -367,6 +368,9 @@ class CombatLog:
             if reader.remaining():
                 raise ValueError("unexpected spell execution log trailer")
             for guid in summoned:
+                self.summons[guid] = (caster, spell)
+                if len(self.summons) > self.events.maxlen:
+                    self.summons.pop(next(iter(self.summons)))
                 self.record(world, caster, guid, {"type": "summon", "spell_id": spell})
             return None
         result = DECODERS[opcode](reader)
