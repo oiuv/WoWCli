@@ -52,7 +52,8 @@ def movement_mode(world):
         world.play.extra_move_flags = saved_flags
 
 
-def _swim(world, goal, deadline):
+def follow_segment(world, goal, deadline):
+    """Swim a segment whose terrain and model clearance have already been checked."""
     play = world.play
     start = world.pos
     dx, dy, dz = (b - a for a, b in zip(start, goal))
@@ -116,7 +117,7 @@ def move_to(world, goal, deadline, terrain):
         return "swim_data_unavailable"
     if status != "ready":
         return status
-    return _swim(world, goal, deadline)
+    return follow_segment(world, goal, deadline)
 
 
 def _blocked(world):

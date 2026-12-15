@@ -764,6 +764,26 @@ below the surface while fatigue kept draining. A repeated command reported
 `already_at_surface`. A second character under a Vashj'ir cave roof received
 `model_blocks_path` and stayed in place. Dry ground returned `water_path_unavailable`.
 
+Use `swim-ashore X,Y [preview=1] [timeout=SECONDS]` from ordinary outdoor
+water toward a nearby dry point on a gentle bank. The client checks the
+whole direct route with `maps/`, `mmaps/` and `vmaps/`, ascends if needed,
+swims to the first dry point, and uses normal ground speed from there.
+Use `preview=1` to inspect the route without moving. The default timeout
+is 30 seconds for planning and movement together.
+
+Read `swim_ashore_result` for the planned `ascent`, `bank` and
+`destination` and the observed `position`. `ready` indicates a valid
+preview and `ashore` indicates arrival. With `destination_in_water`,
+choose a dry point. With `bank_unavailable`, `surface_discontinuity`
+or `model_blocks_path`, use another bank or swim to a better approach
+first. If movement is interrupted, `phase` shows where it stopped.
+
+On 2026-12-15, two ordinary characters used different banks off the Stormwind
+coast, one starting underwater and the other at the surface. The preview
+and the refusal of a submerged destination left the character in place.
+After arriving ashore, the first character used a separate ground path.
+The realm saved that final ground position on logout.
+
 ## Scheduled transport data
 
 Export the scheduled transports from world data for the same realm.

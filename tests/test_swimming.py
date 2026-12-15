@@ -94,7 +94,7 @@ class SwimmingTests(unittest.TestCase):
     def test_normal_swimming_reports_enter_and_leave_once(self):
         trigger = AreaTrigger(5877, 0, (4, 0, -5), 0, 1.1, (0, 0, 0), 0)
         world, transitions = self.swimmer(AreaTriggerTracker([trigger]))
-        result = swimming._swim(world, (8, 0, -5), time.monotonic() + 10)
+        result = swimming.follow_segment(world, (8, 0, -5), time.monotonic() + 10)
         self.assertEqual(result, "arrived")
         self.assertEqual(transitions, [(5877, True), (5877, False)])
         self.assertEqual(world.pos, (8, 0, -5))
@@ -110,7 +110,7 @@ class SwimmingTests(unittest.TestCase):
                 world.play.pos_corrected += 1
 
         world.pump.side_effect = pump
-        result = swimming._swim(world, (4, 0, -5), time.monotonic() + 10)
+        result = swimming.follow_segment(world, (4, 0, -5), time.monotonic() + 10)
         self.assertEqual(result, "position_changed")
         self.assertEqual(transitions, [(1, True)])
         self.assertEqual(world.pos, (80, 0, -5))

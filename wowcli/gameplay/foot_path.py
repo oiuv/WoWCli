@@ -32,7 +32,7 @@ def forward_track(origin, heading, path):
     return distances, points
 
 
-def blocked(world):
+def blocked(world, *, allowed_move_flags=0):
     play = world.play
     player = play.me()
     if (not player or world.pos is None or world.map_id is None
@@ -49,7 +49,7 @@ def blocked(world):
     if player.unit_flags & mounts.UNIT_FLAG_MOUNT:
         return "mounted"
     if (play.own_spline is not None or play.roll.active or play.knockback.active
-            or play.extra_move_flags or play.movement_force.active):
+            or play.extra_move_flags & ~allowed_move_flags or play.movement_force.active):
         return "movement_busy"
     return None
 
@@ -61,14 +61,15 @@ def sample(distances, points, distance):
     return tuple(a + (b - a) * fraction for a, b in zip(points[i - 1], points[i]))
 
 
-def follow(world, distances, points, direction, facing, speed, *, stop_reason=None, timeout=None):
+def follow(world, distances, points, direction, facing, speed, *, stop_reason=None, timeout=None,
+           allowed_move_flags=0):
     """Follow a validated line at current speed. Never stop at a stale position."""
     play, map_id, length = world.play, world.map_id, distances[-1]
     arrival, correction = play.teleport_arrival, play.pos_corrected
 
     def changed():
         return (world.play is not play or world.map_id != map_id or play.teleport_arrival is not arrival
-                or play.pos_corrected != correction or blocked(world))
+                or play.pos_corrected != correction or blocked(world, allowed_move_flags=allowed_move_flags))
 
     moved = 0.0
     last = monotonic()
