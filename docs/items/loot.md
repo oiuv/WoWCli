@@ -161,6 +161,45 @@ to the visit when instance history is enabled. An `unconfirmed` result means
 some evidence is missing. Check `currencies`, `inventory-state` and `state`
 to review the character's current balances and inventory.
 
+## Pick a lock
+
+Use a rogue with Pick Lock (1804). Run `locked-chests [RADIUS]` to see
+visible locked chests near the character. The default radius is 60 yards.
+The results include the chest GUID, its distance and any Pick Lock rank
+listed for that lock in the extracted 18414 data.
+
+```text
+locked-chests
+lockpick go CHEST_GUID preview=1
+lockpick go CHEST_GUID
+loot-state
+```
+
+The preview checks the visible chest and the character's spellbook. An
+actual attempt approaches the selected chest on foot. If the realm opens
+its loot window, `lockpick_result` reports `loot_open` with the source GUID.
+Use the normal loot commands to take the contents.
+
+```text
+lockpick item 255 25 preview=1
+lockpick item 255 25
+open-item 255 25
+```
+
+You can also use `lockpick item ITEM_GUID` for a specific lockbox in your
+bags. A result of `unlocked` confirms that the realm cleared the lock.
+Use the lockbox's current bag and slot with `open-item` to view its
+contents. `different_lock` means the lock's data lists another opening
+method. The realm decides whether the rogue meets the lock's requirements.
+
+On 2026-12-15, an ordinary rogue tried two bronze lockboxes. The realm
+rejected both before Pick Lock and let the rogue open and loot them after
+relogging. The rogue also found and approached two Battered Footlockers
+in the world. Both opened a loot window for the selected chest. One
+yielded items and the other opened an empty window that closed normally.
+The second approach shortened the distance from 4.73 to 2.58 yards, and
+the result reported the cleared lock flag.
+
 ## Open a carried container
 
 Find the container's bag and slot with `inventory-state`, then run

@@ -371,7 +371,7 @@ class CastConfirmation:
             self.override = None
             self.pet_only = False
 
-    def run(self, world, spell, target, timeout, *, destination=None, check_cooldown=False):
+    def run(self, world, spell, target, timeout, *, destination=None, item_target=None, check_cooldown=False):
         override = spell_override(world, spell)
         if check_cooldown:
             effective = override["spell_id"] if override else spell
@@ -382,7 +382,9 @@ class CastConfirmation:
                 return dict(ids, status="cooldown", cast_sequence=None, cooldown=cooldown)
         with self.expect(spell=spell) as sequence:
             self.override = override
-            if destination is None:
+            if item_target is not None:
+                world.cast(spell, item_guid=item_target, sequence=sequence)
+            elif destination is None:
                 world.cast(spell, target, sequence=sequence)
             else:
                 world.cast(spell, target, dest=destination, sequence=sequence)

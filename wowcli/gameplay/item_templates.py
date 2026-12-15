@@ -49,6 +49,7 @@ class ItemTemplate:
     item_set_id: int = 0
     limit_category_id: int = 0
     bag_family: int = 0
+    lock_id: int = 0
 
     @property
     def has_stats(self):
@@ -113,7 +114,8 @@ def decode_template(reader):
     first_page = reader.read_u32()
     reader.skip(8)  # LanguageID and PageMaterial.
     start_quest = reader.read_u32()
-    reader.skip(12)  # LockID, Material and Sheath.
+    lock_id = reader.read_u32()
+    reader.skip(8)  # Material and Sheath.
     random_property, random_suffix = reader.read_i32(), reader.read_i32()
     item_set_id = reader.read_u32()
     zone_id, map_id = reader.read_u32(), reader.read_u32()
@@ -138,7 +140,7 @@ def decode_template(reader):
                                description=strings[4].decode("utf-8", errors="replace"),
                                first_page=first_page, start_quest=start_quest,
                                zone_id=zone_id, map_id=map_id, holiday_id=holiday_id, item_set_id=item_set_id,
-                               limit_category_id=limit_category_id, bag_family=bag_family)
+                               limit_category_id=limit_category_id, bag_family=bag_family, lock_id=lock_id)
 
 
 class ItemTemplates:
