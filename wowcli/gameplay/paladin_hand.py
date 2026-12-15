@@ -1,6 +1,7 @@
-"""Apply a paladin's protection or sacrifice and verify the resulting aura."""
+"""Apply a paladin's Hand spell and verify the resulting aura."""
 
 import math
+import struct
 import time
 
 from wowcli.gameplay import spell_info, targeting
@@ -9,17 +10,32 @@ from wowcli.session import emit_data
 
 PROTECTION = 1022
 SACRIFICE = 6940
+FREEDOM = 1044
 FORBEARANCE = 25771
 SACRIFICE_GLYPH = 1068
-SPELLS = {"protection": (PROTECTION, "Hand of Protection"), "sacrifice": (SACRIFICE, "Hand of Sacrifice")}
+CLEMENCY_TALENT = 17593
+SPELLS = {
+    "protection": (PROTECTION, "Hand of Protection"),
+    "sacrifice": (SACRIFICE, "Hand of Sacrifice"),
+    "freedom": (FREEDOM, "Hand of Freedom"),
+}
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
-USAGE = "usage: paladin-hand protection|sacrifice TARGET_GUID|NAME|@party1|self [preview=1] [timeout=SECONDS]"
+USAGE = "usage: paladin-hand protection|sacrifice|freedom TARGET_GUID|NAME|@party1|self [preview=1] [timeout=SECONDS]"
 
 
 def _active(combat, guid):
     state = combat.snapshot(guid)
     return [aura for aura in state["auras"] if aura["remaining_ms"] != 0], state["aura_baseline_received"]
+
+
+def _movement_impairments(combat, guid, effect_masks):
+    active, baseline = _active(combat, guid)
+    return {(aura["spell_id"], aura["caster_guid"], aura["slot"]): aura for aura in active
+            if aura["flags"] & 0x10 and (
+                aura["effect_mask"] & effect_masks.get(aura["spell_id"], 0)
+                or any(effect["mechanic"] in ("root", "snare") for effect in aura.get("control_effects", ()))
+            )}, baseline
 
 
 def _sacrifice_mode(play):
@@ -28,6 +44,19 @@ def _sacrifice_mode(play):
         return "unknown"
     equipped = layout.groups[layout.active_group].glyph_ids
     return "damage_reduction" if SACRIFICE_GLYPH in equipped else "damage_transfer"
+
+
+def _charges(world, spell):
+    book = getattr(world, "spell_charges", None)
+    layout = world.play.talent_layout
+    if book is None or layout is None or layout.active_group is None:
+        return None
+    rows = book.snapshot(spell=spell)["charges"]
+    if not rows or rows[0]["consumed"] is None:
+        return None
+    row = rows[0]
+    maximum = (row["base_max_charges"] or 1) + (CLEMENCY_TALENT in layout.selected)
+    return dict(row, max_charges=maximum, available=max(0, maximum - row["consumed"]))
 
 
 def _from_caster(combat, guid, caster, spells):
@@ -81,8 +110,28 @@ def _run(world, action, token, preview, timeout):
         lockout = next((aura for aura in active if aura["spell_id"] == FORBEARANCE), None)
         if lockout:
             return dict(result, status="forbearance", forbearance=lockout)
-    else:
+    elif spell == SACRIFICE:
         result["sacrifice_mode"] = _sacrifice_mode(play)
+    if spell == FREEDOM:
+        try:
+            effect_masks = world.client_catalog.movement_impairing_auras
+            result["movement_spell_data_available"] = True
+        except (OSError, ValueError, struct.error):
+            effect_masks = {}
+            result["movement_spell_data_available"] = False
+        movement_before, baseline = _movement_impairments(play.combat, guid, effect_masks)
+        result.update(movement_impairments_before=list(movement_before.values()),
+                      target_aura_baseline_received=baseline)
+
+    charges = _charges(world, spell)
+    if charges is not None:
+        result["charges"] = charges
+        if charges["available"] == 0 and charges["next_charge_remaining_ms"]:
+            return dict(result, status="cooldown", cooldown={
+                "spell_id": spell, "category": charges["category_id"],
+                "remaining_ms": charges["next_charge_remaining_ms"], "source": "charges",
+                "estimated": charges["source"] == "estimated",
+            })
 
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
@@ -91,12 +140,16 @@ def _run(world, action, token, preview, timeout):
                 else dict(result, status="ready"))
 
     before = _from_caster(play.combat, guid, caster, expected)
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
+    deadline = started + timeout
     cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
+    if charges is not None:
+        result["charges"] = _charges(world, spell)
 
     def same_session():
-        return world.play is play and world.char_guid == caster and world.map_id == map_id
+        return (world.play is play and world.char_guid == caster and world.map_id == map_id
+                and play.pending_worldport is None)
 
     if not same_session():
         return dict(result, status="session_changed")
@@ -106,6 +159,7 @@ def _run(world, action, token, preview, timeout):
         return dict(result, status="target_not_hit")
 
     applied = {}
+    removed = {}
 
     def observed():
         if not same_session() or play.objs.get(guid) is not unit:
@@ -113,7 +167,18 @@ def _run(world, action, token, preview, timeout):
         for key, (stamp, aura) in _from_caster(play.combat, guid, caster, expected).items():
             if key not in before or stamp != before[key][0]:
                 applied[key] = aura
-        return len(applied) == len(expected)
+        if len(applied) != len(expected):
+            return False
+        if spell != FREEDOM or not movement_before:
+            return True
+        current, baseline = _movement_impairments(play.combat, guid, effect_masks)
+        if not baseline:
+            return True
+        elapsed_ms = (time.monotonic() - started) * 1000
+        for key, aura in movement_before.items():
+            if key not in current and (aura["remaining_ms"] is None or aura["remaining_ms"] > elapsed_ms):
+                removed[key] = aura
+        return not movement_before.keys() & current.keys()
 
     play._wait(observed, max(0.0, deadline - time.monotonic()), step=0.05)
     if not same_session():
@@ -128,6 +193,9 @@ def _run(world, action, token, preview, timeout):
         if len(amounts) >= 3:
             # The aura sends effect 0 as split damage and effect 2 as damage taken.
             result.update(damage_transfer_pct=amounts[0], damage_reduction_pct=max(0.0, -amounts[2]))
+    if spell == FREEDOM:
+        result.update(removed_movement_impairments=list(removed.values()),
+                      effect_evidence="aura_removed_after_cast" if removed else None)
     if spell == PROTECTION and FORBEARANCE not in applied:
         return dict(result, status="forbearance_unconfirmed")
     return dict(result, status="applied")

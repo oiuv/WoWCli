@@ -10,7 +10,7 @@ CASTER, ALLY, GUEST = 10, 20, 30
 
 class PaladinHandTests(unittest.TestCase):
     def setUp(self):
-        play = Mock(known_spells={hand.PROTECTION, hand.SACRIFICE}, spellbook_seen=True, pending_worldport=None)
+        play = Mock(known_spells={hand.PROTECTION, hand.SACRIFICE, hand.FREEDOM}, spellbook_seen=True, pending_worldport=None)
         play.is_dead.return_value = False
         play.on_taxi.return_value = False
         play.talent_layout = SimpleNamespace(active_group=0, groups=[SimpleNamespace(glyph_ids=[0, 0])])
@@ -25,14 +25,16 @@ class PaladinHandTests(unittest.TestCase):
         play.combat.blocking_cooldown.return_value = None
         self.play = play
         self.world = SimpleNamespace(play=play, char_guid=CASTER, char_name="Paladin", map_id=0, pos=(0, 0, 0),
-                                     _mguid=lambda: CASTER, client_catalog=None, casts=Mock(),
+                                     _mguid=lambda: CASTER, casts=Mock(),
+                                     client_catalog=SimpleNamespace(movement_impairing_auras={339: 1}),
                                      resolve_target={"Aly": ALLY, "Guest": GUEST}.get,
                                      party=SimpleNamespace(group={"members": [{"guid": str(ALLY), "name": "Aly"}]}))
         self.world.casts.run.return_value = {"status": "executed", "hits": [str(ALLY)]}
 
     def aura(self, guid, spell, stamp=1, source=CASTER, amounts=()):
         self.play.combat.auras.setdefault(guid, {})[spell] = (
-            stamp, {"spell_id": spell, "caster_guid": str(source), "remaining_ms": 8000, "effect_amounts": amounts})
+            stamp, {"spell_id": spell, "caster_guid": str(source), "remaining_ms": 8000, "effect_amounts": amounts,
+                    "flags": 16 if spell == 339 else 0, "effect_mask": 1})
 
     def run_hand(self, action="protection", token="Aly", preview=False):
         return hand._run(self.world, action, token, preview, 2)
@@ -90,3 +92,40 @@ class PaladinHandTests(unittest.TestCase):
         self.assertEqual(self.run_hand(action="sacrifice", token="self")["status"], "self_target")
         self.assertEqual(self.run_hand(token="Guest")["status"], "outside_group")
         self.world.casts.run.assert_not_called()
+
+    def test_hand_charges_follow_active_clemency_talent(self):
+        self.world.spell_charges = Mock()
+        charge = {"category_id": 1390, "consumed": 1, "base_max_charges": None,
+                  "next_charge_remaining_ms": 24000, "source": "estimated"}
+        self.world.spell_charges.snapshot.return_value = {"charges": [charge]}
+        self.play.talent_layout.selected = ()
+        ordinary = self.run_hand(action="freedom", preview=True)
+        self.assertEqual(ordinary["status"], "cooldown")
+        self.assertEqual(ordinary["charges"]["available"], 0)
+        self.assertEqual(ordinary["cooldown"]["source"], "charges")
+        self.assertEqual(self.run_hand(action="freedom")["status"], "cooldown")
+
+        self.play.talent_layout.selected = (hand.CLEMENCY_TALENT,)
+        clemency = self.run_hand(action="freedom", preview=True)
+        self.assertEqual(clemency["status"], "ready")
+        self.assertEqual(clemency["charges"]["available"], 1)
+        self.world.casts.run.assert_not_called()
+
+    def test_freedom_reports_only_confirmed_movement_removal(self):
+        self.aura(ALLY, 339, source=GUEST)
+        preview = self.run_hand(action="freedom", preview=True)
+        self.assertEqual(preview["status"], "ready")
+        self.assertEqual([aura["spell_id"] for aura in preview["movement_impairments_before"]], [339])
+        self.world.casts.run.assert_not_called()
+
+        def wait(ready, timeout, step):
+            self.aura(ALLY, hand.FREEDOM)
+            self.assertFalse(ready())
+            del self.play.combat.auras[ALLY][339]
+            self.assertTrue(ready())
+
+        self.play._wait.side_effect = wait
+        result = self.run_hand(action="freedom")
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(result["effect_evidence"], "aura_removed_after_cast")
+        self.assertEqual([aura["spell_id"] for aura in result["removed_movement_impairments"]], [339])
