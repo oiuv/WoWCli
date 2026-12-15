@@ -12,10 +12,15 @@ NORMAL = (2006, 2008, 7328, 50769, 115178)
 COMBAT = (20484, 61999)
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 CORPSE_BONES = 1
+MASS_RESURRECTION = 83968
+MASS_RESURRECTION_LOCK = 95223
+# SpellEffect.dbc radius entry 12 for this effect.
+MASS_RESURRECTION_RADIUS = 100.0
 DEFAULT_TIMEOUT = 15.0
 USAGE = ("usage: resurrect NAME_OR_GUID|@party1 [spell=ID] [preview=1] "
          "[timeout=SECONDS] [wait=SECONDS]")
 ANSWER_USAGE = "usage: res-accept [decline] [preview=1] [wait=SECONDS]"
+MASS_USAGE = "usage: mass-resurrect [preview=1] [timeout=SECONDS] [wait=SECONDS]"
 
 
 def _choice(play, requested, in_combat):
@@ -55,16 +60,15 @@ def _seconds(value, *, allow_zero=False):
 class PartyResurrection:
     def __init__(self):
         self.watching = None
-        self.sent = False
+        self.sent = set()
         self.offer = None
 
     def observe_execute(self, body):
         if self.watching is None:
             return
         caster, spell, owners = resurrection_packets.execute_resurrections(ByteReader(body))
-        expected_caster, expected_spell, owner = self.watching
-        if caster == expected_caster and spell == expected_spell and owner in owners:
-            self.sent = True
+        if (caster, spell) == self.watching:
+            self.sent.update(owners)
 
     def receive_offer(self, world, caster, spell):
         self.offer = {"caster_guid": str(caster), "spell_id": spell}
@@ -121,7 +125,7 @@ class PartyResurrection:
             obj = play.objs.get(target)
             return obj is not None and obj.kind == "player" and obj.alive()
 
-        self.watching, self.sent = (caster, spell, target), False
+        self.watching, self.sent = (caster, spell), set()
         deadline = time.monotonic() + timeout
         try:
             cast = world.casts.run(world, spell, subject.guid, timeout, check_cooldown=True)
@@ -130,10 +134,10 @@ class PartyResurrection:
                 return dict(result, status="session_changed")
             if cast["status"] != "executed":
                 return dict(result, status=cast["status"])
-            play._wait(lambda: not same_session() or self.sent, max(0.0, deadline - time.monotonic()))
+            play._wait(lambda: not same_session() or target in self.sent, max(0.0, deadline - time.monotonic()))
             if not same_session():
                 return dict(result, status="session_changed")
-            if not self.sent:
+            if target not in self.sent:
                 return dict(result, status="offer_unconfirmed")
         finally:
             self.watching = None
@@ -155,6 +159,102 @@ class PartyResurrection:
         wait = _seconds(options.get("wait", 0), allow_zero=True)
         result = self._cast(world, positional[0], requested, "preview" in options, timeout, wait, owner_field, flags_field)
         emit_data(world, "resurrect_result", result)
+
+    def _mass_candidates(self, world, members, owner_field, flags_field):
+        play = world.play
+        rows = []
+        for member in members:
+            guid = int(member["guid"])
+            if guid == world.char_guid:
+                continue
+            row = {"guid": str(guid), "name": member["name"]}
+            body = _body(play, guid, owner_field, flags_field) if member["online"] else None
+            position = body.position() if body is not None else None
+            if not member["online"]:
+                status = "offline"
+            elif position is None:
+                status = "body_not_visible"
+            elif body.kind == "player" and body.alive():
+                status = "alive"
+            else:
+                distance = math.dist(world.pos, position)
+                row.update(body_guid=str(body.guid), body_kind=body.kind, distance_yards=round(distance, 2))
+                aura_rows = play.combat.snapshot(guid)["auras"]
+                if any(aura["spell_id"] == MASS_RESURRECTION_LOCK and aura["remaining_ms"] != 0 for aura in aura_rows):
+                    status = "recently_mass_resurrected"
+                else:
+                    status = "in_range" if distance <= MASS_RESURRECTION_RADIUS else "out_of_range"
+            rows.append(dict(row, status=status))
+        return rows
+
+    def _mass_cast(self, world, preview, timeout, wait, owner_field, flags_field):
+        play, caster, map_id = world.play, world.char_guid, world.map_id
+        result = {"spell_id": MASS_RESURRECTION, "preview": preview, "request_sent": False,
+                  "radius_yards": MASS_RESURRECTION_RADIUS}
+        if (play.me() is None or world.pos is None or map_id is None or play.pending_worldport is not None
+                or play.is_dead() or play.on_taxi() or world._mguid() != caster):
+            return dict(result, status="unavailable")
+        if MASS_RESURRECTION not in play.known_spells:
+            return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
+        group = world.party.group
+        if not group:
+            return dict(result, status="group_required")
+        members = group["members"]
+        names = {row["guid"]: row["name"] for row in members}
+        result["members"] = self._mass_candidates(world, members, owner_field, flags_field)
+        if play.in_combat():
+            return dict(result, status="out_of_combat_required")
+        cooldown = play.combat.blocking_cooldown(caster, spell_id=MASS_RESURRECTION, catalog=world.client_catalog,
+                                                include_spell_estimates=preview)
+        if cooldown:
+            return dict(result, status="cooldown", cooldown=cooldown)
+        if preview:
+            return dict(result, status="ready")
+
+        def same_session():
+            return (world.play is play and world.char_guid == caster and world.map_id == map_id
+                    and play.pending_worldport is None)
+
+        self.watching, self.sent = (caster, MASS_RESURRECTION), set()
+        deadline = time.monotonic() + timeout
+        try:
+            cast = world.casts.run(world, MASS_RESURRECTION, None, timeout, check_cooldown=True)
+            result.update(cast=cast, request_sent=cast["status"] != "cooldown")
+            if not same_session():
+                return dict(result, status="session_changed")
+            if cast["status"] != "executed":
+                return dict(result, status=cast["status"])
+            play._wait(lambda: not same_session() or self.sent, max(0.0, deadline - time.monotonic()))
+            if not same_session():
+                return dict(result, status="session_changed")
+            offered = sorted(self.sent)
+        finally:
+            self.watching = None
+
+        if not offered:
+            return dict(result, status="offers_unconfirmed", offers=[])
+
+        def revived(guid):
+            obj = play.objs.get(guid)
+            return obj is not None and obj.kind == "player" and obj.alive()
+
+        if wait:
+            play._wait(lambda: not same_session() or all(revived(guid) for guid in offered), wait)
+        if not same_session():
+            return dict(result, status="session_changed")
+        offers = [{"guid": str(guid), "name": names.get(str(guid)),
+                   "status": "resurrected" if revived(guid) else "offer_sent"} for guid in offered]
+        status = "resurrected" if all(row["status"] == "resurrected" for row in offers) else "offers_sent"
+        return dict(result, status=status, offers=offers)
+
+    def mass(self, world, args, positional, options, owner_field, flags_field):
+        if (positional or len(args) != len(options) or options.keys() - {"preview", "timeout", "wait"}
+                or options.get("preview", "1") != "1"):
+            raise ValueError(MASS_USAGE)
+        timeout = _seconds(options.get("timeout", DEFAULT_TIMEOUT))
+        wait = _seconds(options.get("wait", 0), allow_zero=True)
+        emit_data(world, "mass_resurrect_result",
+                  self._mass_cast(world, "preview" in options, timeout, wait, owner_field, flags_field))
 
     def answer(self, world, args, positional, options):
         if (positional not in ([], ["accept"], ["yes"], ["1"], ["decline"], ["no"], ["0"])

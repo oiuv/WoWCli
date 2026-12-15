@@ -21,6 +21,29 @@ client time to observe the teammate alive, reported as `resurrected`.
 `timeout=SECONDS` sets the window for casting and checking the offer. It
 defaults to 15 seconds. Add `preview=1` to check readiness without casting.
 
+## Resurrect several teammates
+
+A character who knows the Mass Resurrection guild perk can offer
+resurrection to nearby party and raid members outside combat. Preview
+lists the visible bodies, the 100-yard radius and observed restrictions.
+
+```text
+mass-resurrect preview=1
+mass-resurrect
+mass-resurrect wait=12
+```
+
+`mass_resurrect_result` lists the recipients of the offers reported by
+the realm. Each player uses `res-accept` to recover. With `wait`, the
+caster's session also checks which recipients have become visibly alive.
+The realm applies the cooldown on each recipient, including the
+Recently Mass Resurrected aura (`95223`).
+
+On an isolated build 18414 realm, a single cast sent offers to
+a dead teammate and to a second teammate who had released. Both
+accepted, returned to life and gained the restricted aura. The
+caster's result confirmed recovery for both recipients.
+
 ## Receive an offer
 
 The receiving session emits `resurrection_offer` with the caster GUID and

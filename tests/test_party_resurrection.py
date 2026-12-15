@@ -13,8 +13,9 @@ CORPSE = 0xF101000000000018
 OWNER_FIELD, FLAGS_FIELD = 10, 12
 
 
-def execute_log(effect=18, spell=50769, owner=ALLY):
+def execute_log(effect=18, spell=50769, owner=ALLY, *, owners=None):
     bits = BitWriter()
+    owners = (owner,) if owners is None else owners
 
     def masks(guid, order):
         for part in order:
@@ -25,11 +26,13 @@ def execute_log(effect=18, spell=50769, owner=ALLY):
     masks(CASTER, (4,))
     for count in (21, 20, 21, 22, 22):
         bits.bits(0, count)
-    bits.bits(1, 24)
-    masks(owner, (6, 5, 1, 0, 3, 4, 7, 2))
+    bits.bits(len(owners), 24)
+    for guid in owners:
+        masks(guid, (6, 5, 1, 0, 3, 4, 7, 2))
     masks(CASTER, (1, 3))
     bits.bit(False)
-    return (bits.flush() + guid_byte_seq(owner, (7, 5, 1, 2, 6, 4, 0, 3))
+    recipients = b"".join(guid_byte_seq(guid, (7, 5, 1, 2, 6, 4, 0, 3)) for guid in owners)
+    return (bits.flush() + recipients
             + struct.pack("<II", effect, spell) + guid_byte_seq(CASTER, (5, 7, 1, 6, 2, 0, 4, 3)))
 
 
@@ -97,6 +100,31 @@ class PartyResurrectionTests(unittest.TestCase):
 
         self.world.casts.run.side_effect = run
         self.assertEqual(self.cast()["status"], "offer_unconfirmed")
+
+    def test_mass_resurrection_reports_each_offer_and_its_observed_recovery(self):
+        spell = party_resurrection.MASS_RESURRECTION
+        play = self.world.play
+        play.known_spells.add(spell)
+        play.combat.snapshot.return_value = {"auras": []}
+        other = ALLY + 1
+        self.world.party.group["members"] = [
+            {"guid": str(ALLY), "name": "Ally", "online": True},
+            {"guid": str(other), "name": "Other", "online": True},
+        ]
+
+        def run(*args, **kwargs):
+            self.raiser.observe_execute(execute_log(effect=172, spell=spell, owners=(ALLY, other)))
+            self.ally.alive.return_value = True
+            return {"status": "executed"}
+
+        self.world.casts.run.side_effect = run
+        result = self.raiser._mass_cast(self.world, False, 15, 0, OWNER_FIELD, FLAGS_FIELD)
+        self.assertEqual(result["status"], "offers_sent")
+        self.assertEqual(result["offers"], [
+            {"guid": str(ALLY), "name": "Ally", "status": "resurrected"},
+            {"guid": str(other), "name": "Other", "status": "offer_sent"},
+        ])
+        self.world.casts.run.assert_called_once_with(self.world, spell, None, 15, check_cooldown=True)
 
     def test_answer_waits_for_alive_and_reports_the_offer(self):
         self.world.resurrect_request_guid = ALLY
