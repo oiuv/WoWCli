@@ -27,3 +27,5 @@ on a Shaman. After a hit, the Shaman received healing and the Priest
 received the aura with four charges. After Greater Heal activated
 Divine Insight, the instant variant produced five healing packets
 across those two players without waiting for damage.
+With repeated damage, the history also captured a full standard chain
+at five, four, three, two, and one charge, with a heal at each step.

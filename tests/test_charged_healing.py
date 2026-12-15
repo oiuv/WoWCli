@@ -1,16 +1,16 @@
 import unittest
 from types import SimpleNamespace
 
-from wowcli.gameplay.prayer_of_mending import PrayerOfMending
+from wowcli.gameplay.charged_healing import ChargedHealing
 
 
 def aura(caster, charges):
     return {"spell_id": 41635, "caster_guid": str(caster), "remaining_ms": None, "stacks_or_charges": charges}
 
 
-class PrayerOfMendingTests(unittest.TestCase):
+class ChargedHealingTests(unittest.TestCase):
     def test_history_tracks_only_own_auras_and_heals(self):
-        track = PrayerOfMending()
+        track = ChargedHealing("prayer-of-mending")
         initial = {0: (1, aura(1, 5)), 1: (1, aura(3, 5))}
         bounce = {2: (2, aura(1, 4))}
         track.observe_auras(1, 2, {}, initial)
@@ -30,7 +30,7 @@ class PrayerOfMendingTests(unittest.TestCase):
         self.assertEqual(result["healing"]["effective_amount"], 500)
 
     def test_expired_history_reports_a_gap_and_keeps_the_latest_sequence(self):
-        track = PrayerOfMending()
+        track = ChargedHealing("prayer-of-mending")
         for number in range(130):
             track.observe_auras(1, 2, {}, {0: (number, aura(1, 5))})
         world = SimpleNamespace(char_guid=1, play=SimpleNamespace(
@@ -40,3 +40,16 @@ class PrayerOfMendingTests(unittest.TestCase):
         self.assertEqual(result["last_sequence"], 130)
         self.assertEqual(result["events"][0]["sequence"], 3)
         self.assertEqual(result["carriers"], [])
+
+    def test_shield_history_is_independent_of_prayer_of_mending(self):
+        track = ChargedHealing("earth-shield")
+        first = {0: (1, dict(aura(1, 9), spell_id=974))}
+        second = {0: (2, dict(aura(1, 8), spell_id=974))}
+        track.observe_auras(1, 2, {}, first)
+        track.observe_auras(1, 2, first, second)
+        track.observe_auras(1, 3, {}, {0: (2, aura(1, 5))})
+        track.observe_heal(1, {"sequence": 21, "source_guid": "1", "target_guid": "2", "spell_id": 33110})
+        track.observe_heal(1, {"sequence": 22, "source_guid": "1", "target_guid": "2", "spell_id": 379})
+        self.assertEqual([(event["spell_id"], event.get("charges")) for event in track.events],
+                         [(974, 9), (974, 8), (379, None)])
+        self.assertEqual(track.events[1]["action"], "charges_changed")
