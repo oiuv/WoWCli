@@ -444,7 +444,7 @@ class CombatState:
         group = self.global_cooldowns.setdefault(guid, {})
         group[category] = (spell_id, time.monotonic() + duration / 1000)
 
-    def handle(self, opcode, reader, is_visible):
+    def handle(self, opcode, reader, is_visible, *, on_auras=None):
         """Update combat history and return fresh power deltas for a visible unit."""
         if opcode in (spell_costs.FLAT, spell_costs.PERCENT):
             self.spell_costs.receive(opcode, reader)
@@ -459,6 +459,7 @@ class CombatState:
         elif opcode == AURA_UPDATE:
             guid, full, slots = decode_auras(reader)
             if is_visible(guid):
+                previous = self.auras.get(guid, {}).copy() if on_auras is not None else None
                 if full:
                     self.auras[guid] = {}
                     self.complete_auras.add(guid)
@@ -469,6 +470,8 @@ class CombatState:
                         observed.pop(slot, None)
                     else:
                         observed[slot] = (now, aura)
+                if on_auras is not None:
+                    on_auras(guid, previous, observed)
         elif opcode == MODIFY_COOLDOWN:
             guid, spell, delta = decode_modify_cooldown(reader)
             if is_visible(guid):
