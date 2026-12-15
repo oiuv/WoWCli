@@ -1000,6 +1000,30 @@ class ClientCatalog:
         profile = self.specialization_profile(specialization_id)
         return profile["name"] if profile else None
 
+    def item_use_profile(self, item_id):
+        table, _ = self._table("item")
+        if table.fields != 134:
+            raise ValueError("expected the 134-column Item-sparse.db2 from build 18414")
+        row = table.records.get(item_id)
+        if row is None:
+            return None
+        spells = [table.signed_number(row, 69 + index) for index in range(5)
+                  if table.number(row, 74 + index) in (0, 5)]
+        return {"spells": [spell for spell in spells if spell > 0], "required_level": table.number(row, 14),
+                "required_skill_id": table.number(row, 15), "required_skill_rank": table.number(row, 16)}
+
+    @cached_property
+    def spell_skill_base_modifiers(self):
+        table, _ = self._table("spell-effects")
+        if table.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        modifiers = {}
+        for row in table.records.values():
+            if table.number(row, 1) == 0 and table.number(row, 2) == 6 and table.number(row, 4) in (30, 98):
+                key = (table.number(row, 27), table.number(row, 13))
+                modifiers[key] = modifiers.get(key, 0) + table.signed_number(row, 6)
+        return modifiers
+
     def item_use_cooldown(self, item_id, spell_id):
         table, _ = self._table("item")
         row = table.records.get(item_id)

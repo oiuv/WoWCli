@@ -74,7 +74,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swim_shore, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
-from wowcli.gameplay import encounter_journal
+from wowcli.gameplay import encounter_journal, fish_tackle
 from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channel_healing, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, lockpicking, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, pickpocket, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, speech, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, RANGED_CLASSES, UNIT_FLAG_STUNNED, finish_cast
@@ -4750,6 +4750,11 @@ def run_verb(w, args_cli, line, *, strict=False):
         fields = gathering.Fields(UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_COINAGE, UF_PLAYER_SKILLS, UF_UNIT_LEVEL)
         gathering.execute(w, BitWriter, fields, verb, rest, *_kv_split(rest))
         return
+    if verb == "fish-tackle":
+        fields = fish_tackle.Fields(UF_PLAYER_INV_SLOTS, UF_ITEM_ENCHANTMENT, UF_UNIT_LEVEL, UF_ITEM_SPELL_CHARGES,
+                                  UF_PLAYER_SKILLS, UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY)
+        fish_tackle.execute(w, BitWriter, fields, rest, *_kv_split(rest))
+        return
     if verb in fishing.COMMANDS:
         w.fishing.execute(w, BitWriter, UF_PLAYER_COINAGE, verb, rest)
         return
@@ -5396,7 +5401,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
                     "use-go": 300.0, "use-item": 300.0, "spellclick": 300.0, "wait-quest": 60.0,
-                    "quest-go": quest_navigation.DEFAULT_TIMEOUT, "gather": gathering.DEFAULT_BUDGET,
+                    "quest-go": quest_navigation.DEFAULT_TIMEOUT, "gather": gathering.DEFAULT_BUDGET, "fish-tackle": fish_tackle.DEFAULT_BUDGET,
                     "vehicle-wait": 60.0, "wait-map": 120.0, "wait-level": 60.0, "hold": 300.0, "follow": 1800.0,
                     "repeat": 3600.0, "retry": 600.0}
     transport_legs = None

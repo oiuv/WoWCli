@@ -47,6 +47,16 @@ def skill_ranks(player, base, *, effective=False):
                        "rank": rank, "max_rank": (caps >> shift) & 0xFFFF}
 
 
+def rank_profiles(player, field):
+    if player is None:
+        return {}
+    effective = {row["skill_id"]: row["rank"]
+                 for row in skill_ranks(player, field, effective=True)}
+    return {row["skill_id"]: {"rank": row["rank"], "max_rank": row["max_rank"],
+                             "effective_rank": effective.get(row["skill_id"])}
+            for row in skill_ranks(player, field)}
+
+
 def snapshot(player, base, catalog):
     skills = []
     for rank in skill_ranks(player, base):

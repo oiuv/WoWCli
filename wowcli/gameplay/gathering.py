@@ -66,16 +66,6 @@ def skinning_requirement(level):
     return level * 5 + 35 + (level - 85) * 15
 
 
-def _ranks(player, field):
-    if player is None:
-        return {}
-    effective = {row["skill_id"]: row["rank"]
-                 for row in professions.skill_ranks(player, field, effective=True)}
-    return {row["skill_id"]: {"rank": row["rank"], "max_rank": row["max_rank"],
-                             "effective_rank": effective.get(row["skill_id"])}
-            for row in professions.skill_ranks(player, field)}
-
-
 def _eligibility(play, spell, skill, required):
     if not play.spellbook_seen:
         return "spellbook_unavailable"
@@ -131,7 +121,7 @@ def nearby(world, fields, radius, profession=None, usable=False):
     world.quest_discovery.prime_givers(world, keys)
     if world.play is not play or world.map_id != map_id or play.pending_worldport is not None:
         return dict(result, status="session_changed")
-    ranks = _ranks(play.me(), fields.skills)
+    ranks = professions.rank_profiles(play.me(), fields.skills)
     for distance, guid, obj in sorted(candidates):
         if play.objs.get(guid) is not obj or not is_available(obj, fields):
             continue
@@ -169,7 +159,7 @@ def gather(world, writer, fields, guid, *, preview=False):
         return dict(result, status="session_changed")
     if position() is None:
         return dict(result, status="unavailable")
-    node = identify(world, obj, fields, _ranks(play.me(), fields.skills))
+    node = identify(world, obj, fields, professions.rank_profiles(play.me(), fields.skills))
     if node is None:
         raise ValueError("target is not a supported gathering node or corpse")
     result.update(node)
@@ -191,7 +181,7 @@ def gather(world, writer, fields, guid, *, preview=False):
         return dict(result, status="unavailable")
     if windows.windows or windows.pending_windows:
         return dict(result, status="loot_pending")
-    node = identify(world, play.objs[guid], fields, _ranks(play.me(), fields.skills))
+    node = identify(world, play.objs[guid], fields, professions.rank_profiles(play.me(), fields.skills))
     if node is None:
         return dict(result, status="unavailable")
     result.update(node)
@@ -225,7 +215,7 @@ def gather(world, writer, fields, guid, *, preview=False):
         count = sum(row["count"] for row in collected["items"] if row["status"] == "taken")
         if not same_session():
             return dict(result, status="session_changed", items_gathered=count, loot=collected)
-        after = _ranks(play.me(), fields.skills).get(skill_id)
+        after = professions.rank_profiles(play.me(), fields.skills).get(skill_id)
         gain = after["rank"] - before["rank"] if before is not None and after is not None else None
         pending = windows.windows or windows.pending_windows or collected["close_status"] in {"open", "unconfirmed"}
         status = "loot_pending" if pending else "gathered" if count else "empty"

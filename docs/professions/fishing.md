@@ -10,6 +10,7 @@ the catch against the carried inventory.
 | `fish-pools [RADIUS]` | List visible fishing schools, nearest first. The default search radius is 80 yards. |
 | `fish [pool=GUID [preview=1]] [timeout=SECONDS]` | Make one attempt. With a pool, face that school and verify the catch came from it. The default wait for a bite is 30 seconds. |
 | `fish-state` | Read the current or most recent attempt, including its status, spell ID, and bobber position when known. |
+| `fish-tackle [lure=ITEM_GUID [preview=1] [replace=1]]` | Inspect tackle or apply a carried lure to the equipped pole. |
 
 The `fishing_bite` event identifies the bobber. The `fish_result` event
 reports `caught` with the item IDs and quantities when the catch enters
@@ -17,6 +18,32 @@ the bags. A `cast_rejected` result includes the realm's failure code.
 If the loot window stays open with `loot_pending`, use `loot-state` and
 `loot-take LOOT_GUID SLOT` after making room in the bags. See the
 [loot guide](../items/loot.md) for window and slot details.
+
+## Choose and apply a lure
+
+Run `fish-tackle` to see your base and effective Fishing skill, fishing
+poles in your bags, the equipped pole's durability and its temporary enhancement. Each
+carried lure shows its item GUID, quantity, bonus and skill requirement.
+
+```text
+fish-tackle
+equip-from POLE_GUID to=main-hand
+fish-tackle lure=ITEM_GUID preview=1
+fish-tackle lure=ITEM_GUID
+fish-tackle lure=ITEM_GUID preview=1 replace=1
+fish-tackle lure=ITEM_GUID replace=1
+```
+
+Replace `ITEM_GUID` with a lure's GUID from the list. A current temporary
+enhancement requires `replace=1` to switch or refresh it. The preview
+shows the expected effective rank after removing the current lure's
+bonus and adding the selected lure. Item requirements are checked
+against your current effective skill. The client reports `pole_broken`
+when the equipped pole has no durability left.
+
+A successful application reports the equipped pole's temporary enchant,
+the consumed item or charge, and your observed Fishing skill. Use
+`enchant-cancel-temp main-hand confirm=1` to remove the temporary effect.
 
 ## Fish from a school
 
@@ -63,3 +90,11 @@ the realm opened the other school's loot window, WoWCli reported the
 different source and left the loot available for inspection. Fishing
 from the selected Firefin Snapper School yielded an Iron Bound Trunk
 (item 21150). The item was still in the bag after reconnecting.
+
+A separate ordinary character fished near the Zuuldaia Ruins. A broken pole
+returned `pole_broken` without spending the lure. With an intact pole,
+Shiny Bauble raised effective Fishing from 30 to 55. Nightcrawlers then
+replaced it and raised effective Fishing to 80. Refreshing the same
+enchantment consumed one further lure and preserved the bonus. The
+character caught two items. Removing the temporary enchantment restored
+the new base skill of 31.
