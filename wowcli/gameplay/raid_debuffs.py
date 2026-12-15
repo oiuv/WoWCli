@@ -14,6 +14,8 @@ BLOWS = "weakened_blows"
 PHYSICAL = "physical_vulnerability"
 MAGIC = "magic_vulnerability"
 WOUNDS = "mortal_wounds"
+RANGED = "ranged_vulnerability"
+HUNTERS_MARK = 1130
 AURAS = {
     113746: ("Weakened Armor", ARMOR),
     115798: ("Weakened Blows", BLOWS),
@@ -24,6 +26,7 @@ AURAS = {
     93068: ("Master Poisoner", MAGIC),
     115804: ("Mortal Wounds", WOUNDS),
     82654: ("Widow Venom", WOUNDS),
+    HUNTERS_MARK: ("Hunter's Mark", RANGED),
 }
 SPELLS = {
     770: ("Faerie Fire", 113746),
@@ -35,9 +38,10 @@ SPELLS = {
     82654: ("Widow Venom", 82654),
     86346: ("Colossus Smash", 81326),
     102355: ("Faerie Swarm", 113746),
+    HUNTERS_MARK: (AURAS[HUNTERS_MARK][0], HUNTERS_MARK),
 }
 AREA_CASTS = {6343}
-CATEGORIES = (ARMOR, BLOWS, PHYSICAL, MAGIC, WOUNDS)
+CATEGORIES = (ARMOR, BLOWS, PHYSICAL, MAGIC, WOUNDS, RANGED)
 DEFAULT_TIMEOUT = 5.0
 USAGE = "usage: raid-debuff [TARGET] [spell=SPELL_ID [preview=1] [timeout=SECONDS]]"
 
