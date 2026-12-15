@@ -358,11 +358,13 @@ On the isolated 18414 realm, four characters confirmed all 15 entrances.
 The Hyjal camp tests started inside the raid. Ebon Hold on map 0 is
 separate from the starter zone on map 609. For the roof, use the
 [balcony and flying mount route](travel/acherus.md).
-The ground planner omits the return triggers 5127, 5129, 5131 and 5133. The last reachable points on the
-tested mesh were about 15 yards from the trigger centers, outside their
-four-yard radii. Sampling the static collision model at 1.5 and 1.125
-yards placed all four volumes in a space disconnected from both the
-halls and the exterior. See [the floor transfers](#acherus-in-the-eastern-plaguelands)
+The ground planner omits return triggers 5127, 5129, 5131 and 5133.
+The realm's `areatrigger_teleport` table points all four at the roof.
+The last reachable points on the tested mesh were 15.06–15.20 yards
+from their centers. No mesh surface inside the four-yard spheres was
+found at half-yard sampling intervals. Static collision sampling at
+1.5 and 1.125 yards also placed the volumes in a space disconnected
+from both the halls and the exterior. See [the floor transfers](#acherus-in-the-eastern-plaguelands)
 for the working route between the hall and the Heart of Acherus.
 
 On an isolated 18414 realm, four characters tried these returns from
@@ -371,8 +373,10 @@ yards short. The straight extensions intersected the static model
 `Deathknightnecropolis_Flyable.wmo` more than 14 yards from the trigger
 centers. An older client's straight-line fallback activated two returns
 through this obstruction. That result did not establish a walkable route.
-Both preview and execution now report `no_path` on all four routes and
-leave the characters in place. Each character also completed a short walk
+On 2026-12-15, four ordinary characters confirmed the original downward
+transfers. From each wing, both the return preview and the attempt to
+walk back reported `route_unavailable`. All four stayed at their
+wing landing points. Each character also completed a short walk
 and return within its wing. Two continued to pad 29589 and observed
 `teleported` at the hall landing at Z=377.021.
 
