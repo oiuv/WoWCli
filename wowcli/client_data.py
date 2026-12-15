@@ -1176,6 +1176,28 @@ class ClientCatalog:
                     choices.setdefault(base, []).append((spell, source))
         return choices
 
+    @cached_property
+    def tracking_spell_effects(self):
+        """Resolve self-targeted tracking effects and their realm mask indexes."""
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected the 30-column SpellEffect.dbc from build 18414")
+        result = {}
+        kinds = {44: "creature", 45: "resource", 151: "hidden"}
+        for row in effects.records.values():
+            kind = kinds.get(effects.number(row, 4))
+            if (kind is None or effects.number(row, 1) != 0 or effects.number(row, 2) != 6
+                    or effects.number(row, 25) != 1 or effects.number(row, 26)):
+                continue
+            if kind == "hidden":
+                index = None
+            else:
+                index = effects.number(row, 13)
+                if not 1 <= index <= 32:
+                    continue
+            result.setdefault(effects.number(row, 27), set()).add((kind, index))
+        return {spell: tuple(sorted(targets)) for spell, targets in result.items()}
+
     def has_spell(self, spell_id):
         spells, _ = self._table("spell")
         return spell_id in spells.records

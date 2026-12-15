@@ -61,7 +61,7 @@ from wowcli.gameplay import appearance, barber, directional_step, emote_animatio
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
-from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
+from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
@@ -4686,6 +4686,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         merchant.execute(w, packed_guid, BitWriter, UF_UNIT_NPC_FLAGS, UF_PLAYER_COINAGE,
                          UF_PLAYER_BUYBACK_PRICE, verb, rest)
         return
+    if verb == "minimap-tracking":
+        minimap_tracking.execute(w, BitWriter, UF_MINIMAP_TRACKING, rest)
+        return
     if verb in gathering.COMMANDS:
         gathering.execute(w, BitWriter, UF_GO_BYTES_1, UF_GO_FLAGS, UF_PLAYER_COINAGE, verb, rest)
         return
@@ -6760,6 +6763,9 @@ UF_PLAYER_RUNE_REGEN = UF_UNIT_END + 0x6F8
 UF_PLAYER_SKILLS = UF_UNIT_END + 0x3E1
 UF_PLAYER_RESEARCHING = UF_UNIT_END + 0x70E
 UF_PLAYER_MAX_TALENT_TIERS = UF_UNIT_END + 0x5A2
+UF_PLAYER_TRACK_CREATURES = UF_UNIT_END + 0x5A3
+UF_PLAYER_TRACK_RESOURCES = UF_UNIT_END + 0x5A4
+UF_MINIMAP_TRACKING = (UF_PLAYER_TRACK_CREATURES, UF_PLAYER_TRACK_RESOURCES, UF_PLAYER_BYTES)
 UF_PLAYER_DAILY_HONORABLE_KILLS = UF_UNIT_END + 0x6C1
 UF_PLAYER_LIFETIME_HONORABLE_KILLS = UF_UNIT_END + 0x6C2
 UF_PLAYER_GLYPH_SLOTS = UF_UNIT_END + 0x700
@@ -8008,6 +8014,8 @@ class PlayState:
             was_alive = not created and not was_dead and o.health > 0
             old_lvl = o.u32(UF_UNIT_LEVEL)
             old_focus = o.u64(far_sight.FOCUS)
+            track_update = any(field in vals for field in UF_MINIMAP_TRACKING)
+            old_tracking = minimap_tracking.flags(o, UF_MINIMAP_TRACKING) if track_update else None
         o.fields.update(vals)
         if me and (UF_UNIT_TARGET in vals or UF_UNIT_TARGET + 1 in vals):
             self.selection.observe(o.u64(UF_UNIT_TARGET))
@@ -8017,6 +8025,10 @@ class PlayState:
                 o.transport_phase = (fraction, time.monotonic())
         o.seen = time.time()
         if me:
+            if track_update:
+                tracking = minimap_tracking.flags(o, UF_MINIMAP_TRACKING)
+                if tracking != old_tracking:
+                    session.emit_data(self.w, "minimap_tracking_changed", tracking)
             if far_sight.FOCUS in vals or far_sight.FOCUS + 1 in vals:
                 far_sight.sync(self.w, old_focus, o.u64(far_sight.FOCUS))
             if UF_UNIT_BYTES_0 in vals:

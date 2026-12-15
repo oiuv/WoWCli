@@ -146,6 +146,35 @@ without a confirmed product or discovery. It reports what completed before
 it stopped. Check the bags and recipe list before repeating an
 `unconfirmed` cast.
 
+## Minimap tracking
+
+Run `minimap-tracking` to check the realm's current resource, creature and
+hidden tracking flags. The output lists known tracking spells and observed
+tracking auras using the extracted 18414 spell tables. Use the spell ID or
+its full name as shown by the client for your locale.
+
+```text
+minimap-tracking on Find Herbs
+wait 2
+minimap-tracking on 2580
+minimap-tracking
+minimap-tracking off Find Herbs
+```
+
+The examples use Find Herbs (2383) and Find Minerals (2580). Learn the
+corresponding profession first. `enabled` and `disabled` mean the relevant
+realm tracking flags showed the requested state. `unchanged` means the flag
+was already in that state. Allow the spell global cooldown between casts. If
+the realm reports `NOT_READY`, wait and retry the requested spell. WoWCli
+reports changes in `minimap_tracking_changed`. Use `gather-nearby` for the
+specific resource nodes visible to your character.
+
+On 2026-12-15, an ordinary character learned Herbalism and Mining in
+Goldshire, activated both tracking spells, and turned them off independently.
+The realm's resource tracking mask changed through 2, 6, 4 and 0. An
+ordinary hunter separately activated and removed Track Beasts and Track
+Hidden, and the corresponding realm flags changed each time.
+
 ## Gather herbs and ore
 
 Learn Herbalism or Mining from a profession trainer. Run

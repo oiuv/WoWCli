@@ -148,7 +148,7 @@ COMMAND_HELP = {
     "Death recovery": ["death-state", "self-res [SPELL_ID]", "release-spirit", "graveyard-return", "corpse-location",
                        "corpse-return [via=water|via=entrance [preview=1]] [timeout=SECONDS]", "corpse-reclaim",
                        "spirit-healer [ENTRY]", "res-accept [decline]"],
-    "Gathering": ["gather-nearby [RADIUS]", "gather TARGET_GUID"],
+    "Gathering": ["minimap-tracking [on|off SPELL_ID_OR_NAME]", "gather-nearby [RADIUS]", "gather TARGET_GUID"],
     "Fishing": ["fish [timeout=SECONDS]", "fish-state"],
     "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
