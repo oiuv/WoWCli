@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import ground_healing, group_healing, spell_info, targeting
+from wowcli.gameplay import auras, ground_healing, group_healing, spell_info, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -60,40 +60,6 @@ def _list(world, kind="direct"):
     return dict(result, status="observed", spells=rows)
 
 
-def _periodic_aura(slots, spell, caster):
-    return next(((slot, stamp, aura) for slot, (stamp, aura) in slots.items()
-                 if aura["spell_id"] == spell and aura["caster_guid"] == str(caster)), None)
-
-
-def _reported_aura(observed):
-    slot, stamp, data = observed
-    remaining = data["remaining_ms"]
-    if remaining is not None:
-        remaining = max(0, remaining - int((time.monotonic() - stamp) * 1000))
-    return dict(data, slot=slot, remaining_ms=remaining)
-
-
-def _aura_change(before, current):
-    if current is None:
-        return None
-    if before is None:
-        return "applied"
-    slot, stamp, aura = current
-    old_slot, old_stamp, old = before
-    if stamp == old_stamp and slot == old_slot:
-        return None
-    if aura["stacks_or_charges"] > old["stacks_or_charges"]:
-        return "stacked"
-    if slot != old_slot:
-        return "refreshed"
-    duration, old_duration = aura["remaining_ms"], old["remaining_ms"]
-    if duration is not None and old_duration is not None:
-        # Compare expiration timestamps to disregard ordinary countdown updates.
-        if stamp + duration / 1000 > old_stamp + old_duration / 1000 + 0.1:
-            return "refreshed"
-    return None
-
-
 def _periodic_result(world, unit, before, deadline, tick_wait, result, same_session):
     play, combat = world.play, world.combat_log
     target, spell, caster = unit.guid, result["spell_id"], world.char_guid
@@ -103,8 +69,8 @@ def _periodic_result(world, unit, before, deadline, tick_wait, result, same_sess
         nonlocal applied, status
         if not same_session() or play.objs.get(target) is not unit:
             return True
-        applied = _periodic_aura(play.combat.auras.get(target, {}), spell, caster)
-        status = _aura_change(before, applied)
+        applied = auras.observed_aura(play.combat.auras.get(target, {}), spell, caster)
+        status = auras.observed_change(before, applied)
         return status is not None
 
     play._wait(aura_arrived, max(0.0, deadline - time.monotonic()), step=0.05)
@@ -115,7 +81,7 @@ def _periodic_result(world, unit, before, deadline, tick_wait, result, same_sess
     if status is None:
         failure = "aura_unconfirmed" if str(target) in result["cast"]["hits"] else "target_not_hit"
         return dict(result, status=failure)
-    result.update(status=status, aura=_reported_aura(applied))
+    result.update(status=status, aura=auras.reported_aura(applied))
     if tick_wait is None:
         return result
 
@@ -129,7 +95,7 @@ def _periodic_result(world, unit, before, deadline, tick_wait, result, same_sess
         tick = next((row for row in combat.events if row["time_ms"] > applied_ms
                      and row["type"] == "heal" and row["method"] == "periodic" and row["spell_id"] == spell
                      and row["source_guid"] == str(caster) and row["target_guid"] == str(target)), None)
-        return tick is not None or _periodic_aura(play.combat.auras.get(target, {}), spell, caster) is None
+        return tick is not None or auras.observed_aura(play.combat.auras.get(target, {}), spell, caster) is None
 
     play._wait(tick_arrived, tick_wait, step=0.05)
     if not same_session():
@@ -138,7 +104,7 @@ def _periodic_result(world, unit, before, deadline, tick_wait, result, same_sess
         return dict(result, tick_status="target_left_view")
     if tick is not None:
         return dict(result, tick_status="observed", tick=tick, tick_delay_ms=tick["time_ms"] - applied_ms)
-    return dict(result, tick_status="aura_ended" if _periodic_aura(play.combat.auras.get(target, {}), spell, caster) is None else "timed_out")
+    return dict(result, tick_status="aura_ended" if auras.observed_aura(play.combat.auras.get(target, {}), spell, caster) is None else "timed_out")
 
 
 def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=None):
@@ -180,9 +146,9 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
         return dict(result, status="out_of_range")
 
     previous_slots = play.combat.auras.get(guid, {}).copy() if periodic else {}
-    previous_aura = _periodic_aura(previous_slots, effective, caster)
+    previous_aura = auras.observed_aura(previous_slots, effective, caster)
     if previous_aura is not None:
-        result["previous_aura"] = _reported_aura(previous_aura)
+        result["previous_aura"] = auras.reported_aura(previous_aura)
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=effective, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -207,7 +173,7 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
     if effect != effective:
         result.update(spell_id=effect, spell_name=_description(world, effect).get("name"))
     if periodic:
-        before = _periodic_aura(previous_slots, effect, caster)
+        before = auras.observed_aura(previous_slots, effect, caster)
         return _periodic_result(world, unit, before, deadline, tick_wait, result, same_session)
     heal = None
 

@@ -132,6 +132,30 @@ later checks.
 effect can heal through both direct hits and periodic ticks. Remaining
 ticks after the channel ends are available through `combat-log`.
 
+## Apply and monitor damage shields
+
+```text
+shields
+shield 17 @party1 preview=1
+shield 17 @party1
+shield 116849 @party1
+shields @party1 wait=5
+```
+
+`shields` lists supported casts learned by your character and the observed
+damage shields on the selected unit. It defaults to yourself. Cast Power
+Word: Shield or Life Cocoon on yourself or a visible group member. The
+preview checks range and cooldown. Ordinary Power Word: Shield
+checks for Weakened Soul. The Divine Insight version has its own spell ID
+and eligibility. Use Stance of the Wise Serpent (115070) for Life Cocoon.
+
+`shield_result` confirms a fresh aura after the realm reports a hit.
+`remaining_absorb` is the capacity sent for that aura effect. A null value
+means the realm did not report a finite amount. `shields TARGET wait=5`
+waits up to five seconds for an aura, capacity or Weakened Soul change.
+It returns the previous and current shield lists. The target's combat
+log provides total damage absorbed across all sources.
+
 ## Live check
 
 On a local 18414 realm, a priest's Flash Heal at full health produced zero
@@ -166,3 +190,12 @@ Both clients accepted commands during the channels. Divine Hymn healed
 five recipients across four ticks apiece. Tranquility recorded both
 direct and periodic healing before the interrupt. The injured teammates'
 combat logs matched the records returned by `channel-heal`.
+
+On a local build 18414 realm, Power Word: Shield began with 19,834
+capacity. Two creature attacks absorbed 10,956 and 8,878 damage in the
+recipient's combat log and consumed the shield. A Discipline priest
+used Penance to trigger Divine Insight and shielded a target with
+Weakened Soul. A monk entered Serpent Stance and applied Life Cocoon.
+Its capacity fell from 81,753 to 71,521, matching 10,232 absorbed
+damage in the recipient's combat log. The shield readout also identified
+a mage's Ice Barrier from the extracted spell data.

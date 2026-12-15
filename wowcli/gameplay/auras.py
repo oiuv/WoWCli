@@ -2,6 +2,7 @@
 
 import math
 import struct
+import time
 
 from wowcli.gameplay import targeting
 from wowcli.session import emit_data
@@ -57,6 +58,40 @@ def _metadata(catalog, spell):
         kind = None
     dispel = DISPEL_TYPES[kind] if kind is not None and 0 <= kind < len(DISPEL_TYPES) else None
     return record["name"] if record else None, dispel
+
+
+def observed_aura(slots, spell, caster):
+    return next(((slot, stamp, aura) for slot, (stamp, aura) in slots.items()
+                 if aura["spell_id"] == spell and aura["caster_guid"] == str(caster)), None)
+
+
+def reported_aura(observed):
+    slot, stamp, data = observed
+    remaining = data["remaining_ms"]
+    if remaining is not None:
+        remaining = max(0, remaining - int((time.monotonic() - stamp) * 1000))
+    return dict(data, slot=slot, remaining_ms=remaining)
+
+
+def observed_change(before, current):
+    if current is None:
+        return None
+    if before is None:
+        return "applied"
+    slot, stamp, aura = current
+    old_slot, old_stamp, old = before
+    if stamp == old_stamp and slot == old_slot:
+        return None
+    if aura["stacks_or_charges"] > old["stacks_or_charges"]:
+        return "stacked"
+    if slot != old_slot:
+        return "refreshed"
+    duration, old_duration = aura["remaining_ms"], old["remaining_ms"]
+    if duration is not None and old_duration is not None:
+        # Compare expiration timestamps to disregard ordinary countdown updates.
+        if stamp + duration / 1000 > old_stamp + old_duration / 1000 + 0.1:
+            return "refreshed"
+    return None
 
 
 def matching(world, guid, metadata, *, side=None, spell=None, dispel=None, mine=False):

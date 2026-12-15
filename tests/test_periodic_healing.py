@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 from wowcli import cli
 from wowcli.client_data import ClientCatalog, ClientTable
-from wowcli.gameplay import healing
+from wowcli.gameplay import auras, healing
 
 
 CASTER, ALLY = 10, 20
@@ -32,11 +32,11 @@ class PeriodicHealingTests(unittest.TestCase):
 
     def test_countdown_refresh_and_stack_classification(self):
         original = aura(101.0)
-        self.assertEqual(healing._aura_change(None, original), "applied")
-        self.assertIsNone(healing._aura_change(original, original))
-        self.assertIsNone(healing._aura_change(original, aura(103.0, remaining=10000)))
-        self.assertEqual(healing._aura_change(original, aura(103.0)), "refreshed")
-        self.assertEqual(healing._aura_change(original, aura(103.0, stacks=2)), "stacked")
+        self.assertEqual(auras.observed_change(None, original), "applied")
+        self.assertIsNone(auras.observed_change(original, original))
+        self.assertIsNone(auras.observed_change(original, aura(103.0, remaining=10000)))
+        self.assertEqual(auras.observed_change(original, aura(103.0)), "refreshed")
+        self.assertEqual(auras.observed_change(original, aura(103.0, stacks=2)), "stacked")
 
     def test_tick_must_follow_confirmed_aura_and_match_its_source_and_target(self):
         unit = SimpleNamespace(guid=ALLY)

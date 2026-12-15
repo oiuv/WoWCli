@@ -1518,6 +1518,20 @@ class ClientCatalog:
                          and effects.number(row, 25) in (21, 35, 57) and not effects.number(row, 26))
 
     @cached_property
+    def damage_absorb_effects(self):
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected build 18414 SpellEffect.dbc")
+        kinds = {69: "school", 97: "mana"}
+        rows = {}
+        for row in effects.records.values():
+            kind = kinds.get(effects.number(row, 4))
+            index = effects.number(row, 28)
+            if kind is not None and not effects.number(row, 1) and index < 32:
+                rows.setdefault(effects.number(row, 27), set()).add((index, kind))
+        return {spell: tuple(sorted(slots)) for spell, slots in rows.items()}
+
+    @cached_property
     def direct_interrupt_spells(self):
         effects, _ = self._table("spell-effects")
         if effects.fields != 30:
