@@ -48,7 +48,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Healthstones and Soulwells](gameplay/healthstone.md) · [Conjured food and Refreshment Tables](gameplay/conjured-food.md)
 - [Leap of Faith](gameplay/leap-of-faith.md) · [Intervene and Safeguard](gameplay/intervene.md)
 - [Resurrect a teammate](gameplay/party-resurrection.md) · [Raid haste](gameplay/raid-haste.md) · [Raid defenses](gameplay/raid-defense.md) · [Tank taunts](gameplay/taunt.md)
-- [Healing](gameplay/healing.md) · [Group healing](gameplay/healing.md#heal-a-group-around-a-teammate) · [Ground healing](gameplay/healing.md#place-ground-healing) · [Paladin protection and sacrifice](gameplay/paladin-hand.md)
+- [Healing](gameplay/healing.md) · [Group healing](gameplay/healing.md#heal-a-group-around-a-teammate) · [Ground healing](gameplay/healing.md#place-ground-healing) · [Channeled healing](gameplay/healing.md#track-channeled-healing) · [Paladin protection and sacrifice](gameplay/paladin-hand.md)
 - [Death and recovery](gameplay/death-recovery.md) · [Spirit release](gameplay/death-recovery.md#track-spirit-release) · [Dungeon corpse runs](gameplay/death-recovery.md#return-through-an-instance-entrance) · [Durability after death](gameplay/death-recovery.md#check-durability-after-death)
 
 ## Travel

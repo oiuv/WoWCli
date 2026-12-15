@@ -2,7 +2,7 @@
 
 import math
 
-from wowcli.gameplay import casting, group_healing, targeting
+from wowcli.gameplay import casting, combat_log, group_healing, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -45,19 +45,11 @@ def _observe(world, same_session, caster, tick, previous, wait):
 
 
 def _summarize(heals):
-    amounts = ("effective_amount", "overheal", "absorbed")
-    totals = dict.fromkeys(amounts, 0)
-    recipients = {}
-    for event in heals:
-        guid = event["target_guid"]
-        row = recipients.setdefault(guid, {"guid": guid, "tick_count": 0, **dict.fromkeys(amounts, 0)})
-        row["tick_count"] += 1
-        for key in amounts:
-            row[key] += event[key]
-            totals[key] += event[key]
-    status = next((status for key, status in zip(amounts, ("healed", "overhealed", "absorbed"))
-                   if totals[key]), "zero_healing" if heals else "heal_unconfirmed")
-    return dict(totals, status=status, heals=heals, recipients=list(recipients.values()))
+    totals = combat_log.healing_totals(heals)
+    status = next((status for key, status in (("effective_amount", "healed"), ("overheal", "overhealed"),
+                                              ("absorbed", "absorbed")) if totals[key]),
+                  "zero_healing" if heals else "heal_unconfirmed")
+    return dict(totals, status=status, heals=heals)
 
 
 def _run(world, spell, token, coordinates, preview, timeout, wait):

@@ -134,6 +134,7 @@ class CastControl:
     def __init__(self):
         self.active = None
         self.stopping = None
+        self.ended_channel = None
         self.units = {}
 
     def is_casting(self):
@@ -146,6 +147,7 @@ class CastControl:
 
     def reset(self):
         self._finish("context_changed")
+        self.ended_channel = None
         self.units.clear()
 
     def _start(self, kind, spell_id, sequence, duration, other=None, target=None):
@@ -153,6 +155,7 @@ class CastControl:
                                  time.monotonic() + duration / 1000, target_guid=target)
         if other is None:
             self._finish("superseded")
+            self.ended_channel = None
             self.active = activity
         else:
             self.units[other] = activity
@@ -191,7 +194,12 @@ class CastControl:
         elif opcode == CHANNEL_START:
             guid, spell_id, duration = decode_channel_start(reader)
             if guid == own and duration:
-                self._start("channel", spell_id, None, duration)
+                # SpellGo precedes ChannelStart for a confirmed local request.
+                casts = getattr(world, "casts", None)
+                result = casts.result if casts is not None and casts.pending else None
+                sequence = (result["cast_sequence"] if result and result["status"] == "executed"
+                            and result["spell_id"] == spell_id else None)
+                self._start("channel", spell_id, sequence, duration)
                 emit_data(world, "channel_start", self.active.fields())
             elif duration and guid in world.play.objs:
                 self._start("channel", spell_id, None, duration, guid)
@@ -202,6 +210,7 @@ class CastControl:
                 if remaining:
                     active.ends_at = time.monotonic() + remaining / 1000
                 elif guid == own:
+                    self.ended_channel = active
                     self._finish("ended")
                     emit_data(world, "channel_end", {"spell_id": active.spell_id})
                 else:
@@ -211,7 +220,8 @@ class CastControl:
             active = self.active if guid == own else self.units.get(guid)
             if active and active.kind == "cast":
                 active.ends_at += delay / 1000
-        elif opcode == SPELL_FAILURE and (self.is_casting() or self.stopping is not None or self.units):
+        elif opcode == SPELL_FAILURE and (self.is_casting() or self.stopping is not None
+                                          or self.ended_channel is not None or self.units):
             guid, spell_id, sequence = decode_failure(reader)
             if guid != own:
                 other = self.units.get(guid)
@@ -220,10 +230,11 @@ class CastControl:
                 return
             if self.is_casting() and self.active.matches(spell_id, sequence):
                 self._finish("interrupted")
-            stopping = self.stopping
-            if (stopping is not None and stopping.kind == "channel" and stopping.outcome == "ended"
-                    and stopping.matches(spell_id, sequence)):
-                stopping.outcome = "interrupted"
+            channel = self.ended_channel
+            if (channel is not None and channel.outcome == "ended"
+                    and (channel.sequence is not None or channel is self.stopping)
+                    and channel.matches(spell_id, sequence)):
+                channel.outcome = "interrupted"
 
     def execute(self, world, verb, args):
         active = self.active

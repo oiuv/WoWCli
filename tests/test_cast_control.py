@@ -70,6 +70,18 @@ class CastControlTests(unittest.TestCase):
         self.world.send_packet.assert_called_once_with(cast_control.CANCEL_CAST, bytes.fromhex("8094010200"))
         self.assertEqual(self.command("cast-state")["status"], "idle")
 
+    def test_matching_failure_marks_a_confirmed_channel_interrupted_without_a_stop_request(self):
+        self.world.casts = SimpleNamespace(pending=(FISHING, 1), result={
+            "status": "executed", "spell_id": FISHING, "cast_sequence": 1,
+        })
+        self.receive(cast_control.CHANNEL_START, CHANNEL_START)
+        active = self.control.active
+        self.receive(cast_control.CHANNEL_UPDATE, CHANNEL_END)
+        self.receive(cast_control.SPELL_FAILURE, FISHING_FAILURE[:-1] + bytes([2]))
+        self.assertEqual(active.outcome, "ended")
+        self.receive(cast_control.SPELL_FAILURE, FISHING_FAILURE)
+        self.assertEqual(active.outcome, "interrupted")
+
     def test_natural_channel_end_is_not_reported_as_an_interrupt(self):
         self.receive(cast_control.CHANNEL_START, CHANNEL_START)
         self.world.play._wait.side_effect = lambda until, timeout: self.receive(cast_control.CHANNEL_UPDATE, CHANNEL_END)

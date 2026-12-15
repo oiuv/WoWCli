@@ -105,6 +105,33 @@ recipient. `heals` lists the individual events in the observation window.
 `heal_unconfirmed` means the cast completed and no matching healing
 event arrived in that window.
 
+## Track channeled healing
+
+```text
+channel-heal
+channel-heal 64843 preview=1
+channel-heal 64843
+channel-heal wait timeout=10
+cast-stop 64843
+```
+
+Use `740` for Tranquility or `64843` for Divine Hymn. A preview lists
+visible party or raid members near you and checks the cooldown. The realm
+chooses the actual recipients.
+
+A cast returns when the realm confirms the start of the channel. The
+prompt stays available. Use `channel-heal` to inspect the last tracked
+channel and the learned channel spells, `channel-heal wait` to wait for
+a server end update, or `cast-stop SPELL_ID` to cancel it. The `ended`
+status reflects the channel end update. `interrupted` reflects a matching
+failure for that cast. A wait timeout leaves the channel available for
+later checks.
+
+`heals` contains matching combat log records observed during the channel.
+`recipients` totals effective healing, overheal and absorption. Tranquility's
+effect can heal through both direct hits and periodic ticks. Remaining
+ticks after the channel ends are available through `combat-log`.
+
 ## Live check
 
 On a local 18414 realm, a priest's Flash Heal at full health produced zero
@@ -132,3 +159,10 @@ creature combat. A priest activated Chakra: Sanctuary and cast Holy Word
 at a teammate's position. The realm returned both ground locations.
 Injured teammates received repeated heals, and their own combat logs
 matched the amounts reported by the casters.
+
+On an isolated build 18414 realm, a priest finished Divine Hymn during
+creature combat and a druid used `cast-stop` before Tranquility finished.
+Both clients accepted commands during the channels. Divine Hymn healed
+five recipients across four ticks apiece. Tranquility recorded both
+direct and periodic healing before the interrupt. The injured teammates'
+combat logs matched the records returned by `channel-heal`.

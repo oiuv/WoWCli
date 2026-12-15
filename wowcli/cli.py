@@ -72,7 +72,7 @@ from wowcli.gameplay.lfg_queue_packets import PLAYER_REWARD, PROPOSAL_REPLY, enc
 from wowcli.packet import (BitWriter, ByteReader, guid_byte_seq, guid_mask_bits, packed_guid, player_guid,
                            read_raw_packed_guid)
 from wowcli.gameplay import flight_route, flying_mount, gilneas_ship, ground_links, ground_walk, high_seas, isle_decks, movement_root, pandaren, pvp_capture, pvp_conquest, pvp_conquest_siege, pvp_ctf, pvp_alterac_supplies, pvp_gunship, pvp_halaa_actions, pvp_mine_actions, pvp_orb, pvp_seaforium, pvp_sight, pvp_strand_relic, quest_ride, swim_shore, swimming, transport_ride, transports, travel, vehicle_flight, water_walk, zanvess
-from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, lockpicking, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, pickpocket, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, speech, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
+from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, auction_sales, auction_scan, aura_cancel, bags, baine, bank, battleground_revive, black_market, bonus_rolls, cast_control, casting, challenge_mode, channel_healing, channels, character_stats, combat_log, combat_state, currencies, death_recovery, dialogue_text, elegon, emotes, emperor, enchantments, equipment, escort, feng, fishing, flight_routes, focused_combat, garajal, garalon, gate_signal, gathering, gear_sets, gossip, guild, halion, hearthstone, immerseus, inspection, instance_activity, instance_difficulty, instance_lockouts, instance_progress, inventory, item_sockets, item_templates, item_upgrades, item_use, jikun_wings, kalecgos, lfg_eligibility, lfg_queue, lockpicking, loot, loot_roll_packets, loot_rolls, mail, mail_send, meljarak, merchant, mounts, movement_speed, murozond, party, pavalak, pickpocket, posture, professions, pvp, pvp_flag, pvp_scoreboard, proving_grounds, quest_acceptance, quest_choice, quest_dialog, quest_items, quest_progress, quest_rewards, quest_sharing, quests, raigonn, reforging, refreshments, repair, reputation, roll_movement, scenario, services, shekzeer, social, specializations, speech, spell_charges, spellbook, spirit_kings, start_timer, talents, tayak, tortos, trade, transmog, unsok, vehicles, void_storage, void_storage_packets, vojak, whispers, who, world_view
 from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, RANGED_CLASSES, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
@@ -2163,6 +2163,8 @@ class WorldClient:
         elif op in combat_log.DECODERS or op == combat_log.SPELL_EXECUTE:
             try:
                 record = self.combat_log.receive(self, op, ByteReader(body))
+                if record is not None and record["type"] == "heal":
+                    self.play.channel_healing.observe_heal(self, record)
                 if op == combat_log.PARTY_KILL:
                     self.instance_progress.observe_kill(self, record)
             except (IndexError, ValueError, struct.error) as exc:
@@ -4581,6 +4583,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "ground-heal":
         ground_healing.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "channel-heal":
+        w.play.channel_healing.execute(w, rest, *_kv_split(rest))
+        return
     if verb in ("heal", "heals"):
         healing.execute(w, verb, rest, *_kv_split(rest))
         return
@@ -5338,6 +5343,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "paladin-hand": paladin_hand.DEFAULT_TIMEOUT, "mass-dispel": mass_dispel.DEFAULT_TIMEOUT,
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
                     "group-heal": group_healing.DEFAULT_TIMEOUT, "ground-heal": ground_healing.DEFAULT_TIMEOUT,
+                    "channel-heal": channel_healing.DEFAULT_TIMEOUT,
                     "resurrect": party_resurrection.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
@@ -5410,6 +5416,8 @@ def _session_budget(args_cli, steps, catalog=None):
                     t = max(t, allowance + sum(scheduled.values()))
         for m in re.finditer(r"(?:timeout|lootwait)=(\d+(?:\.\d+)?)", line):
             t = max(t, float(m.group(1)))
+        if verb == "channel-heal" and parts[1:2] == ["wait"]:
+            t = max(t, channel_healing.WAIT_TIMEOUT)
         if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal"}:
             _, options = _kv_split(parts[1:])
             try:
@@ -7126,6 +7134,7 @@ class PlayState:
         self.threat = threat.Threat()
         self.totems = totems.Totems()
         self.cast_control = cast_control.CastControl()
+        self.channel_healing = channel_healing.ChannelHealing()
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
         self.knockback = knockback.Knockback(self)
@@ -7744,6 +7753,7 @@ class PlayState:
             if op == cast_control.SPELL_FAILURE and w.map_id == unsok.MAP_ID:
                 w.unsok_observations.observe_failure(ByteReader(body))
             self.cast_control.receive(w, op, ByteReader(body), channel_field=UF_UNIT_CHANNEL_SPELL)
+            self.channel_healing.observe_activity(self.cast_control.active)
         elif op == auto_repeat.CANCEL:
             self.auto_repeat.cancelled(w, ByteReader(body))
         elif op in melee.OPCODES:

@@ -354,6 +354,20 @@ DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kil
             SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
 
 
+def healing_totals(heals):
+    amounts = ("effective_amount", "overheal", "absorbed")
+    totals = dict.fromkeys(amounts, 0)
+    recipients = {}
+    for event in heals:
+        guid = event["target_guid"]
+        row = recipients.setdefault(guid, {"guid": guid, "tick_count": 0, **dict.fromkeys(amounts, 0)})
+        row["tick_count"] += 1
+        for key in amounts:
+            row[key] += event[key]
+            totals[key] += event[key]
+    return dict(totals, recipients=list(recipients.values()))
+
+
 class CombatLog:
     def __init__(self):
         self.started = time.monotonic()
