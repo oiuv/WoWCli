@@ -159,6 +159,34 @@ revived at the same position with 89,446 of 149,077 health. A second
 character could neither use the spell as a ghost nor request it on
 a later death without a Soulstone.
 
+## Recover a living character stuck in terrain
+
+Run `unstuck` to check whether the current character can try the realm's
+built-in recovery spell (7355). The preview reports the current map and
+position. Use `unstuck confirm=1` when you are ready to leave that location.
+
+```text
+unstuck
+unstuck confirm=1 timeout=25
+```
+
+The realm chooses the destination. On this server the spell normally
+returns the character to their starting location, according to race,
+class and quest progress. `unstuck_result` reports `arrived` after a fresh
+server teleport reply, along with the actual destination and any observed
+Hearthstone cooldown. `arrival_unconfirmed` means the spell executed and
+the client saw no new landing before the timeout. The realm's recovery
+setting can affect whether a cast moves the character.
+
+The spell is available outside combat. Use [`graveyard-return`](#return-to-a-graveyard)
+if you are already a ghost.
+
+On 2026-12-15, two ordinary human characters previewed recovery and
+stayed at their original positions. The recoveries produced a same-map
+arrival from the Stormwind coast and a cross-map arrival from Kalimdor.
+Both reached the Northshire starting point. Their Hearthstones were bound
+in Goldshire. A normal logout saved both Northshire positions on the realm.
+
 ## Return to a graveyard
 
 If you get stuck as a ghost, use `graveyard-return`. The realm picks a

@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
+from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references, unstuck
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4500,6 +4500,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "death-gate":
         w.play.death_gate.execute(w, rest, UF_GO_CREATED_BY)
         return
+    if verb == "unstuck":
+        _, options = _kv_split(rest)
+        unstuck.execute(w, rest, options)
+        return
     if verb == "hearthstone":
         positional, options = _kv_split(rest)
         hearthstone.execute(w, positional, options)
@@ -5313,6 +5317,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
                     "swim-surface": swimming.DEFAULT_TIMEOUT,
                     "swim-ashore": swim_shore.DEFAULT_TIMEOUT,
+                    "unstuck": unstuck.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
                     "vehicle-fly": flying_mount.DEFAULT_TIMEOUT,
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)
