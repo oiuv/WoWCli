@@ -3,13 +3,12 @@
 import math
 
 from wowcli.gameplay.cast_control import CHANNEL_OBJECT_FIELD, CHANNEL_SPELL_FIELD
+from wowcli.gameplay.dynamic_objects import CASTER, SPELL
 
 
 FAR_SIGHT = 0x1341
 FOCUS = 0x471  # PLAYER_FIELD_FARSIGHT_OBJECT, UNIT_END + 0x3D1
 DYNAMIC_OBJECT = 0xF10
-CASTER = 0x008
-SPELL = 0x00B
 MIND_VISION = 2096
 SCOUT_SPELLS = (6196, 6197, MIND_VISION)  # Far Sight, Eagle Eye, Mind Vision
 

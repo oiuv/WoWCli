@@ -31,6 +31,36 @@ effect. `partially_confirmed` means some aura updates arrived, and
 `auras_unconfirmed` means no matching update arrived before the timeout
 (six seconds by default).
 
+## Rogue Smoke Bomb
+
+```text
+smoke-bomb
+smoke-bomb cast preview=1
+smoke-bomb cast
+```
+
+`smoke-bomb` lists any visible clouds placed by you or your group and the
+players observed with their damage-reduction aura. Teammates can use this
+view without learning Smoke Bomb. Each cloud stays where it appeared.
+
+`cast preview=1` shows the expected placement at your feet, nearby
+candidates within the nominal 8-yard radius, and whether a cooldown blocks
+the cast. `cast` attempts placement and waits up to four seconds by
+default for the cloud and fresh protection updates. The output is
+`smoke_bomb` in the gameplay event stream.
+
+- `protection_observed` means the cloud appeared and the realm reported the
+  reduction effect for every candidate seen at placement.
+- `partially_confirmed` means at least one player received the effect and
+  `unconfirmed_guids` lists the candidates still awaiting updates.
+- `placed` means the cloud appeared and no reduction update was confirmed.
+- `cloud_unconfirmed` means the realm acknowledged the cast and the client
+  did not see a new cloud within the timeout.
+
+Protection requires aura 88611 from the cloud's rogue with its
+damage-reduction effect present. The 20 percent base reduction is spell
+data. Confirmation comes from the aura and does not measure damage dealt.
+
 ## Live check
 
 On a local build 18414 realm, Rallying Cry increased a nearby teammate's
@@ -40,3 +70,8 @@ original amount when the aura expired. Out-of-range players received no
 aura. A paladin's Devotion Aura applied both the reduction and immunity
 auras to nearby teammates. An ordinary paladin with the glyph equipped
 received both auras alone, as predicted in the preview.
+
+On the same build, the rogue and a teammate 4.7 yards from Smoke Bomb
+received aura 88611 with the reduction effect. A teammate over 25 yards
+away received no aura. The nearby teammate saw the same cloud GUID and
+its disappearance. The rogue's preview showed the cooldown after casting.
