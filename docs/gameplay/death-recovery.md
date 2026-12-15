@@ -5,6 +5,7 @@ Use these commands in an ordinary player session.
 | Command | Result |
 | --- | --- |
 | `death-state` | Shows whether the character is alive, dead, or a ghost. Also shows the observed graveyard, corpse distance, and remaining reclaim delay when available. |
+| `death-recap [seconds=1..30] [limit=0..100]` | Review incoming damage, healing and lethal-hit evidence from the last observed death. |
 | `self-res [SPELL_ID]` | Inspect the current self-resurrection offer. Supply its spell ID to use it before releasing. |
 | `release-spirit` | Releases a dead character and waits for the realm to mark it as a ghost. |
 | `graveyard-return` | As a ghost, return to the graveyard selected by the realm. The character normally remains a ghost. |
@@ -223,6 +224,32 @@ The default budget is 60 seconds. If a short timeout returns while the
 character is queued, run the command again to wait for the existing wave.
 Automatic combat uses the same battleground recovery and keeps its original
 combat deadline.
+
+## Review a death
+
+```text
+death-recap
+death-recap seconds=25 limit=30
+```
+
+The recap ends at the last death observed for this character in this
+session. It shows the map, position and health last seen before the death.
+Incoming damage and healing appear in arrival order. The default window
+covers 15 seconds and shows up to 20 events. Totals cover the observed
+window even when the event list is shortened with `limit=`.
+
+`fatal_event` appears when a nearby combat packet reports an instant kill
+or positive overkill. `last_damage_event` gives the last incoming hit,
+including environmental damage. Overkill and effective damage can be
+unavailable for environmental packets. An event with a positive
+`offset_ms` arrived shortly after the death update. The recap remains
+available after spirit release or resurrection in the same session.
+
+On the isolated 18414 realm, a warrior's recap recorded 19,834 damage
+absorbed by a priest's shield. The final creature swing showed 19,278
+reported damage and 10,983 overkill. A party member observed the same
+hit independently. After accepting that party member's resurrection,
+the warrior could still query the same damage totals and fatal event.
 
 ## Live check
 

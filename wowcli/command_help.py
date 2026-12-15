@@ -159,7 +159,7 @@ COMMAND_HELP = {
              "bonus-rolls", "bonus-roll OFFER_ID confirm=1",
              "roll pass|need|greed|disenchant [LOOT_GUID SLOT]",
              "loot-method [status|freeforall|roundrobin|group|needbeforegreed|master NAME_OR_GUID] [threshold=QUALITY]"],
-    "Death recovery": ["unstuck [confirm=1] [timeout=SECONDS]", "death-state", "self-res [SPELL_ID]", "release-spirit", "graveyard-return", "corpse-location",
+    "Death recovery": ["unstuck [confirm=1] [timeout=SECONDS]", "death-state", "death-recap [seconds=1..30] [limit=0..100]", "self-res [SPELL_ID]", "release-spirit", "graveyard-return", "corpse-location",
                        "corpse-return [via=water|via=entrance [preview=1]] [timeout=SECONDS]", "corpse-reclaim",
                        "spirit-healer [ENTRY]", "resurrect NAME_OR_GUID|@party1 [spell=ID] [preview=1] [timeout=SECONDS] [wait=SECONDS]",
                        "res-accept [decline] [preview=1] [wait=SECONDS]"],

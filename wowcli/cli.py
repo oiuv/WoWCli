@@ -8089,8 +8089,9 @@ class PlayState:
     def _merge(self, o, vals, created=False):
         me = o.guid == self.w.char_guid
         if me:
+            last_health = o.health
             was_dead = self.is_dead() if o.fields else False
-            was_alive = not created and not was_dead and o.health > 0
+            was_alive = not created and not was_dead and last_health > 0
             old_lvl = o.u32(UF_UNIT_LEVEL)
             old_focus = o.u64(far_sight.FOCUS)
             track_update = any(field in vals for field in UF_MINIMAP_TRACKING)
@@ -8122,6 +8123,9 @@ class PlayState:
             if old_lvl and lvl > old_lvl:
                 log("[SELF] level up %d -> %d" % (old_lvl, lvl))
             dead = self.is_dead()
+            if dead != was_dead or (o.health > 0 and not was_alive):
+                self.death.recap.observe_player(self.w, alive=not dead and o.health > 0,
+                                               died=was_alive and dead, last_health=last_health)
             if dead or was_dead:
                 self.death.observe_life(unreleased=dead and not self.is_ghost(),
                                         timer_flag=o.release_timer_visible, died_now=was_alive and dead)

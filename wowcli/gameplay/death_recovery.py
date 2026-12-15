@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 import math
 import time
 
+from wowcli.gameplay.death_recap import DeathRecap
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -18,7 +19,7 @@ DURABILITY_DAMAGE = 0x1E3E
 PRE_RESURRECT = 0x19C0
 AUTO_RELEASE_SECONDS = 6 * 60
 REPLIES = {PRE_RESURRECT, CORPSE_QUERY_REPLY, DEATH_RELEASE_LOCATION, CORPSE_RECLAIM_DELAY, DURABILITY_DAMAGE}
-COMMANDS = {"death-state", "self-res", "release-spirit", "graveyard-return",
+COMMANDS = {"death-state", "death-recap", "self-res", "release-spirit", "graveyard-return",
             "corpse-location", "corpse-return", "corpse-reclaim"}
 WATER_WALKING = 0x04000000
 RECLAIM_RADIUS = 39.0
@@ -52,6 +53,7 @@ def decode_corpse_location(reader):
 
 class DeathRecovery:
     def __init__(self):
+        self.recap = DeathRecap()
         self.corpse = None
         self.graveyard = None
         self.query_revision = 0
@@ -303,6 +305,9 @@ class DeathRecovery:
         return "timed_out"
 
     def execute(self, world, verb, args, options):
+        if verb == "death-recap":
+            self.recap.execute(world, args, options)
+            return
         if verb == "self-res":
             if (options or len(args) > 1 or
                     (args and (not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF))):

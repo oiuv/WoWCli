@@ -417,7 +417,8 @@ class CombatLog:
 
     def record(self, world, source, target, detail):
         self.sequence += 1
-        row = dict(detail, sequence=self.sequence, time_ms=int((time.monotonic() - self.started) * 1000),
+        received = time.monotonic()
+        row = dict(detail, sequence=self.sequence, time_ms=int((received - self.started) * 1000),
                    source_guid=str(source) if source else None, target_guid=str(target) if target else None)
         for name, guid in (("source_entry", source), ("target_entry", target)):
             obj = world.play.objs.get(guid)
@@ -432,6 +433,9 @@ class CombatLog:
                 self.spell_names[spell] = item["name"] if item else None
             row["spell_name"] = self.spell_names[spell]
         self.events.append(row)
+        death = getattr(world.play, "death", None)
+        if target == world.char_guid and death is not None:
+            death.recap.observe_event(world, row, received)
         if world.char_guid and (world.char_guid in (source, target)
                                 or row.get("player_guid") == str(world.char_guid)):
             emit_data(world, "combat_event", row)
