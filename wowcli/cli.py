@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, conjured_food, demonic_circle, demonic_gateway, follow_member, group_combat, healthstone, intervene, leap_of_faith, mage_travel, object_opening, reading, summoning, targeting, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
+from wowcli.gameplay import cast_on, conjured_food, demonic_circle, demonic_gateway, follow_member, group_combat, healthstone, intervene, leap_of_faith, mage_travel, object_opening, party_resurrection, reading, resurrection_packets, summoning, targeting, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -260,6 +260,7 @@ CMSG_AREATRIGGER = 0x1C44
 CMSG_SELECT_FACTION = 0x0027   # Handlers/MiscHandler.cpp HandleSelectFactionOpcode: u32 choice (0 = Horde, 1 = Alliance)
 CMSG_USE_ITEM = 0x1CC1
 TARGET_FLAG_UNIT = 0x00000002
+TARGET_FLAG_CORPSE_ALLY = 0x00008000
 TARGET_FLAG_DEST_LOCATION = 0x00000040
 TARGET_FLAG_ITEM = 0x00000010
 TARGET_FLAG_TRADE_ITEM = 0x00001000
@@ -2115,6 +2116,11 @@ class WorldClient:
                     self.trade_session.receive_offer(self, *trade.decode_offer(reader))
             except (ValueError, IndexError, struct.error) as exc:
                 log("trade decode failed for 0x%04X: %s" % (op, exc))
+        elif op == resurrection_packets.EXECUTE_LOG and self.play is not None:
+            try:
+                self.play.party_resurrection.observe_execute(body)
+            except (ValueError, IndexError, struct.error) as exc:
+                log("resurrection log decode failed: %s" % exc)
         elif op == SMSG_RESURRECT_REQUEST:
             self._parse_resurrect_request(body)
         elif op == summoning.REQUEST:
@@ -3483,7 +3489,10 @@ class WorldClient:
             # a GameObject guid (HighGuid::GameObject 0xF11 in the top 12 bits) must carry TARGET_FLAG_GAMEOBJECT:
             # SpellCastTargets::Update resolves the object by mask, and the quest-chest lock cast
             # (OPEN_LOCK, GetGOTarget, SpellHandler.cpp:1078) needs the GO target, not a unit one.
-            tflag = TARGET_FLAG_GAMEOBJECT if (guid >> 52) == 0xF11 else TARGET_FLAG_UNIT
+            if guid >> 48 == 0xF101:  # HighGuid::Corpse
+                tflag = TARGET_FLAG_CORPSE_ALLY
+            else:
+                tflag = TARGET_FLAG_GAMEOBJECT if (guid >> 52) == 0xF11 else TARGET_FLAG_UNIT
             mask = ((tflag if target_guid is not None else 0)
                     | (TARGET_FLAG_DEST_LOCATION if dest is not None else 0)
                     | (item_flag if item_guid else 0)
@@ -3791,6 +3800,8 @@ class WorldClient:
             guid = int.from_bytes(bytes(g), "little")
             self.resurrect_request_guid = guid
             self.emit("res_request", frm=guid, spell=spell_id)
+            if self.play is not None:
+                self.play.party_resurrection.receive_offer(self, guid, spell_id)
         except (IndexError, struct.error) as exc:
             log("SMSG_RESURRECT_REQUEST parse failed: %s" % exc)
 
@@ -4999,8 +5010,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         run_soap(args_cli, ".botscenario %s kill" % (w.char_name or ""))
     elif verb == "reclaim":
         w.reclaim_corpse()
+    elif verb == "resurrect":
+        w.play.party_resurrection.execute(w, rest, *_kv_split(rest), UF_CORPSE_OWNER, UF_CORPSE_FLAGS)
     elif verb == "res-accept":
-        w.res_accept(accept=(not rest or rest[0].lower() not in ("no", "decline", "0")))
+        w.play.party_resurrection.answer(w, rest, *_kv_split(rest))
     # --- S2 (issue #191) -----------------------------------------------------
     elif verb == "areatrigger":
         w.areatrigger(int(rest[0]), entered=int(rest[1]) if len(rest) > 1 else 1)
@@ -5292,6 +5305,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "mage-travel": mage_travel.DEFAULT_TIMEOUT, "healthstone": healthstone.DEFAULT_TIMEOUT,
                     **dict.fromkeys(conjured_food.COMMANDS, conjured_food.DEFAULT_TIMEOUT),
                     "intervene": intervene.DEFAULT_TIMEOUT, "leap-of-faith": leap_of_faith.DEFAULT_TIMEOUT,
+                    "resurrect": party_resurrection.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,
@@ -5363,6 +5377,14 @@ def _session_budget(args_cli, steps, catalog=None):
                     t = max(t, allowance + sum(scheduled.values()))
         for m in re.finditer(r"(?:timeout|lootwait)=(\d+(?:\.\d+)?)", line):
             t = max(t, float(m.group(1)))
+        if verb in {"resurrect", "res-accept"}:
+            _, options = _kv_split(parts[1:])
+            try:
+                wait = float(options.get("wait", 0))
+            except ValueError:
+                wait = 0
+            if math.isfinite(wait) and wait > 0:
+                t += wait
         if verb == "walk":
             spd = 7.0
             pts = []
@@ -6780,6 +6802,7 @@ UF_GO_CREATED_BY = UF_OBJECT_END + 0x000
 UF_GO_FLAGS = UF_OBJECT_END + 0x003
 UF_GO_BYTES_1 = UF_OBJECT_END + 0x00A
 UF_CORPSE_OWNER = UF_OBJECT_END + 0x000
+UF_CORPSE_FLAGS = UF_OBJECT_END + 0x01A
 QUEST_LOG_SLOTS = 50
 QUEST_SLOT_FIELDS = 15
 QUEST_STATE_COMPLETE = 0x1
@@ -7075,6 +7098,7 @@ class PlayState:
         self.movement_force = movement_force.MovementForce()
         self.cast_fail = []             # (t, spell, result)
         self.death = death_recovery.DeathRecovery()
+        self.party_resurrection = party_resurrection.PartyResurrection()
         self.death_gate = death_gate.DeathGate()
         self.zen_pilgrimage = zen_pilgrimage.ZenPilgrimage()
         self.battleground_revive = battleground_revive.BattlegroundRevive()

@@ -130,9 +130,10 @@ Check [repair-list](../items/equipment.md#repairs) for damaged items and compare
 
 ## Answer a resurrection request
 
-Use `res-accept` to accept a pending resurrection offer from another
-character, or `res-accept decline` to turn it down. Without a pending
-offer the client sends nothing. Check `state` to see when you are alive.
+Use `res-accept preview=1` to inspect a resurrection offer. Accept with
+`res-accept wait=8` to confirm when you are alive, or decline with
+`res-accept decline`. See [Resurrect a teammate](party-resurrection.md)
+for the caster's workflow and the offer events.
 
 ## Resurrect in place
 
