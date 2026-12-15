@@ -1,32 +1,75 @@
-"""Place Anti-Magic Zone and observe the protection on nearby teammates."""
+"""Place protective ground spells and observe their recipient auras."""
 
 import math
 import time
+from dataclasses import dataclass
 
 from wowcli.gameplay import auras, casting, damage_observation, group_healing, spell_areas, targeting
 from wowcli.session import emit_data
 
 
-SPELL = 51052
-ENTRY = 1193
-PROTECTION = 145629
-# Build 18414 spell range and spell_areatrigger_template entry 1193.
-CAST_RANGE = 30.0
-RADIUS = 6.5
+@dataclass(frozen=True)
+class GroundSpell:
+    spell_id: int
+    entry: int
+    protection: int
+    cast_range: float
+    radius: float
+    group_only: bool
+
+
+# Build 18414 SpellRange and spell_areatrigger_template.
+SPELLS = {
+    "anti-magic-zone": GroundSpell(51052, 1193, 145629, 30.0, 6.5, group_only=True),
+    "power-word-barrier": GroundSpell(62618, 1489, 81782, 40.0, 6.5, group_only=False),
+}
 DEFAULT_TIMEOUT = 5.0
 DEFAULT_WAIT = 3.0
-USAGE = "usage: anti-magic-zone [place [at=X,Y,Z|on=TARGET] [preview=1] [timeout=SECONDS] [wait=SECONDS]]"
+USAGE = "usage: {} [place [at=X,Y,Z|on=TARGET] [preview=1] [timeout=SECONDS] [wait=SECONDS]]"
 
 
-def _zones(play):
+def _zones(play, spell):
     for obj in play.objs.values():
-        if obj.kind == "area-trigger" and obj.entry == ENTRY and obj.u32(spell_areas.SPELL_ID) == SPELL:
+        if obj.kind == "area-trigger" and obj.entry == spell.entry and obj.u32(spell_areas.SPELL_ID) == spell.spell_id:
             position = obj.position()
             if position is not None:
                 yield obj, dict(spell_areas.describe(obj), guid=str(obj.guid), position=position)
 
 
-def _observe(world, same_session, zone, center, started, sequence, wait):
+def _inside(spell, center, position, reach):
+    if spell.group_only:
+        return math.dist(center, position) < spell.radius + reach
+    # The Barrier realm script checks horizontal range and a separate height limit.
+    return (abs(center[2] - position[2]) <= 10
+            and math.dist(center[:2], position[:2]) <= spell.radius + reach)
+
+
+def _candidates(world, spell, center, *, preview_faction_field=None):
+    members = group_healing.group_members(world)
+    if spell.group_only:
+        return group_healing.preview_candidates(world, members, center, spell.radius)
+
+    play = world.play
+    faction = play.me().u32(preview_faction_field) if preview_faction_field is not None else None
+    rows = []
+    for guid, unit in play.objs.items():
+        if unit.kind not in ("player", "unit") or not unit.alive():
+            continue
+        position = world.pos if guid == world.char_guid else unit.position()
+        if position is None or not _inside(spell, center, position, unit.combat_reach):
+            continue
+        if (faction is not None and guid not in members
+                and not targeting.known_friendly(world, faction, unit.u32(preview_faction_field))):
+            continue
+        member = members.get(guid)
+        name = member["name"] if member else world.social.names.get(guid)
+        rows.append({"guid": str(guid), "entry": unit.entry, "name": name, "kind": unit.kind,
+                     "group_member": member is not None,
+                     "distance_from_anchor": round(math.dist(center[:2], position[:2]), 2)})
+    return sorted(rows, key=lambda row: (row["distance_from_anchor"], row["guid"]))
+
+
+def _observe(world, spell, same_session, zone, center, started, sequence, wait):
     play, log = world.play, world.combat_log
     protected, damage, overlaps = {}, [], set()
     end_reason = "window_elapsed"
@@ -38,17 +81,17 @@ def _observe(world, same_session, zone, center, started, sequence, wait):
         if play.objs.get(zone.guid) is not zone:
             end_reason = "zone_ended"
             return True
-        other_centers = [row["position"] for obj, row in _zones(play) if obj is not zone]
-        candidates = group_healing.preview_candidates(world, group_healing.group_members(world), center, RADIUS)
+        other_centers = [row["position"] for obj, row in _zones(play, spell) if obj is not zone]
+        candidates = _candidates(world, spell, center)
         active_since = {}
         for candidate in candidates:
             guid = int(candidate["guid"])
-            current = auras.observed_aura(play.combat.auras.get(guid, {}), PROTECTION, guid)
+            current = auras.observed_aura(play.combat.auras.get(guid, {}), spell.protection, guid)
             if current is None or current[1] < started:
                 continue
             unit = play.objs[guid]
             position = world.pos if guid == world.char_guid else unit.position()
-            if any(math.dist(position, other) < RADIUS + unit.combat_reach for other in other_centers):
+            if any(_inside(spell, other, position, unit.combat_reach) for other in other_centers):
                 overlaps.add(candidate["guid"])
                 continue
             aura = auras.reported_aura(current)
@@ -73,16 +116,17 @@ def _observe(world, same_session, zone, center, started, sequence, wait):
             "protected": list(protected.values()), "overlapping_guids": sorted(overlaps), "damage": damage}
 
 
-def _run(world, place, coordinates, anchor, preview, timeout, wait):
+def _run(world, spell, place, coordinates, anchor, preview, timeout, wait, faction_field):
     play, caster, map_id = world.play, world.char_guid, world.map_id
-    result = {"action": "place" if place else "state", "spell_id": SPELL, "preview": preview,
-              "request_sent": False, "map_id": map_id, "cast_range_yards": CAST_RANGE, "radius_yards": RADIUS}
+    result = {"action": "place" if place else "state", "spell_id": spell.spell_id, "preview": preview,
+              "request_sent": False, "map_id": map_id, "cast_range_yards": spell.cast_range,
+              "radius_yards": spell.radius}
     if play.me() is None or map_id is None or play.pending_worldport is not None:
         return dict(result, status="unavailable")
-    result["learned"] = SPELL in play.known_spells
+    result["learned"] = spell.spell_id in play.known_spells
 
     def owned_zones():
-        return [(obj, row) for obj, row in _zones(play) if obj.u64(spell_areas.CASTER) == caster]
+        return [(obj, row) for obj, row in _zones(play, spell) if obj.u64(spell_areas.CASTER) == caster]
 
     if not place:
         return dict(result, status="observed", zones=[row for _, row in owned_zones()])
@@ -102,12 +146,11 @@ def _run(world, place, coordinates, anchor, preview, timeout, wait):
         result["anchor_guid"] = str(guid)
     distance = math.dist(world.pos, center)
     result.update(center=center, distance_yards=round(distance, 2))
-    if distance > CAST_RANGE:
+    if distance > spell.cast_range:
         return dict(result, status="out_of_range")
     if preview:
-        result["candidates"] = group_healing.preview_candidates(
-            world, group_healing.group_members(world), center, RADIUS)
-    cooldown = play.combat.blocking_cooldown(caster, spell_id=SPELL, catalog=world.client_catalog,
+        result["candidates"] = _candidates(world, spell, center, preview_faction_field=faction_field)
+    cooldown = play.combat.blocking_cooldown(caster, spell_id=spell.spell_id, catalog=world.client_catalog,
                                              include_spell_estimates=preview)
     if cooldown:
         return dict(result, status="cooldown", cooldown=cooldown)
@@ -120,7 +163,7 @@ def _run(world, place, coordinates, anchor, preview, timeout, wait):
 
     previous = {obj.guid for obj, _ in owned_zones()}
     started, sequence = time.monotonic(), world.combat_log.sequence
-    cast = world.casts.run(world, SPELL, None, timeout, destination=center, check_cooldown=True)
+    cast = world.casts.run(world, spell.spell_id, None, timeout, destination=center, check_cooldown=True)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
     if not same_session():
         return dict(result, status="session_changed")
@@ -141,22 +184,23 @@ def _run(world, place, coordinates, anchor, preview, timeout, wait):
     if placement is None:
         return dict(result, status="zone_unconfirmed", zone=None)
     zone, detail = placement
-    snapshot = _observe(world, same_session, zone, detail["position"], started, sequence, wait)
+    snapshot = _observe(world, spell, same_session, zone, detail["position"], started, sequence, wait)
     if not same_session():
         return dict(result, status="session_changed")
     return dict(result, status="placed", zone=detail, **snapshot)
 
 
-def execute(world, args, positional, options):
+def execute(world, verb, args, positional, options, faction_field):
     if (positional not in ([], ["place"]) or (not positional and options)
             or len(args) != len(positional) + len(options)
             or set(options) - {"at", "on", "preview", "timeout", "wait"}
             or {"at", "on"} <= options.keys() or options.get("preview", "1") != "1"):
-        raise ValueError(USAGE)
+        raise ValueError(USAGE.format(verb))
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     wait = float(options.get("wait", DEFAULT_WAIT))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(wait) or wait < 0:
-        raise ValueError("anti-magic-zone requires a finite positive timeout and a finite nonnegative wait")
+        raise ValueError(f"{verb} requires a finite positive timeout and a finite nonnegative wait")
     coords = casting.ground_destination(options["at"]) if "at" in options else None
-    result = _run(world, bool(positional), coords, options.get("on"), "preview" in options, timeout, wait)
-    emit_data(world, "anti_magic_zone", result)
+    result = _run(world, SPELLS[verb], bool(positional), coords, options.get("on"),
+                  "preview" in options, timeout, wait, faction_field)
+    emit_data(world, verb.replace("-", "_"), result)
