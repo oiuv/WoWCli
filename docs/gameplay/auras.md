@@ -108,6 +108,41 @@ then exchanged the driver seat of Demolisher 34775. The driver received
 the vehicle GUID and the passenger retained the character GUID. Both
 characters regained their own mover on dismount.
 
+## Control one creature
+
+```text
+crowd-control @target preview=1
+crowd-control @target
+crowd-control-state @target
+crowd-control-state @target wait=10
+```
+
+Use a visible creature's GUID or select it with `@target`. The command
+chooses the character's learned Polymorph, Hex, or Sap. A preview checks range, known creature type and the requirements
+available to the client. Sap requires stealth and a creature outside combat.
+The spell itself remains subject to the server's eligibility and immunity
+checks.
+
+`crowd_control_result` reports `controlled` after the creature receives
+a fresh matching aura from the caster. It includes the aura with its remaining
+time. `target_not_hit` means the cast reply omitted the creature from its
+hits, and `aura_unconfirmed` means the cast hit without a confirmed aura.
+The default cast and observation window is six seconds.
+
+Any character can use `crowd-control-state` on a visible creature. It
+reports these control auras regardless of which player applied them.
+`wait=SECONDS` watches the creature that is already controlled and returns
+`ended` when all listed control auras are removed. A local duration estimate
+reaching zero alone does not count as removal. `timed_out` means a listed
+effect remained when the observation window closed. If the creature dies or
+leaves view, the result identifies that event.
+
+On a local build 18414 realm, ordinary mage, shaman and rogue characters
+controlled three creatures with Polymorph, Hex and Sap. A separate player
+observed each aura. The priest broke Polymorph and Sap by dealing damage,
+and Hex ended naturally after its 60-second duration. The rogue's Sap
+preview also caught both missing stealth and a creature in combat.
+
 ## Cleanse a teammate
 
 ```text
