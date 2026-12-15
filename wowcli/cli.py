@@ -65,7 +65,7 @@ from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, symbiosis, targeting, taunt, totems, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
+from wowcli.gameplay import cast_on, combat_escape, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, summoning, symbiosis, targeting, taunt, totems, transcendence, unit_casts, unit_references, unstuck, war_banners, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4500,6 +4500,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "death-gate":
         w.play.death_gate.execute(w, rest, UF_GO_CREATED_BY)
         return
+    if verb == "transcendence":
+        transcendence.execute(w, rest, *_kv_split(rest), UF_UNIT_CREATED_BY)
+        return
     if verb == "demonic-circle":
         demonic_circle.execute(w, rest, *_kv_split(rest), UF_GO_CREATED_BY)
         return
@@ -5398,6 +5401,7 @@ def _session_budget(args_cli, steps, catalog=None):
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
                     "death-gate": death_gate.DEFAULT_TIMEOUT, "zen-pilgrimage": zen_pilgrimage.DEFAULT_TIMEOUT,
+                    "transcendence": transcendence.DEFAULT_TIMEOUT,
                     "demonic-circle": demonic_circle.DEFAULT_TIMEOUT, "demonic-gateway": demonic_gateway.DEFAULT_TIMEOUT,
                     "mage-travel": mage_travel.DEFAULT_TIMEOUT, "healthstone": healthstone.DEFAULT_TIMEOUT,
                     **dict.fromkeys(conjured_food.COMMANDS, conjured_food.DEFAULT_TIMEOUT),
@@ -7029,6 +7033,7 @@ class TrackedObject:
         self.o = 0.0
         self.spline = None
         self.last_parabolic_spline = None
+        self.last_teleport = None
         self.speeds = {}
         self.seen = time.time()
 
@@ -7752,6 +7757,7 @@ class PlayState:
             if o is not None:
                 o.observe_transport(mi)
                 o.pos, o.o, o.spline = (mi["x"], mi["y"], mi["z"]), mi["o"], None
+                o.last_teleport = o.pos
         elif op == SMSG_MOVE_TELEPORT:
             self._move_teleport(body)
         elif op == SMSG_NEW_WORLD and len(body) >= 20:

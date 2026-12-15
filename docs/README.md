@@ -62,7 +62,7 @@ with `help docs show=1`. Numbers start at 1 on each page.
 - [Knockbacks](travel/movement-forces.md#instant-knockbacks) · [Jump on foot](travel/movement-forces.md#jump-on-foot) · [Strafe or back up](travel/movement-forces.md#step-without-turning)
 - [Ride a mount](travel/mounts.md#mounts-and-riding) · [Fly a mount](travel/mounts.md#flying-mounts) · [Fly from an inn](travel/indoor-takeoff.md) · [Use a flight master](gameplay/npc-services.md#flight-masters) · [Return home](gameplay/npc-services.md#hearthstone)
 - [Mage city travel](travel/mage-travel.md)
-- [Zen Pilgrimage](travel/zen-pilgrimage.md) · [Demonic Circle](travel/demonic-circle.md) · [Demonic Gateway](travel/demonic-gateway.md)
+- [Zen Pilgrimage](travel/zen-pilgrimage.md) · [Transcendence](travel/transcendence.md) · [Demonic Circle](travel/demonic-circle.md) · [Demonic Gateway](travel/demonic-gateway.md)
 - [Death Gate](travel/death-gate.md) · [Capital portals for death knights](travel/death-gate.md#deliver-a-letter-to-a-capital) · [Acherus floor transfers](travel.md#acherus-floor-transfers) · [Fly back to the roof](travel/acherus.md)
 - [World portals and dialogue routes](travel/world-portals.md) · [Ships, elevators and quest transport](travel/transport-quests.md)
 - [Transport schedules](travel.md#scheduled-transport-data) · [Board a ship or zeppelin](travel.md#taking-a-scheduled-transport) · [Control a vehicle](travel/vehicles.md)
