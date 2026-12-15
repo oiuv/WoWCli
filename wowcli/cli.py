@@ -60,7 +60,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import directional_step, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import hunt, spell_click
-from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach
+from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, death_gate, dispels, dispel_packets, interrupts, melee, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import cast_on, follow_member, group_combat, object_opening, reading, targeting, totems, unit_casts, unit_references
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
@@ -1087,6 +1087,7 @@ class WorldClient:
         self.pet_changes = pet_changes.Changes()
         self.chat_lines = []
         self.npc_say_lines = []
+        self.npc_speech = npc_speech.SpeechHistory()
         self.melee_log = []
         self.last_attack_guid = None
         self.attackstop_t = 0.0
@@ -2016,6 +2017,7 @@ class WorldClient:
                 self.emit("chat", type=msg["type_name"], lang=msg["lang"],
                            frm=msg.get("sender_name") or msg.get("sender_guid"),
                            msg=json.dumps(msg["message"]))
+                self.npc_speech.receive(self, msg)
                 self.speech.receive_message(msg)
                 self.whispers.receive_message(self, msg)
                 self.channels.receive_message(self, msg)
@@ -4125,6 +4127,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in social.COMMANDS:
         w.social.execute(w, verb, line)
+        return
+    if verb in npc_speech.COMMANDS:
+        w.npc_speech.execute(w, verb, line)
         return
     if verb in speech.CHAT_TYPES:
         w.speech.execute(w, verb, line)

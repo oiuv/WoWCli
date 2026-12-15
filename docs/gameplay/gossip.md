@@ -50,6 +50,44 @@ The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
 
+## Hear NPC dialogue and encounter cues
+
+`npc_speech` records dialogue delivered to your character by the realm.
+It covers NPC speech, party messages, yells, whispers and text emotes,
+including boss emotes and boss whispers. When the packet identifies the
+speaker, the event includes its GUID, entry and name. Player chat stays
+in the regular chat stream.
+
+```text
+npc-speech limit=10
+npc-speech kind=yell entry=ID
+wait-npc-speech guid=GUID text="a phrase" timeout=20
+```
+
+Use a GUID or an entry from `nearby`. A GUID selects a specific spawn,
+and an entry matches any spawn of that NPC. Use a case-insensitive text
+substring or one of these kinds to narrow results. The kinds are
+`say`, `party`, `yell`, `whisper`, `emote`, `boss-emote` and
+`boss-whisper`. Each line includes the map where you heard it.
+
+The history keeps up to 100 lines for the current connection. The
+`npc_speech_history` reply returns the latest matches, in order. With
+`after=SEQUENCE`, it returns the first matches after that cursor, so you
+can read forward in batches. Check `oldest_sequence` to tell when a
+cursor predates the buffered history.
+
+`wait-npc-speech` watches for a new match and returns `npc_speech_wait`
+with `status=matched` and the line, or `status=timeout`. To catch a
+line that may arrive during a preceding action, save `latest_sequence`
+from `npc-speech` before that action and pass it as `after=SEQUENCE`.
+Use `timeout=0` with a cursor to check buffered lines without waiting.
+
+On an isolated realm, a normal character received outdoor NPC dialogue
+and checked whispers addressed to that character. A wait ignored the same
+line from a player and from a different NPC. In Heroic Deadmines the
+character observed Glubtok's opening yell and matched his fire wall
+warning. The fixture adjusted health for the phase check.
+
 ## Identify the service window
 
 Check `gossip_open` or `gossip_choose` for `status=window`. The window must

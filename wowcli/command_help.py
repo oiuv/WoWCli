@@ -112,6 +112,8 @@ COMMAND_HELP = {
     "Posture": ["posture", "sit", "stand", "kneel", "sleep"],
     "Emotes": ["emotes [NAME_OR_ID]", "emote NAME_OR_ID [TARGET_GUID|self]", "me TEXT", "yell TEXT"],
     "NPC conversations": ["gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "gossip-menu",
+                          "npc-speech [guid=GUID] [entry=ID] [kind=TYPE] [text=TEXT] [after=N] [limit=N]",
+                          "wait-npc-speech [guid=GUID] [entry=ID] [kind=TYPE] [text=TEXT] [after=N] [timeout=S]",
                           'gossip-choose ID|text="TEXT" [revision=N] [code="TEXT"]',
                           "talk ENTRY [option=TEXT] [go=1] [guid=GUID] [wait=S] [timeout=S]",
                           "use-go ENTRY [guid=GUID] [loot=0|1] [quest=ID] [range=R] [wait=S] [timeout=S]"],
