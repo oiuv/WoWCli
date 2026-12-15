@@ -66,6 +66,38 @@ a target change, use `focus @target` or its GUID.
   spaces. Use a distinctive scripted prompt in a trusted setting because
   a player message can also trigger the cast.
 
+## Check a creature's reaction
+
+Use `nearby 60 reaction=hostile` to find nearby hostile creatures, or
+select a unit and run `target-state` to see its reaction. The filter
+looks at the creature's reaction toward your own character, including
+when you're scanning from your focus.
+
+```text
+nearby 60 reaction=neutral
+nearby 60 reaction=friendly
+target NAME_OR_GUID
+target-state
+```
+
+The `reaction` object shows `toward_you` and `from_you`.
+Each direction includes a source and a reputation rank when available.
+The result uses faction templates, reputation flags and forced reactions
+received from the realm. An at-war faction can react differently to you
+than you do to it. Use `reaction=unknown` to find creatures without a
+classified reaction.
+
+`attack_restrictions` lists the unit's observed flags for standard
+attacks. Range, visibility and the realm's spell rules still apply. Units
+controlled by another player use the realm's player rules and have an
+unknown PvE reaction here.
+
+On an isolated 18414 realm, the same creature reactions appeared
+in the scan and in target state. Young wolves were neutral, Defias
+Cutpurses were hostile, and Marshal Dughan was friendly. In Booty
+Bay, the vendor Grizzlowe changed from friendly to neutral after
+the player set the faction at war and reconnected.
+
 ## Cast while moving
 
 `cast-move` starts a checked move of up to 20 yards on foot and casts a spell

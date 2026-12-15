@@ -3,7 +3,7 @@
 import math
 from typing import NamedTuple
 
-from wowcli.gameplay import auras, far_sight, spell_areas, transports
+from wowcli.gameplay import auras, far_sight, reactions, spell_areas, transports
 from wowcli.session import emit_data
 
 
@@ -11,6 +11,7 @@ class UnitFields(NamedTuple):
     level: int
     faction: int
     npc_flags: int
+    reaction_fields: reactions.Fields | None = None
 
 
 KINDS = ("unit", "player", "go")
@@ -43,7 +44,7 @@ def _resolve_names(world, kind, rows):
 
 
 def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=False, aura=None,
-           without=False, alive=None):
+           without=False, alive=None, reaction=None):
     view = far_sight.observe(world) if focus else None
     if view and view["status"] != "observed":
         return {"map": world.map_id, **view, "matched": None, "objects": []}
@@ -55,6 +56,7 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
     kinds = (kind,) if kind else KINDS
     metadata = {}
     unknown = 0
+    report = reactions.Reactions(world, fields.reaction_fields) if fields.reaction_fields is not None else None
     for obj in world.play.objs.values():
         if obj.kind not in kinds or obj.guid == world.char_guid:
             continue
@@ -78,12 +80,19 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
             if not accepted:
                 continue
             projected = dict(projected, matching_auras=rows, aura_baseline_received=baseline)
-        matches.append((distance, obj, position, projected))
+        unit_reaction = None
+        if reaction is not None:
+            if obj.kind != "unit" or report is None:
+                continue
+            unit_reaction = report.describe(obj)
+            if unit_reaction["toward_you"]["reaction"] != reaction:
+                continue
+        matches.append((distance, obj, position, projected, unit_reaction))
 
     matches.sort(key=lambda match: (match[0], match[1].guid))
     selected = matches[:limit]
     rows = []
-    for distance, obj, position, projected in selected:
+    for distance, obj, position, projected, unit_reaction in selected:
         row = {"guid": str(obj.guid), "entry": obj.entry, "kind": obj.kind,
                "distance": round(distance, 2), "position": position, **projected}
         if focus:
@@ -98,6 +107,8 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
             row.update(level=obj.fields.get(fields.level), faction=obj.fields.get(fields.faction),
                        npc_flags=obj.fields.get(fields.npc_flags), health=obj.health,
                        max_health=obj.max_health, alive=obj.alive())
+            if obj.kind == "unit" and report is not None:
+                row["reaction"] = unit_reaction or report.describe(obj)
         elif obj.kind == "go":
             row.update(go_type=obj.go_type, go_state=obj.go_state, go_flags=obj.go_flags,
                        interaction_blocks=interaction_blocks(obj.go_flags))
@@ -105,16 +116,18 @@ def nearby(world, fields, radius, kind=None, entry=None, limit=20, *, focus=Fals
     result = {"map": world.map_id, **observer, "matched": len(matches), "objects": rows}
     if aura is not None:
         result["aura_filter"] = {"spell_id": aura, "without": without, "unknown": unknown}
+    if reaction is not None:
+        result["reaction_filter"] = reaction
     _resolve_names(world, kind, rows)
     return result
 
 
 def execute(world, fields, positional, options):
-    if (len(positional) > 1 or set(options) - {"kind", "entry", "limit", "from", "alive", "aura", "without-aura"}
+    if (len(positional) > 1 or set(options) - {"kind", "entry", "limit", "from", "alive", "aura", "without-aura", "reaction"}
             or ("aura" in options and "without-aura" in options)
             or options.get("from", "player") not in ("player", "focus")):
         raise ValueError("usage: nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] "
-                         "[alive=0|1] [aura=ID|without-aura=ID] [limit=N] [from=player|focus]")
+                         "[alive=0|1] [aura=ID|without-aura=ID] [reaction=TYPE] [limit=N] [from=player|focus]")
     radius = float(positional[0]) if positional else 60.0
     kind = options.get("kind")
     entry = int(options["entry"]) if "entry" in options else None
@@ -133,6 +146,9 @@ def execute(world, fields, positional, options):
     aura = int(value) if value is not None else None
     if aura is not None and (not 0 < aura <= 0xFFFFFFFF or kind in ("go", AREA_KIND)):
         raise ValueError("aura filters need a positive spell ID and a unit or player")
-    result = nearby(world, fields, radius, kind, entry, limit,
-                    focus=options.get("from") == "focus", aura=aura, without=without, alive=alive)
+    reaction = options.get("reaction")
+    if reaction is not None and (reaction not in reactions.REACTIONS or kind not in (None, "unit")):
+        raise ValueError("reaction requires a creature and friendly, neutral, unfriendly, hostile or unknown")
+    result = nearby(world, fields, radius, kind, entry, limit, focus=options.get("from") == "focus",
+                    aura=aura, without=without, alive=alive, reaction=reaction)
     emit_data(world, "nearby", result)

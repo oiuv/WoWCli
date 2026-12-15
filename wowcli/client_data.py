@@ -238,6 +238,41 @@ class ItemUpgradeRule(NamedTuple):
     raw_cost: int
 
 
+class FactionTemplate(NamedTuple):
+    template_id: int
+    faction_id: int
+    flags: int
+    group_mask: int
+    friendly_mask: int
+    hostile_mask: int
+    enemies: tuple[int, ...]
+    friends: tuple[int, ...]
+
+    def explicit_reaction(self, other):
+        if other.faction_id:
+            if other.faction_id in self.enemies:
+                return "hostile"
+            if other.faction_id in self.friends:
+                return "friendly"
+        return None
+
+    def _friendly(self, other):
+        explicit = self.explicit_reaction(other)
+        if explicit is not None:
+            return explicit == "friendly"
+        return bool(self.friendly_mask & other.group_mask or self.group_mask & other.friendly_mask)
+
+    def reaction_to(self, other):
+        if self.template_id == other.template_id:
+            return "friendly"
+        explicit = self.explicit_reaction(other)
+        if explicit == "hostile" or (explicit is None and self.hostile_mask & other.group_mask):
+            return "hostile"
+        if self._friendly(other) or other._friendly(self):
+            return "friendly"
+        return "hostile" if self.flags & 0x2000 else "neutral"
+
+
 class ClientCatalog:
     def __init__(self, directory=None, locale=None):
         self.directory = Path(directory) if directory is not None else default_data_dir()
@@ -480,38 +515,41 @@ class ClientCatalog:
         return {entry: (table.number(row, 1), table.float(row, 2), table.number(row, 3), table.float(row, 4))
                 for entry, row in table.records.items()}
 
-    def vendor_faction(self, template_id):
+    @cached_property
+    def _faction_templates(self):
         table, _ = self._table("faction-template")
         if table.fields != 14:
             raise ValueError("expected the 14-column FactionTemplate.dbc from build 18414")
-        row = table.records.get(template_id)
-        return table.number(row, 1) if row is not None else None
+        return {key: FactionTemplate(key, *(table.number(row, i) for i in range(1, 6)),
+                                    tuple(table.number(row, i) for i in range(6, 10)),
+                                    tuple(table.number(row, i) for i in range(10, 14)))
+                for key, row in table.records.items()}
+
+    def faction_template(self, template_id):
+        return self._faction_templates.get(template_id)
+
+    def vendor_faction(self, template_id):
+        template = self.faction_template(template_id)
+        return template.faction_id if template is not None else None
 
     def faction_templates_friendly(self, first_id, second_id):
         return self.faction_templates_relation(first_id, second_id) == "friendly"
 
     def faction_templates_relation(self, first_id, second_id):
         """Describe the static relation between the two 18414 templates."""
-        table, _ = self._table("faction-template")
-        if table.fields != 14:
-            raise ValueError("expected the 14-column FactionTemplate.dbc from build 18414")
-        first, second = table.records.get(first_id), table.records.get(second_id)
+        first, second = self.faction_template(first_id), self.faction_template(second_id)
         if first is None or second is None:
             return "unknown"
         if first_id == second_id:
             return "friendly"
 
         def reaction(left, right):
-            faction = table.number(right, 1)
-            if faction:
-                if any(table.number(left, index) == faction for index in range(6, 10)):
-                    return "hostile"
-                if any(table.number(left, index) == faction for index in range(10, 14)):
-                    return "friendly"
-            group = table.number(right, 3)
-            if table.number(left, 5) & group:
+            explicit = left.explicit_reaction(right)
+            if explicit is not None:
+                return explicit
+            if left.hostile_mask & right.group_mask:
                 return "hostile"
-            return "friendly" if table.number(left, 4) & group else "neutral"
+            return "friendly" if left.friendly_mask & right.group_mask else "neutral"
 
         reactions = (reaction(first, second), reaction(second, first))
         return "hostile" if "hostile" in reactions else "friendly" if "friendly" in reactions else "unknown"

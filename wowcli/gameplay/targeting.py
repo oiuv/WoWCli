@@ -196,7 +196,7 @@ def _focus(world, field, args):
     return {"status": status, "focus": _describe(world, field, world.unit_focus_guid)}
 
 
-def execute(world, field, command, args):
+def execute(world, field, command, args, *, reaction_view=None):
     if command == "focus":
         if len(args) > 1:
             raise ValueError("usage: focus [NAME_OR_GUID|@target|clear]")
@@ -207,6 +207,9 @@ def execute(world, field, command, args):
     if command == "target-state":
         source = resolve(world, args[0]) if args else world.char_guid
         view = _snapshot(world, field, source)
+        target = view["target"]
+        if reaction_view is not None and target is not None and target.get("kind") == "unit":
+            target["reaction"] = reaction_view.describe(world.play.objs[int(target["guid"])])
         if source == world.char_guid and world.play.selection.last_break:
             view["last_break"] = world.play.selection.last_break
         emit_data(world, "target_state", view)

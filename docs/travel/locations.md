@@ -95,6 +95,14 @@ the nearest one, then found its GUID in the dead results with zero
 health. The living count fell to 32. A separate Stormwind scan returned
 all 40 requested names from 32 distinct templates.
 
+## Find a creature by reaction
+
+Run `nearby 60 reaction=hostile` to find creatures with a hostile
+reaction toward your character. Spell and attack decisions can also
+use the reaction and visible flags in `target-state`. See
+[creature reactions](../gameplay/casting.md#check-a-creatures-reaction)
+for the supported filters and reputation rules.
+
 ## Find a unit by aura
 
 ```text
