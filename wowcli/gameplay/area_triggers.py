@@ -19,6 +19,31 @@ def decode_denial(reader):
     return {"trigger_id": trigger_id, "entered": entered}
 
 
+def _clip_segment(start, end, bounds):
+    """Return the part of a segment inside inclusive axis bounds."""
+    first, last = 0.0, 1.0
+    for a, b, (low, high) in zip(start, end, bounds):
+        speed = b - a
+        if not speed:
+            if not low <= a <= high:
+                return None
+            continue
+        enter, leave = sorted(((low - a) / speed, (high - a) / speed))
+        first, last = max(first, enter), min(last, leave)
+        if first > last:
+            return None
+    return first, last
+
+
+def _within_radius(start, end, radius, interval=(0.0, 1.0)):
+    delta = tuple(b - a for a, b in zip(start, end))
+    length_sq = sum(component * component for component in delta)
+    first, last = interval
+    closest = -sum(a * d for a, d in zip(start, delta)) / length_sq if length_sq else first
+    position = max(first, min(last, closest))
+    return sum((a + position * d) ** 2 for a, d in zip(start, delta)) < radius * radius
+
+
 @dataclass(frozen=True)
 class AreaTrigger:
     id: int
@@ -67,15 +92,28 @@ class AreaTrigger:
             return []
         return sorted(points, key=lambda p: math.dist(p, position))
 
-    def crosses_path(self, points):
-        for start, end in zip(points, points[1:]):
-            # Check between mesh vertices, which can straddle a small trigger volume.
-            steps = max(1, math.ceil(math.dist(start, end)))
-            for i in range(steps + 1):
-                position = tuple(a + i / steps * (b - a) for a, b in zip(start, end))
-                if self.contains(position):
-                    return True
+    def _crosses_segment(self, start, end):
+        a = tuple(x - origin for x, origin in zip(start, self.center))
+        b = tuple(x - origin for x, origin in zip(end, self.center))
+        if self.shape == 0:
+            return _within_radius(a, b, self.radius)
+        if self.shape == 1:
+            cosine, sine = math.cos(self.yaw), math.sin(self.yaw)
+
+            def rotate(point):
+                x, y, z = point
+                return x * cosine + y * sine, y * cosine - x * sine, z
+
+            bounds = [(-size / 2, size / 2) for size in self.box]
+            return _clip_segment(rotate(a), rotate(b), bounds) is not None
+        if self.shape == 4:
+            height = _clip_segment(a[2:], b[2:], [(0, self.box[2])])
+            return height is not None and _within_radius(a[:2], b[:2], self.radius, height)
         return False
+
+    def crosses_path(self, points):
+        # The corner of a trigger can fall between two movement samples.
+        return any(self._crosses_segment(a, b) for a, b in zip(points, points[1:]))
 
 
 class AreaTriggerTracker:

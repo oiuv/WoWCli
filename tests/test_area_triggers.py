@@ -75,6 +75,22 @@ class AreaTriggerTests(unittest.TestCase):
         self.assertFalse(cylinder.contains((8, 0, -1)))
         self.assertFalse(cylinder.contains((9, 0, 0)))
 
+    def test_crosses_thin_rotated_box_between_samples(self):
+        box = AreaTrigger(1, 0, (0.5, 0, 0), 1, 0, (0.05, 0.1, 1), math.pi / 6)
+        self.assertTrue(box.crosses_path([(0, 0, 0), (1, 0, 0)]))
+        self.assertFalse(box.crosses_path([(0, 0, 1), (1, 0, 1)]))
+
+    def test_path_checks_curved_volumes_with_the_server_boundary_rules(self):
+        sphere = AreaTrigger(1, 0, (0.5, 0, 0), 0, 0.1, (0, 0, 0), 0)
+        self.assertTrue(sphere.crosses_path([(0, 0, 0), (1, 0, 0)]))
+        self.assertFalse(sphere.crosses_path([(0, 0.1, 0), (1, 0.1, 0)]))
+
+        cylinder = AreaTrigger(2, 0, (0.5, 0, 0), 4, 0.1, (0, 0, 0.5), 0)
+        self.assertTrue(cylinder.crosses_path([(0, 0, 0.5), (1, 0, 0.5)]))
+        self.assertTrue(cylinder.crosses_path([(0.5, 0, -1), (0.5, 0, 1)]))
+        self.assertFalse(cylinder.crosses_path([(0, 0, 0.6), (1, 0, 0.6)]))
+        self.assertFalse(cylinder.crosses_path([(0.5, 0.1, -1), (0.5, 0.1, 1)]))
+
     def test_only_sends_crossings_and_discards_previous_map(self):
         tracker = AreaTriggerTracker([
             AreaTrigger(197, 0, (0, 0, 0), 0, 9, (0, 0, 0), 0),

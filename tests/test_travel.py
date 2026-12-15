@@ -23,7 +23,7 @@ def edge(trigger_id, source_map, x, target_map, arrival_x):
 class TravelPlannerTests(unittest.TestCase):
     def test_portal_approach_detours_around_a_trigger_between_mesh_vertices(self):
         start, waypoint, end = (0, 0, 0), (5, 5, 0), (10, 0, 0)
-        trigger = AreaTrigger(6487, 644, (5, 0, 0), 1, 0, (2, 4, 4), 0)
+        trigger = AreaTrigger(6487, 644, (5.5, 0, 0), 1, 0, (0.2, 4, 4), 0)
         nav_path = Mock(side_effect=lambda a, b, **_: ([a, b], "ok"))
         path, status = travel._path_around_trigger(nav_path, trigger, start, end, waypoint)
         self.assertEqual(status, "ok")
