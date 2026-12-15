@@ -102,3 +102,35 @@ A shaman with the Earthgrab talent cast the same action and saw an enemy
 receive the root and root-lockout aura, followed by the slow from the
 next pulse. After dismissing either totem, the active-slot result was empty and
 `earth-totem` still reported the lingering effects.
+
+## Capacitor Totem
+
+```text
+capacitor-totem place preview=1
+capacitor-totem place
+capacitor-totem place wait=0
+capacitor-totem
+```
+
+The preview checks the air slot, the learned spell and cooldown without
+placing a totem. It reports a nominal charge time of five seconds, or
+three with the Glyph of Capacitor Totem. The nominal stun radius is
+eight yards around the totem. The server determines which targets are
+there when Static Charge goes off.
+
+The default placement waits up to six seconds for Static Charge.
+Use `wait=0` to return after placement and query `capacitor-totem`
+during the charge or after discharge. `charge_remaining_ms` comes from
+the matching cast bar. `discharge` reports the server's hits and misses.
+`targets` lists observed stun auras from your totem, including any seen
+after it disappears. `phase=removed` means the totem left the slot and
+the client observed no discharge. A discharge can occur with zero targets.
+
+### Capacitor Totem live check
+
+On a local build 18414 realm, an ordinary shaman saw the five-second
+charge and Static Charge from the same totem GUID after it left the air slot.
+A shaman with the glyph discharged about three seconds after placing the totem.
+Both runs confirmed stuns on nearby creatures from their own totem.
+An isolated placement discharged with no hits. Dismissing a totem during
+its charge cleared the slot without a discharge.

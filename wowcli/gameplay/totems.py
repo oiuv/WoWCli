@@ -42,6 +42,7 @@ class Totems:
         self.slots[row["slot"]] = received
         self.last_created[row["slot"]] = received
         emit_data(world, "totem_created", row)
+        return row
 
     def forget(self, guid):
         # The new summon can arrive before the old object's removal.
