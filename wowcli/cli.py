@@ -4696,6 +4696,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-dialog":
         quest_dialog.execute(w, rest)
         return
+    if verb == "quest-reward-compare":
+        quest_rewards.compare_offer(w, BitWriter, rest, UF_PLAYER_INV_SLOTS, UF_PLAYER_SKILLS)
+        return
     if verb in quest_rewards.COMMANDS:
         quest_rewards.execute(w, verb, rest, UF_PLAYER_COINAGE)
         return

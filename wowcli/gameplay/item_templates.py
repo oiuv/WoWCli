@@ -158,7 +158,7 @@ class ItemTemplates:
             entry, appearance = decode_appearance(reader)
             self.appearances[entry] = appearance
 
-    def fetch(self, world, writer_type, items, *, appearance=False):
+    def fetch(self, world, writer_type, items, *, appearance=False, allow_missing=False):
         items = {entry: guid for guid, entry in items}
         targets = [(ITEM_SPARSE_HASH, self.records)]
         if appearance:
@@ -171,6 +171,6 @@ class ItemTemplates:
         if any(items.keys() - records.keys() for _, records in targets):
             world.play._wait(lambda: all(items.keys() <= records.keys() for _, records in targets), 5.0)
             missing = set().union(*(items.keys() - records.keys() for _, records in targets))
-            if missing:
+            if missing and not allow_missing:
                 entries = ", ".join(str(entry) for entry in sorted(missing))
                 raise ValueError(f"server item templates unavailable for entries: {entries}")

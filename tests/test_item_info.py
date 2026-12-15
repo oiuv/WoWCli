@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from wowcli import cli
-from wowcli.gameplay import hotfixes, item_info, item_templates
+from wowcli.gameplay import hotfixes, item_info, item_templates, quest_rewards
 
 
 GUID = 0x4000004500230001
@@ -167,3 +167,52 @@ class ItemInfoTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.info(*args)
         self.world.item_templates.fetch.assert_not_called()
+
+
+    def test_reward_comparison_preserves_the_open_offer_and_every_choice(self):
+        world = self.world
+        world.client_catalog.lookup = Mock(return_value=None)
+        world.quest_reward = Mock()
+        self.records[102] = replace(self.records[100], name="Axe", inventory_type=13)
+        self.records[103] = replace(self.records[100], name="Food", inventory_type=0)
+        world.item_templates.appearances[102] = item_templates.ItemAppearance(2, 0, 42)
+        choices = [{"entry": entry, "count": 1} for entry in (100, 102, 104)]
+        offer = {"quest": 10, "giver_guid": "42", "choices": choices, "items": [{"entry": 103, "count": 5}]}
+        world.play.offer = offer
+
+        quest_rewards.compare_offer(world, cli.BitWriter, ("10",), 100, 2)
+        self.assertEqual(world.emit.call_args.args, ("quest_reward_compare",))
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["quest"], result["giver_guid"]), (10, "42"))
+        ring, axe, missing = result["choices"]
+        self.assertEqual([(row["choice_index"], row["entry"]) for row in result["choices"]],
+                         [(0, 100), (1, 102), (2, 104)])
+        self.assertEqual(ring["equipment"]["status"], "requirements_met")
+        first, second = ring["equipment"]["comparison"]
+        self.assertEqual((first["equipped"]["entry"], first["level_delta"]), (101, 5))
+        self.assertIsNone(second["equipped"])
+        self.assertEqual(first["equipped"]["base_stats"], ring["base_stats"])
+        self.assertEqual((axe["equipment"]["status"], axe["equipment"]["unmet"]), ("blocked", ["proficiency"]))
+        self.assertEqual(missing["equipment"], {"status": "unknown", "unknown": ["item_template"]})
+        fixed, = result["items"]
+        self.assertEqual((fixed["entry"], fixed["count"], fixed["equipment"]["status"]), (103, 5, "not_equipment"))
+        self.assertNotIn("choice_index", fixed)
+        self.assertNotIn("choice_index", choices[0])
+        self.assertIs(world.play.offer, offer)
+        world.quest_reward.assert_not_called()
+
+    def test_reward_comparison_rejects_a_mismatched_or_replaced_offer(self):
+        world = self.world
+        world.client_catalog.lookup = Mock(return_value=None)
+        world.play.offer = {"quest": 10, "giver_guid": "42", "choices": [], "items": []}
+        with self.assertRaisesRegex(ValueError, "with quest-offer first"):
+            quest_rewards.compare_offer(world, cli.BitWriter, ("11",), 100, 2)
+        world.item_templates.fetch.assert_not_called()
+
+        def replace_offer(*args, **kwargs):
+            world.play.offer = dict(world.play.offer)
+
+        world.item_templates.fetch.side_effect = replace_offer
+        with self.assertRaisesRegex(ValueError, "the reward offer changed"):
+            quest_rewards.compare_offer(world, cli.BitWriter, ("10",), 100, 2)
+        world.emit.assert_not_called()

@@ -1,6 +1,6 @@
 """Quest turn-in windows and reward receipts for client build 18414."""
 
-from wowcli.gameplay import inventory, npc_approach
+from wowcli.gameplay import inventory, item_info, npc_approach, professions
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -171,6 +171,84 @@ def item_at(offer, index):
     if not 0 <= index < len(choices):
         raise ValueError("reward index is outside the offered choices")
     return choices[index]["entry"]
+
+
+def _equipment_requirements(world, template, appearance, skills, skills_field):
+    requirements = item_info.requirements(world, template, skills_field)
+    unmet = requirements["unmet"]
+    unknown = []
+    play = world.play
+    if not play.player_level() or not play.char_class or not world.char_race:
+        unknown.append("character_details")
+    if template.required_faction and requirements["current_reputation_rank"] is None:
+        unknown.append("reputation")
+    if template.holiday_id:
+        unknown.append("holiday")
+    needed = None
+    if appearance is None:
+        unknown.append("item_class")
+    else:
+        needed = item_info.proficiency_skill(appearance)
+        if needed and needed not in skills:
+            if template.quality == 7 and appearance.item_class == 4:
+                unknown.append("heirloom_proficiency")
+            else:
+                unmet.append("proficiency")
+        if template.inventory_type == 22:
+            unknown.append("off_hand_weapon")
+    status = "blocked" if unmet else "unknown" if unknown else "requirements_met"
+    return dict(requirements, status=status, unknown=unknown, proficiency_skill_id=needed or None)
+
+
+def _compare_reward(world, writer, row, worn, skills, skills_field):
+    templates = world.item_templates
+    entry = row["entry"]
+    template = templates.records.get(entry)
+    if template is None:
+        return dict(row, equipment={"status": "unknown", "unknown": ["item_template"]})
+    row = dict(row, name=template.name, quality=template.quality, inventory_type=template.inventory_type)
+    slots = item_info.SLOTS.get(template.inventory_type, ())
+    if not slots:
+        return dict(row, equipment={"status": "not_equipment"})
+
+    appearance = templates.appearances.get(entry)
+    fit = _equipment_requirements(world, template, appearance, skills, skills_field)
+    try:
+        comparison = item_info.compare_equipment(world, writer, worn, slots, template.item_level,
+                                                 template.container_slots)
+    except ValueError:
+        fit.update(comparison_status="unavailable", comparison=[])
+    else:
+        for slot in comparison:
+            if prior := slot["equipped"]:
+                prior["base_stats"] = item_info.base_stats(templates.records[prior["entry"]])
+        fit.update(comparison_status="compared", comparison=comparison)
+    return dict(row, item_level=template.item_level, base_stats=item_info.base_stats(template), equipment=fit)
+
+
+def compare_offer(world, writer, args, inventory_field, skills_field):
+    if len(args) != 1 or not args[0].isascii() or not args[0].isdecimal():
+        raise ValueError("usage: quest-reward-compare QUEST_ID")
+    quest = int(args[0])
+    play = world.play
+    offer = play.offer
+    if not offer or offer["quest"] != quest:
+        raise ValueError("open the reward offer for this quest with quest-offer first")
+    me = play.me()
+    if me is None:
+        raise ValueError("wait for the character")
+    result = _display(world, offer)
+    items = [(0, row["entry"]) for field in ("choices", "items") for row in offer[field]]
+    world.item_templates.fetch(world, writer, items, appearance=True, allow_missing=True)
+    skills = {row["skill_id"] for row in professions.skill_ranks(me, skills_field, effective=True) if row["rank"]}
+    worn = inventory.equipment_slots(play, inventory_field)
+    for field in ("choices", "items"):
+        result[field] = [_compare_reward(world, writer, row, worn, skills, skills_field) for row in result[field]]
+    for index, row in enumerate(result["choices"]):
+        row["choice_index"] = index
+    if play.offer is not offer:
+        raise ValueError("the reward offer changed; open the reward offer for this quest again")
+    emit_data(world, "quest_reward_compare", result)
 
 
 def claim(world, quest, item, money_field):

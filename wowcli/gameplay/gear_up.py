@@ -8,9 +8,6 @@ from wowcli.gameplay import merchant, professions, socket_limits, vendor_sales
 from wowcli.session import emit_data
 
 
-# Item::GetSkill in the 18414 realm. Zero means no proficiency check.
-WEAPON_SKILLS = (44, 172, 45, 46, 54, 160, 229, 43, 55, 0, 136, 0, 0, 473, 0, 173, 176, 253, 226, 228, 356)
-ARMOR_SKILLS = (0, 415, 414, 413, 293, 0, 433)
 UNIQUE_EQUIPPED = item_limits.UNIQUE_EQUIPPED
 MAIN_HAND, OFF_HAND = 15, 16
 USAGE = "usage: gear-up [preview=1] [keep-sets=1] [bind=1] [junk-below=N]"
@@ -54,11 +51,9 @@ def _restriction(world, template, base, skills, skills_field):
             return "hunter_requires_ranged"
         if template.inventory_type == 22 and 118 not in skills:
             return "dual_wield"
-    proficiencies = {2: WEAPON_SKILLS, 4: ARMOR_SKILLS}.get(base.item_class, ())
-    if 0 <= base.subclass < len(proficiencies):
-        needed = proficiencies[base.subclass]
-        if needed and needed not in skills:
-            return "proficiency"
+    needed = item_info.proficiency_skill(base)
+    if needed and needed not in skills:
+        return "proficiency"
     return None
 
 

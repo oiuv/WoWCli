@@ -252,6 +252,13 @@ reported `rewarded`. Read the journal to decide whether to turn in a quest.
 - `quest-offer GIVER_ENTRY QUEST_ID` opens the turn-in dialog and reports the
   experience, copper, fixed rewards, and reward choices sent by the realm.
   Append `go=1` when the quest giver is a world object.
+- `quest-reward-compare QUEST_ID` inspects the open offer before claiming.
+  It lists the choice item IDs and zero-based indexes, along with fixed rewards.
+  For equipment, it shows the observed character requirements, the ordinary
+  comparison slots, the items worn there, and their base stats and item levels.
+  `requirements_met` means the observed requirements passed. For deeper slot
+  rules and set bonuses, use `item-info ITEM_ID`. An unavailable template or
+  comparison is reported in the `quest_reward_compare` event.
 - `quest-claim QUEST_ID [ITEM_ID]` claims an open offer. Supply an item ID
   from the offer when it has multiple choices. A confirmed claim includes
   the server's receipt and any inventory and wallet changes observed by WoWCli.
@@ -292,6 +299,12 @@ still showed as rewarded after reconnecting. For *Cutting Teeth* (25126), the
 journal tracked six Mottled Boar kills. Gornek offered three item choices.
 `turnin` selected Mottled Bracers (53378). WoWCli observed the item in the
 character's bags, a wallet increase of 325 copper, and a receipt for 440 XP.
+
+In a reward comparison playtest, an ordinary level 8 orc mage used
+`quest-reward-compare 25126` at Gornek's open offer. Mottled Bracers
+(53378) were seven item levels below the equipped Patchwork Bracers (3373).
+The leather belt and mail gloves required proficiencies the mage lacked.
+The character then used `quest-claim 25126 53378` and equipped the bracers.
 
 For *Invaders in Our Home* (25172), the orc defeated one Northwatch Scout and
 saw 1/7 in the journal. The realm removed the quest after `abandon 25172`,

@@ -20,6 +20,19 @@ STATS = {0: "mana", 1: "health", 3: "agility", 4: "strength", 5: "intellect", 7:
          38: "attack_power", 45: "spell_power", **reforging.STAT_NAMES}
 SOULBOUND = 1
 
+# Item::GetSkill in the 18414 realm. Zero means no proficiency check.
+WEAPON_SKILLS = (44, 172, 45, 46, 54, 160, 229, 43, 55, 0, 136, 0, 0, 473, 0, 173, 176, 253, 226, 228, 356)
+ARMOR_SKILLS = (0, 415, 414, 413, 293, 0, 433)
+
+
+def proficiency_skill(base):
+    skills = {2: WEAPON_SKILLS, 4: ARMOR_SKILLS}.get(base.item_class, ())
+    return skills[base.subclass] if 0 <= base.subclass < len(skills) else 0
+
+
+def base_stats(template):
+    return [{"id": kind, "name": STATS.get(kind), "value": value} for kind, value in template.stats]
+
 
 def item_level(world, template, obj):
     if obj is None:
@@ -78,7 +91,7 @@ def requirements(world, template, skills_field):
         unmet.append("faction")
     rank = None
     if template.required_skill:
-        rank = next((row["rank"] for row in professions.skill_ranks(play.me(), skills_field)
+        rank = next((row["rank"] for row in professions.skill_ranks(play.me(), skills_field, effective=True)
                      if row["skill_id"] == template.required_skill), 0)
         if not rank or rank < template.required_skill_rank:
             unmet.append("skill")
@@ -111,7 +124,7 @@ def _resolve(play, field, args):
     return item.obj.entry, item
 
 
-def _compare(world, writer, worn, slots, level, capacity):
+def compare_equipment(world, writer, worn, slots, level, capacity):
     current = {}
     for slot in slots:
         if slot in worn:
@@ -149,7 +162,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
     level = item_level(world, template, item.obj if item else None)
     slots = SLOTS.get(template.inventory_type, ())
     worn = inventory.equipment_slots(play, inventory_field)
-    comparison = _compare(world, writer, worn, slots, level, template.container_slots)
+    comparison = compare_equipment(world, writer, worn, slots, level, template.container_slots)
     item_sets.compare_item(world, writer, inventory_field, skills_field, worn, comparison, entry,
                            item.guid if item else None)
     instance = None
@@ -172,7 +185,7 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
         "unique_equipped": bool(template.flags & item_limits.UNIQUE_EQUIPPED),
         "limit_category": item_limits.definition(world.client_catalog, template.limit_category_id),
         "sell_price_copper": template.sell_price, "use_spell_ids": template.use_spells,
-        "base_stats": [{"id": kind, "name": STATS.get(kind), "value": value} for kind, value in template.stats],
+        "base_stats": base_stats(template),
         "first_page": template.first_page or None, "starts_quest": template.start_quest or None,
         "socket_colors": template.colors, "socket_bonus": template.bonus or None, "comparison": comparison,
     })
