@@ -1,3 +1,4 @@
+import json
 import struct
 import time
 from types import SimpleNamespace
@@ -32,6 +33,63 @@ class SwimmingTests(unittest.TestCase):
         world._observe_walk_area_triggers = observe
         world.pump = Mock()
         return world, transitions
+
+    def surface_world(self):
+        world, _ = self.swimmer(AreaTriggerTracker([]))
+        world.on_transport = False
+        world.play.vehicle = False
+        world.play.on_taxi = lambda: False
+        world.play.flight = SimpleNamespace(airborne=False)
+        world.play._wait = Mock()
+        world.environment = SimpleNamespace(timers={0: ({"status": "draining"}, 0), 1: ({"status": "draining"}, 0)})
+        world.emit = Mock()
+        return world
+
+    def test_surfaces_to_the_local_water_level_and_confirms_breath(self):
+        world = self.surface_world()
+        terrain = SimpleNamespace(default_data_dir=lambda: "data")
+
+        def reach(_world, goal, _deadline, _terrain):
+            self.assertEqual(goal, (0, 0, -0.25))
+            world.pos = goal
+            return "arrived"
+
+        def refill(check, limit):
+            self.assertFalse(check())
+            self.assertLessEqual(limit, 1.5)
+            world.environment.timers[1] = ({"status": "refilling"}, 0)
+            return check()
+
+        world.play._wait.side_effect = refill
+        with patch.object(water, "column_at", return_value=(-20, 0)), patch.object(swimming, "move_to", side_effect=reach):
+            swimming.surface(world, ["timeout=3"], terrain)
+        event = world.emit.call_args
+        result = json.loads(event.kwargs["data"])
+        self.assertEqual(event.args, ("swim_surface_result",))
+        self.assertEqual((result["status"], result["breath"], result["fatigue"]), ("surfaced", "refilling", "draining"))
+        self.assertEqual(result["position"], [0, 0, -0.25])
+
+    def test_surface_rejects_a_blocked_vertical_path(self):
+        world = self.surface_world()
+        terrain = SimpleNamespace(default_data_dir=lambda: "data")
+        with patch.object(water, "column_at", return_value=(-20, 0)), \
+                patch.object(swimming.flight_route, "model_data", return_value=object()), \
+                patch.object(swimming.flight_route, "model_hit", return_value=object()):
+            swimming.surface(world, [], terrain)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["breath"]), ("model_blocks_path", "draining"))
+        self.assertEqual(world.pos, (0, 0, -5))
+        world.move_stop.assert_not_called()
+
+    def test_surface_separates_position_from_unconfirmed_breath_recovery(self):
+        world = self.surface_world()
+        world.pos = (0, 0, -0.25)
+        terrain = SimpleNamespace(default_data_dir=lambda: "data")
+        with patch.object(water, "column_at", return_value=(-20, 0)), patch.object(swimming, "move_to") as move:
+            swimming.surface(world, [], terrain)
+        result = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((result["status"], result["breath"]), ("breath_unconfirmed", "draining"))
+        move.assert_not_called()
 
     def test_normal_swimming_reports_enter_and_leave_once(self):
         trigger = AreaTrigger(5877, 0, (4, 0, -5), 0, 1.1, (0, 0, 0), 0)

@@ -88,7 +88,7 @@ COMMAND_HELP = {
                    "creature-info ENTRY", "object-info ENTRY", "object-read ENTRY|OBJECT_GUID", "objects [ENTRY]",
                    "goto-npc ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S] [timeout=S]",
                    "goto-go ENTRY [guid=GUID] [range=R] [near=X,Y,Z] [wait=S] [timeout=S]", "swim-to X,Y,Z [timeout=SECONDS]",
-                   "water-walk X,Y [preview=1] [timeout=SECONDS]",
+                   "swim-surface [timeout=SECONDS]", "water-walk X,Y [preview=1] [timeout=SECONDS]",
                    "wait-map MAP_ID [timeout=SECONDS]", "face RADIANS",
                    "hold X,Y,Z seconds=S [fight=1] [entries=A,B] [radius=R] [until=COND]",
                    "follow ENTRY [range=R] [until=COND] [fight=1] [avoid=ENTRY:R]",

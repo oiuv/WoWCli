@@ -4236,6 +4236,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "swim-to":
         swimming.execute(w, rest, nav_module())
         return
+    if verb == "swim-surface":
+        swimming.surface(w, rest, nav_module())
+        return
     if verb in travel.COMMANDS:
         travel.execute(w, verb, rest)
         return
@@ -5291,6 +5294,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "joust": joust.DEFAULT_TIMEOUT,
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
                     "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
+                    "swim-surface": swimming.DEFAULT_TIMEOUT,
                     **dict.fromkeys(flying_mount.COMMANDS - {"fly-state"}, flying_mount.DEFAULT_TIMEOUT),
                     "vehicle-fly": flying_mount.DEFAULT_TIMEOUT,
                     # real-player verbs: their default timeout= (a STUCK line ends the run earlier)

@@ -1,8 +1,9 @@
 # Breath and fatigue
 
 Use `environment` to check how much time you have to surface or return to shore.
-A diver in deep water can have both bars active. Use [swim-to](../travel.md#open-water-movement)
-for short segments and check again before the next one.
+A diver in deep water can have both bars active. Use [`swim-surface`](../travel.md#open-water-movement)
+for a vertical ascent or `swim-to` for short submerged segments. Check both
+bars again before continuing.
 
 ```text
 environment

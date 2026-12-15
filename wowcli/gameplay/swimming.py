@@ -119,6 +119,16 @@ def move_to(world, goal, deadline, terrain):
     return _swim(world, goal, deadline)
 
 
+def _blocked(world):
+    play = world.play
+    if (world.map_id is None or world.pos is None or play.pending_worldport is not None or play.is_dead()
+            or play.on_taxi() or play.vehicle or world.on_transport or play.flight.airborne):
+        return "character_unavailable"
+    if play.rooted or play.swim_speed() <= 0:
+        return "movement_locked"
+    return None
+
+
 def execute(world, args, terrain):
     positional = list(args)
     timeout = DEFAULT_TIMEOUT
@@ -131,13 +141,76 @@ def execute(world, args, terrain):
     if len(goal) != 3 or not all(math.isfinite(value) for value in goal):
         raise ValueError(usage)
 
-    play = world.play
-    if (world.map_id is None or world.pos is None or play.pending_worldport is not None or play.is_dead()
-            or play.on_taxi() or play.vehicle or world.on_transport or play.flight.airborne):
-        status = "character_unavailable"
-    elif play.rooted or play.swim_speed() <= 0:
-        status = "movement_locked"
-    else:
-        status = move_to(world, goal, time.monotonic() + timeout, terrain)
+    status = _blocked(world) or move_to(world, goal, time.monotonic() + timeout, terrain)
     emit_data(world, "swim_result", {"status": status, "map_id": world.map_id,
                                      "destination": goal, "position": world.pos})
+
+def _timer_status(world, timer):
+    active = world.environment.timers.get(timer)
+    return active[0]["status"] if active is not None else None
+
+
+def surface(world, args, terrain):
+    usage = "usage: swim-surface [timeout=SECONDS]"
+    if len(args) > 1 or args and not args[0].startswith("timeout="):
+        raise ValueError(usage)
+    timeout = float(args[0].partition("=")[2]) if args else DEFAULT_TIMEOUT
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError(usage)
+    deadline = time.monotonic() + timeout
+
+    status = _blocked(world)
+    before = _timer_status(world, 1)
+    floor = surface_z = goal = None
+    if status is None:
+        data = terrain.default_data_dir() if terrain is not None else None
+        if data is None:
+            status = "swim_data_unavailable"
+        else:
+            try:
+                column = water.column_at(data, world.map_id, *world.pos[:2])
+            except flight_route.COLLISION_ERRORS:
+                status = "swim_data_unavailable"
+            else:
+                if column is None:
+                    status = "water_path_unavailable"
+                else:
+                    floor, surface_z = column
+
+    if status is None:
+        x, y, z = world.pos
+        goal = (x, y, surface_z - SURFACE_CLEARANCE)
+        if not floor + FLOOR_CLEARANCE <= z <= surface_z + 0.5 or goal[2] < floor + FLOOR_CLEARANCE:
+            status = "submerged_path_unavailable"
+        elif z >= goal[2]:
+            status = "already_at_surface"
+        else:
+            status = move_to(world, goal, deadline, terrain)
+            if status == "arrived":
+                status = "surfaced"
+
+    breath = _timer_status(world, 1)
+    if status in ("surfaced", "already_at_surface") and "draining" in (before, breath):
+        play = world.play
+        map_id, correction = world.map_id, play.pos_corrected
+
+        def moved():
+            return world.map_id != map_id or play.pending_worldport is not None or play.pos_corrected != correction
+
+        remaining = deadline - time.monotonic()
+        if breath == "draining" and remaining > 0:
+            play._wait(lambda: moved() or _timer_status(world, 1) != "draining", min(1.5, remaining))
+            breath = _timer_status(world, 1)
+        if moved():
+            status = "position_changed"
+        elif play.is_dead():
+            status = "character_unavailable"
+        elif breath in ("draining", "paused"):
+            status = "breath_unconfirmed"
+        elif breath is None:
+            breath = "stopped"
+
+    emit_data(world, "swim_surface_result", {
+        "status": status, "map_id": world.map_id, "position": world.pos, "destination": goal,
+        "surface_z": surface_z, "breath": breath, "fatigue": _timer_status(world, 0),
+    })

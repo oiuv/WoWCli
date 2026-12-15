@@ -749,6 +749,21 @@ the manual Abyssal Seahorse area rules. The character summoned mount
 `75207`, swam through the entrance, and dismounted. The observed swim
 speed in that location was 10.34 yards per second both times.
 
+Use `swim-surface [timeout=SECONDS]` to ascend straight up without entering
+coordinates. The client reads the local water level, checks the vertical
+route against static models and stops just below the surface. The
+`swim_surface_result` reports the destination and the observed breath and
+fatigue bars. `breath_unconfirmed` means the breath bar did not show
+recovery before the observation window closed. `model_blocks_path` means
+an overhead model blocks the ascent. A null timer means the client has
+no current bar to report.
+
+On 2026-12-15, an ordinary character ascended from 18 yards below the
+surface off the coast of Stormwind. The realm refilled breath at 0.25 yards
+below the surface while fatigue kept draining. A repeated command reported
+`already_at_surface`. A second character under a Vashj'ir cave roof received
+`model_blocks_path` and stayed in place. Dry ground returned `water_path_unavailable`.
+
 ## Scheduled transport data
 
 Export the scheduled transports from world data for the same realm.
