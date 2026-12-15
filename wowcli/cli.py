@@ -61,7 +61,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
-from wowcli.gameplay import gifts, hunt, spell_click
+from wowcli.gameplay import anti_magic_zone, gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
@@ -4551,6 +4551,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "wild-mushroom":
         wild_mushroom.execute(w, rest, *_kv_split(rest), (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
         return
+    if verb == "anti-magic-zone":
+        anti_magic_zone.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "lights-hammer":
         lights_hammer.execute(w, rest, *_kv_split(rest), (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY), UF_UNIT_FACTION)
         return
@@ -5452,6 +5455,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "ring-of-frost": ring_of_frost.DEFAULT_TIMEOUT, "smoke-bomb": smoke_bomb.DEFAULT_TIMEOUT,
                     "solar-beam": solar_beam.DEFAULT_TIMEOUT, "holy-prism": holy_prism.DEFAULT_TIMEOUT,
                     "lights-hammer": lights_hammer.DEFAULT_TIMEOUT,
+                    "anti-magic-zone": anti_magic_zone.DEFAULT_TIMEOUT,
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
@@ -5539,7 +5543,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "gossip-choose", "paladin-hand"} or verb in ally_defense.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "anti-magic-zone", "gossip-choose", "paladin-hand"} or verb in ally_defense.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5548,7 +5552,8 @@ def _session_budget(args_cli, steps, catalog=None):
                                     "capacitor-totem": capacitor_totem.DEFAULT_WAIT,
                                     "windwalk-totem": windwalk_totem.DEFAULT_WAIT,
                                     "tremor-totem": tremor_totem.DEFAULT_WAIT,
-                                    "lights-hammer": lights_hammer.DEFAULT_WAIT}.get(verb, default_wait)
+                                    "lights-hammer": lights_hammer.DEFAULT_WAIT,
+                                    "anti-magic-zone": anti_magic_zone.DEFAULT_WAIT}.get(verb, default_wait)
                 if verb == "interrupt" and "next-spell" in options:
                     default_wait = interrupts.DEFAULT_WAIT
                 wait = float(options.get("wait-tick" if verb == "heal" else "wait", default_wait))
