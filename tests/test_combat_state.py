@@ -139,6 +139,28 @@ class CombatObservationTests(unittest.TestCase):
             catalog.spell_global_category.side_effect = FileNotFoundError
             self.assertEqual(timers(35395), [])
 
+    def test_taunt_estimate_uses_only_the_active_vigilance_caster_effect(self):
+        combat = combat_state.CombatState()
+        catalog = Mock()
+        catalog.spell_charge_category.return_value = None
+        catalog.spell_recovery_ms.return_value = None
+        catalog.spell_category_recovery.return_value = (82, 8000)
+        cast = {"caster_guid": "7", "cast_source_guid": "7", "cast_sequence": 1, "flags": 0,
+                "spell_id": 355}
+        aura = {"spell_id": 114030, "caster_guid": "7", "remaining_ms": 12000, "effect_mask": 2}
+        with patch.object(combat_state.time, "monotonic", return_value=20.0) as clock:
+            combat.auras[7] = {1: (20.0, aura)}
+            combat.observe_spell_cast(7, cast, catalog)
+            self.assertEqual(combat.cooldown_snapshot(7, spell_id=355)["estimated_spells"], [])
+            for inactive in (dict(aura, effect_mask=1), dict(aura, caster_guid="8")):
+                combat.auras[7][1] = (20.0, inactive)
+                combat.observe_spell_cast(7, cast, catalog)
+                self.assertEqual(combat.cooldown_snapshot(7, spell_id=355)["estimated_spells"][0]["remaining_ms"], 8000)
+            combat.auras[7][1] = (20.0, aura)
+            clock.return_value = 32.0
+            combat.observe_spell_cast(7, cast, catalog)
+            self.assertEqual(combat.cooldown_snapshot(7, spell_id=355)["estimated_spells"][0]["remaining_ms"], 8000)
+
     def test_aura_baseline_add_remove_and_forget(self):
         combat = combat_state.CombatState()
 

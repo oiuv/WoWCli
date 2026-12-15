@@ -4,6 +4,7 @@ import math
 import time
 
 from wowcli.gameplay import auras, damage_observation, spell_info, targeting
+from wowcli.gameplay.combat_state import VIGILANCE
 from wowcli.session import emit_data
 
 
@@ -14,11 +15,12 @@ SPELLS = {
     "guardian-spirit": GUARDIAN_SPIRIT,
     "pain-suppression": PAIN_SUPPRESSION,
     "ironbark": IRONBARK,
+    "vigilance": VIGILANCE,
 }
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
-USAGE = "usage: {} NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS] [wait=SECONDS]"
+USAGE = "usage: {} {} [preview=1] [timeout=SECONDS] [wait=SECONDS]"
 
 
 def _observe_rescue(world, unit, applied, checkpoint, wait, context_status):
@@ -79,6 +81,8 @@ def _cast(world, spell, token, preview, timeout, wait):
     if position is None:
         return dict(result, status="target_not_visible")
     result["target_guid"] = str(guid)
+    if guid == caster and spell == VIGILANCE:
+        return dict(result, status="self_target")
     if guid == caster:
         result["target_name"] = world.char_name
     else:
@@ -151,7 +155,8 @@ def _cast(world, spell, token, preview, timeout, wait):
 def execute(world, verb, args, positional, options):
     if (len(positional) != 1 or len(args) != len(positional) + len(options)
             or set(options) - {"preview", "timeout", "wait"} or options.get("preview", "1") != "1"):
-        raise ValueError(USAGE.format(verb))
+        target = "NAME_OR_GUID|@party1" if verb == "vigilance" else "NAME_OR_GUID|@party1|self"
+        raise ValueError(USAGE.format(verb, target))
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     wait = float(options.get("wait", 0))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(wait) or wait < 0:

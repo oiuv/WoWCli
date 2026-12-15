@@ -24,7 +24,9 @@ observation window, the result is `victim_unconfirmed`. One confirmed
 switch describes the creature's immediate target. Watch
 `threat TARGET_GUID` for subsequent changes in the fight.
 
-The default cast and confirmation window is five seconds.
+The default cast and confirmation window is five seconds. Warriors can use
+[Vigilance](vigilance.md) to cast Taunt repeatedly while their Vigilance
+aura is active.
 
 ## Live check
 

@@ -17,6 +17,9 @@ SPELL_HISTORY, MODIFY_COOLDOWN, COOLDOWN_EVENT = 0x0050, 0x1E2E, 0x1163
 CLEAR_COOLDOWN = 0x162A
 CLEAR_COOLDOWNS = 0x1458
 REQUEST_MODIFIERS, CATEGORY_MODIFIERS = 0x1203, 0x01DB
+WARRIOR_TAUNT = 355
+VIGILANCE = 114030
+VIGILANCE_TAUNT_EFFECT = 1 << 1
 
 
 def decode_power(reader):
@@ -245,6 +248,13 @@ class CombatState:
                 or not cast["cast_sequence"] or cast["flags"] & 1):
             return
         spell = cast["spell_id"]
+        if spell == WARRIOR_TAUNT and any(
+            aura["spell_id"] == VIGILANCE and aura["caster_guid"] == str(guid)
+            and aura["effect_mask"] & VIGILANCE_TAUNT_EFFECT and aura["remaining_ms"] != 0
+            for aura in self.snapshot(guid)["auras"]
+        ):
+            # The caster aura removes recovery from Taunts cast while it is active.
+            return
         try:
             if catalog.spell_charge_category(spell):
                 return
