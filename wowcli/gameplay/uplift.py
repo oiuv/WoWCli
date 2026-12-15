@@ -40,7 +40,7 @@ def _run(world, preview, timeout, first_power, unit_start):
     if not auras.active_self_aura(world, WISE_SERPENT):
         return dict(result, status="stance_required", required_aura_id=WISE_SERPENT)
 
-    tracker = play.charged_healing["renewing-mist"]
+    tracker = play.healing_auras["renewing-mist"]
     before = tracker.carriers(world)
     tea_before = auras.active_self_aura(world, THUNDER_FOCUS_TEA) is not None
     result.update(carriers_before=before, thunder_focus_tea_before=tea_before)

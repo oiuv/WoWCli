@@ -1,16 +1,16 @@
 import unittest
 from types import SimpleNamespace
 
-from wowcli.gameplay.charged_healing import ChargedHealing
+from wowcli.gameplay.healing_auras import HealingAuras
 
 
 def aura(caster, charges):
     return {"spell_id": 41635, "caster_guid": str(caster), "remaining_ms": None, "stacks_or_charges": charges}
 
 
-class ChargedHealingTests(unittest.TestCase):
+class HealingAurasTests(unittest.TestCase):
     def test_history_tracks_only_own_auras_and_heals(self):
-        track = ChargedHealing("prayer-of-mending")
+        track = HealingAuras("prayer-of-mending")
         initial = {0: (1, aura(1, 5)), 1: (1, aura(3, 5))}
         bounce = {2: (2, aura(1, 4))}
         track.observe_auras(1, 2, {}, initial)
@@ -30,7 +30,7 @@ class ChargedHealingTests(unittest.TestCase):
         self.assertEqual(result["healing"]["effective_amount"], 500)
 
     def test_expired_history_reports_a_gap_and_keeps_the_latest_sequence(self):
-        track = ChargedHealing("prayer-of-mending")
+        track = HealingAuras("prayer-of-mending")
         for number in range(130):
             track.observe_auras(1, 2, {}, {0: (number, aura(1, 5))})
         world = SimpleNamespace(char_guid=1, play=SimpleNamespace(
@@ -42,7 +42,7 @@ class ChargedHealingTests(unittest.TestCase):
         self.assertEqual(result["carriers"], [])
 
     def test_shield_history_is_independent_of_prayer_of_mending(self):
-        track = ChargedHealing("earth-shield")
+        track = HealingAuras("earth-shield")
         first = {0: (1, dict(aura(1, 9), spell_id=974))}
         second = {0: (2, dict(aura(1, 8), spell_id=974))}
         track.observe_auras(1, 2, {}, first)
@@ -53,3 +53,20 @@ class ChargedHealingTests(unittest.TestCase):
         self.assertEqual([(event["spell_id"], event.get("charges")) for event in track.events],
                          [(974, 9), (974, 8), (379, None)])
         self.assertEqual(track.events[1]["action"], "charges_changed")
+
+    def test_beacon_history_keeps_transfers_to_the_previous_target_after_replacement(self):
+        track = HealingAuras("beacon-of-light")
+        marker = {0: (1, dict(aura(1, 0), spell_id=53563))}
+        track.observe_auras(1, 2, {}, marker)
+        track.observe_heal(1, {"sequence": 12, "source_guid": "1", "target_guid": "2", "spell_id": 53652,
+                               "type": "heal", "effective_amount": 500, "overheal": 0, "absorbed": 0})
+        track.observe_auras(1, 2, marker, {})
+        track.observe_auras(1, 3, {}, marker)
+        track.observe_heal(1, {"sequence": 13, "source_guid": "5", "target_guid": "3", "spell_id": 53652})
+        world = SimpleNamespace(char_guid=1, play=SimpleNamespace(
+            objs={2: object(), 3: object()}, combat=SimpleNamespace(auras={3: marker})))
+        result = track._snapshot(world, 0)
+        self.assertEqual([row["target_guid"] for row in result["carriers"]], ["3"])
+        self.assertNotIn("charges", result["carriers"][0])
+        self.assertEqual([row["target_guid"] for row in result["events"] if row["type"] == "heal"], ["2"])
+        self.assertEqual(result["healing"]["effective_amount"], 500)

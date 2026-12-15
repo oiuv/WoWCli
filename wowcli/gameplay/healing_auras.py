@@ -1,4 +1,4 @@
-"""Cast charged healing auras and follow their observed charges and heals."""
+"""Cast healing auras and track their changes and triggered heals."""
 
 import math
 import time
@@ -11,7 +11,7 @@ from wowcli.session import emit_data
 
 
 @dataclass(frozen=True)
-class ChargedSpell:
+class HealingAuraProfile:
     spell: int
     heal: int
     auras: dict[int, int]
@@ -19,23 +19,27 @@ class ChargedSpell:
     instant_proc: int | None = None
     steady_mode: str = "on_damage"
     required_aura: int | None = None
+    range_yards: float = 40.0
+    tracks_charges: bool = True
+    replaces_other_targets: bool = False
 
     def mode(self, spell):
         return "instant" if spell == self.instant_spell else self.steady_mode
 
 
 SPELLS = {
-    "prayer-of-mending": ChargedSpell(33076, 33110, {33076: 41635, 123259: 123262}, 123259, 123267),
-    "earth-shield": ChargedSpell(974, 379, {974: 974}),
-    "renewing-mist": ChargedSpell(115151, 119611, {115151: 119611}, steady_mode="periodic", required_aura=115070),
+    "prayer-of-mending": HealingAuraProfile(33076, 33110, {33076: 41635, 123259: 123262}, 123259, 123267),
+    "earth-shield": HealingAuraProfile(974, 379, {974: 974}),
+    "renewing-mist": HealingAuraProfile(115151, 119611, {115151: 119611}, steady_mode="periodic", required_aura=115070),
+    "beacon-of-light": HealingAuraProfile(53563, 53652, {53563: 53563}, steady_mode="transfer",
+                                         range_yards=60.0, tracks_charges=False, replaces_other_targets=True),
 }
 DEFAULT_TIMEOUT = 5.0
-FRIENDLY_RANGE = {"min": 0., "max": 40.}
 USAGE = ("usage: {} [TARGET [preview=1] [timeout=SECONDS] | "
          "status [since=SEQUENCE] [wait=SECONDS]]")
 
 
-class ChargedHealing:
+class HealingAuras:
     def __init__(self, verb):
         self.verb = verb
         self.profile = SPELLS[verb]
@@ -61,13 +65,16 @@ class ChargedHealing:
             charges = new[2]["stacks_or_charges"] if new else None
             if new is None:
                 change = "removed"
-            elif old is not None and charges != previous_charges:
+            elif self.profile.tracks_charges and old is not None and charges != previous_charges:
                 change = "charges_changed"
             else:
                 change = auras.observed_change(old, new)
             if change:
-                self._record({"type": "aura", "action": change, "spell_id": spell, "target_guid": str(target),
-                              "source_guid": str(caster), "charges": charges, "previous_charges": previous_charges})
+                row = {"type": "aura", "action": change, "spell_id": spell, "target_guid": str(target),
+                       "source_guid": str(caster)}
+                if self.profile.tracks_charges:
+                    row.update(charges=charges, previous_charges=previous_charges)
+                self._record(row)
 
     def observe_heal(self, caster, row):
         if row["spell_id"] == self.profile.heal and row["source_guid"] == str(caster):
@@ -81,7 +88,10 @@ class ChargedHealing:
             for observed in self._own_auras(slots, world.char_guid).values():
                 aura = auras.reported_aura(observed)
                 if aura["remaining_ms"] != 0:
-                    carriers.append({"target_guid": str(guid), "charges": aura["stacks_or_charges"], "aura": aura})
+                    row = {"target_guid": str(guid), "aura": aura}
+                    if self.profile.tracks_charges:
+                        row["charges"] = aura["stacks_or_charges"]
+                    carriers.append(row)
         return carriers
 
     def _snapshot(self, world, since):
@@ -133,7 +143,7 @@ class ChargedHealing:
         if pos is None:
             return dict(result, status="position_unavailable")
         bounds = spell_info.range_bounds(math.dist(world.pos, pos), play.me().combat_reach + target.combat_reach,
-                                         0, FRIENDLY_RANGE, target.entry)
+                                         0, {"min": 0., "max": profile.range_yards}, target.entry)
         result["range"] = bounds
         if bounds["status"] != "in_range":
             return dict(result, status="out_of_range")
@@ -142,6 +152,9 @@ class ChargedHealing:
                                                      include_spell_estimates=True)
             return dict(result, status="cooldown", cooldown=cooldown) if cooldown else dict(result, status="ready")
 
+        previous = set()
+        if profile.replaces_other_targets:
+            previous = {row["target_guid"] for row in self.carriers(world) if row["target_guid"] != str(guid)}
         checkpoint = self.sequence
         deadline = time.monotonic() + timeout
         cast = world.casts.run(world, profile.spell, guid, timeout, check_cooldown=True, fallback_override=fallback)
@@ -158,6 +171,7 @@ class ChargedHealing:
             return dict(result, status="target_not_hit")
 
         applied = healed = False
+        removed = set()
 
         def seen():
             nonlocal applied, healed
@@ -167,17 +181,21 @@ class ChargedHealing:
                 if row["sequence"] <= checkpoint:
                     break
                 if row["target_guid"] != str(guid):
+                    if row["target_guid"] in previous and row["type"] == "aura" and row["action"] == "removed":
+                        removed.add(row["target_guid"])
                     continue
                 if row["type"] == "aura" and row["spell_id"] == profile.auras[actual] and row["action"] != "removed":
                     applied = True
                 elif row["type"] == "heal":
                     healed = True
-            return healed if actual == profile.instant_spell else applied
+            return healed if actual == profile.instant_spell else applied and previous <= removed
 
         play._wait(seen, max(0., deadline - time.monotonic()), step=0.05)
         if not same_session():
             return dict(result, status="session_changed")
         status = "healing_observed" if actual == profile.instant_spell and healed else "applied" if applied else "aura_unconfirmed"
+        if profile.replaces_other_targets:
+            result.update(replaced_guids=sorted(removed), unconfirmed_previous_guids=sorted(previous - removed))
         return dict(result, status=status, **self._snapshot(world, checkpoint))
 
     def execute(self, world, args, positional, options):

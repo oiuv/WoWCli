@@ -61,7 +61,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
-from wowcli.gameplay import atonement, charged_healing, gifts, ground_protection, hunt, lightwell, spell_click, uplift, void_shift
+from wowcli.gameplay import atonement, healing_auras, gifts, ground_protection, hunt, lightwell, spell_click, uplift, void_shift
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
@@ -2174,7 +2174,7 @@ class WorldClient:
                 record = self.combat_log.receive(self, op, ByteReader(body))
                 if record is not None and record["type"] == "heal":
                     self.play.channel_healing.observe_heal(self, record)
-                    for tracker in self.play.charged_healing.values():
+                    for tracker in self.play.healing_auras.values():
                         tracker.observe_heal(self.char_guid, record)
                 if op == combat_log.PARTY_KILL:
                     self.instance_progress.observe_kill(self, record)
@@ -4679,8 +4679,8 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in totems.COMMANDS:
         w.play.totems.execute(w, packed_guid, verb, rest)
         return
-    if verb in charged_healing.SPELLS:
-        w.play.charged_healing[verb].execute(w, rest, *_kv_split(rest))
+    if verb in healing_auras.SPELLS:
+        w.play.healing_auras[verb].execute(w, rest, *_kv_split(rest))
         return
     if verb == "uplift":
         uplift.execute(w, rest, *_kv_split(rest), UF_UNIT_POWER, UF_OBJECT_END)
@@ -5487,7 +5487,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "group-heal": group_healing.DEFAULT_TIMEOUT, "ground-heal": ground_healing.DEFAULT_TIMEOUT,
                     "atonement": atonement.DEFAULT_TIMEOUT,
                     "void-shift": void_shift.DEFAULT_TIMEOUT,
-                    **dict.fromkeys(charged_healing.SPELLS, charged_healing.DEFAULT_TIMEOUT),
+                    **dict.fromkeys(healing_auras.SPELLS, healing_auras.DEFAULT_TIMEOUT),
                     "uplift": uplift.DEFAULT_TIMEOUT,
                     "channel-heal": channel_healing.DEFAULT_TIMEOUT, "shield": damage_shields.DEFAULT_TIMEOUT,
                     "interrupt": interrupts.CAST_TIMEOUT + interrupts.LOG_TIMEOUT,
@@ -5565,7 +5565,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in charged_healing.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -7286,7 +7286,7 @@ class PlayState:
         self.windwalk_spell_observer = None
         self.cast_control = cast_control.CastControl()
         self.channel_healing = channel_healing.ChannelHealing()
-        self.charged_healing = {verb: charged_healing.ChargedHealing(verb) for verb in charged_healing.SPELLS}
+        self.healing_auras = {verb: healing_auras.HealingAuras(verb) for verb in healing_auras.SPELLS}
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
         self.roll = roll_movement.RollMovement(self)
         self.knockback = knockback.Knockback(self)
@@ -7799,7 +7799,7 @@ class PlayState:
         elif op in combat_state.OPCODES:
             aura_update = None
             if op == combat_state.AURA_UPDATE:
-                active = [tracker for tracker in self.charged_healing.values() if tracker.profile.spell in self.known_spells]
+                active = [tracker for tracker in self.healing_auras.values() if tracker.profile.spell in self.known_spells]
                 if active:
                     def aura_update(guid, before, current):
                         for tracker in active:
