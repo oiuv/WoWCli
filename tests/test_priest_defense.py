@@ -2,13 +2,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from wowcli.gameplay import priest_defense
+from wowcli.gameplay import ally_defense
 
 
 class GuardianSpiritObservationTests(unittest.TestCase):
     def test_rescue_requires_fresh_recipient_heal_after_aura_removal(self):
-        spell = priest_defense.GUARDIAN_SPIRIT
-        heal_spell = priest_defense.RESCUE_HEAL
+        spell = ally_defense.GUARDIAN_SPIRIT
+        heal_spell = ally_defense.RESCUE_HEAL
         target = SimpleNamespace(guid=30)
         aura = {"spell_id": spell, "caster_guid": "20", "remaining_ms": None}
         applied = (4, 18.0, aura)
@@ -31,15 +31,15 @@ class GuardianSpiritObservationTests(unittest.TestCase):
             return True
 
         world = SimpleNamespace(play=SimpleNamespace(combat=combat, _wait=do_wait), combat_log=log)
-        result = priest_defense._observe_rescue(world, target, applied, 6, 2, lambda: None)
+        result = ally_defense._observe_rescue(world, target, applied, 6, 2, lambda: None)
         self.assertEqual(result, {"status": "triggered", "heal": rescue})
 
     def test_visible_aura_without_a_heal_remains_unconfirmed(self):
-        aura = {"spell_id": priest_defense.GUARDIAN_SPIRIT, "caster_guid": "20", "remaining_ms": None}
+        aura = {"spell_id": ally_defense.GUARDIAN_SPIRIT, "caster_guid": "20", "remaining_ms": None}
         combat = SimpleNamespace(auras={30: {4: (18.0, aura)}})
         wait = Mock(side_effect=lambda ready, *_args, **_kw: ready())
         world = SimpleNamespace(play=SimpleNamespace(combat=combat, _wait=wait),
                                 combat_log=SimpleNamespace(events=[]))
-        result = priest_defense._observe_rescue(world, SimpleNamespace(guid=30), (4, 18.0, aura), 0, 1,
+        result = ally_defense._observe_rescue(world, SimpleNamespace(guid=30), (4, 18.0, aura), 0, 1,
                                                  lambda: None)
         self.assertEqual(result, {"status": "unconfirmed"})

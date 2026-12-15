@@ -1,4 +1,4 @@
-"""Cast targeted Priest defenses and verify their effects from observed packets."""
+"""Cast targeted defensive spells and observe their effects."""
 
 import math
 import time
@@ -9,7 +9,12 @@ from wowcli.session import emit_data
 
 GUARDIAN_SPIRIT = 47788
 PAIN_SUPPRESSION = 33206
-SPELLS = {"guardian-spirit": GUARDIAN_SPIRIT, "pain-suppression": PAIN_SUPPRESSION}
+IRONBARK = 102342
+SPELLS = {
+    "guardian-spirit": GUARDIAN_SPIRIT,
+    "pain-suppression": PAIN_SUPPRESSION,
+    "ironbark": IRONBARK,
+}
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
