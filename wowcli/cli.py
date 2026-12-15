@@ -62,7 +62,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
-    alter_time, atonement, blink, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
+    alter_time, atonement, blink, cold_snap, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -4716,6 +4716,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "channel-heal":
         w.play.channel_healing.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "frozen-orb":
+        frozen_orb.execute(w, rest, *_kv_split(rest), (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
+        return
     if verb == "mirror-image":
         mirror_image.execute(w, rest, *_kv_split(rest), (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
         return
@@ -5592,7 +5595,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
