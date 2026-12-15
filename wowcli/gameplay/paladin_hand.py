@@ -5,6 +5,7 @@ import struct
 import time
 
 from wowcli.gameplay import damage_observation, salvation, spell_info, targeting
+from wowcli.gameplay.divine_shield import FORBEARANCE
 from wowcli.session import emit_data
 
 
@@ -13,7 +14,6 @@ SACRIFICE = 6940
 FREEDOM = 1044
 SALVATION = 1038
 PURITY = 114039
-FORBEARANCE = 25771
 SACRIFICE_GLYPH = 1068
 CLEMENCY_TALENT = 17593
 SPELLS = {

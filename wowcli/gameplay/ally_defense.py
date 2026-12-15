@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import auras, damage_observation, spell_info, spirit_shell, targeting, vampiric_blood, vampiric_embrace
+from wowcli.gameplay import auras, damage_observation, divine_shield, spell_info, spirit_shell, targeting, vampiric_blood, vampiric_embrace
 from wowcli.gameplay.combat_state import VIGILANCE
 from wowcli.session import emit_data
 
@@ -23,12 +23,13 @@ SPELLS = {
     "vigilance": VIGILANCE,
     "anti-magic-shell": ANTI_MAGIC_SHELL,
     "divine-protection": DIVINE_PROTECTION,
+    "divine-shield": divine_shield.SPELL,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
     "vampiric-embrace": vampiric_embrace.SPELL,
 }
 ACTIVATIONS = {spirit_shell.ACTIVATION, vampiric_embrace.SPELL}
-SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, vampiric_blood.SPELL} | ACTIVATIONS
+SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, divine_shield.SPELL, vampiric_blood.SPELL} | ACTIVATIONS
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -152,6 +153,11 @@ def _cast(world, spell, token, preview, timeout, wait):
         result.update(glyph_active=vampiric_blood.glyph_active(play), health_before=vampiric_blood.health(unit))
     if spell == DIVINE_PROTECTION:
         result.update(_divine_preview(world))
+    shield = spell == divine_shield.SPELL
+    if shield:
+        lockout = divine_shield.active_forbearance(play, guid)
+        if lockout is not None:
+            return dict(result, status="forbearance", forbearance=lockout)
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -171,8 +177,10 @@ def _cast(world, spell, token, preview, timeout, wait):
         return None
 
     before = current_aura()
+    harmful_before = divine_shield.harmful_auras(play, guid) if shield else {}
     checkpoint = world.combat_log.sequence
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
+    deadline = started + timeout
     cast = world.casts.run(world, spell, guid, timeout, check_cooldown=True)
     result.update(cast=cast, request_sent=cast["status"] != "cooldown")
     if status := context_status():
@@ -182,21 +190,34 @@ def _cast(world, spell, token, preview, timeout, wait):
     if str(guid) not in cast["hits"]:
         return dict(result, status="target_not_hit")
 
-    applied = None
+    applied = forbearance = None
 
     def aura_arrived():
-        nonlocal applied
+        nonlocal applied, forbearance
         if context_status():
             return True
-        applied = current_aura()
-        return auras.observed_change(before, applied) is not None
+        current = current_aura()
+        if auras.observed_change(before, current) is not None:
+            applied = current
+        if shield and applied is not None:
+            forbearance = auras.active_self_aura(world, divine_shield.FORBEARANCE)
+        return applied is not None and (not shield or forbearance is not None)
 
     seen = play._wait(aura_arrived, max(0.0, deadline - time.monotonic()), step=0.05)
     if status := context_status():
         return dict(result, status=status)
-    if not seen:
+    if applied is None:
         return dict(result, status="aura_unconfirmed")
     result.update(status="applied", aura=auras.reported_aura(applied))
+    if shield:
+        result["harmful_auras_removed"] = divine_shield.removed_auras(play, guid, harmful_before, started)
+        if not seen:
+            return dict(result, status="forbearance_unconfirmed", forbearance=None)
+        result["forbearance"] = auras.reported_aura(forbearance)
+        if wait:
+            result["immunity_observation"] = divine_shield.observe_immunity(
+                world, unit, applied, checkpoint, wait, context_status)
+        return result
     if spell == DIVINE_PROTECTION:
         result["reduction_pct"] = _divine_reduction(result["aura"])
     if spell == vampiric_embrace.SPELL:
