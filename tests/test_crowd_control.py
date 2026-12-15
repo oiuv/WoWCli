@@ -79,6 +79,31 @@ class CrowdControlTests(unittest.TestCase):
         self.assertEqual(cc._state(self.world, self.unit, 1)["status"], "ended")
         self.world.casts.run.assert_not_called()
 
+    def test_shaman_selects_control_by_creature_type(self):
+        self.play.known_spells = {cc.HEX, cc.BIND_ELEMENTAL}
+        with patch.object(cc.spell_requirements, "form_requirements", return_value={"status": "none"}):
+            hex_result = cc._cast(self.world, self.unit, True, 2, COMBAT)
+            self.world.quest_discovery.creature.return_value = {"type": 4}
+            bind_result = cc._cast(self.world, self.unit, True, 2, COMBAT)
+            wrong = cc._cast(self.world, self.unit, True, 2, COMBAT, requested_spell=cc.HEX)
+            self.world.quest_discovery.creature.return_value = {}
+            unknown = cc._cast(self.world, self.unit, True, 2, COMBAT)
+        self.assertEqual((hex_result["status"], hex_result["spell_id"]), ("ready", cc.HEX))
+        self.assertEqual((bind_result["status"], bind_result["spell_id"]), ("ready", cc.BIND_ELEMENTAL))
+        self.assertEqual(wrong["status"], "invalid_creature_type")
+        self.assertEqual(unknown["status"], "creature_type_unconfirmed")
+        self.world.casts.run.assert_not_called()
+
+    def test_banish_reports_the_existing_aura_without_recasting(self):
+        self.play.known_spells = {cc.BANISH}
+        self.world.quest_discovery.creature.return_value = {"type": 3}
+        self.aura(1, spell=cc.BANISH)
+        with patch.object(cc.spell_requirements, "form_requirements", return_value={"status": "none"}):
+            result = cc._cast(self.world, self.unit, False, 2, COMBAT)
+        self.assertEqual(result["status"], "already_banished")
+        self.assertFalse(result["request_sent"])
+        self.world.casts.run.assert_not_called()
+
     def test_batch_budget_accounts_for_multiple_control_waits(self):
         args = SimpleNamespace(hold=0)
         step = "crowd-control-state 20 wait=64"

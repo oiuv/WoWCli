@@ -118,10 +118,29 @@ crowd-control-state @target wait=10
 ```
 
 Use a visible creature's GUID or select it with `@target`. The command
-chooses the character's learned Polymorph, Hex, or Sap. A preview checks range, known creature type and the requirements
-available to the client. Sap requires stealth and a creature outside combat.
-The spell itself remains subject to the server's eligibility and immunity
-checks.
+chooses a learned spell that fits the reported creature type. Set `spell=ID`
+to choose explicitly. For example, a shaman with both spells uses Hex on
+humanoids and beasts and Bind Elemental on elementals.
+
+| Spell | ID | Eligible creatures |
+| --- | --- | --- |
+| Polymorph | 118 and learned variants | Beasts, humanoids, critters and wild pets |
+| Hex | 51514 | Beasts and humanoids |
+| Sap | 6770 | Beasts, dragonkin, demons and humanoids outside combat. Requires stealth. |
+| Banish | 710 | Demons, elementals and aberrations |
+| Shackle Undead | 9484 | Undead |
+| Bind Elemental | 76780 | Elementals |
+
+The preview checks range, the reported creature type and the requirements
+available to the client. Use `spell=ID` if the creature type is unknown
+and more than one learned spell could be chosen. The realm decides whether
+the cast can affect its target.
+
+Banish makes the creature immune to attacks. The client returns
+`already_banished` when it observes an existing Banish. To wait for
+Banish to clear, use `crowd-control-state @target wait=35`. The tested
+realm returned `IMMUNE` when Banish was recast and kept the aura active.
+See [waiting for server fixes](../../FEATURES.md#等待服务端修复).
 
 `crowd_control_result` reports `controlled` after the creature receives
 a fresh matching aura from the caster. It includes the aura with its remaining
@@ -142,6 +161,11 @@ controlled three creatures with Polymorph, Hex and Sap. A separate player
 observed each aura. The priest broke Polymorph and Sap by dealing damage,
 and Hex ended naturally after its 60-second duration. The rogue's Sap
 preview also caught both missing stealth and a creature in combat.
+
+An ordinary warlock, priest and shaman also controlled a Felhound,
+Skeletal Raider and Burning Exile on a local build 18414 realm. Other
+clients confirmed that damage ended both bindings and that Banish ended
+when its aura expired.
 
 ## Hunter traps
 

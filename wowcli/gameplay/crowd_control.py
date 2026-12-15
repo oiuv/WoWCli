@@ -10,11 +10,20 @@ from wowcli.session import emit_data
 POLYMORPHS = (118, 28271, 28272, 61305, 61721, 61780, 126819)
 HEX = 51514
 SAP = 6770
+BANISH = 710
+SHACKLE_UNDEAD = 9484
+BIND_ELEMENTAL = 76780
 # Base restrictions and hostile range from build 18414 client data.
 SPELLS = {spell: ("Polymorph", 30, {1, 7, 8, 14}) for spell in POLYMORPHS}
-SPELLS.update({HEX: ("Hex", 30, {1, 7}), SAP: ("Sap", 10, {1, 2, 3, 7})})
+SPELLS.update({
+    HEX: ("Hex", 30, {1, 7}),
+    SAP: ("Sap", 10, {1, 2, 3, 7}),
+    BANISH: ("Banish", 30, {3, 4, 15}),
+    SHACKLE_UNDEAD: ("Shackle Undead", 30, {6}),
+    BIND_ELEMENTAL: ("Bind Elemental", 30, {4}),
+})
 DEFAULT_TIMEOUT = 6.0
-USAGE = "usage: crowd-control GUID|@target [preview=1] [timeout=SECONDS]"
+USAGE = "usage: crowd-control GUID|@target [spell=ID] [preview=1] [timeout=SECONDS]"
 STATE_USAGE = "usage: crowd-control-state GUID|@target [wait=SECONDS]"
 
 
@@ -25,7 +34,7 @@ def _control_auras(combat, guid):
     return rows, state["aura_baseline_received"]
 
 
-def _cast(world, unit, preview, timeout, combat_flag):
+def _cast(world, unit, preview, timeout, combat_flag, *, requested_spell=None):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     guid = unit.guid
     result = {"target_guid": str(guid), "target_entry": unit.entry, "preview": preview, "request_sent": False}
@@ -37,18 +46,14 @@ def _cast(world, unit, preview, timeout, combat_flag):
         return dict(result, status="invalid_target")
     if not unit.alive():
         return dict(result, status="target_dead")
-    spell = next((spell for spell in SPELLS if spell in play.known_spells), None)
-    if spell is None:
+    if requested_spell is not None:
+        result.update(spell_id=requested_spell, spell_name=SPELLS[requested_spell][0])
+    choices = SPELLS if requested_spell is None else (requested_spell,)
+    learned = [spell for spell in choices if spell in play.known_spells]
+    if not learned:
         return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
-    name, maximum, types = SPELLS[spell]
-    result.update(spell_id=spell, spell_name=name)
-    if spell == SAP and unit.unit_flags & combat_flag:
-        return dict(result, status="target_in_combat")
-    form = spell_requirements.form_requirements(world, spell)
-    if form["status"] == "unmet":
-        return dict(result, status="stealth_required" if spell == SAP else "form_unmet", form=form)
-    if preview and spell == SAP and form["status"] in ("unknown", "unavailable"):
-        return dict(result, status="stealth_unconfirmed", form=form)
+    if learned == [SAP] and unit.unit_flags & combat_flag:
+        return dict(result, status="target_in_combat", spell_id=SAP, spell_name=SPELLS[SAP][0])
 
     def same_session():
         return world.play is play and world.char_guid == caster and world.map_id == map_id
@@ -60,12 +65,22 @@ def _cast(world, unit, preview, timeout, combat_flag):
         return dict(result, status="target_left_view")
     if not unit.alive():
         return dict(result, status="target_dead")
-    if spell == SAP and unit.unit_flags & combat_flag:
-        return dict(result, status="target_in_combat")
     creature_type = template.get("type")
     result.update(target_name=template.get("name"), creature_type=creature_type)
-    if creature_type and creature_type not in types:
-        return dict(result, status="invalid_creature_type")
+    if not creature_type and len({SPELLS[spell][0] for spell in learned}) > 1:
+        return dict(result, status="creature_type_unconfirmed", candidate_spell_ids=learned)
+    spell = next((spell for spell in learned if not creature_type or creature_type in SPELLS[spell][2]), None)
+    if spell is None:
+        return dict(result, status="invalid_creature_type", candidate_spell_ids=learned)
+    name, maximum, _ = SPELLS[spell]
+    result.update(spell_id=spell, spell_name=name)
+    if spell == SAP and unit.unit_flags & combat_flag:
+        return dict(result, status="target_in_combat")
+    form = spell_requirements.form_requirements(world, spell)
+    if form["status"] == "unmet":
+        return dict(result, status="stealth_required" if spell == SAP else "form_unmet", form=form)
+    if preview and spell == SAP and form["status"] in ("unknown", "unavailable"):
+        return dict(result, status="stealth_unconfirmed", form=form)
     position = unit.position()
     if position is None or world.pos is None:
         return dict(result, status="position_unavailable")
@@ -77,6 +92,8 @@ def _cast(world, unit, preview, timeout, combat_flag):
         return dict(result, status="out_of_range")
     before_auras, baseline = _control_auras(play.combat, guid)
     result.update(previous_auras=before_auras, aura_baseline_received=baseline)
+    if spell == BANISH and any(aura["spell_id"] == BANISH for aura in before_auras):
+        return dict(result, status="already_banished")
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -158,11 +175,15 @@ def _seconds(value):
 
 def execute(world, verb, args, positional, options, combat_flag):
     state = verb == "crowd-control-state"
-    allowed = {"wait"} if state else {"preview", "timeout"}
+    allowed = {"wait"} if state else {"spell", "preview", "timeout"}
     if len(positional) != 1 or len(args) != len(positional) + len(options) or set(options) - allowed:
         raise ValueError(STATE_USAGE if state else USAGE)
     if options.get("preview", "1") != "1":
         raise ValueError(USAGE)
+    requested = options.get("spell")
+    if requested is not None and (not requested.isdecimal() or int(requested) not in SPELLS):
+        raise ValueError("spell=ID must identify a supported crowd-control spell")
+    spell = int(requested) if requested is not None else None
     guid = targeting.resolve(world, positional[0])
     unit = world.play.objs.get(guid)
     if state:
@@ -173,6 +194,8 @@ def execute(world, verb, args, positional, options, combat_flag):
     else:
         timeout = _seconds(options.get("timeout", DEFAULT_TIMEOUT))
         preview = "preview" in options
-        result = _cast(world, unit, preview, timeout, combat_flag) if unit is not None and unit.kind == "unit" else {
-            "status": "target_not_visible", "preview": preview, "request_sent": False}
+        if unit is None or unit.kind != "unit":
+            result = {"status": "target_not_visible", "preview": preview, "request_sent": False}
+        else:
+            result = _cast(world, unit, preview, timeout, combat_flag, requested_spell=spell)
         emit_data(world, "crowd_control_result", result)
