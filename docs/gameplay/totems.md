@@ -134,3 +134,37 @@ A shaman with the glyph discharged about three seconds after placing the totem.
 Both runs confirmed stuns on nearby creatures from their own totem.
 An isolated placement discharged with no hits. Dismissing a totem during
 its charge cleared the slot without a discharge.
+
+## Windwalk Totem
+
+```text
+windwalk-totem place preview=1
+windwalk-totem place
+windwalk-totem
+```
+
+Learn Windwalk Totem as a Shaman talent. The preview shows the air slot,
+cooldown and visible party or raid members potentially within 40 yards.
+The preview measures from your current position. After placement,
+distances use the totem's reported position.
+
+Each member reports their current `protection` only when the aura
+belongs to your totem. The placement result also records whether
+protection was seen during the command and which known root or slow
+auras were observed to disappear while it was active. Immunity events
+are included when the realm reports an immune result for a known
+movement effect during the observation.
+
+Placement observes up to two seconds by default. Use
+`windwalk-totem place wait=0` to return after placement, or a longer
+`wait=SECONDS` to watch additional attempts. Use the bare command
+before moving to see which visible group members still have the aura.
+
+### Windwalk Totem live check
+
+Three ordinary characters grouped on a local build 18414 realm. The
+preview included the Shaman and the nearby member. The member roughly
+50 yards from the totem stayed outside the preview and received no aura.
+Windwalk removed Entangling Roots already on the nearby member. Two
+more attempts returned `IMMUNE` while protection was active, and the
+root applied again after the totem expired.

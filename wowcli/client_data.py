@@ -1610,6 +1610,20 @@ class ClientCatalog:
         return {spell: tuple(sorted(slots)) for spell, slots in rows.items()}
 
     @cached_property
+    def movement_impairing_auras(self):
+        """Map base-difficulty root and slow aura spells to their effect masks."""
+        effects, _ = self._table("spell-effects")
+        if effects.fields != 30:
+            raise ValueError("expected build 18414 SpellEffect.dbc")
+        masks = {}
+        for row in effects.records.values():
+            index = effects.number(row, 28)
+            if effects.number(row, 1) == 0 and effects.number(row, 4) in (26, 33) and index < 32:
+                spell = effects.number(row, 27)
+                masks[spell] = masks.get(spell, 0) | (1 << index)
+        return masks
+
+    @cached_property
     def direct_interrupt_spells(self):
         effects, _ = self._table("spell-effects")
         if effects.fields != 30:

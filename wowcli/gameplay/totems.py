@@ -34,6 +34,7 @@ class Totems:
     def __init__(self):
         self.slots = {}
         self.last_created = {}
+        self.last_by_spell = {}
 
     def receive(self, world, reader):
         row = decode_created(reader)
@@ -41,6 +42,7 @@ class Totems:
         received = (time.monotonic(), row)
         self.slots[row["slot"]] = received
         self.last_created[row["slot"]] = received
+        self.last_by_spell[row["spell_id"]] = received
         emit_data(world, "totem_created", row)
         return row
 
