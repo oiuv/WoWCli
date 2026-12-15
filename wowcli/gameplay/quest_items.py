@@ -41,19 +41,6 @@ def describe(world, quest):
     return result, definition
 
 
-def snapshot(world, quest, definition):
-    player = world.play
-    active = player.quest_log().get(quest)
-    return {
-        "status": player.quest_status(quest),
-        "objectives": [
-            {"id": row["id"], "object": row["object"], "required": row["amount"],
-             **quest_progress.objective_progress(world, row, active)}
-            for row in definition["objectives"]
-        ],
-    }
-
-
 def _accept_from_item(world, item, quest):
     play = world.play
     if play.is_dead():
@@ -177,7 +164,7 @@ def _guided(world, quest, args, options, raw):
         if world.play.is_dead():
             raise ValueError("the player must be alive to use a quest item")
         item = result["item"]
-        result["quest_before"] = snapshot(world, quest, definition)
+        result["quest_before"] = quest_progress.snapshot(world, quest, definition)
         target, dest = item_use.approach(world, raw, options, timeout, 30, quest, item["entry"],
                                          aura, requested, verb="quest-use")
         if requested:
@@ -185,7 +172,7 @@ def _guided(world, quest, args, options, raw):
         if aura:
             result["aura_filter"] = {"spell_id": aura[0], "without": aura[1]}
         # Walking pumps world updates. Do not use a different stack or a stale quest.
-        arrival = snapshot(world, quest, definition)
+        arrival = quest_progress.snapshot(world, quest, definition)
         result["approach_progress_changed"] = arrival != result["quest_before"]
         if target is None and dest is None:
             result.update(status="target_changed", sent=False)
@@ -213,7 +200,7 @@ def _use(world, result, definition, target, dest, timeout, before=None):
         raise ValueError("the player must be alive to use a quest item")
 
     if before is None:
-        before = result["quest_before"] = snapshot(world, quest, definition)
+        before = result["quest_before"] = quest_progress.snapshot(world, quest, definition)
     item = result["item"]
     deadline = time.monotonic() + timeout
     cast = item_use.confirm(world, item["bag"], item["slot"], int(item["guid"]), item["entry"],
@@ -223,11 +210,11 @@ def _use(world, result, definition, target, dest, timeout, before=None):
     # A periodic effect can credit the quest a tick after the item cast.
     remaining = min(CREDIT_GRACE, deadline - time.monotonic())
     if (cast["status"] == "executed" and not cast.get("budget_expired") and remaining > 0
-            and snapshot(world, quest, definition) == before):
+            and quest_progress.snapshot(world, quest, definition) == before):
         try:
-            world.play._wait(lambda: snapshot(world, quest, definition) != before, remaining,
+            world.play._wait(lambda: quest_progress.snapshot(world, quest, definition) != before, remaining,
                              step=min(0.1, remaining))
         except ActionDeadlineExceeded:
             # The walk and use share an outer timeout. Keep the confirmed cast.
             pass
-    _report(world, result, snapshot(world, quest, definition))
+    _report(world, result, quest_progress.snapshot(world, quest, definition))

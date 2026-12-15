@@ -1,8 +1,9 @@
 """Native NPC and game object conversations for build 18414."""
 
+import math
 import shlex
 
-from wowcli.gameplay import auction, bank, npc_approach, quest_dialog, quest_rewards, quests, respec, services
+from wowcli.gameplay import auction, bank, npc_approach, quest_dialog, quest_progress, quest_rewards, quests, respec, services
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
 from wowcli.gameplay.pets import hunter
 from wowcli.packet import PacketGuid
@@ -10,6 +11,7 @@ from wowcli.session import emit_data
 
 
 COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose", "respec-confirm"}
+CHOOSE_USAGE = "usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT] [quest=ID [wait=SECONDS]]"
 RESPEC_QUOTE = 0x02AB
 MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
 GOSSIP_FLAG, QUESTGIVER_FLAG = 0x01, 0x02
@@ -186,15 +188,15 @@ class Conversation:
             menu["greeting"] = self.text.resolve(world, writer, packed, int(menu["guid"]), menu["text_id"])
         return menu
 
-    def _request(self, world, writer, packed, guid, send):
+    def _request(self, world, writer, packed, guid, send, *, observe=None, wait=6.0):
         self.response = {}
         self.reset_quote = None
         self.source_guid = guid
         try:
             send()
-            world.play._wait(lambda: bool(self.response), 6.0)
-            if self.response:
-                world.pump(0.3)  # A point and its submenu can arrive in two packets.
+            settled = world.play._wait(observe or (lambda: bool(self.response)), wait)
+            if self.response or (observe is not None and settled):
+                world.pump(0.3)  # Related replies can arrive in separate packets.
             response = self.response
         finally:
             self.response = None
@@ -246,13 +248,13 @@ class Conversation:
         if menu is None:
             raise ValueError("no gossip menu is open")
         if not args:
-            raise ValueError("usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT]")
+            raise ValueError(CHOOSE_USAGE)
         requested, *flags = args
         opts = {}
         for flag in flags:
             key, sep, value = flag.partition("=")
-            if not sep or key not in {"code", "revision"} or key in opts:
-                raise ValueError("usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT]")
+            if not sep or key not in {"code", "revision", "quest", "wait"} or key in opts:
+                raise ValueError(CHOOSE_USAGE)
             opts[key] = value
         if "revision" in opts and int(opts["revision"]) != self.revision:
             raise ValueError("gossip menu changed. Read gossip-menu before choosing again.")
@@ -271,6 +273,41 @@ class Conversation:
         if option["coded"] != bool(code) or len(code.encode("utf-8")) > 255 or "\x00" in code:
             raise ValueError("use a code only when the option requires one, with up to 255 UTF-8 bytes")
         guid = menu["guid"]
-        result = self._request(world, writer, packed, guid,
-                               lambda: world.gossip_select(option["id"], guid, menu["menu"], code))
+
+        def send():
+            world.gossip_select(option["id"], guid, menu["menu"], code)
+
+        if "quest" in opts:
+            result = self._choose_with_quest(world, writer, packed, guid, menu, send, opts)
+        else:
+            if "wait" in opts:
+                raise ValueError(CHOOSE_USAGE)
+            result = self._request(world, writer, packed, guid, send)
         emit_data(world, "gossip_choose", dict(result, option_id=option["id"], previous_menu_id=menu["menu"]))
+
+    def _choose_with_quest(self, world, writer, packed, guid, menu, send, options):
+        try:
+            quest = int(options["quest"])
+            wait = float(options.get("wait", 2.0))
+        except ValueError:
+            raise ValueError(CHOOSE_USAGE) from None
+        if not 0 < quest <= 0xFFFFFFFF or not math.isfinite(wait) or wait <= 0:
+            raise ValueError(CHOOSE_USAGE)
+        play = world.play
+        if quest not in play.quest_log():
+            raise ValueError("choose an active quest from quest-journal")
+        definition = world.quest_discovery.quest(world, quest)
+        if not definition or not definition.get("found"):
+            raise ValueError("quest details unavailable")
+        if world.play is not play or world.gossip is not menu:
+            raise ValueError("gossip menu changed. Read gossip-menu before choosing again.")
+        before = quest_progress.snapshot(world, quest, definition)
+
+        def observe():
+            return world.play is not play or quest_progress.snapshot(world, quest, definition) != before
+
+        result = self._request(world, writer, packed, guid, send, observe=observe, wait=wait)
+        after = quest_progress.snapshot(world, quest, definition) if world.play is play else None
+        status = "session_changed" if after is None else "unchanged" if after == before else "changed"
+        result["quest_progress"] = {"quest": quest, "status": status, "before": before, "after": after}
+        return result

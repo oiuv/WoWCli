@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import inventory, npc_approach, quest_items
+from wowcli.gameplay import inventory, npc_approach, quest_progress
 from wowcli.session import emit_data
 
 
@@ -30,7 +30,7 @@ def execute(world, args, positional, options, timeout, stuck, quest):
     definition = world.quest_discovery.quest(world, quest) if quest else None
 
     def progress():
-        return quest_items.snapshot(world, quest, definition) if definition and definition.get("found") else None
+        return quest_progress.snapshot(world, quest, definition) if definition and definition.get("found") else None
 
     def fresh(obj):
         return obj.guid not in play.used_go or time.time() - play.used_go[obj.guid] > 60

@@ -5430,7 +5430,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place"}:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "gossip-choose"}:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0

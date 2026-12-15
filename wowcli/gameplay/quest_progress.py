@@ -144,6 +144,19 @@ def quest_objectives(world, definition, log_entry, status):
     return rows
 
 
+def snapshot(world, quest, definition):
+    player = world.play
+    active = player.quest_log().get(quest)
+    return {
+        "status": player.quest_status(quest),
+        "objectives": [
+            {"id": row["id"], "object": row["object"], "required": row["amount"],
+             **objective_progress(world, row, active)}
+            for row in definition["objectives"]
+        ],
+    }
+
+
 def timer_snapshot(log_entry):
     # The realm sends an absolute Unix deadline, zero for untimed quests, or one on failure.
     deadline = log_entry.get("deadline_unix", 0) if log_entry else 0

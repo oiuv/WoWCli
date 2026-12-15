@@ -193,3 +193,51 @@ class GossipTests(unittest.TestCase):
         self.assertIsNone(world.gossip)
         result = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((result["status"], result["option_id"]), ("closed", 7))
+
+    def test_quest_observation_can_follow_the_menu_close(self):
+        for credit in (True, False):
+            with self.subTest(credit=credit):
+                dialogue = gossip.Conversation()
+                objective = {"id": 200, "type": 0, "storage": 0, "object": 42, "amount": 1}
+                log = {101: {"counts": [0]}}
+                play = SimpleNamespace(objs={}, quest_status=lambda _: "incomplete", quest_log=lambda: log)
+                discovery = SimpleNamespace(quest=lambda *_: {"found": True, "objectives": [objective]})
+                world = SimpleNamespace(gossip=None, emit=Mock(), pump=Mock(), play=play, quest_discovery=discovery)
+                world.gossip_select = Mock(side_effect=lambda *args: dialogue.receive_close(world))
+                dialogue.receive_menu(world, {"guid": GUID, "menu": 5, "text": 0, "quests": [],
+                                              "options": [{"id": 7, "text": "Clue", "coded": False}]})
+
+                def wait(done, timeout):
+                    self.assertEqual(timeout, 3)
+                    self.assertFalse(done())
+                    if credit:
+                        log[101]["counts"][0] = 1
+                    return done()
+
+                play._wait = wait
+                line = "gossip-choose 7 quest=101 wait=3"
+                dialogue.execute(world, BitWriter, None, "gossip-choose", line)
+                result = json.loads(world.emit.call_args.kwargs["data"])
+                self.assertEqual(result["status"], "closed")
+                self.assertEqual(result["quest_progress"]["status"], "changed" if credit else "unchanged")
+                before, after = (result["quest_progress"][key]["objectives"][0] for key in ("before", "after"))
+                self.assertEqual((before["progress"], after["progress"]), (0, int(credit)))
+                world.gossip_select.assert_called_once_with(7, GUID, 5, "")
+
+    def test_quest_lookup_cannot_send_a_choice_from_a_replaced_menu(self):
+        dialogue = gossip.Conversation()
+        world = SimpleNamespace(gossip=None, emit=Mock(), gossip_select=Mock(),
+                                play=SimpleNamespace(objs={}, quest_log=lambda: {101: {}}))
+        menu = {"guid": GUID, "menu": 5, "text": 0, "quests": [],
+                "options": [{"id": 7, "text": "Clue", "coded": False}]}
+        dialogue.receive_menu(world, menu)
+
+        def lookup(*_):
+            dialogue.receive_menu(world, dict(menu, menu=6))
+            return {"found": True, "objectives": []}
+
+        world.quest_discovery = SimpleNamespace(quest=lookup)
+        line = "gossip-choose 7 revision=1 quest=101"
+        with self.assertRaisesRegex(ValueError, "menu changed"):
+            dialogue.execute(world, BitWriter, None, "gossip-choose", line)
+        world.gossip_select.assert_not_called()

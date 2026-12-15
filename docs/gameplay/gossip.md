@@ -29,7 +29,7 @@ orb showed `0x24` with a wing unfinished and `0x20` with all four complete.
 | `use-go ENTRY [guid=GUID] [loot=0] [quest=ID]` | Approach a specific or nearby game object. Use `loot=0` to leave a matching loot window open. |
 | `gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
 | `gossip-menu` | Read the current conversation, including the greeting, options, and any listed quests. |
-| `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |
+| `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"] [quest=ID [wait=S]]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |
 
 Use the `revision` from the observed menu when selecting by ID in a script.
 The client rejects the choice if another menu arrived in the meantime.
@@ -49,6 +49,28 @@ arrived during the wait.
 The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
+
+## Check quest progress after choosing an option
+
+Open the current menu and use `gossip-choose OPTION_ID quest=QUEST_ID`
+to observe an active quest while choosing the option. For example:
+
+```text
+gossip-menu
+gossip-choose 0 quest=26209 wait=3
+```
+
+`quest_progress.before` and `quest_progress.after` show each objective's ID,
+count and completion state. `changed` means a change was observed during the
+wait. `unchanged` means the recorded progress stayed the same. The default
+quest observation is two seconds, including when the menu closes first.
+The top-level `status` still describes the dialogue window. Find the
+quest ID and objective details with `quest-journal QUEST_ID`.
+
+In Westfall, an ordinary player questioned a West Plains Drifter for quest
+26209 on an isolated build 18414 realm. Eight bribes produced four new clues
+and four requests with unchanged progress. All four objectives reached 1/1, and the
+player received the quest reward.
 
 ## Hear NPC dialogue and encounter cues
 
