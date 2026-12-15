@@ -60,6 +60,9 @@ LINKED_TABLES = {
     "faction-template": "FactionTemplate.dbc",
     "emote": "EmotesText.dbc",
     "emote-animation": "Emotes.dbc",
+    "barber-style": "BarberShopStyle.dbc",
+    "char-sections": "CharSections.dbc",
+    "barber-cost": "gtBarberShopCostBase.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "scenario": "Scenario.dbc",
     "scenario-step": "ScenarioStep.dbc",
@@ -638,6 +641,38 @@ class ClientCatalog:
                     "mode": "one_shot" if entry and table.number(row, 4) == 0 else "pose"}
             for entry, row in table.records.items()
         }
+
+    def barber_options(self, race, gender):
+        styles, _ = self._table("barber-style")
+        sections, _ = self._table("char-sections")
+        if styles.fields != 8 or sections.fields != 10:
+            raise ValueError("expected build 18414 barber style and character section tables")
+        colors = {}
+        for row in sections.records.values():
+            if (sections.number(row, 1), sections.number(row, 2), sections.number(row, 3)) == (race, gender, 3):
+                value, color = sections.number(row, 8), sections.number(row, 9)
+                if value <= 255 and color <= 255:
+                    colors.setdefault(value, set()).add(color)
+        names = {0: "hair", 2: "facial", 3: "skin"}
+        options = {name: [] for name in names.values()}
+        for entry, row in styles.records.items():
+            kind = names.get(styles.number(row, 1))
+            value = styles.number(row, 7)
+            if kind and value <= 255 and (styles.number(row, 5), styles.number(row, 6)) == (race, gender):
+                option = {"id": entry, "name": styles.text(row, 2), "value": value}
+                if kind == "hair":
+                    option["colors"] = sorted(colors.get(value, ()))
+                options[kind].append(option)
+        return options, colors
+
+    def barber_cost(self, level):
+        table, _ = self._table("barber-cost")
+        if table.fields != 2 or not 1 <= level:
+            raise ValueError("expected the build 18414 barber cost table and a positive character level")
+        row = table.records.get(min(level, 100) - 1)
+        if row is None:
+            raise ValueError("barber price unavailable for this level")
+        return table.float(row, 1)
 
     def battlegrounds(self):
         table, _ = self._table("battleground")

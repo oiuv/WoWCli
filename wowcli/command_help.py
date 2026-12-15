@@ -272,6 +272,8 @@ COMMAND_HELP = {
                   "reforge-remove NPC_ENTRY ITEM_GUID|EQUIPMENT_SLOT",
                   "appearance [NAME_OR_GUID]", "appearance helm|cloak show|hide [wait=SECONDS]",
                   "appearance weapon sheathed|melee|ranged [wait=SECONDS]",
+                  "barber-options", "barber-sit [CHAIR_GUID] [wait=SECONDS]",
+                  "barber-style [hair=STYLE_ID] [color=INDEX] [facial=STYLE_ID] [skin=STYLE_ID] [confirm=1] [wait=SECONDS]",
                   "transmog-state SLOT", "transmog-options SLOT", "transmog-item NPC_ENTRY SLOT SOURCE_GUID|void:GUID",
                   "transmog-remove NPC_ENTRY SLOT",
                   "void-storage-list NPC_ENTRY", "void-storage-unlock NPC_ENTRY",

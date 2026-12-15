@@ -57,7 +57,7 @@ from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import appearance, directional_step, emote_animations, step_packets
+from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -1152,6 +1152,7 @@ class WorldClient:
         self.guild_bank = guild_bank.GuildBank()
         self.emotes = emotes.Emotes()
         self.emote_animations = emote_animations.Animations()
+        self.barber = barber.BarberShop()
         self.inspection = inspection.Inspection()
         self.who = who.WhoQuery()
         self.npc_services = services.NpcServices()
@@ -1603,6 +1604,11 @@ class WorldClient:
                 self.reputation.receive(self, op, ByteReader(body))
             except (ValueError, IndexError, struct.error) as exc:
                 log("reputation decode failed for 0x%04X: %s" % (op, exc))
+        elif op in barber.REPLIES:
+            try:
+                self.barber.receive(op, body)
+            except (ValueError, struct.error) as exc:
+                log("barbershop decode failed: %s" % exc)
         elif op == emote_animations.BROADCAST:
             try:
                 self.emote_animations.receive(self, ByteReader(body))
@@ -4419,6 +4425,11 @@ def run_verb(w, args_cli, line, *, strict=False):
         fields = (UF_PLAYER_FLAGS, UF_UNIT_NPC_FLAGS, UF_ITEM_ENCHANTMENT, UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_EXPIRATION)
         w.void_storage.execute(w, BitWriter, packed_guid, fields, verb, rest)
         return
+    if verb in barber.COMMANDS:
+        positional, options = _kv_split(rest)
+        fields = (UF_PLAYER_LOOK, UF_PLAYER_BYTES_2, UF_UNIT_BYTES_0, UF_UNIT_LEVEL)
+        w.barber.execute(w, fields, verb, rest, positional, options)
+        return
     if verb == "appearance":
         appearance.execute(w, UF_PLAYER_FLAGS, UF_UNIT_BYTES_2, rest)
         return
@@ -6723,6 +6734,7 @@ UF_PLAYER_DUEL_TEAM = UF_UNIT_END + 0x009
 UF_PLAYER_FLAGS = UF_UNIT_END + 0x002
 UF_PLAYER_GUILD_RANK_ID = UF_UNIT_END + 0x003
 UF_PLAYER_GUILD_LEVEL = UF_UNIT_END + 0x005
+UF_PLAYER_LOOK = UF_UNIT_END + 0x006
 UF_PLAYER_BYTES_2 = UF_UNIT_END + 0x007
 UF_PLAYER_QUEST_LOG = UF_UNIT_END + 0x00B           # 50 slots x MAX_QUEST_OFFSET 15: id, state, 12 x (2 x u16 counts), time
 UF_PLAYER_VISIBLE_ITEMS = UF_UNIT_END + 0x2F9

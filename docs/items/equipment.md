@@ -324,6 +324,41 @@ On 2026-12-15, two ordinary characters on a local 18414 realm verified that
 visibility changes and all three weapon modes reached the observer. The acting
 character logged out and back in with both visibility settings intact.
 
+## Change your hairstyle at a barbershop
+
+`barber-options` reads your current appearance and lists hair, facial
+features and skin styles for the character's race and gender. The `id`
+is the style to pass to the command. The `value` is the index stored on the
+character. Each haircut lists its available hair color indices. Some
+races have no skin styles in the barbershop.
+
+Find the barbershop in game and approach a chair. `barber-sit` uses the
+nearest chair within five yards. Pass its visible GUID to choose a
+specific chair. A `ready` result confirms the barbershop opened and
+the character sat down.
+
+```text
+barber-options
+barber-style hair=STYLE_ID color=INDEX
+barber-sit [CHAIR_GUID]
+barber-style hair=STYLE_ID color=INDEX confirm=1
+```
+
+`barber-style` takes any combination of `hair=STYLE_ID`, `color=INDEX`,
+`facial=STYLE_ID` and `skin=STYLE_ID`. Omitted options keep their current
+values. Run `barber-style` without `confirm=1` to preview the cost in copper
+using the extracted client tables.
+A purchase requires a seated character and sufficient copper. WoWCli
+checks the server result, the new appearance and the copper deduction.
+
+Use build 18414 `BarberShopStyle.dbc`, `CharSections.dbc` and
+`gtBarberShopCostBase.dbc` under the local client data directory.
+
+On 2026-12-15, an ordinary character on a local 18414 realm used an
+original Stormwind barber chair and changed haircut and color. Both the
+preview and the server charged 160,845 copper. The new appearance and
+balance persisted across a logout and login.
+
 ## Repairs
 
 Use `npc-services 40 service=repair` to find a merchant. For example,
