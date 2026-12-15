@@ -108,6 +108,34 @@ then exchanged the driver seat of Demolisher 34775. The driver received
 the vehicle GUID and the passenger retained the character GUID. Both
 characters regained their own mover on dismount.
 
+## Cleanse a teammate
+
+```text
+cleanse @party1 preview=1
+cleanse @party1 aura=118253
+cleanse self
+```
+
+Choose yourself or a visible party or raid member. Give an aura ID to
+check a specific effect, or omit it to consider all observed harmful effects.
+The client selects a learned friendly dispel whose category matches an
+observed aura. It prefers a usable spell that can cover more of the observed
+auras. The preview includes the matched aura IDs, available range and
+cooldown checks, and the selected spell ID. No cast is sent from a preview.
+
+`cleanse_result` uses the same realm logs as `dispel_result`. The realm
+chooses which eligible aura to remove. When you supply `aura=ID`, the client
+requires a removal log for that ID to report `dispelled`.
+`no_matching_spell` means none of the observed harmful effects matched a
+learned friendly dispel. `not_observed` means the client has yet to see
+the relevant aura and has no full aura snapshot for the target.
+
+On an isolated 18414 realm, a creature applied four harmful auras to a
+warrior. A paladin removed Serpent Sting (118253), a mage removed Curse
+of the Elements (1490), and a priest removed Frostbolt (116) and Blood
+Plague (55078). The realm reported each removal. A monk without Internal
+Medicine received no magic dispel match for Frostbolt and sent no cast.
+
 ## Confirm a dispel or spell steal
 
 ```text

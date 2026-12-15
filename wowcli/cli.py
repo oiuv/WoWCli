@@ -4571,7 +4571,7 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in totems.COMMANDS:
         w.play.totems.execute(w, packed_guid, verb, rest)
         return
-    if verb in ("dispel", "dispels"):
+    if verb in ("dispel", "dispels", "cleanse"):
         w.dispels.execute(w, verb, rest)
         return
     if verb == "runes":
