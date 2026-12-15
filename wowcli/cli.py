@@ -7306,6 +7306,7 @@ class PlayState:
         self.cast_control = cast_control.CastControl()
         self.channel_healing = channel_healing.ChannelHealing()
         self.evocation = evocation.Evocation(UF_UNIT_POWER, UF_UNIT_MAX_POWER)
+        self.temporal_shield_observer = None
         self.rune_of_power = rune_of_power.RuneOfPower()
         self.healing_auras = {verb: healing_auras.HealingAuras(verb) for verb in healing_auras.SPELLS}
         self.posture = posture.Posture(UF_UNIT_BYTES_1)
@@ -7821,12 +7822,15 @@ class PlayState:
             aura_update = None
             if op == combat_state.AURA_UPDATE:
                 active = [tracker for tracker in self.healing_auras.values() if tracker.profile.spell in self.known_spells]
-                if active or self.evocation.pending is not None or self.evocation.last is not None:
+                temporal = self.temporal_shield_observer
+                if active or temporal is not None or self.evocation.pending is not None or self.evocation.last is not None:
                     def aura_update(guid, before, current):
                         for tracker in active:
                             tracker.observe_auras(w.char_guid, guid, before, current)
                         if guid == w.char_guid:
                             self.evocation.observe(w)
+                            if temporal is not None:
+                                temporal(current)
 
             power = self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs,
                                        on_auras=aura_update)

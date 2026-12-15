@@ -4,7 +4,7 @@ import math
 import time
 
 from wowcli.gameplay import (
-    auras, damage_observation, ice_block, incanters_ward, spell_info, spirit_shell, targeting,
+    auras, damage_observation, ice_block, incanters_ward, spell_info, spirit_shell, targeting, temporal_shield,
     vampiric_blood, vampiric_embrace,
 )
 from wowcli.gameplay.combat_state import VIGILANCE
@@ -28,6 +28,7 @@ SPELLS = {
     "vigilance": VIGILANCE,
     "anti-magic-shell": ANTI_MAGIC_SHELL,
     "incanters-ward": incanters_ward.SPELL,
+    "temporal-shield": temporal_shield.SPELL,
     "divine-protection": DIVINE_PROTECTION,
     "divine-shield": DIVINE_SHIELD,
     "ice-block": ice_block.SPELL,
@@ -40,7 +41,8 @@ LOCKOUTS = {
     DIVINE_SHIELD: (FORBEARANCE, "forbearance"),
     ice_block.SPELL: (ice_block.HYPOTHERMIA, "hypothermia"),
 }
-SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, incanters_ward.SPELL, vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS
+SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, incanters_ward.SPELL, temporal_shield.SPELL,
+              vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -164,6 +166,8 @@ def _cast(world, spell, token, preview, timeout, wait):
         result.update(glyph_active=vampiric_blood.glyph_active(play), health_before=vampiric_blood.health(unit))
     if spell == DIVINE_PROTECTION:
         result.update(_divine_preview(world))
+    if spell == temporal_shield.SPELL:
+        result.update(temporal_shield.BASE_EFFECTS)
     lockout_rule = LOCKOUTS.get(spell)
     if spell == ice_block.SPELL:
         result["glyph_active"] = ice_block.glyph_active(world)
@@ -196,6 +200,8 @@ def _cast(world, spell, token, preview, timeout, wait):
     glyph_before = auras.active_self_aura(world, ice_block.GLYPH_IMMUNITY) if spell == ice_block.SPELL else None
     ward_bonus_before = (auras.active_self_aura(world, incanters_ward.DAMAGE_BONUS)
                          if spell == incanters_ward.SPELL and wait else None)
+    ripples_before = (auras.active_self_aura(world, temporal_shield.RIPPLES)
+                      if spell == temporal_shield.SPELL and wait else None)
     checkpoint = world.combat_log.sequence
     started = time.monotonic()
     deadline = started + timeout
@@ -245,6 +251,11 @@ def _cast(world, spell, token, preview, timeout, wait):
             result["ward_observation"] = incanters_ward.observe(world, applied, ward_bonus_before, checkpoint,
                                                                wait, context_status)
         return result
+    if spell == temporal_shield.SPELL:
+        if wait:
+            result["temporal_observation"] = temporal_shield.observe(world, applied, ripples_before, checkpoint,
+                                                                    wait, context_status)
+        return result
     if spell == DIVINE_PROTECTION:
         result["reduction_pct"] = _divine_reduction(result["aura"])
     if spell == vampiric_embrace.SPELL:
@@ -265,6 +276,9 @@ def _cast(world, spell, token, preview, timeout, wait):
 
 def execute(world, verb, args, positional, options):
     spell = SPELLS[verb]
+    if spell == temporal_shield.SPELL and args == ["status"]:
+        temporal_shield.execute_status(world)
+        return
     if spell == incanters_ward.SPELL and args == ["status"]:
         incanters_ward.execute_status(world)
         return
@@ -280,6 +294,8 @@ def execute(world, verb, args, positional, options):
             or set(options) - allowed or options.get("preview", "1") != "1"):
         if spell == vampiric_embrace.SPELL:
             raise ValueError(vampiric_embrace.USAGE)
+        if spell == temporal_shield.SPELL:
+            raise ValueError(temporal_shield.USAGE)
         if spell == incanters_ward.SPELL:
             raise ValueError(incanters_ward.USAGE)
         if spell == ice_block.SPELL:
