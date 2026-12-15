@@ -4,6 +4,7 @@ import math
 import time
 
 from wowcli.gameplay.cast_control import SpellActivity, decode_failure
+from wowcli.gameplay.taunt import learned_spell
 from wowcli.session import emit_data
 
 
@@ -14,7 +15,6 @@ RESHAPE, RESHAPE_CHANNEL = 122370, 122784
 STRIKE, EXPLOSION, STRUGGLE = 122389, 122398, 122395
 DESTABILIZE, BREAK_FREE, CONSUME, CONSUMED = 123059, 123060, 123156, 122516
 CARAPACE, MUTATION, GROWTH = 122540, 122556, 122547
-_TAUNTS = (355, 62124, 56222, 6795, 115546)
 _WILLPOWER = 10
 _IN_COMBAT = 0x00080000
 _CONSUME_RANGE = 7.5
@@ -194,7 +194,7 @@ def _swap(world, target_field, remaining):
         return {"status": "phase_one_required"}
     if not any(member.alive() for member, _ in _party(world)):
         return {"status": "teammate_required"}
-    taunt = next((spell for spell in _TAUNTS if spell in world.play.known_spells), None)
+    taunt = learned_spell(world.play)
     if taunt is None:
         return {"status": "taunt_not_known"}
     result = {"status": "reshape_unobserved", "taunt_spell_id": taunt}
