@@ -487,6 +487,32 @@ class ClientCatalog:
         row = table.records.get(template_id)
         return table.number(row, 1) if row is not None else None
 
+    def faction_templates_friendly(self, first_id, second_id):
+        """Check static alliances between the two 18414 faction templates."""
+        table, _ = self._table("faction-template")
+        if table.fields != 14:
+            raise ValueError("expected the 14-column FactionTemplate.dbc from build 18414")
+        first, second = table.records.get(first_id), table.records.get(second_id)
+        if first is None or second is None:
+            return False
+        if first_id == second_id:
+            return True
+
+        def reaction(left, right):
+            faction = table.number(right, 1)
+            if faction:
+                if any(table.number(left, index) == faction for index in range(6, 10)):
+                    return "hostile"
+                if any(table.number(left, index) == faction for index in range(10, 14)):
+                    return "friendly"
+            group = table.number(right, 3)
+            if table.number(left, 5) & group:
+                return "hostile"
+            return "friendly" if table.number(left, 4) & group else "neutral"
+
+        reactions = (reaction(first, second), reaction(second, first))
+        return "friendly" in reactions and "hostile" not in reactions
+
     def repair_factors(self, level, quality, item_class, subclass):
         costs, _ = self._table("durability-costs")
         qualities, _ = self._table("durability-quality")
