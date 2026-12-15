@@ -11,11 +11,16 @@ from wowcli.session import emit_data
 GUARDIAN_SPIRIT = 47788
 PAIN_SUPPRESSION = 33206
 IRONBARK = 102342
+ANTI_MAGIC_SHELL = 48707
+SHELL_ENERGIZE = 49088
+RUNIC_POWER = 6
+MAGIC_SCHOOLS = 0x7E
 SPELLS = {
     "guardian-spirit": GUARDIAN_SPIRIT,
     "pain-suppression": PAIN_SUPPRESSION,
     "ironbark": IRONBARK,
     "vigilance": VIGILANCE,
+    "anti-magic-shell": ANTI_MAGIC_SHELL,
 }
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
@@ -63,6 +68,21 @@ def _observe_rescue(world, unit, applied, checkpoint, wait, context_status):
     return {"status": "aura_ended" if ended is not None else "unconfirmed"}
 
 
+def _shell_report(world, guid, checkpoint, damage):
+    runic = [event for event in world.combat_log.events
+             if event["sequence"] > checkpoint and event["type"] == "energize"
+             and event["spell_id"] == SHELL_ENERGIZE and event["power_type"] == RUNIC_POWER
+             and event["source_guid"] == event["target_guid"] == str(guid)]
+    hits = damage["direct"] + damage["periodic"]
+    return {
+        "magic_absorbed": sum(hit["absorbed"] for hit in hits if (hit["school_mask"] or 0) & MAGIC_SCHOOLS),
+        "physical_absorbed": sum(hit["absorbed"] for hit in hits if hit["school_mask"] == 1),
+        "runic_power": {"status": "observed" if runic else "unconfirmed",
+                        "reported_amount": sum(event["amount"] for event in runic) if runic else None,
+                        "events": runic},
+    }
+
+
 def _cast(world, spell, token, preview, timeout, wait):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     result = {"spell_id": spell, "preview": preview, "request_sent": False}
@@ -94,11 +114,12 @@ def _cast(world, spell, token, preview, timeout, wait):
     if not unit.alive():
         return dict(result, status="target_dead")
 
-    reach = me.combat_reach + unit.combat_reach
-    bounds = spell_info.range_bounds(math.dist(world.pos, position), reach, 0, FRIENDLY_RANGE, spell)
-    result["range"] = bounds
-    if bounds["status"] != "in_range":
-        return dict(result, status="out_of_range")
+    if spell != ANTI_MAGIC_SHELL:
+        reach = me.combat_reach + unit.combat_reach
+        bounds = spell_info.range_bounds(math.dist(world.pos, position), reach, 0, FRIENDLY_RANGE, spell)
+        result["range"] = bounds
+        if bounds["status"] != "in_range":
+            return dict(result, status="out_of_range")
     if preview:
         cooldown = play.combat.blocking_cooldown(caster, spell_id=spell, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
@@ -148,18 +169,26 @@ def _cast(world, spell, token, preview, timeout, wait):
         result["rescue"] = _observe_rescue(world, unit, applied, checkpoint, wait, context_status)
     elif wait:
         slot, stamp, _ = applied
-        result["damage_observation"] = damage_observation.observe_damage(world, same_session, unit, slot, stamp, wait)
+        damage = damage_observation.observe_damage(world, same_session, unit, slot, stamp, wait)
+        result["damage_observation"] = damage
+        if spell == ANTI_MAGIC_SHELL and same_session():
+            result["shell_observation"] = _shell_report(world, guid, checkpoint, damage)
     return result
 
 
 def execute(world, verb, args, positional, options):
-    if (len(positional) != 1 or len(args) != len(positional) + len(options)
+    spell = SPELLS[verb]
+    self_cast = spell == ANTI_MAGIC_SHELL
+    if (len(positional) != (0 if self_cast else 1) or len(args) != len(positional) + len(options)
             or set(options) - {"preview", "timeout", "wait"} or options.get("preview", "1") != "1"):
-        target = "NAME_OR_GUID|@party1" if verb == "vigilance" else "NAME_OR_GUID|@party1|self"
+        if self_cast:
+            raise ValueError("usage: anti-magic-shell [preview=1] [timeout=SECONDS] [wait=SECONDS]")
+        target = "NAME_OR_GUID|@party1" if spell == VIGILANCE else "NAME_OR_GUID|@party1|self"
         raise ValueError(USAGE.format(verb, target))
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     wait = float(options.get("wait", 0))
     if not math.isfinite(timeout) or timeout <= 0 or not math.isfinite(wait) or wait < 0:
         raise ValueError(f"{verb} requires a finite positive timeout and a finite nonnegative wait")
-    result = _cast(world, SPELLS[verb], positional[0], "preview" in options, timeout, wait)
+    token = "self" if self_cast else positional[0]
+    result = _cast(world, spell, token, "preview" in options, timeout, wait)
     emit_data(world, verb.replace("-", "_"), result)

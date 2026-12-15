@@ -42,6 +42,21 @@ class CombatLogTests(unittest.TestCase):
         self.assertEqual((row["type"], row["method"], row["amount"], row["health_delta"]),
                          ("building", "repair", 2700, 2700))
 
+    def test_energize_preserves_source_target_power_type_and_signed_amount(self):
+        source, target = 0x0807060504030201, 0x1817161514131211
+        world = SimpleNamespace(char_guid=target, play=SimpleNamespace(objs={}), emit=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+        wire = (bytes.fromhex("fe ff 80 10 07 16 06 12 00 13") + struct.pack("<i", -15)
+                + bytes.fromhex("14 03 09 17 02 05 19 04 15") + struct.pack("<II", 49088, 6))
+        log = combat_log.CombatLog()
+        row = log.receive(world, combat_log.ENERGIZE, ByteReader(wire))
+        self.assertEqual((row["source_guid"], row["target_guid"]), (str(source), str(target)))
+        self.assertEqual((row["type"], row["spell_id"], row["power_type"], row["amount"]),
+                         ("energize", 49088, 6, -15))
+        log.execute(world, [], {"type": "energize"})
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"])["events"], [row])
+        self.assertNotIn("effective_amount", row)
+
     def test_instant_kill_reports_a_spell_without_inferring_damage_or_credit(self):
         caster, target = 0x0807060504030201, 0x1817161514131211
         world = SimpleNamespace(char_guid=caster, play=SimpleNamespace(objs={}), emit=Mock(),

@@ -1,4 +1,4 @@
-"""Native damage, spell misses, healing, summons, and credited kills from a player session."""
+"""Native damage, healing, power gains, and other combat events from a player session."""
 
 from collections import deque
 import struct
@@ -11,12 +11,13 @@ from wowcli.session import emit_data
 
 HEAL, PERIODIC, PARTY_KILL = 0x09FB, 0x0CF2, 0x048A
 SPELL_EXECUTE = 0x00D8
+ENERGIZE = 0x0D79
 ATTACK_STOP = 0x12AF
 DAMAGE_SHIELD = 0x05F3
 IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
 INSTANT_KILL = 0x09F8
 BUILDING = 0x14BF
-TYPES = {"damage", "heal", "kill", "summon", "miss", "reflect", "instakill", "building"}
+TYPES = {"damage", "heal", "energize", "kill", "summon", "miss", "reflect", "instakill", "building"}
 
 
 def receive_attack_stop(world, reader):
@@ -218,6 +219,35 @@ def decode_heal(reader):
     }
 
 
+def decode_energize(reader):
+    source, target = PacketGuid(), PacketGuid()
+    target.masks(reader, (7, 3))
+    source.masks(reader, (1,))
+    target.masks(reader, (4, 2))
+    source.masks(reader, (3,))
+    target.masks(reader, (5,))
+    if reader.read_bit():
+        raise ValueError("unexpected supplemental power data in energize")
+    source.masks(reader, (7, 0, 2, 4, 6))
+    target.masks(reader, (6, 1, 0))
+    source.masks(reader, (5,))
+    target.seqs(reader, (0,))
+    source.seqs(reader, (5,))
+    target.seqs(reader, (6,))
+    source.seqs(reader, (6,))
+    target.seqs(reader, (2,))
+    source.seqs(reader, (0,))
+    target.seqs(reader, (1,))
+    amount = reader.read_i32()
+    for guid, index in ((target, 4), (source, 1), (source, 7), (target, 5),
+                        (source, 2), (source, 3), (target, 7), (source, 4), (target, 3)):
+        guid.seqs(reader, (index,))
+    return source.value(), target.value(), {
+        "type": "energize", "method": "spell", "amount": amount,
+        "spell_id": reader.read_u32(), "power_type": reader.read_u32(),
+    }
+
+
 def decode_periodic(reader):
     source, target = PacketGuid(), PacketGuid()
     target.masks(reader, (7,))
@@ -349,7 +379,7 @@ def decode_spell_summons(reader):
     return caster.value(), spell, summoned
 
 
-DECODERS = {HEAL: decode_heal, PERIODIC: decode_periodic, PARTY_KILL: decode_kill, INSTANT_KILL: decode_instakill,
+DECODERS = {HEAL: decode_heal, ENERGIZE: decode_energize, PERIODIC: decode_periodic, PARTY_KILL: decode_kill, INSTANT_KILL: decode_instakill,
             BUILDING: decode_building, IMMUNITY: decode_immunity,
             SPELL_MISS: decode_spell_miss, DAMAGE_SHIELD: decode_damage_shield}
 
@@ -471,13 +501,13 @@ class CombatLog:
 
     def execute(self, world, args, options):
         if len(args) > 1 or options.keys() - {"limit", "type"}:
-            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|reflect|instakill|building]")
+            raise ValueError("usage: combat-log [GUID|all] [limit=N] [type=damage|heal|energize|kill|summon|miss|reflect|instakill|building]")
         limit = int(options.get("limit", 25))
         if not 1 <= limit <= 200:
             raise ValueError("combat-log limit must be between 1 and 200")
         kind = options.get("type")
         if kind and kind not in TYPES:
-            raise ValueError("combat-log type must be damage, heal, kill, summon, miss, reflect, instakill, or building")
+            raise ValueError("combat-log type must be damage, heal, energize, kill, summon, miss, reflect, instakill, or building")
         scoped = not args or args[0].lower() != "all"
         guid = str(int(args[0], 0)) if scoped and args else str(world.char_guid) if scoped else None
         matches = [row for row in self.events

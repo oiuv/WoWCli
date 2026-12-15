@@ -142,7 +142,7 @@ remained. The dummy cleared its table after combat.
 
 ## Combat log
 
-Run `combat-log [GUID|all] [limit=N] [type=damage|heal|kill|summon|miss|instakill|building]` during play.
+Run `combat-log [GUID|all] [limit=N] [type=damage|heal|energize|kill|summon|miss|reflect|instakill|building]` during play.
 Omitting the GUID selects events involving the current character.
 Use a [unit reference](gameplay/casting.md#use-a-unit-reference) such as `@focus` to filter by a visible unit. The
 `all` selector reads any events the realm sent to this client's view.

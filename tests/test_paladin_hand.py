@@ -1,3 +1,4 @@
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -34,7 +35,7 @@ class PaladinHandTests(unittest.TestCase):
     def aura(self, guid, spell, stamp=1, source=CASTER, amounts=()):
         self.play.combat.auras.setdefault(guid, {})[spell] = (
             stamp, {"spell_id": spell, "caster_guid": str(source), "remaining_ms": 8000, "effect_amounts": amounts,
-                    "flags": 16 if spell == 339 else 0, "effect_mask": 1})
+                    "flags": 16 if spell == 339 else 0, "effect_mask": 1, "stacks_or_charges": 0})
 
     def run_hand(self, action="protection", token="Aly", preview=False):
         return hand._run(self.world, action, token, preview, 2)
@@ -206,7 +207,7 @@ class PaladinHandTests(unittest.TestCase):
         def wait(ready, timeout, step):
             auras = self.play.combat.auras.setdefault(ALLY, {})
             if hand.PURITY not in auras:
-                self.aura(ALLY, hand.PURITY)
+                self.aura(ALLY, hand.PURITY, stamp=time.monotonic() - 1)
                 self.assertTrue(ready())
                 return
             log.events.extend([
@@ -215,6 +216,9 @@ class PaladinHandTests(unittest.TestCase):
                 {"sequence": 4, "type": "damage", "target_guid": str(GUEST), "method": "periodic", "absorbed": 0},
             ])
             log.sequence = 4
+            self.assertFalse(ready())
+            stamp, data = auras[hand.PURITY]
+            auras[hand.PURITY] = (stamp + 1, dict(data, remaining_ms=data["remaining_ms"] - 1000))
             self.assertFalse(ready())
             del auras[hand.PURITY]
             log.events.append(
