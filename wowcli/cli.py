@@ -62,7 +62,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
-    alter_time, atonement, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell,
+    alter_time, atonement, blink, cold_snap, evocation, healing_auras, gifts, ground_protection, hunt, lightwell,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
@@ -4513,6 +4513,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb == "transcendence":
         transcendence.execute(w, rest, *_kv_split(rest), UF_UNIT_CREATED_BY)
+        return
+    if verb == "blink":
+        blink.execute(w, rest, *_kv_split(rest))
         return
     if verb == "demonic-circle":
         demonic_circle.execute(w, rest, *_kv_split(rest), UF_GO_CREATED_BY)
