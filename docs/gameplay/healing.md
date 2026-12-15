@@ -80,6 +80,31 @@ across those logs. `unconfirmed_guids` lists units named in the cast hits
 whose healing log did not arrive. A result with some confirmed healing and
 some missing records reports `partially_confirmed`.
 
+## Place ground healing
+
+```text
+heals ground
+ground-heal 73920 @party1 preview=1
+ground-heal 73920 at=-9446,74,56.77 wait=8
+```
+
+This command supports Healing Rain and Holy Word: Sanctuary. Use the
+`spell_id` from `heals ground`. Activate Chakra: Sanctuary (81206) to use Holy Word: Sanctuary. A unit
+reference uses that unit's current position when you start the command. `at=` takes map coordinates in yards.
+
+`preview=1` checks the destination against the nominal cast range and
+lists visible group members near the point, along with their missing
+health. Members can move between ticks. The realm checks line of sight,
+chooses whom to heal and may prioritize injured players.
+
+`timeout=` sets the cast confirmation limit (8 seconds by default). After
+the cast completes, `wait=` sets how long to collect heals (5 seconds by
+default). `cast.destination` shows the point returned by the realm.
+`recipients` totals effective healing, overheal and absorption per
+recipient. `heals` lists the individual events in the observation window.
+`heal_unconfirmed` means the cast completed and no matching healing
+event arrived in that window.
+
 ## Live check
 
 On a local 18414 realm, a priest's Flash Heal at full health produced zero
@@ -101,3 +126,9 @@ selected tank's subgroup. Circle of Healing also reached an injured
 player in the other subgroup. Chain Heal bounced to multiple players,
 and Holy Radiance healed the group around its selected tank. Recipients'
 own combat logs matched the effective healing and overheal for each spell.
+
+On a local 18414 realm, a shaman cast Healing Rain at coordinates during
+creature combat. A priest activated Chakra: Sanctuary and cast Holy Word
+at a teammate's position. The realm returned both ground locations.
+Injured teammates received repeated heals, and their own combat logs
+matched the amounts reported by the casters.

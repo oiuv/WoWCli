@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import group_healing, spell_info, targeting
+from wowcli.gameplay import ground_healing, group_healing, spell_info, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -33,9 +33,14 @@ def _list(world, kind="direct"):
     result = {"kind": kind}
     if not play.spellbook_seen:
         return dict(result, status="spellbook_unavailable", spells=[])
-    supported = group_healing.SPELLS.keys() if kind == "group" else _spells(world, kind == "periodic")
+    if kind == "group":
+        supported = candidates = group_healing.SPELLS
+    elif kind == "ground":
+        supported, candidates = ground_healing.SPELLS, ground_healing.SPELLBOOK_IDS
+    else:
+        supported = candidates = _spells(world, kind == "periodic")
     rows = []
-    for spell in sorted(play.known_spells.intersection(supported)):
+    for spell in sorted(play.known_spells.intersection(candidates)):
         override = spell_override(world, spell)
         effective = override["spell_id"] if override else spell
         if effective in supported:
@@ -48,6 +53,9 @@ def _list(world, kind="direct"):
             elif kind == "group":
                 _, shape, radius = group_healing.SPELLS[effective]
                 row.update(targeting=shape, radius_yards=radius)
+            elif kind == "ground":
+                name, tick, radius = ground_healing.SPELLS[effective]
+                row.update(name=row["name"] or name, targeting="ground", tick_spell_id=tick, radius_yards=radius)
             rows.append(row)
     return dict(result, status="observed", spells=rows)
 
@@ -238,8 +246,8 @@ def _run(world, spell, token, preview, timeout, *, periodic=False, tick_wait=Non
 
 def execute(world, verb, args, positional, options):
     if verb == "heals":
-        if args not in ([], ["periodic"], ["group"]):
-            raise ValueError("usage: heals [periodic|group]")
+        if args not in ([], ["periodic"], ["group"], ["ground"]):
+            raise ValueError("usage: heals [periodic|group|ground]")
         emit_data(world, "heals", _list(world, args[0] if args else "direct"))
         return
     periodic = "periodic" in options

@@ -21,12 +21,20 @@ DEFAULT_TIMEOUT = 8.0
 USAGE = "usage: group-heal SPELL_ID NAME_OR_GUID|@party1|self [preview=1] [timeout=SECONDS]"
 
 
-def _candidates(world, members, anchor, shape, radius):
+def group_members(world):
+    group = world.party.group
+    members = {int(row["guid"]): row for row in group["members"]} if group else {}
+    members.setdefault(world.char_guid, {"name": world.char_name, "online": True})
+    return members
+
+
+def preview_candidates(world, members, center, radius, *, anchor=None, shape=None):
     play, caster = world.play, world.char_guid
-    center = world.pos if anchor.guid == caster else anchor.position()
     if center is None:
         return []
-    subgroup = members[anchor.guid].get("subgroup_number")
+    anchor_guid = anchor.guid if anchor is not None else None
+    subgroup = members[anchor_guid].get("subgroup_number") if shape == "subgroup" else None
+    reach = anchor.combat_reach if shape == "chain" else 0
     rows = []
     for guid, member in members.items():
         if not member["online"] or (shape == "subgroup" and member.get("subgroup_number") != subgroup):
@@ -38,10 +46,9 @@ def _candidates(world, members, anchor, shape, radius):
         if position is None:
             continue
         distance = math.dist(center, position)
-        reach = anchor.combat_reach if shape == "chain" else 0
         if distance >= radius + unit.combat_reach + reach:
             continue
-        rows.append({"guid": str(guid), "name": member["name"], "anchor": guid == anchor.guid,
+        rows.append({"guid": str(guid), "name": member["name"], "anchor": guid == anchor_guid,
                      "subgroup_number": member.get("subgroup_number"), "distance_from_anchor": round(distance, 2),
                      "health": unit.health, "max_health": unit.max_health,
                      "missing_health": max(0, unit.max_health - unit.health)})
@@ -68,9 +75,7 @@ def _run(world, spell, token, preview, timeout):
     if unit is None or unit.kind != "player":
         return dict(result, status="target_not_visible")
     result["anchor_guid"] = str(guid)
-    group = world.party.group
-    members = {int(row["guid"]): row for row in group["members"]} if group else {}
-    members.setdefault(caster, {"name": world.char_name, "online": True})
+    members = group_members(world)
     if guid not in members:
         return dict(result, status="outside_group")
     result["anchor_name"] = members[guid]["name"]
@@ -87,7 +92,8 @@ def _run(world, spell, token, preview, timeout):
         if bounds["status"] != "in_range":
             return dict(result, status="out_of_range")
     if preview:
-        result["candidates"] = _candidates(world, members, unit, shape, radius)
+        center = world.pos if guid == caster else unit.position()
+        result["candidates"] = preview_candidates(world, members, center, radius, anchor=unit, shape=shape)
         cooldown = play.combat.blocking_cooldown(caster, spell_id=effective, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
         return (dict(result, status="cooldown", cooldown=cooldown) if cooldown

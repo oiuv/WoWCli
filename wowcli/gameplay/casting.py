@@ -198,11 +198,13 @@ def decode_spell_go(reader):
     for miss in misses:
         miss.seqs(reader, (4, 2, 0, 6, 7, 5, 1, 3))
 
+    destination = None
     if dest_transport is not None:
-        reader.skip(8)  # Z, Y
+        z, y = reader.read_f32(), reader.read_f32()
         dest_transport.seqs(reader, (4, 5, 7, 6, 1, 2))
-        reader.skip(4)  # X
+        x = reader.read_f32()
         dest_transport.seqs(reader, (0, 3))
+        destination = {"xyz": (x, y, z), "transport_guid": str(dest_transport.value())}
     cast_source.seqs(reader, (6,))
     caster.seqs(reader, (7,))
     cast_source.seqs(reader, (1,))
@@ -249,6 +251,8 @@ def decode_spell_go(reader):
         "misses": [miss_details(miss.value(), reason, reflected)
                    for miss, (reason, reflected) in zip(misses, miss_codes)],
     }
+    if destination is not None:
+        reply["destination"] = destination
     if has_runes_after or has_runes_before or rune_cooldowns:
         reply["runes"] = {"before_mask": before, "after_mask": after, "readiness": progress}
     return reply

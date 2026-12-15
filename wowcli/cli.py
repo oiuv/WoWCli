@@ -62,7 +62,7 @@ from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, 
 from wowcli.gameplay import gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import cast_on, conjured_food, crowd_control, demonic_circle, demonic_gateway, follow_member, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
+from wowcli.gameplay import cast_on, conjured_food, crowd_control, demonic_circle, demonic_gateway, follow_member, ground_healing, group_combat, group_healing, healing, healthstone, intervene, leap_of_faith, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, raid_haste, reading, resurrection_packets, summoning, targeting, taunt, totems, unit_casts, unit_references, unstuck, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -1890,6 +1890,7 @@ class WorldClient:
                 if self.play.cast_control.observe_success(self.char_guid, reply):
                     finish_cast(self.play, reply["spell_id"], time.time())
                 if watches_cast:
+                    reply["combat_log_sequence"] = self.combat_log.sequence
                     self.casts.match_success(self.char_guid, reply)
                     category = self.spell_charges.observe_cast(self.char_guid, reply)
                     if category is not None:
@@ -4574,6 +4575,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "group-heal":
         group_healing.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "ground-heal":
+        ground_healing.execute(w, rest, *_kv_split(rest))
+        return
     if verb in ("heal", "heals"):
         healing.execute(w, verb, rest, *_kv_split(rest))
         return
@@ -5329,7 +5333,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     "paladin-hand": paladin_hand.DEFAULT_TIMEOUT, "mass-dispel": mass_dispel.DEFAULT_TIMEOUT,
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
-                    "group-heal": group_healing.DEFAULT_TIMEOUT,
+                    "group-heal": group_healing.DEFAULT_TIMEOUT, "ground-heal": ground_healing.DEFAULT_TIMEOUT,
                     "resurrect": party_resurrection.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
@@ -5402,10 +5406,11 @@ def _session_budget(args_cli, steps, catalog=None):
                     t = max(t, allowance + sum(scheduled.values()))
         for m in re.finditer(r"(?:timeout|lootwait)=(\d+(?:\.\d+)?)", line):
             t = max(t, float(m.group(1)))
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal"}:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal"}:
             _, options = _kv_split(parts[1:])
             try:
-                wait = float(options.get("wait-tick" if verb == "heal" else "wait", 0))
+                default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
+                wait = float(options.get("wait-tick" if verb == "heal" else "wait", default_wait))
             except ValueError:
                 wait = 0
             if math.isfinite(wait) and wait > 0:

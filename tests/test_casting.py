@@ -8,7 +8,7 @@ from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay.casting import CastConfirmation, decode_spell_go, decode_spell_start
 
 
-def spell_hit(source_byte=0, caster_byte=0, rune_data=b''):
+def spell_hit(source_byte=0, caster_byte=0, rune_data=b'', destination=None):
     # Caster GUID 7 launches spell 1234, sequence 9, at target GUID 8.
     bits = BitWriter()
     for mask in (0, 1, 0, 0, 0, 1, 0):
@@ -26,13 +26,20 @@ def spell_hit(source_byte=0, caster_byte=0, rune_data=b''):
     bits.bits(0, 8)  # Empty reserved GUID
     bits.bits(0b111101 if rune_data else 0b110001, 6)  # six progress bytes or none
     bits.bits(2, 20)  # Unit target
-    bits.bits(0b100100 if rune_data else 0b110100, 6)  # no runes after
+    presence = 0b100100 if rune_data else 0b110100  # no runes after
+    bits.bits(presence | (0b10 if destination is not None else 0), 6)
     bits.bits(1, 24)
+    if destination is not None:
+        bits.bits(0, 8)  # No transport
     bits.bit(0)  # Caster byte 4
     bits.bits(0b00000010, 8)  # Hit target byte 0
     bits.bit(bool(source_byte))  # Cast source byte 3
 
-    body = bytes((9, 9)) + struct.pack("<IIBi", 123, 0, 0, 12) + rune_data + bytes((6, 9))
+    body = bytes((9, 9)) + struct.pack("<I", 123)
+    if destination is not None:
+        x, y, z = destination
+        body += struct.pack("<fff", z, y, x)
+    body += struct.pack("<IBi", 0, 0, 12) + rune_data + bytes((6, 9))
     if source_byte:
         body += bytes((source_byte ^ 1,))
     body += struct.pack("<IB", 1234, 6)
@@ -117,6 +124,11 @@ class CastConfirmationTests(unittest.TestCase):
         self.assertEqual(event["cast_sequence"], 9)
         self.assertEqual(event["hits"], ["8"])
         self.assertEqual(event["power_after"], {"type": 0, "current": 12})
+
+    def test_spell_go_exposes_the_confirmed_ground_position(self):
+        point = (1.5, 2.0, -3.0)
+        event = decode_spell_go(ByteReader(spell_hit(destination=point)))
+        self.assertEqual(event["destination"], {"xyz": point, "transport_guid": "0"})
 
     def test_spell_go_decodes_the_item_source_byte_separately_from_the_caster(self):
         event = decode_spell_go(ByteReader(spell_hit(source_byte=0x5A, caster_byte=0x7B)))
