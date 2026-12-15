@@ -42,6 +42,20 @@ class ReferenceTests(unittest.TestCase):
         self.run_command("cast 555")
         w.cast.assert_called_with(555, None)
 
+    def test_grips_resolve_the_live_target_and_party_anchor(self):
+        w = self.world
+        w.party = cli.party.Party()
+        w.party.rosters[0] = {"raid": False, "members": [
+            {"guid": str(w.leader_guid), "role_names": ["tank"], "online": True},
+        ]}
+        self.select(w.char_guid, self.npc)
+        with patch.object(cli.grip, "execute") as grip:
+            self.run_command("death-grip @target preview=1")
+            grip.assert_called_with(w, "death-grip", [str(self.npc), "preview=1"],
+                                    [str(self.npc)], {"preview": "1"})
+            self.run_command("gorefiends-grasp @tank")
+            grip.assert_called_with(w, "gorefiends-grasp", [str(w.leader_guid)], [str(w.leader_guid)], {})
+
     def test_pet_target_tracks_pet_selection_independently(self):
         w = self.world
         self.select(self.pet, self.npc)

@@ -227,7 +227,8 @@ realm. Use the [threat commands](taunt.md) to inspect aggro.
 
 On an isolated build 18414 realm, a Death Knight pulled one creature with
 Death Grip. One self-centered Gorefiend's Grasp confirmed three creatures
-landing and returned an explicit grip immunity for a fourth.
+landing and returned an explicit grip immunity for a fourth. The same
+result was confirmed with a teammate as the anchor using `@tank`.
 
 ## Find harmful effects on teammates
 

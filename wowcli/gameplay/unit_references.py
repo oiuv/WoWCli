@@ -23,7 +23,8 @@ COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state
             "auto-repeat-state": 0, "cast": 1, "cast-confirm": 1, "pet-cast-confirm": 1, "action-cast": 1,
             "paladin-hand": 1, "heal": 1, "group-heal": 1, "ground-heal": 1, "shields": 0, "shield": 1, "use-item": 1, "use-item-confirm": 2, "quest-use": 1,
             "interrupt": 1, "spell-info": 1, "rotation-preview": 0, "threat": 0, "combat-log": 0, "auras": 0, "dispel": 1, "cleanse": 0, "mass-dispel": 0,
-            "crowd-control": 0, "crowd-control-state": 0, "raid-debuff": 0}
+            "crowd-control": 0, "crowd-control-state": 0, "raid-debuff": 0,
+            "death-grip": 0, "gorefiends-grasp": 0}
 
 
 def group_targets(group, char_guid):
