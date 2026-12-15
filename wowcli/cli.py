@@ -61,7 +61,7 @@ from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
-from wowcli.gameplay import anti_magic_zone, gifts, hunt, spell_click
+from wowcli.gameplay import anti_magic_zone, atonement, gifts, hunt, spell_click
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, location, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
@@ -4674,6 +4674,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in totems.COMMANDS:
         w.play.totems.execute(w, packed_guid, verb, rest)
         return
+    if verb == "atonement":
+        atonement.execute(w, rest, *_kv_split(rest), UF_UNIT_FACTION)
+        return
     if verb == "group-heal":
         group_healing.execute(w, rest, *_kv_split(rest))
         return
@@ -5467,6 +5470,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     **dict.fromkeys(ally_defense.SPELLS, ally_defense.DEFAULT_TIMEOUT),
                     "crowd-control": crowd_control.DEFAULT_TIMEOUT, "heal": healing.DEFAULT_TIMEOUT,
                     "group-heal": group_healing.DEFAULT_TIMEOUT, "ground-heal": ground_healing.DEFAULT_TIMEOUT,
+                    "atonement": atonement.DEFAULT_TIMEOUT,
                     "channel-heal": channel_healing.DEFAULT_TIMEOUT, "shield": damage_shields.DEFAULT_TIMEOUT,
                     "interrupt": interrupts.CAST_TIMEOUT + interrupts.LOG_TIMEOUT,
                     "resurrect": party_resurrection.DEFAULT_TIMEOUT,
@@ -5543,7 +5547,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "anti-magic-zone", "gossip-choose", "paladin-hand"} or verb in ally_defense.SPELLS:
+        if verb in {"resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "anti-magic-zone", "gossip-choose", "paladin-hand", "atonement"} or verb in ally_defense.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5554,6 +5558,10 @@ def _session_budget(args_cli, steps, catalog=None):
                                     "tremor-totem": tremor_totem.DEFAULT_WAIT,
                                     "lights-hammer": lights_hammer.DEFAULT_WAIT,
                                     "anti-magic-zone": anti_magic_zone.DEFAULT_WAIT}.get(verb, default_wait)
+                if verb == "atonement" and len(parts) >= 3 and parts[1].isdecimal():
+                    profile = atonement.SPELLS.get(int(parts[1]))
+                    if profile:
+                        default_wait = profile[3]
                 if verb == "interrupt" and "next-spell" in options:
                     default_wait = interrupts.DEFAULT_WAIT
                 wait = float(options.get("wait-tick" if verb == "heal" else "wait", default_wait))
