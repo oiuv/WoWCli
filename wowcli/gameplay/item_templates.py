@@ -158,7 +158,7 @@ class ItemTemplates:
             entry, appearance = decode_appearance(reader)
             self.appearances[entry] = appearance
 
-    def fetch(self, world, writer_type, items, *, appearance=False, allow_missing=False):
+    def fetch(self, world, writer_type, items, *, appearance=False, allow_missing=False, timeout=5.0):
         items = {entry: guid for guid, entry in items}
         targets = [(ITEM_SPARSE_HASH, self.records)]
         if appearance:
@@ -169,7 +169,7 @@ class ItemTemplates:
                 body = dialogue_text.encode_hotfix_records(writer_type, missing[start:start + 64], hash_)
                 world.send_packet(dialogue_text.REQUEST_HOTFIX, body)
         if any(items.keys() - records.keys() for _, records in targets):
-            world.play._wait(lambda: all(items.keys() <= records.keys() for _, records in targets), 5.0)
+            world.play._wait(lambda: all(items.keys() <= records.keys() for _, records in targets), timeout)
             missing = set().union(*(items.keys() - records.keys() for _, records in targets))
             if missing and not allow_missing:
                 entries = ", ".join(str(entry) for entry in sorted(missing))

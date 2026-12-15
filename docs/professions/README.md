@@ -16,6 +16,37 @@ cooldowns observed from the realm. Recipe data comes from the extracted 18414 ta
 Use [spell-focus](../gameplay/spell-info.md#find-a-forge-or-other-spell-focus)
 to locate a suitable fire, forge or anvil before crafting.
 
+## Disenchant, prospect or mill carried items
+
+```text
+inventory-state
+disenchant 255 23
+prospect 255 24 confirm=1
+mill ITEM_GUID confirm=1
+```
+
+Use a bag and slot or a full item GUID from `inventory-state`. Without
+`confirm=1`, each command previews the selected stack, known skill
+requirements and expected consumption. Disenchanting processes one carried
+piece of gear. Prospecting and milling require five matching items in one
+stack. The realm checks the exact disenchanting requirement and generates
+the materials.
+
+A confirmed command casts once and collects from the resulting loot window.
+The `material_processing` event reports the individual product receipts and
+`consumed_count`. If a product cannot fit in the bags, free some space and
+repeat the command with the same item GUID to collect the remaining products.
+The realm consumes the input when it closes the window. Keep an incomplete
+window open until the products are collected. After an unconfirmed cast,
+check `loot-state` before retrying.
+
+On an isolated 18414 realm, ordinary players confirmed these conversions in
+their bags. One Raider Shortsword (15210) yielded Greater Magic Essence
+(10939), five Copper Ore (2770) yielded Tigerseye (818), and five Silverleaf
+(765) yielded Alabaster Pigment (39151). With a full backpack, milling
+preserved the five herbs and the open pigment window. After freeing one
+slot, repeating the command collected the same roll without recasting.
+
 ## Check a teammate's recipes
 
 ```text

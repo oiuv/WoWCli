@@ -4,6 +4,7 @@ import math
 import struct
 from collections import Counter, deque
 from dataclasses import dataclass
+from time import monotonic
 
 from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets, master_loot
 from wowcli.session import emit_data, recent_events
@@ -156,7 +157,7 @@ def _drop(window, item):
             "slot": item["slot"], "entry": item["entry"], "count": item["count"]}
 
 
-def _take(world, writer_type, selections):
+def _take(world, writer_type, selections, *, timeout=5.0):
     player = world.play
     visit_token, sources = _history_sources(world, [window for window, _ in selections])
     before = inventory.carried_counts(player)
@@ -179,7 +180,7 @@ def _take(world, writer_type, selections):
 
     # A bulk request can report a failed item before later successful bag updates.
     # The failure packet has no loot GUID or slot.
-    player._wait(lambda: len(verified()) == len(selections) or (len(selections) == 1 and failure()), 5.0)
+    player._wait(lambda: len(verified()) == len(selections) or (len(selections) == 1 and failure()), timeout)
     confirmed = verified()
     code = failure() if len(confirmed) < len(selections) else None
     error = inventory.failure_details(code) if code is not None else None
@@ -233,14 +234,41 @@ def _money(world, money_field):
     return result
 
 
-def _close(world, sources):
+def _close(world, sources, *, timeout=5.0):
     state = world.loot_state
     for source in sorted(sources):
         world.loot_release(source)
     if not sources:
         return "already_closed"
-    closed = world.play._wait(lambda: all(window["source_guid"] not in sources for window in state.windows.values()), 5.0)
+    closed = world.play._wait(lambda: all(window["source_guid"] not in sources for window in state.windows.values()), timeout)
     return "closed" if closed else "unconfirmed"
+
+
+def collect_processing_window(world, writer, window, deadline):
+    """Collect one profession window and release it only after confirming its drops."""
+    products, errors = [], []
+    for item in window["items"][:]:
+        wait = min(5.0, deadline - monotonic())
+        if (wait <= 0 or not item["available"]
+                or world.loot_state.windows.get(window["loot_guid"]) is not window):
+            break
+        rows, error = _take(world, writer, [(window, item)], timeout=wait)
+        products.extend(dict(row, name=inventory.describe_item(world, 0, row["entry"], row["count"])["name"])
+                        for row in rows)
+        if error:
+            errors.append(error)
+        if rows[0]["status"] != "taken":
+            break
+    result = {"loot_status": "open", "products": products, "inventory_errors": errors}
+    remaining = deadline - monotonic()
+    complete = (not window["items"] and not window["money_copper"] and not window["currencies"]
+                and all(row["status"] == "taken" for row in products))
+    if world.loot_state.windows.get(window["loot_guid"]) is not window:
+        # The realm releases a container immediately after storing its final product.
+        result["loot_status"] = "closed" if complete else "unconfirmed"
+    elif complete and remaining > 0:
+        result["loot_status"] = _close(world, {window["source_guid"]}, timeout=min(5.0, remaining))
+    return result
 
 
 def _select(state, loot, slot):
