@@ -64,16 +64,6 @@ def _candidates(world, center, fields):
     return sorted(rows, key=lambda row: (row["distance_yards"], row["guid"]))
 
 
-def _damage_since(log, caster, tick, previous):
-    rows = []
-    for row in reversed(log.events):
-        if row["sequence"] <= previous:
-            break
-        if row["type"] == "damage" and row["spell_id"] == tick and row["source_guid"] == caster:
-            rows.append(row)
-    return list(reversed(rows))
-
-
 def _run(world, token, center, preview, timeout, wait, unit_start, reaction_fields):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     player = play.me()
@@ -146,7 +136,7 @@ def _run(world, token, center, preview, timeout, wait, unit_start, reaction_fiel
         nonlocal previous, channel
         if not same_session():
             return True
-        damage.extend(_damage_since(log, caster_guid, tick, previous))
+        damage.extend(log.spell_damage_since(caster_guid, tick, previous))
         previous = log.sequence
         areas.update((guid, row) for guid, row in _areas(world, unit_start).items()
                      if guid not in existing and row["spell_id"] == spell)

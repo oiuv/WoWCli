@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from wowcli.gameplay import rain_of_fire
+from wowcli.gameplay.combat_log import CombatLog
 
 
 class RainOfFireTests(unittest.TestCase):
@@ -10,9 +11,10 @@ class RainOfFireTests(unittest.TestCase):
         def event(sequence, caster="5", spell=104233, kind="damage"):
             return {"type": kind, "source_guid": caster, "spell_id": spell, "sequence": sequence}
 
-        log = SimpleNamespace(events=[event(7), event(8), event(9, caster="6"),
-                                      event(10, spell=42223), event(11, kind="miss"), event(12)])
-        received = rain_of_fire._damage_since(log, "5", 104233, 7)
+        log = CombatLog()
+        log.events.extend([event(7), event(8), event(9, caster="6"),
+                           event(10, spell=42223), event(11, kind="miss"), event(12)])
+        received = log.spell_damage_since("5", 104233, 7)
 
         self.assertEqual(received, [event(8), event(12)])
 

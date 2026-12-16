@@ -9,10 +9,10 @@ class EmberBuilderTests(unittest.TestCase):
     def test_uses_current_area_variant_when_override_data_is_unavailable(self):
         world = SimpleNamespace()
         for spell in ember_builders.SPELLS.values():
-            with self.subTest(spell=spell), patch.object(ember_builders, "spell_override", return_value=None), patch.object(
-                ember_builders.auras, "active_self_aura", return_value=(0, 0, {"spell_id": brimstone.SPELL}),
+            with self.subTest(spell=spell), patch.object(brimstone, "spell_override", return_value=None), patch.object(
+                brimstone.auras, "active_self_aura", return_value=(0, 0, {"spell_id": brimstone.SPELL}),
             ):
-                self.assertEqual(ember_builders._variant(world, spell),
+                self.assertEqual(brimstone.spell_variant(world, spell),
                                  {"spell_id": brimstone.VARIANTS[spell], "override_aura_id": brimstone.SPELL})
 
     def test_slow_receipts_only_include_this_cast_and_caster(self):

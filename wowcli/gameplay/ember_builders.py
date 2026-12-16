@@ -4,7 +4,6 @@ import math
 import time
 
 from wowcli.gameplay import auras, backdraft, brimstone, reactions, spell_info, targeting
-from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
 
@@ -19,15 +18,6 @@ USAGE = "usage: {verb} TARGET [preview=1] [timeout=SECONDS]"
 
 def _charges(world):
     return next(iter(world.spell_charges.snapshot(spell=CONFLAGRATE)["charges"]), None)
-
-
-def _variant(world, base):
-    predicted = spell_override(world, base)
-    if predicted is not None:
-        return predicted
-    if auras.active_self_aura(world, brimstone.SPELL) is not None:
-        return {"spell_id": brimstone.VARIANTS[base], "override_aura_id": brimstone.SPELL}
-    return None
 
 
 def _slows(world, spell, hits, since):
@@ -50,7 +40,7 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
         return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
     if play.cast_control.active is not None:
         return dict(result, status="busy_casting", activity=play.cast_control.active.fields())
-    override = _variant(world, base)
+    override = brimstone.spell_variant(world, base)
     spell = override["spell_id"] if override is not None else base
     if spell not in (base, brimstone.VARIANTS[base]):
         return dict(result, status="unexpected_variant", override=override)

@@ -19,6 +19,13 @@ USAGE = ("usage: fire-and-brimstone status | fire-and-brimstone on|off [preview=
          "fire-and-brimstone cast SPELL_ID TARGET [preview=1] [timeout=SECONDS]")
 
 
+def spell_variant(world, base):
+    override = spell_override(world, base)
+    if override is None and auras.active_self_aura(world, SPELL) is not None:
+        override = {"spell_id": VARIANTS[base], "override_aura_id": SPELL}
+    return override
+
+
 def _state(world, fields):
     me = world.play.me()
     aura = auras.active_self_aura(world, SPELL)
@@ -27,7 +34,7 @@ def _state(world, fields):
             "aura": auras.reported_aura(aura) if aura is not None else None}
 
 
-def _candidates(world, center, relations):
+def preview_candidates(world, center, relations):
     candidates = []
     for unit in world.play.objs.values():
         if unit.kind != "unit" or not unit.alive() or not unit.attackable():
@@ -114,7 +121,7 @@ def _cast_area(world, result, base, token, preview, timeout, fields, reaction_fi
         cooldown = play.combat.blocking_cooldown(caster, spell_id=effective, catalog=world.client_catalog,
                                                  include_spell_estimates=True)
         return dict(result, status="cooldown" if cooldown else "ready", cooldown=cooldown,
-                    candidates=_candidates(world, center, relations))
+                    candidates=preview_candidates(world, center, relations))
 
     since = world.combat_log.sequence
     started = time.monotonic()

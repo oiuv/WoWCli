@@ -421,6 +421,19 @@ class CombatLog:
         self.spell_names = {}
         self.sequence = 0
 
+    def spell_damage_since(self, caster, spell, after, *, targets=None, method=None):
+        """Return matching damage events in receipt order, including repeat hits."""
+        source = str(caster)
+        rows = []
+        for row in reversed(self.events):
+            if row["sequence"] <= after:
+                break
+            if (row["type"] == "damage" and row["spell_id"] == spell and row["source_guid"] == source
+                    and (targets is None or row["target_guid"] in targets)
+                    and (method is None or row["method"] == method)):
+                rows.append(row)
+        return list(reversed(rows))
+
     def direct_spell_damage(self, caster, spell, targets, after):
         """Return the first direct damage receipt for each intended victim."""
         source = str(caster)
