@@ -421,6 +421,17 @@ class CombatLog:
         self.spell_names = {}
         self.sequence = 0
 
+    def direct_spell_damage(self, caster, spell, targets, after):
+        """Return the first direct damage receipt for each intended victim."""
+        source = str(caster)
+        damage = {}
+        for row in self.events:
+            if (row["sequence"] > after and row["type"] == "damage" and row["method"] == "spell"
+                    and row["spell_id"] == spell and row["source_guid"] == source
+                    and row["target_guid"] in targets):
+                damage.setdefault(row["target_guid"], row)
+        return damage
+
     def receive(self, world, opcode, reader):
         if opcode == SPELL_EXECUTE:
             caster, spell, summoned = decode_spell_summons(reader)

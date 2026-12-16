@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from wowcli.gameplay import havoc
+from wowcli.gameplay import combat_log, havoc
 
 
 class HavocTests(unittest.TestCase):
@@ -19,7 +19,8 @@ class HavocTests(unittest.TestCase):
         play.combat.blocking_cooldown.return_value = None
         play.combat.auras = {}
         self.rows = play.combat.auras
-        self.log = SimpleNamespace(sequence=3, events=[])
+        self.log = combat_log.CombatLog()
+        self.log.sequence = 3
         self.world = SimpleNamespace(play=play, char_guid=self.caster, map_id=0, _mguid=lambda: self.caster,
                                      client_catalog=None, casts=Mock(), combat_log=self.log)
 
@@ -42,7 +43,7 @@ class HavocTests(unittest.TestCase):
     def test_copy_hit_is_independent_of_primary_miss_and_matching_damage(self):
         self.aura(self.caster, self.caster, 3)
         self.aura(self.secondary, 99, 1)
-        self.assertEqual(havoc._state(self.world)["marked_targets"], [])
+        self.assertEqual(havoc.state(self.world)["marked_targets"], [])
         self.aura(self.secondary, self.caster, 1)
         secondary = str(self.secondary)
         self.world.casts.run.return_value = {

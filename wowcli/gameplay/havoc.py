@@ -30,7 +30,7 @@ def _aura(world, guid):
     return None
 
 
-def _state(world):
+def state(world):
     play, caster = world.play, world.char_guid
     own = _aura(world, caster)
     charges = own["stacks_or_charges"] if own is not None else None
@@ -83,7 +83,7 @@ def _run(world, action, spell, token, preview, timeout, reaction_fields):
         return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable",
                     missing_spell_id=missing)
 
-    before = _state(world)
+    before = state(world)
     glyphed = _glyph(world)
     result.update(before=before, glyph_of_havoc=glyphed)
     if action == "status":
@@ -150,7 +150,7 @@ def _run(world, action, spell, token, preview, timeout, reaction_fields):
                    max(0.0, deadline - time.monotonic()), step=0.05)
         if not same_context():
             return dict(result, status="session_changed")
-        after = _state(world)
+        after = state(world)
         confirmed = (after["charges"] is not None
                      and any(row["guid"] == str(guid) for row in after["marked_targets"]))
         return dict(result, status="marked" if confirmed else "mark_unconfirmed", after=after)
@@ -161,11 +161,7 @@ def _run(world, action, spell, token, preview, timeout, reaction_fields):
     def received():
         if not same_context():
             return True
-        for event in log.events:
-            if (event["sequence"] > checkpoint and event["type"] == "damage" and event["method"] == "spell"
-                    and event["spell_id"] == spell and event["source_guid"] == str(caster)
-                    and event["target_guid"] in targets):
-                damage.setdefault(event["target_guid"], event)
+        damage.update(log.direct_spell_damage(caster, spell, targets, checkpoint))
         own = _aura(world, caster)
         charges_changed = own is None or own["stacks_or_charges"] != before["charges"]
         return charges_changed and (spell not in DIRECT_DAMAGE or hits.intersection(targets) <= damage.keys())
@@ -176,7 +172,7 @@ def _run(world, action, spell, token, preview, timeout, reaction_fields):
         return dict(result, status="session_changed")
     status = "copied" if marked in hits else "copy_missed" if any(
         miss["guid"] == marked for miss in cast["misses"]) else "copy_unconfirmed"
-    return dict(result, status=status, after=_state(world), damage=list(damage.values()))
+    return dict(result, status=status, after=state(world), damage=list(damage.values()))
 
 
 def execute(world, args, positional, options, reaction_fields):
