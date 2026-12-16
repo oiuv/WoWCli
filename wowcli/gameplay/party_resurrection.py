@@ -3,13 +3,15 @@
 import math
 import time
 
-from wowcli.gameplay import resurrection_packets, spell_info, targeting, unit_references
+from wowcli.gameplay import auras, resurrection_packets, spell_info, targeting, unit_references
 from wowcli.packet import ByteReader
 from wowcli.session import emit_data
 
 
 NORMAL = (2006, 2008, 7328, 50769, 115178)
-COMBAT = (20484, 61999)
+SOULSTONE = 20707
+SOULSTONE_RESURRECTION = 95750
+COMBAT = (20484, 61999, SOULSTONE)
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 CORPSE_BONES = 1
 MASS_RESURRECTION = 83968
@@ -19,6 +21,8 @@ MASS_RESURRECTION_RADIUS = 100.0
 DEFAULT_TIMEOUT = 15.0
 USAGE = ("usage: resurrect NAME_OR_GUID|@party1 [spell=ID] [preview=1] "
          "[timeout=SECONDS] [wait=SECONDS]")
+SOULSTONE_USAGE = ("usage: soulstone [self|NAME_OR_GUID|@party1] [preview=1] "
+                   "[timeout=SECONDS] [wait=SECONDS]")
 ANSWER_USAGE = "usage: res-accept [decline] [preview=1] [wait=SECONDS]"
 MASS_USAGE = "usage: mass-resurrect [preview=1] [timeout=SECONDS] [wait=SECONDS]"
 
@@ -74,7 +78,7 @@ class PartyResurrection:
         self.offer = {"caster_guid": str(caster), "spell_id": spell}
         emit_data(world, "resurrection_offer", self.offer)
 
-    def _cast(self, world, token, requested, preview, timeout, wait, owner_field, flags_field):
+    def _cast(self, world, token, requested, preview, timeout, wait, owner_field, flags_field, *, allow_living=False):
         play, caster, map_id = world.play, world.char_guid, world.map_id
         result = {"preview": preview, "request_sent": False}
         me = play.me()
@@ -94,18 +98,26 @@ class PartyResurrection:
         if in_combat and spell in NORMAL:
             return dict(result, status="out_of_combat_required")
 
-        member = _member(world, token)
-        if member is None:
-            return dict(result, status="group_member_unavailable")
-        target = int(member["guid"])
-        result.update(target_guid=str(target), target_name=member["name"])
-        if target == caster:
+        if allow_living and token.casefold() == "self":
+            target, target_name = caster, world.char_name
+        else:
+            member = _member(world, token)
+            if member is None:
+                return dict(result, status="group_member_unavailable")
+            target, target_name = int(member["guid"]), member["name"]
+        result.update(target_guid=str(target), target_name=target_name)
+        if target == caster and not allow_living:
             return dict(result, status="self_target")
         subject = _body(play, target, owner_field, flags_field)
         if subject is None or (position := subject.position()) is None:
             return dict(result, status="body_not_visible")
-        if subject.kind == "player" and subject.alive():
+        living = subject.kind == "player" and subject.alive()
+        if living and not allow_living:
             return dict(result, status="target_alive")
+        if spell == SOULSTONE:
+            result["intended_effect"] = "store_soul" if living else "resurrect"
+            if subject.kind == "corpse":
+                return dict(result, status="target_released")
 
         distance = math.dist(world.pos, position)
         bounds = spell_info.range_bounds(distance, me.combat_reach + subject.combat_reach, 0, FRIENDLY_RANGE, subject.entry)
@@ -119,13 +131,34 @@ class PartyResurrection:
             return dict(result, status="ready")
 
         def same_session():
-            return world.play is play and world.char_guid == caster and world.map_id == map_id
+            return (world.play is play and world.char_guid == caster and world.map_id == map_id
+                    and play.pending_worldport is None)
 
         def revived():
             obj = play.objs.get(target)
             return obj is not None and obj.kind == "player" and obj.alive()
 
-        self.watching, self.sent = (caster, spell), set()
+        def soulstone_aura():
+            return auras.observed_aura(play.combat.auras.get(target, {}), SOULSTONE, caster)
+
+        previous_aura = soulstone_aura() if spell == SOULSTONE else None
+        stored = None
+
+        def effect_confirmed():
+            nonlocal stored
+            if not same_session() or target in self.sent:
+                return True
+            if spell == SOULSTONE:
+                current = soulstone_aura()
+                if auras.observed_change(previous_aura, current):
+                    received = auras.reported_aura(current)
+                    if received["remaining_ms"] != 0:
+                        stored = received
+                        return True
+            return False
+
+        receipt_spell = SOULSTONE_RESURRECTION if spell == SOULSTONE else spell
+        self.watching, self.sent = (caster, receipt_spell), set()
         deadline = time.monotonic() + timeout
         try:
             cast = world.casts.run(world, spell, subject.guid, timeout, check_cooldown=True)
@@ -134,11 +167,13 @@ class PartyResurrection:
                 return dict(result, status="session_changed")
             if cast["status"] != "executed":
                 return dict(result, status=cast["status"])
-            play._wait(lambda: not same_session() or target in self.sent, max(0.0, deadline - time.monotonic()))
+            play._wait(effect_confirmed, max(0.0, deadline - time.monotonic()))
             if not same_session():
                 return dict(result, status="session_changed")
             if target not in self.sent:
-                return dict(result, status="offer_unconfirmed")
+                if stored is not None:
+                    return dict(result, status="stored", aura=stored)
+                return dict(result, status="aura_unconfirmed" if living else "offer_unconfirmed")
         finally:
             self.watching = None
 
@@ -159,6 +194,17 @@ class PartyResurrection:
         wait = _seconds(options.get("wait", 0), allow_zero=True)
         result = self._cast(world, positional[0], requested, "preview" in options, timeout, wait, owner_field, flags_field)
         emit_data(world, "resurrect_result", result)
+
+    def soulstone(self, world, args, positional, options, owner_field, flags_field):
+        if (len(positional) > 1 or len(args) != len(positional) + len(options)
+                or set(options) - {"preview", "timeout", "wait"} or options.get("preview", "1") != "1"):
+            raise ValueError(SOULSTONE_USAGE)
+        timeout = _seconds(options.get("timeout", DEFAULT_TIMEOUT))
+        wait = _seconds(options.get("wait", 0), allow_zero=True)
+        target = positional[0] if positional else "self"
+        result = self._cast(world, target, SOULSTONE, "preview" in options, timeout, wait,
+                            owner_field, flags_field, allow_living=True)
+        emit_data(world, "soulstone_result", result)
 
     def _mass_candidates(self, world, members, owner_field, flags_field):
         play = world.play

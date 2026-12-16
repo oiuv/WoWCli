@@ -1,4 +1,5 @@
 import struct
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -92,6 +93,66 @@ class PartyResurrectionTests(unittest.TestCase):
         self.assertEqual(result["status"], "resurrected")
         self.assertEqual(result["body_guid"], str(CORPSE))
         self.world.casts.run.assert_called_once_with(self.world, 50769, CORPSE, 15, check_cooldown=True)
+
+    def test_soulstone_storage_requires_a_fresh_aura_from_the_caster(self):
+        spell = party_resurrection.SOULSTONE
+        play = self.world.play
+        play.known_spells.add(spell)
+        self.ally.alive.return_value = True
+        play.combat.auras = {ALLY: {4: (time.monotonic(), {
+            "spell_id": spell, "caster_guid": str(CASTER + 1), "remaining_ms": 900000,
+        })}}
+        with patch.object(party_resurrection, "emit_data") as emit:
+            self.raiser.soulstone(self.world, ["Ally", "preview=1"], ["Ally"], {"preview": "1"},
+                                  OWNER_FIELD, FLAGS_FIELD)
+            self.assertEqual(emit.call_args.args[2]["intended_effect"], "store_soul")
+            self.world.casts.run.assert_not_called()
+            self.raiser.soulstone(self.world, ["Ally"], ["Ally"], {}, OWNER_FIELD, FLAGS_FIELD)
+            self.assertEqual(emit.call_args.args[2]["status"], "aura_unconfirmed")
+            def run(*args, **kwargs):
+                _, other = play.combat.auras[ALLY][4]
+                play.combat.auras[ALLY][5] = (time.monotonic(), dict(other, caster_guid=str(CASTER)))
+                return {"status": "executed"}
+
+            self.world.casts.run.side_effect = run
+            play._wait.side_effect = lambda ready, *_: self.assertTrue(ready())
+            self.raiser.soulstone(self.world, ["Ally"], ["Ally"], {}, OWNER_FIELD, FLAGS_FIELD)
+            result = emit.call_args.args[2]
+        self.assertEqual(result["status"], "stored")
+        self.assertEqual(result["aura"]["caster_guid"], str(CASTER))
+
+    def test_soulstone_rejects_a_released_body_before_casting(self):
+        spell = party_resurrection.SOULSTONE
+        play = self.world.play
+        play.known_spells.add(spell)
+        play.objs = {CORPSE: Mock(guid=CORPSE, kind="corpse",
+                                  position=Mock(return_value=(16, 0, 0)),
+                                  u64=Mock(return_value=ALLY), u32=Mock(return_value=0))}
+        result = self.cast(requested=spell)
+        self.assertEqual(result["status"], "target_released")
+        self.assertFalse(result["request_sent"])
+        self.world.casts.run.assert_not_called()
+
+    def test_soulstone_waits_for_the_triggered_resurrection_spell(self):
+        spell = party_resurrection.SOULSTONE
+        play = self.world.play
+        play.known_spells = {spell}
+        play.combat.auras = {}
+        play.in_combat.return_value = True
+
+        def run(*args, **kwargs):
+            self.raiser.observe_execute(execute_log(spell=spell))
+            self.assertFalse(self.raiser.sent)
+            self.raiser.observe_execute(execute_log(spell=party_resurrection.SOULSTONE_RESURRECTION))
+            self.assertEqual(self.raiser.sent, {ALLY})
+            return {"status": "executed"}
+
+        self.world.casts.run.side_effect = run
+        play._wait.side_effect = lambda ready, *_: self.assertTrue(ready())
+        result = self.cast()
+        self.assertEqual(result["spell_id"], spell)
+        self.assertEqual(result["intended_effect"], "resurrect")
+        self.assertEqual(result["status"], "offer_sent")
 
     def test_spell_execution_alone_is_not_an_offer(self):
         def run(*args, **kwargs):

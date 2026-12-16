@@ -5343,6 +5343,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.reclaim_corpse()
     elif verb == "resurrect":
         w.play.party_resurrection.execute(w, rest, *_kv_split(rest), UF_CORPSE_OWNER, UF_CORPSE_FLAGS)
+    elif verb == "soulstone":
+        w.play.party_resurrection.soulstone(w, rest, *_kv_split(rest), UF_CORPSE_OWNER, UF_CORPSE_FLAGS)
     elif verb == "mass-resurrect":
         w.play.party_resurrection.mass(w, rest, *_kv_split(rest), UF_CORPSE_OWNER, UF_CORPSE_FLAGS)
     elif verb == "res-accept":
@@ -5687,7 +5689,8 @@ def _session_budget(args_cli, steps, catalog=None):
                     "uplift": uplift.DEFAULT_TIMEOUT,
                     "channel-heal": channel_healing.DEFAULT_TIMEOUT, "shield": damage_shields.DEFAULT_TIMEOUT,
                     "interrupt": interrupts.CAST_TIMEOUT + interrupts.LOG_TIMEOUT,
-                    "resurrect": party_resurrection.DEFAULT_TIMEOUT, "mass-resurrect": party_resurrection.DEFAULT_TIMEOUT,
+                    "resurrect": party_resurrection.DEFAULT_TIMEOUT, "soulstone": party_resurrection.DEFAULT_TIMEOUT,
+                    "mass-resurrect": party_resurrection.DEFAULT_TIMEOUT,
                     "hearthstone": hearthstone.DEFAULT_TIMEOUT, "transport-take": transport_ride.DEFAULT_TIMEOUT,
                     "high-seas": high_seas.DEFAULT_TIMEOUT,
                     "quest-ride": quest_ride.DEFAULT_TIMEOUT, "pvp-capture": pvp_capture.DEFAULT_TIMEOUT,
@@ -5761,7 +5764,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption", "affliction-dots", "hellfire", "burning-rush", "unending-resolve", "twilight-ward", "sacrificial-pact", "dark-bargain"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "soulstone", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption", "affliction-dots", "hellfire", "burning-rush", "unending-resolve", "twilight-ward", "sacrificial-pact", "dark-bargain"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
