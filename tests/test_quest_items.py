@@ -43,6 +43,54 @@ class QuestItemTests(unittest.TestCase):
         event = self.world.emit.call_args.args[0]
         return event, json.loads(self.world.emit.call_args.kwargs["data"])
 
+    def test_quest_starters_reports_current_slots_and_unresolved_item_templates(self):
+        stacks = [(255, 25, ITEM_GUID, 1357, 1), (255, 26, ITEM_GUID + 1, 5179, 1),
+                  (255, 27, ITEM_GUID + 2, 117, 2), (255, 28, ITEM_GUID + 3, 49399, 1)]
+        self.player.inventory = lambda: stacks
+        self.player.quest_status.side_effect = {26353: "none", 927: "complete"}.get
+        self.world.item_templates = SimpleNamespace(
+            records={1357: SimpleNamespace(name="Treasure map", start_quest=26353),
+                     5179: SimpleNamespace(name="Moss-twined heart", start_quest=927),
+                     117: SimpleNamespace(name="Jerky", start_quest=0)},
+            fetch=Mock(),
+        )
+        self.world.quest_discovery.quests = {927: {"title": "The Moss-twined Heart", "min_level": 3}}
+        self.world.quest_accept = Mock()
+
+        def prime(world, ids):
+            self.assertIs(world, self.world)
+            self.assertEqual(ids, [26353, 927])
+            stacks.pop(0)
+            stacks[0] = (255, 30, ITEM_GUID + 1, 5179, 1)
+
+        self.world.quest_discovery.prime_quests = Mock(side_effect=prime)
+        event, reply = self.command("quest-starters")
+        self.assertEqual(event, "quest_starters")
+        self.assertEqual(reply["status"], "partial")
+        self.assertEqual(reply["unresolved_item_entries"], [49399])
+        self.assertEqual(reply["matched"], 1)
+        starter, = reply["starters"]
+        self.assertEqual((starter["item"]["slot"], starter["quest_status"], starter["title"]),
+                         (30, "complete", "The Moss-twined Heart"))
+        self.world.quest_accept.assert_not_called()
+        self.world.use_item.assert_not_called()
+
+    def test_quest_starter_filter_skips_quest_queries_when_titles_are_disabled(self):
+        self.player.inventory = lambda: [(255, 24, ITEM_GUID, 1357, 1), (255, 25, ITEM_GUID + 1, 5179, 1)]
+        self.player.quest_status.side_effect = {26353: "none", 927: "complete"}.get
+        self.world.item_templates = SimpleNamespace(
+            records={1357: SimpleNamespace(name="Treasure map", start_quest=26353),
+                     5179: SimpleNamespace(name="Moss-twined heart", start_quest=927)},
+            fetch=Mock(),
+        )
+        self.world.quest_discovery.prime_quests = Mock()
+        event, reply = self.command("quest-starters state=none titles=0 limit=1")
+        self.assertEqual(event, "quest_starters")
+        self.assertEqual(reply["status"], "ok")
+        self.assertEqual(reply["matched"], 1)
+        self.assertEqual([(row["quest"], row["title"]) for row in reply["starters"]], [(26353, None)])
+        self.world.quest_discovery.prime_quests.assert_not_called()
+
     def test_script_budget_includes_search_and_movement_only_for_guided_use(self):
         args = SimpleNamespace(hold=0)
         for target in ("on=npc:1", "at=go:2"):

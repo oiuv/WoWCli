@@ -4,9 +4,24 @@ Check which items a quest supplies with `quest-item QUEST_ID`. For a missing ite
 
 ## Start a quest from an item
 
-A map, letter or other carried item can offer a quest. Inspect it with
-`quest-from-item ENTRY`. Use an item GUID or `BAG SLOT` from
-`inventory-state` to select a particular copy.
+A map, letter or other carried item can offer a quest. Use `quest-starters`
+to find these items in your backpack and equipped bags. The list gives
+the item name, GUID, bag and slot, plus the quest ID and current journal
+status. Use `state=none` to find quests absent from the current log and
+observed completion records.
+
+```text
+quest-starters
+quest-starters state=none
+quest-starters state=complete titles=0
+```
+
+A partial result lists item IDs whose realm templates were unavailable
+under `unresolved_item_entries`. Use `limit` to enlarge the result and
+`titles=0` for IDs and item names without a quest title lookup. When you
+know which item to use, inspect it with `quest-from-item ENTRY`. Use its
+item GUID or `BAG SLOT` to select a particular copy. The actual item dialog
+confirms whether the character can take the quest.
 
 ```text
 quest-from-item 1357
@@ -28,6 +43,12 @@ On a local build 18414 realm, a human warrior consumed items 1357 and
 in the bags as required objectives. Quests 26353, 123, 927 and 2945
 were still ready to turn in after relogging. The realm rejected quest
 25030 with reason 6 (`wrong_race`) and left item 3082 in place.
+
+An ordinary account on an isolated 18414 realm scanned a test inventory
+containing items 1357 and 5179 in the backpack and item 1307 in the bank.
+The list showed the two carried quest starters with their titles. After
+acceptance, the consumed map left the list and the retained heart moved
+to the complete filter. The result persisted after relogging.
 
 ## Use an item provided by a quest
 

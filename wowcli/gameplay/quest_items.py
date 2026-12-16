@@ -10,6 +10,8 @@ from wowcli.session import ActionDeadlineExceeded, emit_data
 COMMANDS = {"quest-item", "quest-use"}
 APPROACH_TIMEOUT = 300.0
 CREDIT_GRACE = 1.5
+STARTER_STATES = {"all", "none", "incomplete", "complete", "failed", "rewarded"}
+STARTER_USAGE = "usage: quest-starters [state=all|none|incomplete|complete|failed|rewarded] [limit=1..50] [titles=0|1]"
 
 
 def describe(world, quest):
@@ -71,6 +73,57 @@ def _accept_from_item(world, item, quest):
     if play.quest_invalid is not None:
         return dict(quest_acceptance.rejection(play.quest_invalid[1]), stage=stage)
     return {"status": "unconfirmed", "stage": stage}
+
+
+def _starter_rows(player, records, state):
+    rows, unresolved = [], set()
+    for bag, slot, guid, entry, count in player.inventory():
+        template = records.get(entry)
+        if template is None:
+            unresolved.add(entry)
+            continue
+        quest = template.start_quest
+        if not quest:
+            continue
+        quest_status = player.quest_status(quest)
+        if state in ("all", quest_status):
+            rows.append({"quest": quest, "quest_status": quest_status,
+                         "item": {"entry": entry, "name": template.name, "guid": str(guid),
+                                  "bag": bag, "slot": slot, "count": count}})
+    return rows, unresolved
+
+
+def starters(world, writer, args, options):
+    if len(args) != len(options) or options.keys() - {"state", "limit", "titles"}:
+        raise ValueError(STARTER_USAGE)
+    state, titles = options.get("state", "all"), options.get("titles", "1")
+    raw_limit = options.get("limit", "20")
+    if (state not in STARTER_STATES or titles not in ("0", "1")
+            or not raw_limit.isdecimal() or len(raw_limit) > 2 or not 1 <= int(raw_limit) <= 50):
+        raise ValueError(STARTER_USAGE)
+    limit = int(raw_limit)
+    player = world.play
+    if player.me() is None:
+        raise ValueError("player state has not arrived yet")
+
+    templates = world.item_templates
+    templates.fetch(world, writer, [(guid, entry) for _, _, guid, entry, _ in player.inventory()],
+                    allow_missing=True)
+    rows, unresolved = _starter_rows(player, templates.records, state)
+    if titles == "1" and rows:
+        world.quest_discovery.prime_quests(world, [row["quest"] for row in rows[:limit]])
+        # Inventory updates and quest progress can arrive while querying titles.
+        rows, unresolved = _starter_rows(player, templates.records, state)
+
+    page = rows[:limit]
+    for row in page:
+        definition = world.quest_discovery.quests.get(row["quest"], {}) if titles == "1" else {}
+        row.update(title=definition.get("title"), min_level=definition.get("min_level"))
+    result = {"status": "partial" if unresolved else "ok", "state": state,
+              "matched": len(rows), "limit": limit, "starters": page,
+              "unresolved_item_entries": sorted(unresolved)}
+    emit_data(world, "quest_starters", result)
+    return result
 
 
 def from_item(world, writer, args, options):
