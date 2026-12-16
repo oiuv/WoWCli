@@ -2,10 +2,71 @@ import json
 import struct
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from wowcli.cli import BitWriter, ByteReader, WorldClient, run_verb
 from wowcli.gameplay import party, party_packets as packets
+
+
+class ReadyCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.party = party.Party()
+        self.party.rosters[0] = {"guid": "40", "leader_guid": "1", "members": [
+            {"guid": "1", "name": "Frostleaf", "assistant": False},
+            {"guid": "2", "name": "Stoneleaf", "assistant": False},
+        ]}
+        self.world = SimpleNamespace(party=self.party, char_guid=2, emit=Mock(), events=[],
+                                     play=SimpleNamespace(_wait=lambda check, _: check()), ready_check=Mock())
+
+    def action(self, line):
+        run_verb(self.world, None, line, strict=True)
+        self.assertEqual(self.world.emit.call_args.args, ("group_action",))
+        return json.loads(self.world.emit.call_args.kwargs["data"])
+
+    def test_start_checks_permissions_and_wait_keeps_native_completion(self):
+        blocked = self.action("ready-check")
+        self.assertEqual((blocked["status"], blocked["reason"]), ("not_sent", "not_leader_or_assistant"))
+        self.world.ready_check.assert_not_called()
+
+        self.party.rosters[0]["members"][1]["assistant"] = True
+        self.world.ready_check.side_effect = lambda: self.party._ready_start(self.world, "40", "2", 35000)
+        with patch("wowcli.gameplay.party.time.monotonic", return_value=100.0) as now:
+            self.assertEqual(self.action("ready-check")["status"], "started")
+            now.return_value = 105.0
+            read = self.action("ready-check status")["ready_check"]
+            self.assertEqual(read["remaining_ms"], 30000)
+            self.assertEqual(read["counts"], {"ready": 1, "not_ready": 0, "pending": 1, "no_response": 0})
+            self.assertIsNone(read["all_ready"])
+            self.assertEqual(self.action("ready-check wait timeout=1")["status"], "timed_out")
+
+            def finish(predicate, timeout):
+                self.assertFalse(predicate())
+                self.assertEqual(timeout, 40.0)
+                self.party._ready_end(self.world, "40")
+                return predicate()
+
+            self.world.play._wait = finish
+            outcome = self.action("ready-check wait")
+        self.assertEqual(outcome["status"], "completed")
+        check = outcome["awaited_check"]
+        self.assertEqual(check["counts"], {"ready": 1, "not_ready": 0, "pending": 0, "no_response": 1})
+        self.assertFalse(check["all_ready"])
+        self.assertEqual(check["remaining_ms"], 0)
+        events = [entry for entry in self.world.emit.call_args_list if entry.args[0] == "group_ready_check_completed"]
+        self.assertEqual(json.loads(events[0].kwargs["data"]), check)
+
+    def test_a_replacement_check_does_not_complete_the_one_being_awaited(self):
+        self.party._ready_start(self.world, "40", "1", 35000)
+
+        def replace_check(predicate, timeout):
+            self.party._ready_start(self.world, "40", "2", 35000)
+            return predicate()
+
+        self.world.play._wait = replace_check
+        outcome = self.action("ready-check wait timeout=1")
+        self.assertEqual(outcome["status"], "replaced")
+        self.assertEqual(outcome["awaited_check"]["initiator_guid"], "1")
+        self.assertEqual(outcome["ready_check"]["initiator_guid"], "2")
 
 
 class GroupConversionTests(unittest.TestCase):

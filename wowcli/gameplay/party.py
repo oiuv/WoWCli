@@ -1,6 +1,9 @@
 """Structured group state and ordinary party commands."""
 
+import math
 import struct
+import time
+from collections import Counter
 
 from wowcli.gameplay import lfg_vote, minimap_ping, party_packets as packets, party_stats, raid_icons, raid_markers
 from wowcli.gameplay.party_packets import INVITE_OPERATION, LEAVE_OPERATION, UNINVITE_OPERATION
@@ -10,6 +13,8 @@ from wowcli.session import emit_data
 DUTIES = {key: packets.ROLE_BITS[key] for key in ("tank", "healer", "dps")}
 DUTY_MASK = sum(DUTIES.values())
 DUTIES["none"] = 0
+READY_WAIT_TIMEOUT = 40.0
+READY_USAGE = "usage: ready-check [status | wait [timeout=SECONDS]]"
 COMMANDS = {"raid-marker", "icon", "random-roll", "minimap-ping",
             "group-state", "group-member", "group-role", "role-poll", "invite", "accept", "decline", "leader",
             "uninvite", "leave", "disband", "raid", "ready-check", "ready"}
@@ -22,6 +27,23 @@ RESULT_REASONS = {0: "ok", 1: "player_not_found", 2: "target_not_in_group", 3: "
                   20: "vote_limit", 21: "vote_cooldown", 22: "vote_in_progress", 23: "too_few_players",
                   24: "target_ineligible", 26: "in_combat", 27: "reason_required",
                   28: "dungeon_complete", 29: "loot_rolls_pending"}
+
+
+def _describe_ready_check(check):
+    if check is None:
+        return None
+    active = check["status"] == "active"
+    missing = "pending" if active else "no_response"
+    responses = [{"guid": guid, "name": name, "status": check["answers"].get(guid, missing)}
+                 for guid, name in check["names"].items()]
+    counts = Counter(response["status"] for response in responses)
+    return {
+        "group_guid": check["group_guid"], "initiator_guid": check["initiator_guid"],
+        "duration_ms": check["duration_ms"], "status": check["status"],
+        "remaining_ms": max(0, math.ceil((check["deadline"] - time.monotonic()) * 1000)) if active else 0,
+        "responses": responses, "counts": {key: counts[key] for key in ("ready", "not_ready", "pending", "no_response")},
+        "all_ready": None if active else bool(responses and counts["ready"] == len(responses)),
+    }
 
 
 class Party:
@@ -81,15 +103,7 @@ class Party:
         return self.checks.get(group["guid"]) if group else None
 
     def snapshot(self):
-        check = self.ready_check
-        ready = None
-        if check is not None:
-            ready = {field: check[field] for field in ("group_guid", "initiator_guid", "duration_ms", "status")}
-            ready["responses"] = [
-                {"guid": guid, "name": name, "status": check["answers"].get(
-                    guid, "pending" if check["status"] == "active" else "no_response")}
-                for guid, name in check["names"].items()
-            ]
+        ready = _describe_ready_check(self.ready_check)
         return {"group": self.group, "target_icons": self.target_icons(),
                 "invitation": self.invitation, "ready_check": ready,
                 "last_decline": self.last_decline, "role_poll": self.role_poll,
@@ -126,10 +140,12 @@ class Party:
         if group is None:
             return
         names = {row["guid"]: row["name"] for row in group["members"]}
-        self.checks[group_guid] = {"group_guid": group_guid, "initiator_guid": initiator,
-                                   "duration_ms": duration, "status": "active",
-                                   "names": names, "answers": {initiator: "ready"}}
+        check = self.checks[group_guid] = {"group_guid": group_guid, "initiator_guid": initiator,
+                                           "duration_ms": duration, "status": "active",
+                                           "deadline": time.monotonic() + duration / 1000,
+                                           "names": names, "answers": {initiator: "ready"}}
         world.emit("readycheck", event="start", group=group_guid, initiator=initiator, duration_ms=duration)
+        emit_data(world, "group_ready_check_started", _describe_ready_check(check))
 
     def _ready_reply(self, world, group_guid, responder, ready):
         check = self.checks.get(group_guid)
@@ -140,8 +156,9 @@ class Party:
 
     def _ready_end(self, world, group_guid):
         check = self.checks.get(group_guid)
-        if check:
+        if check and check["status"] == "active":
             check["status"] = "completed"
+            emit_data(world, "group_ready_check_completed", _describe_ready_check(check))
         world.events.append(("readycheck_done", None))
         world.emit("readycheck", event="done", group=group_guid)
 
@@ -409,14 +426,50 @@ def _convert(world, state, to_raid):
 
 
 def _start_check(world, state):
-    if state.group is None:
+    group = state.group
+    if group is None:
         raise ValueError("join a group first")
+    who = str(world.char_guid)
+    if who != group["leader_guid"] and not any(row["guid"] == who and row["assistant"] for row in group["members"]):
+        return {"status": "not_sent", "reason": "not_leader_or_assistant", "request_sent": False}
     before = state.ready_check
     if before and before["status"] == "active":
         raise ValueError("a ready check is already active")
+
+    def started():
+        check = state.ready_check
+        return (check is not None and check is not before and check["group_guid"] == group["guid"]
+                and check["initiator_guid"] == who)
+
     world.ready_check()
-    started = world.play._wait(lambda: state.ready_check is not None and state.ready_check is not before, 5.0)
-    return {"status": "started" if started else "unconfirmed"}
+    world.play._wait(lambda: started() or not state.group or state.group["guid"] != group["guid"], 5.0)
+    return {"status": "started" if started() else "unconfirmed", "request_sent": True}
+
+
+def _ready_command(world, state, args):
+    if not args:
+        return _start_check(world, state)
+    check = state.ready_check
+    if args == ["status"]:
+        return {"status": check["status"] if check else "no_check", "request_sent": False}
+    if args[0] != "wait" or len(args) > 2 or (len(args) == 2 and not args[1].startswith("timeout=")):
+        raise ValueError(READY_USAGE)
+    timeout = float(args[1][8:]) if len(args) == 2 else READY_WAIT_TIMEOUT
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("ready check timeout must be finite and positive")
+    if check is None:
+        return {"status": "no_check", "request_sent": False}
+
+    world.play._wait(lambda: check["status"] == "completed" or state.ready_check is not check, timeout)
+    if check["status"] == "completed":
+        status = "completed"
+    elif state.group is None or state.group["guid"] != check["group_guid"]:
+        status = "group_changed"
+    elif state.ready_check is not check:
+        status = "replaced"
+    else:
+        status = "timed_out"
+    return {"status": status, "request_sent": False, "awaited_check": _describe_ready_check(check)}
 
 
 def _answer_check(world, state, args):
@@ -463,6 +516,8 @@ def execute(world, command, args):
         valid = not args or (len(args) == 1 and args[0].lower() in {"raid", "group"})
     elif command in {"accept", "decline", "ready"}:
         valid = len(args) <= 1
+    elif command == "ready-check":
+        valid = True  # _ready_command parses the status and wait forms.
     else:
         valid = not args
     if not valid:
@@ -493,7 +548,7 @@ def execute(world, command, args):
     elif command == "role-poll":
         result = _start_role_poll(world, state)
     elif command == "ready-check":
-        result = _start_check(world, state)
+        result = _ready_command(world, state, args)
     else:
         result = _answer_check(world, state, args)
     emit_data(world, "group_action", {"command": command, **result, **state.snapshot()})

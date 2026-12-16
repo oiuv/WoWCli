@@ -325,17 +325,31 @@ their own result.
 
 ## Ready checks
 
-Run `ready-check` to start a check. The realm sends the initiator and time
-limit. The initiator is counted as ready. Each other member can run
-`ready yes` or `ready no`. Read `group-state` to see which members are ready,
-which are marked not ready, and which are still pending.
+The group leader or an assistant can run `ready-check`. The realm sends the
+initiator and time limit. The initiator is counted as ready. Other members
+answer with `ready yes` or `ready no`.
+
+`ready-check status` and `group-state` show the estimated countdown in
+`remaining_ms` and the counts of ready, not ready, pending and unanswered
+members. The countdown uses the time since the realm's start packet.
+`ready-check wait [timeout=SECONDS]` waits for the current check, with a
+40-second default. `timed_out` means the client stopped waiting.
+`awaited_check` holds the responses for the check the command waited on.
 
 When the realm completes the check, remaining unanswered members are shown
-as `no_response`. The final responses stay available until the next check or
-until the character leaves the group. Ready check updates also appear
-as `readycheck` events.
+as `no_response`. `all_ready` is available after completion. The client
+emits `group_ready_check_started` and `group_ready_check_completed` when the
+realm sends the corresponding packets. Use the completion event in scripts. Final responses
+stay available until the next check or until the character leaves the group.
 
 ## Live check
+
+On an isolated build 18414 realm, a leader and another ordinary
+player observed the same ready check summary. A short client wait left the
+check active. A later answer of `no` yielded one ready and one not ready.
+After promotion to raid assistant, the second player started a check that
+ended with both ready. In a third check the realm's 35-second limit expired.
+Both clients reported one ready and one unanswered.
 
 Two ordinary Horde characters tested the flow. The realm rejected an invite
 for a missing character. The recipient saw the correct inviter, declined
