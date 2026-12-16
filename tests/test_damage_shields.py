@@ -10,8 +10,8 @@ class DamageShieldTests(unittest.TestCase):
         aura = {"effect_mask": 3, "effect_amounts": [350, 50]}
         wrapped = shields._describe(aura, ((0, "school"),), "Life Cocoon")
         self.assertEqual(wrapped["absorb_effects"], [{"index": 0, "kind": "school", "remaining_absorb": 350}])
-        self.assertIsNone(shields._capacity(dict(aura, effect_amounts=[]), 0))
-        self.assertIsNone(shields._capacity(dict(aura, effect_amounts=[-1]), 0))
+        self.assertIsNone(shields.remaining_absorb(dict(aura, effect_amounts=[]), 0))
+        self.assertIsNone(shields.remaining_absorb(dict(aura, effect_amounts=[-1]), 0))
 
     def test_wait_ignores_time_and_reports_capacity_changes(self):
         unit = SimpleNamespace(kind="player")

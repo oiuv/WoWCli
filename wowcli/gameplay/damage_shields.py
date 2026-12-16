@@ -31,7 +31,7 @@ STATE_USAGE = "usage: shields [NAME_OR_GUID|@party1|self] [wait=SECONDS]"
 COMMANDS = {"shield", "shields"}
 
 
-def _capacity(aura, index):
+def remaining_absorb(aura, index):
     amounts = aura["effect_amounts"]
     if index < len(amounts) and aura["effect_mask"] & (1 << index):
         amount = amounts[index]
@@ -42,7 +42,7 @@ def _capacity(aura, index):
 
 def _describe(aura, effects, name):
     return dict(aura, name=name, absorb_effects=[
-        {"index": index, "kind": kind, "remaining_absorb": _capacity(aura, index)}
+        {"index": index, "kind": kind, "remaining_absorb": remaining_absorb(aura, index)}
         for index, kind in effects if aura["effect_mask"] & (1 << index)
     ])
 
@@ -146,7 +146,7 @@ def _pulse_change(previous, current):
     if current is None:
         return "removed" if previous is not None else None
     change = auras.observed_change(previous, current)
-    if change is None and previous and _capacity(previous[2], 0) != _capacity(current[2], 0):
+    if change is None and previous and remaining_absorb(previous[2], 0) != remaining_absorb(current[2], 0):
         return "capacity_changed"
     return change
 
@@ -191,7 +191,7 @@ def _observe_barrier(world, unit, applied, checkpoint, wait, same_session):
     play, log, guid = world.play, world.combat_log, unit.guid
     since_ms = int((applied[1] - log.started) * 1000)
     sequence = checkpoint
-    remaining = _capacity(applied[2], 0)
+    remaining = remaining_absorb(applied[2], 0)
     changes, hits = [], []
     reason = "window_elapsed"
 
@@ -216,7 +216,7 @@ def _observe_barrier(world, unit, applied, checkpoint, wait, same_session):
             reason = "aura_removed" if current is None else "aura_replaced"
             remaining = None
             return True
-        observed = _capacity(current[2], 0)
+        observed = remaining_absorb(current[2], 0)
         if remaining != observed:
             changes.append({"previous_absorb": remaining, "remaining_absorb": observed})
             remaining = observed
