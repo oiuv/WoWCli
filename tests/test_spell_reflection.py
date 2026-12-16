@@ -30,7 +30,7 @@ class ReflectionTests(unittest.TestCase):
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
     def test_incoming_reflection_records_original_direction_and_return_miss(self):
-        self.world.combat_log.observe_reflections(self.world, {
+        self.world.combat_log.observe_cast_outcomes(self.world, {
             "caster_guid": "50", "spell_id": 20823, "cast_sequence": 0, "server_time_ms": 345,
             "misses": [miss_details(10, 11, 2), miss_details(11, 7, None)],
         })

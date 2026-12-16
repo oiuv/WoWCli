@@ -17,6 +17,8 @@ DAMAGE_SHIELD = 0x05F3
 IMMUNITY, SPELL_MISS = 0x08FB, 0x1570
 INSTANT_KILL = 0x09F8
 BUILDING = 0x14BF
+# VictimState in the realm's melee attack-state packet.
+MELEE_OUTCOMES = dict(enumerate(("MISS", "HIT", "DODGE", "PARRY", "INTERRUPT", "BLOCK", "EVADE", "IMMUNE", "DEFLECT")))
 TYPES = {"damage", "heal", "energize", "kill", "summon", "miss", "reflect", "instakill", "building"}
 
 
@@ -438,15 +440,18 @@ class CombatLog:
             return self.record(world, source, target, detail)
         return None
 
-    def observe_reflections(self, world, cast):
+    def observe_cast_outcomes(self, world, cast):
         for miss in cast.get("misses", ()):
-            if miss["reason"] != 11:
+            if miss["reason"] not in (9, 11):
                 continue
-            self.record(world, int(cast["caster_guid"]), int(miss["guid"]), {
-                "type": "reflect", "method": "spell_go", "spell_id": cast["spell_id"],
-                "cast_sequence": cast["cast_sequence"], "server_time_ms": cast["server_time_ms"],
-                "reflected_result": miss["reflected_result"], "reflected_result_name": miss["reflected_result_name"],
-            })
+            detail = {"method": "spell_go", "spell_id": cast["spell_id"],
+                      "cast_sequence": cast["cast_sequence"], "server_time_ms": cast["server_time_ms"]}
+            if miss["reason"] == 11:
+                detail.update(type="reflect", reflected_result=miss["reflected_result"],
+                              reflected_result_name=miss["reflected_result_name"])
+            else:
+                detail.update(type="miss", reason=9, reason_name="DEFLECT")
+            self.record(world, int(cast["caster_guid"]), int(miss["guid"]), detail)
 
     def damage(self, world, hit, method):
         spell = hit.get("spell")
@@ -461,12 +466,15 @@ class CombatLog:
             overkill = hit["over"]
             critical = bool(hit["hit"] & 0x200)
         amount = hit["dmg"]
-        self.record(world, hit["attacker"], hit["victim"], {
+        row = {
             "type": "damage", "method": method, "spell_id": spell, "school_mask": school,
             "amount": amount, "effective_amount": max(0, amount - overkill), "overkill": overkill,
             "absorbed": hit["absorb"], "resisted": hit["resist"], "blocked": hit["blocked"],
             "critical": critical, "hit_flags": hit["hit"],
-        })
+        }
+        if method == "melee" and "state" in hit:
+            row["melee_outcome"] = MELEE_OUTCOMES.get(hit["state"], "UNKNOWN")
+        self.record(world, hit["attacker"], hit["victim"], row)
 
     def record(self, world, source, target, detail):
         self.sequence += 1

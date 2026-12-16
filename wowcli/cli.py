@@ -62,7 +62,7 @@ from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
-    alter_time, atonement, blink, cast_move, cold_snap, disengage, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
+    alter_time, atonement, blink, cast_move, cold_snap, deterrence, disengage, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
@@ -1889,7 +1889,7 @@ class WorldClient:
                 if self.casts.pending is not None:
                     log("spell result decode failed: %s" % exc)
             else:
-                self.combat_log.observe_reflections(self, reply)
+                self.combat_log.observe_cast_outcomes(self, reply)
                 self.play.auto_repeat.release(self, reply)
                 self.play.death_gate.observe(self.char_guid, reply)
                 self.play.capacitor_totem.observe_spell(reply)
@@ -4620,6 +4620,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "rogue-poisons":
         rogue_poisons.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "deterrence":
+        deterrence.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "spell-reflect":
         spell_reflection.execute(w, rest, *_kv_split(rest))
         return
@@ -5534,6 +5537,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "rune-of-power": rune_of_power.DEFAULT_TIMEOUT,
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
+                    "deterrence": deterrence.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
                     "masters-call": masters_call.DEFAULT_TIMEOUT, "warlock-dismiss": warlock_summon.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
