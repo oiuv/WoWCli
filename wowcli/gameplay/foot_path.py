@@ -62,7 +62,7 @@ def sample(distances, points, distance):
 
 
 def follow(world, distances, points, direction, facing, speed, *, stop_reason=None, timeout=None,
-           allowed_move_flags=0, start_action=None, stop_at_end=True):
+           allowed_move_flags=0, start_action=None, start_after_step=False, stop_at_end=True):
     """Follow a validated line at current speed. Never stop at a stale position."""
     play, map_id, length = world.play, world.map_id, distances[-1]
     arrival, correction = play.teleport_arrival, play.pos_corrected
@@ -77,8 +77,9 @@ def follow(world, distances, points, direction, facing, speed, *, stop_reason=No
     reason = None
     world.move_direction(direction, points[0], facing, start=True)
     try:
-        if start_action is not None:
+        if start_action is not None and not start_after_step:
             start_action()
+            start_action = None
         while moved < length:
             current = speed()
             if current <= 0:
@@ -108,6 +109,9 @@ def follow(world, distances, points, direction, facing, speed, *, stop_reason=No
             if length - moved < 1e-6:
                 moved = length
             world.move_direction(direction, sample(distances, points, moved), facing)
+            if start_action is not None:
+                start_action()
+                start_action = None
             if world._observe_walk_area_triggers():
                 world.pump(HEARTBEAT)
                 if changed():

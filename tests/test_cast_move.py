@@ -21,7 +21,7 @@ class CastMoveTests(unittest.TestCase):
         self.addCleanup(plan.stop)
 
     def execute(self, preview=False):
-        return cast_move._run(self.world, None, 116, 9, None, "left", 13, preview, 4)
+        return cast_move.run(self.world, None, 116, 9, None, "left", 13, preview, 4)
 
     def confirm(self):
         self.casts.result = {"status": "executed", "spell_id": 116}

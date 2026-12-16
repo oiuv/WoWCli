@@ -8,7 +8,7 @@ from wowcli.gameplay import brimstone, ember_builders
 class EmberBuilderTests(unittest.TestCase):
     def test_uses_current_area_variant_when_override_data_is_unavailable(self):
         world = SimpleNamespace()
-        for spell in ember_builders.SPELLS.values():
+        for spell in (ember_builders.CONFLAGRATE, ember_builders.INCINERATE):
             with self.subTest(spell=spell), patch.object(brimstone, "spell_override", return_value=None), patch.object(
                 brimstone.auras, "active_self_aura", return_value=(0, 0, {"spell_id": brimstone.SPELL}),
             ):

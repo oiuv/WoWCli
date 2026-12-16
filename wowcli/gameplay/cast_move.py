@@ -12,7 +12,7 @@ DEFAULT_TIMEOUT = 8.0
 USAGE = "usage: cast-move SPELL_ID left|right|back|forward YARDS [NAME_OR_GUID|at=X,Y,Z] [preview=1] [timeout=SECONDS]"
 
 
-def _run(world, terrain, spell, target, destination, direction, length, preview, timeout):
+def run(world, terrain, spell, target, destination, direction, length, preview, timeout, *, start_after_step=False):
     play, guid, map_id = world.play, world.char_guid, world.map_id
     facing, start, arrival = world.orientation, world.pos, play.teleport_arrival
     result = {"spell_id": spell, "preview": preview, "request_sent": False,
@@ -67,13 +67,14 @@ def _run(world, terrain, spell, target, destination, direction, length, preview,
             return None
 
         motion = foot_path.follow(world, distances, points, direction, facing, speed, start_action=begin,
+                                  start_after_step=start_after_step,
                                   stop_reason=lambda: observe(True), timeout=timeout)
         movement.update(motion)
 
         def finished():
             return not same_context() or observe(False) is not None or casts.result is not None
 
-        if same_context():
+        if same_context() and result["request_sent"]:
             play._wait(finished, max(0.0, deadline - time.monotonic()), step=0.05)
         reply = casts.result
 
@@ -81,6 +82,8 @@ def _run(world, terrain, spell, target, destination, direction, length, preview,
         result["cast"] = reply
     if not same_context():
         return dict(result, status="context_changed")
+    if not result["request_sent"]:
+        return dict(result, status=motion["status"])
     if execution_position is not None:
         distance = math.dist(start[:2], execution_position[:2])
         result.update(execution_position=execution_position, moved_before_execution_yards=round(distance, 3),
@@ -115,4 +118,4 @@ def execute(world, terrain, args, positional, options):
         if target is None:
             raise ValueError("could not resolve target")
     emit_data(world, "cast_move_result",
-              _run(world, terrain, spell, target, destination, direction, length, "preview" in options, timeout))
+              run(world, terrain, spell, target, destination, direction, length, "preview" in options, timeout))

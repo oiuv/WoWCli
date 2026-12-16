@@ -1,15 +1,15 @@
-"""Observe Conflagrate and Incinerate as Destruction Ember builders."""
+"""Cast Fel Flame and Destruction Ember builders and observe their effects."""
 
 import math
 import time
 
-from wowcli.gameplay import auras, backdraft, brimstone, reactions, spell_info, targeting
+from wowcli.gameplay import auras, backdraft, brimstone, cast_move, directional_step, metamorphosis, reactions, spell_info, targeting
 from wowcli.session import emit_data
 
 
-CONFLAGRATE, INCINERATE, IMMOLATE = 17962, 29722, 348
+CONFLAGRATE, INCINERATE, IMMOLATE, FEL_FLAME = 17962, 29722, 348, 77799
 GLYPH_OF_CONFLAGRATE, GLYPH_ID = 56235, 273
-SPELLS = {"conflagrate": CONFLAGRATE, "incinerate": INCINERATE}
+SPELLS = {"conflagrate": CONFLAGRATE, "incinerate": INCINERATE, "fel-flame": FEL_FLAME}
 EMBER_POWER, EMBER_SLOT = 14, 3
 RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 6.0
@@ -29,7 +29,18 @@ def _slows(world, spell, hits, since):
     return effects
 
 
-def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
+def _fel_flame_resource(player, unit_start):
+    for name, power, slot in (("burning_embers", EMBER_POWER, EMBER_SLOT),
+                              ("demonic_fury", metamorphosis.FURY_POWER, metamorphosis.FURY_SLOT)):
+        maximum = player.fields.get(unit_start + 0x020 + slot)
+        if maximum:
+            # Create updates omit zero-valued fields, even for active resources.
+            return {"name": name, "power_type": power, "slot": slot,
+                    "before": player.fields.get(unit_start + 0x01A + slot, 0), "maximum": maximum}
+    return None
+
+
+def _run(world, base, token, preview, timeout, unit_start, reaction_fields, *, move=None, terrain=None):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     player = play.me()
     result = {"spell_id": base, "preview": preview, "request_sent": False}
@@ -42,7 +53,7 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
         return dict(result, status="busy_casting", activity=play.cast_control.active.fields())
     override = brimstone.spell_variant(world, base)
     spell = override["spell_id"] if override is not None else base
-    if spell not in (base, brimstone.VARIANTS[base]):
+    if spell not in (base, brimstone.VARIANTS.get(base)):
         return dict(result, status="unexpected_variant", override=override)
     result.update(spell_id=spell, mode="area" if spell != base else "target")
 
@@ -65,11 +76,14 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
         return dict(result, status="out_of_range")
 
     conflagrate = base == CONFLAGRATE
-    buff = backdraft.active(world)
+    fel_flame = base == FEL_FLAME
     ember_slot = unit_start + 0x01A + EMBER_SLOT
-    before = player.fields.get(ember_slot)
     cost = play.combat.spell_costs.estimate_action(world, base, unit_start, override)
-    result.update(cost=cost, ember_units_before=before, backdraft_before=buff)
+    result["cost"] = cost
+    if fel_flame:
+        result["resource"] = _fel_flame_resource(player, unit_start)
+    else:
+        result.update(ember_units_before=player.fields.get(ember_slot), backdraft_before=backdraft.active(world))
     if conflagrate:
         charges = _charges(world)
         layout = play.talent_layout
@@ -87,7 +101,7 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
         caster, spell_id=spell, catalog=world.client_catalog, include_spell_estimates=True)
     if cooldown:
         return dict(result, status="cooldown", cooldown=cooldown)
-    if preview:
+    if preview and move is None:
         return dict(result, status="ready")
 
     def same_context():
@@ -97,8 +111,20 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
     checkpoint = world.combat_log.sequence
     started = time.monotonic()
     deadline = started + timeout
-    cast = world.casts.run(world, base, guid, timeout, check_cooldown=True, fallback_override=override)
-    result.update(cast=cast, request_sent=cast["status"] != "cooldown")
+    if move is None:
+        cast = world.casts.run(world, base, guid, timeout, check_cooldown=True, fallback_override=override)
+        result["request_sent"] = cast["status"] != "cooldown"
+    else:
+        direction, length = move
+        motion = cast_move.run(world, terrain, base, guid, None, direction, length, preview, timeout,
+                               start_after_step=True)
+        result.update(movement=motion.get("movement"), request_sent=motion["request_sent"],
+                      confirmed_while_moving=motion["confirmed_while_moving"],
+                      moved_before_execution_yards=motion.get("moved_before_execution_yards"))
+        cast = motion.get("cast")
+        if cast is None or motion["status"] == "context_changed":
+            return dict(result, status=motion["status"])
+    result["cast"] = cast
     if not same_context():
         return dict(result, status="session_changed")
     if cast["status"] != "executed":
@@ -124,24 +150,52 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields):
     play._wait(collect, max(0.0, deadline - time.monotonic()), step=0.05)
     if not same_context():
         return dict(result, status="session_changed")
-    after = player.fields.get(ember_slot)
-    buff_after = backdraft.active(world)
     power = cast.get("power_after")
-    result.update(ember_units_after_cast=power["current"] if power and power["type"] == EMBER_POWER else None,
-                  ember_units_observed=after, ember_net_units=after - before if before is not None and after is not None else None,
-                  backdraft_after=buff_after, backdraft_net_charges=backdraft.charges(buff_after) - backdraft.charges(buff),
-                  damage=list(damage.values()))
+    result["damage"] = list(damage.values())
+    if fel_flame:
+        resource = result["resource"]
+        if resource is not None:
+            before = resource["before"]
+            after = player.fields.get(unit_start + 0x01A + resource["slot"], 0)
+            resource.update(after=after, net=after - before,
+                            after_cast=power["current"] if power and power["type"] == resource["power_type"] else None)
+    else:
+        before = result["ember_units_before"]
+        after = player.fields.get(ember_slot)
+        buff_after = backdraft.active(world)
+        result.update(ember_units_after_cast=power["current"] if power and power["type"] == EMBER_POWER else None,
+                      ember_units_observed=after, ember_net_units=after - before if before is not None and after is not None else None,
+                      backdraft_after=buff_after,
+                      backdraft_net_charges=backdraft.charges(buff_after) - backdraft.charges(result["backdraft_before"]))
     if conflagrate:
         result.update(charges_after=_charges(world), slows=_slows(world, spell, hits, started))
     return dict(result, status="hit" if damage else "impact_unconfirmed" if hits else "target_not_hit")
 
 
-def execute(world, verb, args, positional, options, unit_start, reaction_fields):
+def _parse_move(option):
+    direction, separator, distance = option.partition(",")
+    try:
+        length = float(distance) if separator else 0
+    except ValueError:
+        length = 0
+    if direction not in directional_step.ANGLES or not 0 < length <= directional_step.MAX_YARDS:
+        raise ValueError("move needs left, right, back or forward, followed by a comma and 0 < yards <= 20")
+    return direction, length
+
+
+def execute(world, verb, args, positional, options, unit_start, reaction_fields, terrain=None):
+    allowed = {"preview", "timeout"}
+    usage = USAGE.format(verb=verb)
+    if verb == "fel-flame":
+        allowed.add("move")
+        usage += " [move=DIRECTION,YARDS]"
     if (len(positional) != 1 or len(args) != 1 + len(options)
-            or options.keys() - {"preview", "timeout"} or options.get("preview", "1") != "1"):
-        raise ValueError(USAGE.format(verb=verb))
+            or options.keys() - allowed or options.get("preview", "1") != "1"):
+        raise ValueError(usage)
     timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError(f"{verb} timeout must be finite and positive")
-    result = _run(world, SPELLS[verb], positional[0], "preview" in options, timeout, unit_start, reaction_fields)
+    move = _parse_move(options["move"]) if "move" in options else None
+    result = _run(world, SPELLS[verb], positional[0], "preview" in options, timeout, unit_start, reaction_fields,
+                  move=move, terrain=terrain)
     emit_data(world, verb, result)

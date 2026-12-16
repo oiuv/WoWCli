@@ -82,6 +82,18 @@ class DirectionalStepTests(unittest.TestCase):
                 self.assertAlmostEqual(end["y"], y)
                 self.assertAlmostEqual(end["o"], math.pi / 2)
 
+    def test_deferred_start_action_runs_once_after_movement_begins(self):
+        origin = (0., 0., 0.)
+        destination = (0., 4., 0.)
+        positions = []
+        result = directional_step.foot_path.follow(
+            self.w, [0., 4.], [origin, destination], "forward", self.w.orientation, lambda: 7.,
+            start_action=lambda: positions.append(self.w.pos), start_after_step=True,
+        )
+        self.assertEqual(result["status"], "moved")
+        self.assertEqual(len(positions), 1)
+        self.assertTrue(0 < positions[0][1] < 4)
+
     def test_preview_preserves_seated_posture_then_stands_once(self):
         self.me.fields[self.w.play.posture.field] = posture.SIT
         self.me.speeds["runback"] = 3.

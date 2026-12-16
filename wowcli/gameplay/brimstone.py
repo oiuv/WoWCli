@@ -21,7 +21,7 @@ USAGE = ("usage: fire-and-brimstone status | fire-and-brimstone on|off [preview=
 
 def spell_variant(world, base):
     override = spell_override(world, base)
-    if override is None and auras.active_self_aura(world, SPELL) is not None:
+    if override is None and base in VARIANTS and auras.active_self_aura(world, SPELL) is not None:
         override = {"spell_id": VARIANTS[base], "override_aura_id": SPELL}
     return override
 

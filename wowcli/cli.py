@@ -4566,7 +4566,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         rain_of_fire.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS)
         return
     if verb in ember_builders.SPELLS:
-        ember_builders.execute(w, verb, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS)
+        terrain = nav_module() if any(arg.startswith("move=") for arg in rest) else None
+        ember_builders.execute(w, verb, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS, terrain)
         return
     if verb == "chaos-bolt":
         chaos_bolt.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS)
