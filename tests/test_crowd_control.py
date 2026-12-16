@@ -104,6 +104,45 @@ class CrowdControlTests(unittest.TestCase):
         self.assertFalse(result["request_sent"])
         self.world.casts.run.assert_not_called()
 
+    def test_fear_reports_the_triggered_effect_and_glyph_preview(self):
+        self.play.known_spells = {cc.FEAR}
+        self.play.talent_layout = SimpleNamespace(
+            active_group=0, groups=[SimpleNamespace(glyph_ids=(cc.GLYPH_OF_FEAR_ID,))])
+        self.world.casts.run.return_value = {"status": "executed", "spell_id": cc.FEAR, "hits": [str(CREATURE)]}
+
+        def wait(check, timeout, step):
+            self.aura(1, spell=cc.FEAR)
+            self.assertFalse(check())
+            self.aura(2, caster=99, spell=130616)
+            self.assertFalse(check())
+            self.aura(3, spell=130616)
+            self.assertTrue(check())
+
+        self.play._wait.side_effect = wait
+        with patch.object(cc.spell_requirements, "form_requirements", return_value={"status": "none"}):
+            preview = cc._cast(self.world, self.unit, True, 2, COMBAT)
+            actual = cc._cast(self.world, self.unit, False, 2, COMBAT)
+        self.assertEqual((preview["status"], preview["expected_fear_mode"]), ("ready", "trembling_in_place"))
+        self.assertFalse(preview["request_sent"])
+        self.assertEqual((actual["status"], actual["aura"]["spell_id"]), ("controlled", 130616))
+        self.assertEqual(actual["aura"]["fear_mode"], "trembling_in_place")
+        self.assertEqual(cc._state(self.world, self.unit, None)["auras"], [actual["aura"]])
+
+    def test_fear_parent_hit_without_aura_is_unconfirmed(self):
+        self.play.known_spells = {cc.FEAR}
+        self.play.talent_layout = None
+        self.world.casts.run.return_value = {"status": "executed", "spell_id": cc.FEAR, "hits": [str(CREATURE)]}
+
+        def wait(check, timeout, step):
+            self.aura(1, spell=cc.FEAR)
+            self.assertFalse(check())
+
+        self.play._wait.side_effect = wait
+        with patch.object(cc.spell_requirements, "form_requirements", return_value={"status": "none"}):
+            result = cc._cast(self.world, self.unit, False, 2, COMBAT)
+        self.assertEqual(result["status"], "aura_unconfirmed")
+        self.assertNotIn("aura", result)
+
     def test_batch_budget_accounts_for_multiple_control_waits(self):
         args = SimpleNamespace(hold=0)
         step = "crowd-control-state 20 wait=64"

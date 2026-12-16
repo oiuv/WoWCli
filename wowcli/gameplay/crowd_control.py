@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import spell_info, spell_requirements, targeting
+from wowcli.gameplay import auras, spell_info, spell_requirements, targeting
 from wowcli.session import emit_data
 
 
@@ -13,6 +13,9 @@ SAP = 6770
 BANISH = 710
 SHACKLE_UNDEAD = 9484
 BIND_ELEMENTAL = 76780
+FEAR, GLYPH_OF_FEAR_AURA, GLYPH_OF_FEAR_ID = 5782, 56244, 277
+FEAR_FLEE, FEAR_IN_PLACE = 118699, 130616
+FEAR_EFFECTS = {FEAR_FLEE: "fleeing", FEAR_IN_PLACE: "trembling_in_place"}
 # Base restrictions and hostile range from build 18414 client data.
 SPELLS = {spell: ("Polymorph", 30, {1, 7, 8, 14}) for spell in POLYMORPHS}
 SPELLS.update({
@@ -21,6 +24,7 @@ SPELLS.update({
     BANISH: ("Banish", 30, {3, 4, 15}),
     SHACKLE_UNDEAD: ("Shackle Undead", 30, {6}),
     BIND_ELEMENTAL: ("Bind Elemental", 30, {4}),
+    FEAR: ("Fear", 30, None),
 })
 DEFAULT_TIMEOUT = 6.0
 USAGE = "usage: crowd-control GUID|@target [spell=ID] [preview=1] [timeout=SECONDS]"
@@ -29,8 +33,13 @@ STATE_USAGE = "usage: crowd-control-state GUID|@target [wait=SECONDS]"
 
 def _control_auras(combat, guid):
     state = combat.snapshot(guid)
-    rows = [dict(aura, name=SPELLS[aura["spell_id"]][0])
-            for aura in state["auras"] if aura["spell_id"] in SPELLS]
+    rows = []
+    for aura in state["auras"]:
+        spell = aura["spell_id"]
+        if spell in FEAR_EFFECTS:
+            rows.append(dict(aura, name="Fear", fear_mode=FEAR_EFFECTS[spell]))
+        elif spell in SPELLS and spell != FEAR:
+            rows.append(dict(aura, name=SPELLS[spell][0]))
     return rows, state["aura_baseline_received"]
 
 
@@ -69,11 +78,19 @@ def _cast(world, unit, preview, timeout, combat_flag, *, requested_spell=None):
     result.update(target_name=template.get("name"), creature_type=creature_type)
     if not creature_type and len({SPELLS[spell][0] for spell in learned}) > 1:
         return dict(result, status="creature_type_unconfirmed", candidate_spell_ids=learned)
-    spell = next((spell for spell in learned if not creature_type or creature_type in SPELLS[spell][2]), None)
+    spell = next((spell for spell in learned if not creature_type or SPELLS[spell][2] is None
+                  or creature_type in SPELLS[spell][2]), None)
     if spell is None:
         return dict(result, status="invalid_creature_type", candidate_spell_ids=learned)
     name, maximum, _ = SPELLS[spell]
     result.update(spell_id=spell, spell_name=name)
+    if spell == FEAR:
+        glyph = True if auras.active_self_aura(world, GLYPH_OF_FEAR_AURA) is not None else None
+        layout = play.talent_layout
+        if glyph is None and layout is not None and layout.active_group is not None:
+            glyph = GLYPH_OF_FEAR_ID in layout.groups[layout.active_group].glyph_ids
+        mode = FEAR_EFFECTS[FEAR_IN_PLACE if glyph else FEAR_FLEE] if glyph is not None else None
+        result.update(glyph_of_fear=glyph, expected_fear_mode=mode)
     if spell == SAP and unit.unit_flags & combat_flag:
         return dict(result, status="target_in_combat")
     form = spell_requirements.form_requirements(world, spell)
@@ -115,6 +132,8 @@ def _cast(world, unit, preview, timeout, combat_flag, *, requested_spell=None):
     applied = None
     effect = cast["spell_id"]
     accepted = POLYMORPHS if effect in POLYMORPHS else (effect,)
+    if effect == FEAR:
+        accepted = FEAR_EFFECTS
 
     def observed():
         nonlocal applied

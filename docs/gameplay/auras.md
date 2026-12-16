@@ -130,6 +130,7 @@ humanoids and beasts and Bind Elemental on elementals.
 | Banish | 710 | Demons, elementals and aberrations |
 | Shackle Undead | 9484 | Undead |
 | Bind Elemental | 76780 | Elementals |
+| Fear | 5782 | Attackable creatures that the realm allows Fear to affect |
 
 The preview checks range, the reported creature type and the requirements
 available to the client. Use `spell=ID` if the creature type is unknown
@@ -145,11 +146,13 @@ See [waiting for server fixes](../../FEATURES.md#等待服务端修复).
 `crowd_control_result` reports `controlled` after the creature receives
 a fresh matching aura from the caster. It includes the aura with its remaining
 time. `target_not_hit` means the cast reply omitted the creature from its
-hits, and `aura_unconfirmed` means the cast hit without a confirmed aura.
+hits. `aura_unconfirmed` means the cast hit without a confirmed aura.
 The default cast and observation window is six seconds.
 
 Any character can use `crowd-control-state` on a visible creature. It
-reports these control auras regardless of which player applied them.
+reports control auras the client receives from the realm. `not_observed`
+means there is no matching aura in the local state and the realm has yet
+to send a full aura list for that creature.
 `wait=SECONDS` watches the creature that is already controlled and returns
 `ended` when all listed control auras are removed. A local duration estimate
 reaching zero alone does not count as removal. `timed_out` means a listed
@@ -166,6 +169,26 @@ An ordinary warlock, priest and shaman also controlled a Felhound,
 Skeletal Raider and Burning Exile on a local build 18414 realm. Other
 clients confirmed that damage ended both bindings and that Banish ended
 when its aura expired.
+
+### Warlock Fear
+
+```text
+crowd-control @target spell=5782 preview=1
+crowd-control @target spell=5782
+crowd-control-state @target wait=22
+```
+
+`expected_fear_mode` describes the behavior expected from the equipped glyph.
+After casting, `aura.fear_mode` describes the effect the realm applied.
+`fleeing` is ordinary Fear and `trembling_in_place` is Glyph of Fear.
+Damage can break either effect. Fear can control one creature at a time.
+
+On a local build 18414 realm, a Warlock confirmed the fleeing aura and
+observed an affected creature move. Casting on another creature removed
+the first Fear. With Glyph of Fear equipped, the creature stayed in place.
+The client observed both variants ending when their auras expired.
+Against an immune Writhing Terror, the realm reported the cast hitting
+without sending a Fear aura. The client reported `aura_unconfirmed`.
 
 ## Knock back nearby creatures
 
