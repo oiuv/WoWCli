@@ -266,11 +266,59 @@ class NpcServiceTests(unittest.TestCase):
             state.receive(services.TAXI_REPLY, ByteReader(bytes([0x80])))
 
         taxi = Mock(side_effect=reply)
-        world = SimpleNamespace(taxi=taxi, play=SimpleNamespace(_wait=lambda predicate, timeout: predicate()))
+        world = SimpleNamespace(taxi=taxi, play=SimpleNamespace(_wait=lambda predicate, timeout: predicate()),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None, taxi_path_end=lambda *_: None))
         npc = SimpleNamespace(guid=44)
         result = state.take_taxi(world, npc, {"source": 582, "destination": 2, "path": [582, 2]})
         taxi.assert_called_once_with(582, 2, 44)
         self.assertEqual((result["status"], result["result"]), ("accepted", 8))
+
+
+class TaxiWaitTests(unittest.TestCase):
+    def setUp(self):
+        self.state = services.NpcServices()
+        self.play = SimpleNamespace(on_taxi=Mock(return_value=True), taxi_grounded=Mock(return_value=False),
+                                    taxi_position=Mock(return_value={"taxi": {"status": "in_flight"}}),
+                                    _wait=Mock(side_effect=lambda predicate, timeout: predicate()))
+        self.world = SimpleNamespace(play=self.play, map_id=0, pos=(0, 0, 0), emit=Mock(),
+                                     taxi=Mock(), taxi_express=Mock(), client_catalog=Mock())
+        self.world.client_catalog.lookup.return_value = {"map": 0, "position": (45, 0, 0), "name": "Goldshire"}
+        self.world.client_catalog.taxi_path_end.return_value = {"map": 0, "position": (100, 0, 0)}
+        self.state.take_taxi(self.world, SimpleNamespace(guid=44), {"path": [2, 3, 4]})
+        self.world.client_catalog.taxi_path_end.assert_called_once_with(3, 4)
+        self.state.receive(services.TAXI_REPLY, ByteReader(bytes([0x80])))
+
+    def test_wait_can_time_out_between_splines_and_then_confirm_the_landing(self):
+        self.state.finish_taxi_spline(0, (50, 0, 0))
+        self.assertTrue(self.state.awaiting_taxi_spline())
+        self.play._wait.reset_mock()
+        waiting = self.state.wait_taxi(self.world, ["timeout=0.2"])
+        self.assertEqual((waiting["status"], waiting["destination"], waiting["taxi"]["status"]),
+                         ("timed_out", 4, "in_flight"))
+        self.play._wait.assert_called_once_with(self.play.taxi_grounded, 0.2)
+
+        self.state.finish_taxi_spline(0, (99, 0, 0))
+        self.play.taxi_grounded.return_value = True
+        self.play.on_taxi.return_value = False
+        self.world.pos = (50, 25, 0)
+        result = self.state.wait_taxi(self.world, [])
+        self.assertEqual(result["status"], "landed")
+        self.assertTrue(result["destination_confirmed"])
+        self.assertEqual(result["landing_position"], (99, 0, 0))
+        self.assertEqual(result["distance_to_destination"], 1)
+        self.assertEqual(result["destination_position_source"], "taxi_path")
+        self.assertEqual(self.state.wait_taxi(self.world, [])["status"], "not_in_flight")
+
+    def test_wait_distinguishes_missing_spline_from_landing_elsewhere(self):
+        self.play.taxi_grounded.return_value = True
+        self.play.on_taxi.return_value = False
+        self.assertEqual(self.state.wait_taxi(self.world, [])["status"], "landing_unconfirmed")
+        self.state.take_taxi(self.world, SimpleNamespace(guid=44), {"path": [2, 4]})
+        self.state.finish_taxi_spline(1, (100, 0, 0))
+        result = self.state.wait_taxi(self.world, [])
+        self.assertEqual(result["status"], "landed_elsewhere")
+        self.assertFalse(result["destination_confirmed"])
+        self.assertEqual((result["landing_map_id"], result["destination_map_id"]), (1, 0))
 
 
 class TaxiMovementTests(unittest.TestCase):

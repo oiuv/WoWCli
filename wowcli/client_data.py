@@ -1417,6 +1417,23 @@ class ClientCatalog:
             edges[start, end] = price
         return [(start, end, price) for (start, end), price in edges.items()]
 
+    @lru_cache(maxsize=32)
+    def taxi_path_end(self, source, destination):
+        paths, _ = self._table("taxi-path")
+        if paths.fields != 4:
+            raise ValueError("expected the 4-column TaxiPath.dbc from build 18414")
+        path_id = next((key for key in reversed(paths.records)
+                        if paths.number(paths.records[key], 1) == source
+                        and paths.number(paths.records[key], 2) == destination), None)
+        if path_id is None:
+            return None
+        table, _ = self._table("taxi-path-node")
+        points = transport_data.path_nodes(table, {path_id}).get(path_id, ())
+        if not points:
+            return None
+        endpoint = points[-1]
+        return {"map": endpoint.map_id, "position": endpoint.position}
+
     def known_mount_spells(self, known_spells):
         abilities, _ = self._table("skill-abilities")
         if abilities.fields != 13:

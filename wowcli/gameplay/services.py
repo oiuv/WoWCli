@@ -18,11 +18,13 @@ TAXI_STATUS_REQUEST, TAXI_STATUS = 0x02E1, 0x169E
 ENABLE_TAXI = 0x0741
 TAXI_LIST_REQUEST, TAXI_LIST = 0x02E3, 0x1E1A
 NEW_TAXI_PATH, TAXI_REPLY, TAXI_OK = 0x141B, 0x02A7, 8
+TAXI_WAIT_TIMEOUT = 900.0
+TAXI_NODE_RADIUS = 35.0
 VENDOR_LIST_REQUEST, VENDOR_LIST = 0x02D8, 0x1AAE
 BINDER_ACTIVATE, BIND_POINT_UPDATE, PLAYER_BOUND = 0x1248, 0x0E3B, 0x088E
 BINDER_CONFIRM, SHOW_MAILBOX = 0x1287, 0x1F13
 COMMANDS = {"npc-services", "trainer-list", "trainer-learn", "taxi-status", "taxi-learn", "taxi-list",
-            "taxi-route", "taxi-take", "vendor-list", "home-location", "bind-home"}
+            "taxi-route", "taxi-take", "taxi-wait", "vendor-list", "home-location", "bind-home"}
 
 
 def decode_trainer(reader):
@@ -174,6 +176,7 @@ class NpcServices:
         self.vendor_revision = 0
         self.taxi_arrival = None
         self.taxi_legs_remaining = 0
+        self.taxi_trip = None
         self.taxi_next_spline_by = 0.0
         self.auction_search_ready_at = 0.0
         self.latest_auction_search = None
@@ -192,6 +195,7 @@ class NpcServices:
             else:
                 self.taxi_arrival = None
                 self.taxi_legs_remaining = 0
+                self.taxi_trip = None
                 self.taxi_next_spline_by = 0.0
         elif opcode == auction_scan.RESULT:
             self.auction_search_ready_at = time.monotonic() + self.replies[opcode]["delay_ms"] / 1000
@@ -374,11 +378,13 @@ class NpcServices:
 
     def finish_taxi_spline(self, map_id, position):
         self.taxi_legs_remaining -= 1
+        if self.taxi_trip is not None:
+            self.taxi_trip["spline_end"] = (map_id, position)
         if self.taxi_arrival:
             # A cross-map leg can have more than one spline. Compare the
             # actual endpoint to the destination instead of counting splines.
             arrival = self.taxi_arrival
-            continues = map_id != arrival["map"] or math.dist(position, arrival["position"]) > 35
+            continues = map_id != arrival["map"] or math.dist(position, arrival["position"]) > TAXI_NODE_RADIUS
         else:
             continues = self.taxi_legs_remaining > 0
         if continues:
@@ -392,11 +398,16 @@ class NpcServices:
         self.replies.pop(TAXI_REPLY, None)
         path = route["path"]
         self.taxi_legs_remaining = len(path) - 1
-        self.taxi_arrival = None
-        if len(path) > 2:
-            arrival = self.client_record(world, "taxi-node", path[-1])
-            if "map" in arrival and "position" in arrival:
-                self.taxi_arrival = arrival
+        node = self.client_record(world, "taxi-node", path[-1])
+        try:
+            endpoint = world.client_catalog.taxi_path_end(*path[-2:])
+        except (OSError, ValueError, struct.error):
+            endpoint = None
+        expected = endpoint or (node if "map" in node and "position" in node else None)
+        self.taxi_trip = {"source": path[0], "destination": path[-1], "name": node.get("name"),
+                          "expected": expected, "position_source": "taxi_path" if endpoint else "taxi_node",
+                          "spline_end": None}
+        self.taxi_arrival = expected
         if len(path) == 2:
             world.taxi(*path, npc.guid)
         else:
@@ -405,6 +416,48 @@ class NpcServices:
             return dict(route, status="unconfirmed", result=None)
         result = self.replies[TAXI_REPLY]
         return dict(route, status="accepted" if result == TAXI_OK else "rejected", result=result)
+
+    def wait_taxi(self, world, args):
+        if len(args) > 1 or (args and not args[0].startswith("timeout=")):
+            raise ValueError("usage: taxi-wait [timeout=SECONDS]")
+        timeout = float(args[0].partition("=")[2]) if args else TAXI_WAIT_TIMEOUT
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be a positive number of seconds")
+
+        play = world.play
+        trip = self.taxi_trip
+        underway = play.on_taxi()
+        if not underway and trip is None:
+            status = "not_in_flight"
+        elif trip is not None and not underway and TAXI_REPLY not in self.replies and trip["spline_end"] is None:
+            status = "departure_unconfirmed"
+        elif not play._wait(play.taxi_grounded, timeout):
+            status = "timed_out"
+        elif self.taxi_trip is not trip or (trip is not None and trip["spline_end"] is None):
+            status = "landing_unconfirmed"
+        else:
+            status = "landed"
+
+        result = {"status": status, "map_id": world.map_id, "position": world.pos}
+        if trip is not None:
+            expected = trip["expected"]
+            result.update(source=trip["source"], destination=trip["destination"],
+                          destination_name=trip["name"], destination_confirmed=None)
+            if status == "landed":
+                map_id, position = trip["spline_end"]
+                result.update(landing_map_id=map_id, landing_position=position)
+                if expected is not None:
+                    distance = math.dist(position, expected["position"]) if map_id == expected["map"] else None
+                    result.update(destination_map_id=expected["map"], destination_position=expected["position"],
+                                  destination_position_source=trip["position_source"], distance_to_destination=distance,
+                                  destination_confirmed=distance is not None and distance <= TAXI_NODE_RADIUS)
+                    if not result["destination_confirmed"]:
+                        result["status"] = "landed_elsewhere"
+            if self.taxi_trip is trip and status in ("landed", "landing_unconfirmed"):
+                self.taxi_trip = None
+        if status == "timed_out":
+            result.update(play.taxi_position())
+        return result
 
     def home_location(self, world):
         location = self.replies.get(BIND_POINT_UPDATE)
@@ -439,9 +492,11 @@ class NpcServices:
 
     def execute(self, world, encode, npc_flags, command, args):
         requested = None
-        if command not in ("home-location", "npc-services", "vendor-list"):
+        if command not in ("home-location", "npc-services", "taxi-wait", "vendor-list"):
             args, requested = npc_approach.split_guid(args)
-        if command == "home-location":
+        if command == "taxi-wait":
+            data = self.wait_taxi(world, args)
+        elif command == "home-location":
             if args:
                 raise ValueError("usage: home-location")
             data = self.home_location(world)

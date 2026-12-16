@@ -5718,7 +5718,8 @@ def _session_budget(args_cli, steps, catalog=None):
                     "violet-hold": violet_hold.DEFAULT_TIMEOUT, "chess": chess.DEFAULT_TIMEOUT,
                     "joust": joust.DEFAULT_TIMEOUT,
                     **pvp_mine_actions.DEFAULT_TIMEOUTS,
-                    "travel-to": travel.DEFAULT_TIMEOUT, "swim-to": swimming.DEFAULT_TIMEOUT,
+                    "travel-to": travel.DEFAULT_TIMEOUT, "taxi-wait": services.TAXI_WAIT_TIMEOUT,
+                    "swim-to": swimming.DEFAULT_TIMEOUT,
                     "swim-surface": swimming.DEFAULT_TIMEOUT,
                     "swim-ashore": swim_shore.DEFAULT_TIMEOUT,
                     "unstuck": unstuck.DEFAULT_TIMEOUT,
@@ -7600,6 +7601,11 @@ class PlayState:
         me = self.me()
         return (self.taxi_spline is not None or self.w.npc_services.awaiting_taxi_spline()
                 or bool(me and me.u32(UF_UNIT_FLAGS) & UNIT_FLAG_TAXI_FLIGHT))
+
+    def taxi_grounded(self):
+        me = self.me()
+        return (self.pending_worldport is None and self.w.map_id is not None and self.w.pos is not None
+                and me is not None and UF_UNIT_FLAGS in me.fields and not self.on_taxi())
 
     def taxi_position(self):
         if not self.on_taxi():

@@ -119,6 +119,7 @@ known and the balance as zero.
 | `taxi-list NPC_ENTRY` | Approach a flight master and list the current node and the character's known nodes. Visiting a new flight master may unlock its node. |
 | `taxi-route NPC_ENTRY NODE_ID_OR_NAME` | Preview the route, transfer points, and base fare in copper. |
 | `taxi-take NPC_ENTRY NODE_ID_OR_NAME` | Request the planned trip from the flight master. The realm handles connecting legs. |
+| `taxi-wait [timeout=SECONDS]` | Wait for landing before starting the next ground action. |
 
 Use `npc-services` to find a flight master. For example, `taxi-status 523`
 at Sentinel Hill returns `taxi_status` with the NPC's GUID and `known`.
@@ -144,14 +145,32 @@ remaining time on the current segment. `last_known_position` keeps the
 underlying movement position available. Between segments, the position
 source is `last_known` until the next spline arrives.
 
-Check `state` for `on_taxi=false` and the destination position to confirm
-arrival. `goto-path` reports `on_taxi` if requested before landing.
-Multi-leg requests use `CMSG_ACTIVATE_TAXI_EXPRESS`.
+From the flight master in Stormwind, request Sentinel Hill and wait for
+landing before issuing the next ground command.
 
-On an isolated build 18414 realm, an ordinary character flew from
-Stormwind to Sentinel Hill. Both commands updated the position estimate
-while the remaining time counted down. `goto-path` returned `on_taxi`
-in flight and reached a nearby ground destination after landing.
+```text
+taxi-take 352 4
+taxi-wait timeout=120
+```
+
+`taxi_wait` reports `landed` when the character is off the flight and the
+landing has been observed. It checks the final leg's path endpoint and
+uses the flight node's coordinates when the path data is missing. Read
+`destination_confirmed` before an action that depends on reaching that
+node. `landed_elsewhere` supplies both locations. A ride resumed after
+logging in can report a landing with no known destination.
+
+The default wait is 900 seconds. A `timed_out` reply leaves the flight
+running, and another `taxi-wait` can continue to wait. `landing_unconfirmed`
+means the taxi state cleared without an observed completion. `goto-path`
+reports `on_taxi` if requested before landing. Multi-leg requests use
+`CMSG_ACTIVATE_TAXI_EXPRESS`.
+
+On the isolated build 18414 realm, ordinary characters verified the direct
+flight from Stormwind to Sentinel Hill and the connection through Goldshire
+to Eastvale Logging Camp. A short wait timed out on each flight. Waiting
+again confirmed both planned endpoints. After landing at Sentinel Hill,
+the character immediately continued on foot.
 
 ## Hearthstone
 
