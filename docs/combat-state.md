@@ -129,6 +129,17 @@ by the server's integer threat values. `pct_of_max` compares each value
 to the largest number and is null when all values are zero. A taunt can
 make a lower-ranked member the victim. Use `age_ms` to check freshness.
 
+`pct_of_victim` compares each member to the last announced victim.
+The `pull_margin` on other members shows the estimated additional threat
+that would exceed 110% of that victim's threat in melee or 130% at range.
+The estimate uses the realm's reported integer threat values and the
+client's observed positions and combat reach. When movement can put the
+member in either range, `additional_threat_by_range` shows both margins
+and `additional_threat` stays null. The same applies when positions or
+reach are unknown. The margin is unavailable when the current victim's
+threat is missing or zero. Taunts and encounter scripts can override the
+ordinary threat comparison.
+
 Add `wait=4` to wait up to four seconds for the next table update on
 one creature, including a removal or full clear. This can also report
 `timed_out` or `left_view`. A normal query distinguishes `no_target`,
@@ -139,6 +150,12 @@ Two players attacked a Stormwind training dummy on an isolated 18414
 realm. After Taunt, the warrior became the victim with 255 threat while
 the paladin still had 325. When the paladin left, only the warrior
 remained. The dummy cleared its table after combat.
+
+Two ordinary players also attacked a training dummy on an isolated
+18414 realm. One retained the victim position while the other moved from
+1.5 to 12.17 yards. The second player's measured threat remained 243, and
+the readout changed from the 110% melee benchmark to the 130% ranged
+benchmark using the latest victim values.
 
 ## Combat log
 

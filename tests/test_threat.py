@@ -68,6 +68,35 @@ class ThreatTests(unittest.TestCase):
         w.auto(packets.REMOVE, REMOVE)
         self.assertIsNone(self.read()["victim_guid"])
 
+    def test_pull_margin_uses_the_announced_victim_and_observed_range(self):
+        w = self.world
+        w.play.objs[DUMMY].pos = (0.0, 0.0, 0.0)
+        reach = struct.unpack("<I", struct.pack("<f", 1.5))[0]
+        for obj in (w.play.objs[DUMMY], w.play.me()):
+            obj.fields[cli.UF_UNIT_COMBAT_REACH] = reach
+        w.auto(packets.HIGHEST, OPEN)
+        w.auto(packets.UPDATE, PAIR)
+
+        for yards, estimate, threshold, margin in ((2.0, "melee", 110, 118),
+                                                  (6.0, "movement_dependent", None, None),
+                                                  (12.0, "ranged", 130, 162)):
+            with self.subTest(estimate=estimate):
+                w.pos = (yards, 0.0, 0.0)
+                result = self.read()
+                victim, self_row = result["members"]
+                self.assertEqual(result["victim_threat"], 217)
+                self.assertIsNone(victim["pull_margin"])
+                self.assertEqual(self_row["pct_of_victim"], 55.76)
+                self.assertEqual(self_row["pull_margin"], {
+                    "range_estimate": estimate, "distance_yards": yards, "base_melee_range_yards": 5.0,
+                    "threshold_pct_of_victim": threshold, "additional_threat": margin,
+                    "additional_threat_by_range": {"melee": 118, "ranged": 162},
+                })
+
+        w.play.objs[DUMMY].pos = None
+        self.assertEqual(self.read()["members"][1]["pull_margin"]["range_estimate"], "unknown")
+        w.send_packet.assert_not_called()
+
     def test_wait_on_new_information_and_drop_stale_tables(self):
         w = self.world
         w.play._wait = Mock(return_value=False)

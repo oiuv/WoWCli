@@ -8,10 +8,43 @@ from wowcli.gameplay import targeting, threat_packets
 from wowcli.session import emit_data
 
 
+PULL_THRESHOLDS = {"melee": 110, "ranged": 130}
+NOMINAL_MELEE_RANGE = 5.0
+REACH_TOLERANCE = 4.0 / 3.0
+
+
 class Table(NamedTuple):
     changed: float
     victim: int
     values: dict
+
+
+def _pull_margin(world, unit, member, victim_threat, threat):
+    additional = {label: max(0, victim_threat * percent // 100 + 1 - threat)
+                  for label, percent in PULL_THRESHOLDS.items()}
+    target_pos = unit.position()
+    member_pos = world.pos if member is not None and member.guid == world.char_guid else (
+        member.position() if member is not None else None
+    )
+    distance = math.dist(target_pos, member_pos) if target_pos is not None and member_pos is not None else None
+    melee_range = None
+    estimate = "unknown"
+    if distance is not None:
+        reach = unit.combat_reach, member.combat_reach
+        if all(math.isfinite(value) and value > 0 for value in reach):
+            melee_range = max(NOMINAL_MELEE_RANGE, sum(reach) + REACH_TOLERANCE)
+            if distance < melee_range:
+                estimate = "melee"
+            elif distance >= melee_range + 2 * REACH_TOLERANCE:
+                estimate = "ranged"
+            else:
+                # The server expands melee reach when both units are moving.
+                estimate = "movement_dependent"
+    return {"range_estimate": estimate,
+            "distance_yards": round(distance, 2) if distance is not None else None,
+            "base_melee_range_yards": round(melee_range, 2) if melee_range is not None else None,
+            "threshold_pct_of_victim": PULL_THRESHOLDS.get(estimate),
+            "additional_threat": additional.get(estimate), "additional_threat_by_range": additional}
 
 
 def _describe(world, unit, table):
@@ -23,6 +56,8 @@ def _describe(world, unit, table):
         return dict(result, status="cleared")
     if table.victim:
         result["victim_guid"] = str(table.victim)
+    victim_threat = table.values.get(table.victim)
+    result["victim_threat"] = victim_threat
 
     group = world.party.group
     names = {int(m["guid"]): m["name"] for m in group["members"]} if group else {}
@@ -35,6 +70,9 @@ def _describe(world, unit, table):
             "visible": obj is not None, "entry": obj.entry if obj else None,
             "self": guid == world.char_guid, "threat": amount,
             "pct_of_max": round(100 * amount / top, 2) if top else None,
+            "pct_of_victim": round(100 * amount / victim_threat, 2) if victim_threat else None,
+            "pull_margin": _pull_margin(world, unit, obj, victim_threat, amount)
+            if victim_threat and guid != table.victim else None,
         })
     return dict(result, status="observed")
 

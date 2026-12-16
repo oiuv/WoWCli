@@ -53,7 +53,7 @@ COMMAND_HELP = {
                   "spell-cost SPELL_ID", "spell-charges [spell=ID|category=ID]", "combat-log [GUID|all] [limit=N] [type=damage|heal|energize|kill|summon|miss|reflect|instakill|building]",
                   "rotation-preview [NAME_OR_GUID]",
                   "kill ENTRY [guid=GUID|rest=SECONDS] [count=N] [quest=Q] [until=COND] [loot=1] [optional=1] [timeout=SECONDS]",
-                  "threat [GUID] [wait=SECONDS] | threat all",
+                  "threat [GUID] [wait=SECONDS] | threat all — show victim, member threat and estimated pull margins",
                   "combat-escape [SPELL_ID [preview=1] [timeout=SECONDS]]",
                   "dark-bargain [preview=1] [timeout=SECONDS] [wait=SECONDS] — block incoming damage and observe its repayment",
                   "dark-bargain status [wait=SECONDS] — check protection or repayment",
