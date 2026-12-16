@@ -64,6 +64,7 @@ LINKED_TABLES = {
     "emote-animation": "Emotes.dbc",
     "barber-style": "BarberShopStyle.dbc",
     "char-sections": "CharSections.dbc",
+    "character-facial-hair": "CharacterFacialHairStyles.dbc",
     "barber-cost": "gtBarberShopCostBase.dbc",
     "criteria-tree": "CriteriaTree.dbc",
     "scenario": "Scenario.dbc",
@@ -741,6 +742,36 @@ class ClientCatalog:
                     "mode": "one_shot" if entry and table.number(row, 4) == 0 else "pose"}
             for entry, row in table.records.items()
         }
+
+    def creation_appearance(self, race, gender, klass):
+        sections, sections_source = self._table("char-sections")
+        features, features_source = self._table("character-facial-hair")
+        if sections.fields != 10 or features.fields != 9:
+            raise ValueError("expected build 18414 character appearance tables")
+        skins, faces, hair = set(), {}, {}
+        for row in sections.records.values():
+            if (sections.number(row, 1), sections.number(row, 2)) != (race, gender):
+                continue
+            kind, flags, style, color = (sections.number(row, column) for column in (3, 7, 8, 9))
+            # Character creation uses player sections. Death knights also use their special textures.
+            if not flags & 1 or (flags & 4 and klass != 6) or max(style, color) > 255:
+                continue
+            if kind == 0:
+                skins.add(color)
+            elif kind == 1:
+                faces.setdefault(color, set()).add(style)
+            elif kind == 3:
+                hair.setdefault(style, set()).add(color)
+        faces_by_skin = {skin: sorted(faces[skin]) for skin in sorted(skins & faces.keys())}
+        if not faces_by_skin or not hair:
+            raise ValueError("no playable appearance sections for this race and gender")
+        facial_hair = sorted({features.number(row, 3) for row in features.records.values()
+                              if (features.number(row, 1), features.number(row, 2)) == (race, gender)
+                              and features.number(row, 3) <= 255})
+        return {"faces_by_skin": faces_by_skin,
+                "colors_by_hair_style": {style: sorted(hair[style]) for style in sorted(hair)},
+                "facial_hair": facial_hair or [0],
+                "sources": [sections_source, features_source]}
 
     def barber_options(self, race, gender):
         styles, _ = self._table("barber-style")

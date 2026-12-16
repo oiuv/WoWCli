@@ -2,6 +2,7 @@
 
 import struct
 
+from wowcli import character_appearance
 from wowcli.characters import CREATION_RACES
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.packet import ByteReader
@@ -58,15 +59,17 @@ def parse_auth(body):
         return None
 
 
-def validate(race, klass):
+def validate(race, klass, gender=None):
     if race and race not in CREATION_RACES:
         raise ValueError("creation race must be 1-11, 22 or 24 (neutral Pandaren)")
     if klass and not 1 <= klass <= 11:
         raise ValueError("class ID must be in 1-11")
+    if gender is not None and (not race or gender not in (0, 1)):
+        raise ValueError("appearance options need a race and gender 0 (male) or 1 (female)")
 
 
-def describe(world, race=0, klass=0):
-    validate(race, klass)
+def describe(world, race=0, klass=0, gender=None):
+    validate(race, klass, gender)
     advertised = world.character_availability
     if advertised is None:
         return {"status": "unavailable", "reason": "missing_realm_list", "build": 18414}
@@ -103,14 +106,23 @@ def describe(world, race=0, klass=0):
         row["class_ids"] = sorted(c for r, c in pairs if r == identifier) if pairs is not None else None
         races.append(row)
     classes = [entry("classes", identifier, class_names) for identifier in class_ids]
-    return {"status": "partial" if missing else "ok", "build": 18414, "source": "SMSG_AUTH_RESPONSE",
-            "active_expansion": advertised["active_expansion"], "server_expansion": advertised["server_expansion"],
-            "client_sources": sources, "missing_tables": missing, "races": races, "classes": classes,
-            "combination_count": len(pairs) if pairs is not None else None}
+    result = {"status": "partial" if missing else "ok", "build": 18414, "source": "SMSG_AUTH_RESPONSE",
+              "active_expansion": advertised["active_expansion"], "server_expansion": advertised["server_expansion"],
+              "client_sources": sources, "missing_tables": missing, "races": races, "classes": classes,
+              "combination_count": len(pairs) if pairs is not None else None}
+    if gender is not None:
+        appearance = {"race": race, "gender": gender, "class": klass or None}
+        try:
+            appearance.update(character_appearance.options(world.client_catalog, race, gender, klass), status="ok")
+        except character_appearance.AppearanceDataUnavailable as exc:
+            appearance.update(status="unavailable", error=str(exc))
+            result["status"] = "partial"
+        result["appearance"] = appearance
+    return result
 
 
-def run(world, race=0, klass=0):
-    result = describe(world, race, klass)
+def run(world, race=0, klass=0, gender=None):
+    result = describe(world, race, klass, gender)
     emit_data(world, "character_options", result)
     return int(result["status"] == "unavailable")
 
@@ -119,7 +131,8 @@ def execute(world, args):
     filters = {}
     for token in args:
         key, _, value = token.partition("=")
-        if key not in ("race", "class") or key in filters or not value.isdecimal() or not int(value):
-            raise ValueError("usage: character-options [race=ID] [class=ID]")
+        if (key not in ("race", "class", "gender") or key in filters or not value.isdecimal()
+                or len(value) > 3 or (key != "gender" and not int(value))):
+            raise ValueError("usage: character-options [race=ID] [class=ID] [gender=0|1]")
         filters[key] = int(value)
-    run(world, filters.get("race", 0), filters.get("class", 0))
+    run(world, filters.get("race", 0), filters.get("class", 0), filters.get("gender"))

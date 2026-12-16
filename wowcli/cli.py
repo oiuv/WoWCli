@@ -52,7 +52,7 @@ import zlib
 import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
-from wowcli import character_options, character_rename, characters, command_help, realm_notices, session
+from wowcli import character_appearance, character_options, character_rename, characters, command_help, realm_notices, session
 from wowcli.gameplay import item_collection, quest_navigation
 from navpath import nav as navigation
 from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
@@ -1414,14 +1414,14 @@ class WorldClient:
                 guild[4] = r.read_byte_seq(guild_mask[4])
                 map_id = r.read_u32()
                 race = r.read_u8()
-                r.read_u8()                        # skin
+                skin = r.read_u8()
                 guild[1] = r.read_byte_seq(guild_mask[1])
                 level = r.read_u8()
                 guid[0] = r.read_byte_seq(guid_mask[0])
                 guid[2] = r.read_byte_seq(guid_mask[2])
-                r.read_u8()                        # hair color
+                hair_color = r.read_u8()
                 gender = r.read_u8()
-                r.read_u8()                        # facial hair
+                facial_hair = r.read_u8()
                 r.read_u32()                       # pet level
                 guid[4] = r.read_byte_seq(guid_mask[4])
                 guid[7] = r.read_byte_seq(guid_mask[7])
@@ -1438,6 +1438,8 @@ class WorldClient:
                 result.append({"guid": full_guid, "name": name, "level": level,
                                 "race": race, "class": klass, "gender": gender, "map": map_id,
                                 "zone": zone, "pos": (x, y, z), "slot": slot,
+                                "appearance": dict(skin=skin, face=face, hair_style=hair_style,
+                                                   hair_color=hair_color, facial_hair=facial_hair),
                                 "flags": flags, "customization_flags": customization_flags})
         except (IndexError, struct.error) as exc:
             raise ValueError("truncated character list") from exc
@@ -10935,8 +10937,12 @@ def main():
                            help="Race ID for create, character-name or character-options. For example, 24 is Pandaren.")
     character.add_argument("--create-class", type=int, default=0, metavar="CLASS_ID",
                            help="Class ID for create or character-options. For example, 10 is Monk.")
-    character.add_argument("--create-gender", type=int, default=0, metavar="GENDER",
-                           help="Gender for create or character-name. Male is 0 and female is 1.")
+    character.add_argument("--create-gender", type=int, metavar="GENDER",
+                           help="0 (male) or 1 (female). Create and character-name default to 0. "
+                                "With character-options and a race, show appearance choices.")
+    character.add_argument("--appearance", nargs="+", action="extend", metavar="FIELD=ID",
+                           help="Appearance for --cmd create. Fields are skin, face, hair-style, hair-color and "
+                                "facial-hair. Use character-options with a race and gender to see valid IDs.")
     character.add_argument("--new-name", metavar="NAME",
                            help="New name for --cmd rename. Select the character with --char.")
 
@@ -10982,15 +10988,20 @@ def main():
             ap.error(str(exc))
     elif args.char is None:
         args.char = os.environ.get("MOP_CHAR_GUID", "auto")
+    if args.appearance and args.cmd != "create":
+        ap.error("--appearance applies to --cmd create")
+    if args.cmd in ("create", "character-name") and args.create_gender is None:
+        args.create_gender = 0
     if args.cmd == "create":
         try:
+            args.appearance = character_appearance.parse(args.appearance or [])
             characters.validate_creation(args.create_name, args.create_race, args.create_class, args.create_gender)
         except ValueError as exc:
             log("ERROR: %s" % exc)
             return 1
     if args.cmd == "character-options":
         try:
-            character_options.validate(args.create_race, args.create_class)
+            character_options.validate(args.create_race, args.create_class, args.create_gender)
         except ValueError as exc:
             ap.error(str(exc))
     if args.cmd == "character-name":
@@ -11102,7 +11113,7 @@ def _run_client(args, event_log=None):
     if args.cmd in ("characters", "character-name", "character-options", "rename"):
         try:
             if args.cmd == "character-options":
-                return character_options.run(w, args.create_race, args.create_class)
+                return character_options.run(w, args.create_race, args.create_class, args.create_gender)
             if args.cmd == "rename":
                 return character_rename.run(w, args.char, args.new_name)
             if args.cmd == "character-name":
@@ -11114,7 +11125,8 @@ def _run_client(args, event_log=None):
         return 0
     if args.cmd == "create":
         try:
-            result = characters.create(w, args.create_name, args.create_race, args.create_class, args.create_gender)
+            result = characters.create(w, args.create_name, args.create_race, args.create_class, args.create_gender,
+                                       appearance=args.appearance)
         finally:
             w.s.close()
         code = result["code"]
@@ -11122,7 +11134,7 @@ def _run_client(args, event_log=None):
               % ("-" if code is None else code, result["reason"], args.create_name,
                  args.create_race, args.create_class), flush=True)
         print("CREATE-DONE", flush=True)
-        return {"created": 0, "rejected": 1, "unconfirmed": 2}[result["status"]]
+        return {"created": 0, "not_sent": 1, "rejected": 1, "unconfirmed": 2}[result["status"]]
     # --- play ---
     chars = w.char_enum()
     for c in chars:

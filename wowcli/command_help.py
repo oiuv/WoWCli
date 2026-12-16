@@ -10,8 +10,8 @@ from wowcli.gameplay.pets import lineup
 COMMAND_HELP = {
     "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS [page=N]] [show=N]", "state", "wait SECONDS",
                 "wait-for [group members=N] [map=ID] [evt=KIND[,KIND...]] [timeout=S] [required=1]",
-                "characters [refresh]", "character-switch NAME_OR_GUID", "create NAME RACE CLASS [GENDER]",
-                "character-options [race=ID] [class=ID]",
+                "characters [refresh]", "character-switch NAME_OR_GUID", "create NAME RACE CLASS [GENDER] [skin=ID face=ID hair-style=ID hair-color=ID facial-hair=ID]",
+                "character-options [race=ID] [class=ID] [gender=0|1]",
                 "server-notices [limit=N]", "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
     "Quests": ["quest-nearby [RADIUS] [status=available|turn-in|in-progress] [limit=N]", "quest-list GIVER_ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "quest-info QUEST_ID",

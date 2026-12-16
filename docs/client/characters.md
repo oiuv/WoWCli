@@ -87,6 +87,42 @@ realm settings and special class rules still apply at creation.
 - If the login reply lacks a readable race and class list, the query returns
   `unavailable`. Other gameplay commands remain usable.
 
+## Choose a character appearance
+
+Request appearance choices by specifying a race and sex. Include the class
+when creating a death knight to include their additional skin and face options.
+
+```powershell
+python -m wowcli --cmd character-options --create-race 1 --create-class 1 --create-gender 0
+python -m wowcli --cmd create --create-name Valdarin --create-race 1 --create-class 1 --appearance skin=2 face=3 hair-style=4 hair-color=3 facial-hair=2
+```
+
+During play, use `character-options race=1 class=1 gender=0` and
+`create Valdarin 1 1 0 skin=2 face=3 hair-style=4 hair-color=3 facial-hair=2`.
+
+The `character_options` event's `appearance` object gives face IDs by skin
+and color IDs by hairstyle. Choose a face from `faces_by_skin` for the chosen
+skin and a color from `colors_by_hair_style` for the chosen style. Choose the
+`facial_hair` ID separately. Depending on the model, this field can represent
+beards, earrings, horns, or other facial features. If only one ID in a pair
+is given, the command fills in the lowest compatible ID for the other.
+
+Custom choices require `CharSections.dbc` and `CharacterFacialHairStyles.dbc`
+from build 18414. A missing table or invalid combination stops the creation
+before any logout or creation request. Omitting all appearance options uses
+the default appearance.
+
+The creation result records the IDs sent under `appearance_requested` and
+the IDs from the realm's roster under `character.appearance`. Check
+`appearance_confirmed` to see whether they match. The `characters` command
+also includes each character's appearance.
+
+On an isolated build 18414 realm, an ordinary account created a human
+warrior from the command line and a Pandaren monk from an active session.
+The realm returned the requested IDs for both characters, and the IDs
+were still present after relogging. An incompatible face selection
+left both the roster and the active session intact.
+
 ## Preview a name
 
 ```powershell
@@ -131,8 +167,8 @@ check the roster before retrying. During play, use `characters` and
 
 ## Create during a session
 
-Run `create NAME RACE CLASS [GENDER]` while playing to add a character to
-the current account. The client logs out to character selection, waits for
+Run `create NAME RACE CLASS [GENDER] [FIELD=ID ...]` while playing to add a
+character to the current account. The client logs out to character selection, waits for
 the creation reply and logs the original character back in. Outside a rest
 area this can take at least 20 seconds. Wait for `character_create_result`
 and check `previous_restored` before continuing.

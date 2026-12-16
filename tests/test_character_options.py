@@ -106,6 +106,30 @@ class CharacterOptionsTests(unittest.TestCase):
             self.assertIsNone(result["combination_count"])
             self.assertEqual([r["id"] for r in result["races"]], [1, 24])
 
+    def test_creation_appearance_uses_compatible_sections_and_model_features(self):
+        self.install_tables()
+        # CharSections columns are ID, race, gender, section, three textures, flags, style and color.
+        sections = [
+            (1, 1, 0, 0, 0, 0, 0, 17, 0, 2), (2, 1, 0, 1, 0, 0, 0, 1, 3, 2),
+            (3, 1, 0, 0, 0, 0, 0, 5, 0, 9), (4, 1, 0, 1, 0, 0, 0, 5, 6, 9),
+            (5, 1, 0, 3, 0, 0, 0, 17, 4, 3), (6, 1, 0, 3, 0, 0, 0, 18, 6, 3),
+            (7, 1, 1, 3, 0, 0, 0, 17, 5, 2),
+        ]
+        features = [(1, 1, 0, 2, 0, 0, 0, 0, 0), (2, 1, 1, 5, 0, 0, 0, 0, 0)]
+        for name, rows in (("CharSections.dbc", sections), ("CharacterFacialHairStyles.dbc", features)):
+            columns = len(rows[0])
+            header = struct.pack("<4s4I", b"WDBC", len(rows), columns, columns * 4, 1)
+            data = b"".join(struct.pack("<" + "I" * columns, *row) for row in rows)
+            (self.directory / name).write_bytes(header + data + b"\0")
+
+        run_verb(self.world, None, "character-options race=1 class=1 gender=0", strict=True)
+        appearance = json.loads(self.world.emit.call_args.kwargs["data"])["appearance"]
+        self.assertEqual(appearance["faces_by_skin"], {"2": [3]})
+        self.assertEqual(appearance["colors_by_hair_style"], {"4": [3]})
+        self.assertEqual(appearance["facial_hair"], [2])
+        self.assertEqual(self.world.client_catalog.creation_appearance(1, 0, 6)["faces_by_skin"],
+                         {2: [3], 9: [6]})
+
     def test_bad_filters(self):
         for cmd in ("race=25", "race=0", "race=2 race=3", "class=22", "name=monk", "class=bad"):
             with self.subTest(cmd=cmd), self.assertRaises(ValueError):

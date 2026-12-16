@@ -125,7 +125,8 @@ class CreationTests(unittest.TestCase):
 
     def test_creation_waits_for_the_reply_and_reports_the_normalized_roster_name(self):
         result = self.run_line("create lunara 1 2 1")
-        self.world.char_create.assert_called_once_with("lunara", 1, 2, 1)
+        self.world.char_create.assert_called_once_with("lunara", 1, 2, 1, skin=0, face=0,
+                                                       hair_style=0, hair_color=0, facial_hair=0)
         self.world.pump.assert_called_once_with(30, stop_on=(0x1CAA,))
         self.assertEqual(result["status"], "created")
         self.assertTrue(result["previous_restored"])
@@ -136,6 +137,25 @@ class CreationTests(unittest.TestCase):
         self.assertEqual(result["character"]["name"], "Lunara")
         self.assertFalse(result["character"]["active"])
         self.assertEqual(result["character"]["gender"], 1)
+
+    def test_custom_appearance_is_validated_before_logout_and_compared_with_the_roster(self):
+        self.world.client_catalog = Mock()
+        self.world.client_catalog.creation_appearance.return_value = {
+            "faces_by_skin": {0: [0], 2: [1, 3]},
+            "colors_by_hair_style": {0: [0, 1], 4: [3]},
+            "facial_hair": [0, 2],
+        }
+        invalid = self.run_line("create Lunara 1 2 1 skin=0 face=3")
+        self.assertEqual((invalid["status"], invalid["reason"]), ("not_sent", "invalid_appearance"))
+        self.world.logout.assert_not_called()
+        self.world.char_create.assert_not_called()
+        expected = dict(skin=2, face=3, hair_style=4, hair_color=3, facial_hair=2)
+        self.new["appearance"] = expected
+        result = self.run_line("create Lunara 1 2 1 face=3 hair-color=3 facial-hair=2")
+        self.world.char_create.assert_called_once_with("Lunara", 1, 2, 1, **expected)
+        self.assertEqual(result["appearance_requested"], expected)
+        self.assertEqual(result["character"]["appearance"], expected)
+        self.assertTrue(result["appearance_confirmed"])
 
     def test_rejection_does_not_replace_the_roster(self):
         self.world.pump.side_effect = lambda *a, **kw: characters.receive_creation(self.world, b"2")

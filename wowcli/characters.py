@@ -2,6 +2,7 @@
 
 import struct
 
+from wowcli import character_appearance
 from wowcli.session import emit_data, logout_result
 
 
@@ -64,7 +65,8 @@ def receive_creation(world, body):
 
 def _request_creation(world, result):
     world.char_create_result = None
-    world.char_create(result["name"], result["race"], result["class"], result["gender"])
+    world.char_create(result["name"], result["race"], result["class"], result["gender"],
+                      **result["appearance_requested"])
     result["status"] = "unconfirmed"
     world.pump(30, stop_on=(SMSG_CHAR_CREATE,))
     code = world.char_create_result
@@ -81,16 +83,28 @@ def _request_creation(world, result):
             result["roster"] = "listed" if chosen else "not_listed"
             if chosen:
                 result["character"] = describe(chosen, None)
+                if chosen.get("appearance") is not None:
+                    result["appearance_confirmed"] = chosen["appearance"] == result["appearance_requested"]
     elif code in CHAR_CREATE_CODES and code != 46:
         result["status"] = "rejected"
 
 
-def create(world, name, race, klass, gender=0):
+def create(world, name, race, klass, gender=0, *, appearance=None):
     """Create only at character selection. Restore the previous character after a definitive reply."""
     validate_creation(name, race, klass, gender)
     previous = world.char_guid
     result = {"name": name, "race": race, "class": klass, "gender": gender, "status": "not_sent",
-              "code": None, "reason": None, "character": None}
+              "code": None, "reason": None, "character": None, "appearance_confirmed": None}
+    try:
+        result["appearance_requested"] = (character_appearance.resolve(world.client_catalog, race, gender, klass,
+                                                                       appearance)
+                                          if appearance else character_appearance.DEFAULT.copy())
+    except ValueError as exc:
+        reason = ("appearance_data_unavailable" if isinstance(exc, character_appearance.AppearanceDataUnavailable)
+                  else "invalid_appearance")
+        result.update(reason=reason, appearance_requested=appearance, error=str(exc))
+        emit_data(world, "character_create_result", result)
+        return result
     if previous is not None:
         result["previous_guid"] = str(previous)
         leave = logout_result(world)
@@ -185,7 +199,7 @@ def describe(row, active):
             "level": row["level"], "race": row["race"], "class": row["class"],
             "gender": row.get("gender"), "map": row["map"],
             "zone": row["zone"], "slot": row["slot"], "active": guid == active,
-            "can_enter": not restrictions, "entry_restrictions": restrictions}
+            "can_enter": not restrictions, "entry_restrictions": restrictions, "appearance": row.get("appearance")}
 
 
 def choose_login(world, roster, query):
@@ -250,9 +264,11 @@ def switch(world, chosen, *, refresh=False):
 
 def execute(world, verb, args):
     if verb == "create":
-        if len(args) not in (3, 4):
-            raise ValueError("usage: create NAME RACE CLASS [GENDER]")
-        create(world, args[0], *map(int, args[1:]))
+        if len(args) < 3:
+            raise ValueError("usage: create NAME RACE CLASS [GENDER] [FIELD=ID ...]")
+        end = 4 if len(args) > 3 and "=" not in args[3] else 3
+        appearance = character_appearance.parse(args[end:])
+        create(world, args[0], *map(int, args[1:end]), appearance=appearance)
         return
     if verb == "characters":
         if args == ["refresh"]:
