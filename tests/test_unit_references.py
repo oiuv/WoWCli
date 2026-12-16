@@ -80,6 +80,18 @@ class ReferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected one on="):
                 self.run_command("ring-of-frost place on=@self on=@target")
 
+    def test_warlock_spells_resolve_the_documented_target_positions(self):
+        self.select(self.world.char_guid, self.npc)
+        with (patch.object(cli.shadowburn, "execute") as shadowburn,
+              patch.object(cli.havoc, "execute") as havoc):
+            self.run_command("shadowburn @target preview=1")
+            self.assertEqual(shadowburn.call_args.args[2], [str(self.npc)])
+            self.run_command("havoc mark @target preview=1")
+            self.assertEqual(havoc.call_args.args[2], ["mark", str(self.npc)])
+            self.run_command("havoc strike 17877 @target timeout=6")
+            self.assertEqual(havoc.call_args.args[2], ["strike", "17877", str(self.npc)])
+            self.assertEqual(havoc.call_args.args[3], {"timeout": "6"})
+
     def test_pet_target_tracks_pet_selection_independently(self):
         w = self.world
         self.select(self.pet, self.npc)
