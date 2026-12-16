@@ -187,7 +187,7 @@ def _observe_sacred(world, unit, effective, prior, checkpoint, wait, same_sessio
             "absorb_changes": changes, "absorbed_hits": damage, "damage_history_complete": complete}
 
 
-def _observe_barrier(world, unit, applied, checkpoint, wait, same_session):
+def observe_school_absorb(world, unit, applied, checkpoint, wait, same_session):
     play, log, guid = world.play, world.combat_log, unit.guid
     since_ms = int((applied[1] - log.started) * 1000)
     sequence = checkpoint
@@ -211,7 +211,7 @@ def _observe_barrier(world, unit, applied, checkpoint, wait, same_session):
                 hits.append(event)
         sequence = log.sequence
 
-        current = auras.observed_aura(play.combat.auras.get(guid, {}), ICE_BARRIER, guid)
+        current = auras.observed_aura(play.combat.auras.get(guid, {}), applied[2]["spell_id"], guid)
         if current is None or auras.observed_change(applied, current) is not None:
             reason = "aura_removed" if current is None else "aura_replaced"
             remaining = None
@@ -326,7 +326,7 @@ def _apply(world, spell, token, preview, timeout, wait=0.0):
         return dict(result, status=status, driver=auras.reported_aura(current), **observed)
     shield = _describe(auras.reported_aura(current), ABSORB_EFFECTS[effective], SPELLS[effective])
     if effective == ICE_BARRIER and wait:
-        result["barrier_observation"] = _observe_barrier(world, unit, current, checkpoint, wait, same_session)
+        result["barrier_observation"] = observe_school_absorb(world, unit, current, checkpoint, wait, same_session)
     return dict(result, status=status, shield=shield, weakened_soul=_weakened_soul(play.combat.snapshot(guid)))
 
 

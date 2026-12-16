@@ -82,7 +82,7 @@ class DamageShieldTests(unittest.TestCase):
 
         world = SimpleNamespace(play=SimpleNamespace(objs={7: unit}, combat=combat, _wait=wait),
                                 combat_log=log)
-        result = shields._observe_barrier(world, unit, initial, 1, 5, lambda: True)
+        result = shields.observe_school_absorb(world, unit, initial, 1, 5, lambda: True)
         self.assertEqual(result["observation_end"], "aura_removed")
         self.assertIsNone(result["remaining_absorb"])
         self.assertEqual(result["capacity_changes"], [{"previous_absorb": 1000, "remaining_absorb": 550}])
