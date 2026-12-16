@@ -5,7 +5,7 @@ import time
 from collections import deque
 from typing import NamedTuple
 
-from wowcli.gameplay import dark_soul, spell_costs
+from wowcli.gameplay import dark_soul, spell_costs, unending_resolve
 from wowcli.packet import PacketGuid
 
 
@@ -245,7 +245,7 @@ class CombatState:
         self.item_estimates.pop(guid, None)
         self.spell_estimates.pop(guid, None)
 
-    def observe_spell_cast(self, guid, cast, catalog):
+    def observe_spell_cast(self, guid, cast, catalog, *, talent_layout=None):
         """Estimate spell recovery from the unit's own release packet."""
         if (cast["caster_guid"] != str(guid) or cast.get("cast_source_guid") != str(guid)
                 or not cast["cast_sequence"] or cast["flags"] & 1):
@@ -266,6 +266,9 @@ class CombatState:
             category, category_ms = catalog.spell_category_recovery(spell) or (0, 0)
             if spell in dark_soul.SPELL_IDS and dark_soul.archimondes_darkness(self.auras.get(guid, {}), guid):
                 spell_ms = max(0, spell_ms - dark_soul.COOLDOWN_REDUCTION_MS)
+            if spell == unending_resolve.SPELL:
+                reduction = unending_resolve.cooldown_reduction_ms(self.auras.get(guid, {}), guid, talent_layout)
+                spell_ms = max(0, spell_ms - reduction)
         except (OSError, ValueError, struct.error):
             return
         if not (spell_ms or category_ms) or self.blocking_cooldown(guid, spell_id=spell):

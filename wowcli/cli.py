@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, mortal_coil, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
+from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, mortal_coil, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unending_resolve, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -1898,7 +1898,8 @@ class WorldClient:
                     self.play.mirror_image_casts.observe(self, reply, (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
                 if self.play.windwalk_spell_observer is not None:
                     self.play.windwalk_spell_observer(reply)
-                self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog)
+                self.play.combat.observe_spell_cast(self.char_guid, reply, self.client_catalog,
+                                                     talent_layout=self.play.talent_layout)
                 if self.play.vehicle and self.play.vehicle_guid:
                     self.play.combat.observe_spell_cast(self.play.vehicle_guid, reply, self.client_catalog)
                 if "runes" in reply:
@@ -4717,6 +4718,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "rogue-poisons":
         rogue_poisons.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "unending-resolve":
+        unending_resolve.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "deterrence":
         deterrence.execute(w, rest, *_kv_split(rest))
         return
@@ -5635,6 +5639,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     "deterrence": deterrence.DEFAULT_TIMEOUT,
+                    "unending-resolve": unending_resolve.DEFAULT_TIMEOUT,
                     "touch-of-karma": touch_of_karma.DEFAULT_TIMEOUT, "zen-meditation": zen_meditation.DEFAULT_TIMEOUT,
                     "storm-earth-fire": storm_earth_fire.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
@@ -5741,7 +5746,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption", "affliction-dots", "hellfire"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption", "affliction-dots", "hellfire", "unending-resolve"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
