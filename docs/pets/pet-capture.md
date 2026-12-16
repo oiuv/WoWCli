@@ -45,13 +45,30 @@ the following values.
 ```
 
 At least 20 damage brings this target into range. A single hit of 95 or
-more defeats it. This is a health calculation only. A critical hit
-can defeat the target. An opponent can heal in the same round. Check the next snapshot
-and [round log](wild-pet-battle.md#read-the-battle-log) before acting.
+more defeats it.
+
+For a supported ability on your active pet, `damage_estimate` compares
+`normal_hit` and `critical_hit`. Each gives the immediate damage and
+remaining health ranges. `can_defeat` flags a potentially lethal hit.
+`all_outcomes_in_trap_health` means the target stays alive and falls within
+the capture health limit across that hit's range. Check `trap_ready` again
+before throwing a trap.
+
+The estimate uses the observed power, pet families, and damage modifiers
+at the command's snapshot. It covers unconditional single-hit abilities.
+Misses, healing later in the round, pet swaps, and changes before the hit
+can change the outcome. Multi-effect or multi-turn abilities have no
+estimate. Read the next snapshot and [round log](wild-pet-battle.md#read-the-battle-log)
+to confirm the result.
 
 `trap_health` is null if another restriction applies. Check `trap_status`
 for a disabled trap or a full collection. Use `trap_ready` and the
 available commands to decide whether the realm permits a throw.
+
+On the isolated build 18414 realm, an ordinary character previewed Claw
+against a 197-health Rabbit. The estimate gave 175 to 176 normal damage
+and flagged a critical hit as lethal. The server applied 176 damage,
+leaving 21 health, and enabled the trap at the end of the round.
 
 ## Estimate the next throw
 

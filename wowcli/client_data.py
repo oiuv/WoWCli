@@ -2108,6 +2108,30 @@ class ClientCatalog:
         return result
 
     @cached_property
+    def battle_pet_single_hits(self):
+        """An unconditional one-turn ability whose only effect is one direct hit."""
+        turns, _ = self._table("pet-ability-turn")
+        effects, _ = self._table("pet-ability-effect")
+        turns_by_ability = {}
+        for key, row in turns.records.items():
+            turns_by_ability.setdefault(turns.number(row, 1), []).append(key)
+        by_ability = {}
+        for effect, ability in self.battle_pet_effect_abilities.items():
+            by_ability.setdefault(ability, []).append(effect)
+        result = {}
+        for ability, ability_effects in by_ability.items():
+            if len(ability_effects) != 1 or len(turns_by_ability[ability]) != 1:
+                continue
+            row = effects.records[ability_effects[0]]
+            turn = turns.records[turns_by_ability[ability][0]]
+            kind, points, accuracy, periodic = (effects.signed_number(row, index) for index in (4, 6, 7, 8))
+            if (kind in (24, 149) and points > 0 and 0 <= accuracy <= 100 and not periodic
+                    and turns.number(turn, 3) == 1 and not turns.number(turn, 4)
+                    and turns.signed_number(turn, 5) == -1 and not effects.number(row, 3)):
+                result[ability] = {"points": points, "accuracy_pct": accuracy, "nonlethal": kind == 149}
+        return result
+
+    @cached_property
     def battle_pet_trap_parameters(self):
         """Base percent and increment for effect 25 (BattlePetAbilityEffect::HandleCatch)."""
         effects, _ = self._table("pet-ability-effect")

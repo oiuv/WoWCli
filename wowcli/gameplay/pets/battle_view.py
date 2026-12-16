@@ -1,6 +1,6 @@
 """Read-only views of a build 18414 wild pet encounter."""
 
-from wowcli.gameplay.pets import battle_effects, battle_moves, capture, families
+from wowcli.gameplay.pets import battle_effects, battle_moves, capture, damage, families
 
 TRAP_STATUS = {
     0: "disabled", 1: "ready", 3: "dead_pet", capture.HEALTH_TOO_HIGH: "health_too_high",
@@ -61,6 +61,11 @@ def snapshot(world):
                          health=pet["health"], max_health=pet["max_health"], power=pet.get("power"),
                          speed=pet.get("speed"), abilities=abilities, **battle_effects.snapshot(pet, names)))
     families.enrich(world.client_catalog, pets)
+    fronts = {pet["side"]: pet for pet in pets if pet["front"]}
+    caster, target = fronts["player"], fronts["wild"]
+    trap = capture.trap_health(game)
+    for move in caster["abilities"]:
+        move["damage_estimate"] = damage.estimate(world.client_catalog, caster, target, move, trap)
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
             "location": game.location, "round": game.round, "input_flags": game.flags,
             "initiative": _initiative(game), "forfeit": _forfeit(game),
@@ -71,7 +76,7 @@ def snapshot(world):
             "abilities_locked": bool(game.flags & battle_moves.LOCK_ABILITIES),
             "trap_chance": capture.trap_chance(game, world.client_catalog),
             "trap_code": game.trap, "trap_status": TRAP_STATUS.get(game.trap, "unknown"),
-            "trap_ready": game.trap == battle_moves.TRAP_READY, "trap_health": capture.trap_health(game),
+            "trap_ready": game.trap == battle_moves.TRAP_READY, "trap_health": trap,
             "pets": pets, "commands": battle_moves.commands(game, world)}
 
 

@@ -117,3 +117,40 @@ class WildPetBattleTests(unittest.TestCase):
         bits.bits(0, 7)  # Player pet
         bits.bits(0x24, 7)  # Wild pet was caged and captured
         self.assertEqual(decode_final(ByteReader(bits.flush())), ("player", 1))
+
+
+class SingleHitEstimateTests(unittest.TestCase):
+    def test_normal_and_critical_hits_have_different_capture_outcomes(self):
+        from types import SimpleNamespace
+
+        from wowcli.gameplay.pets import damage
+
+        catalog = SimpleNamespace(battle_pet_single_hits={321: {
+            "points": 30, "accuracy_pct": 95, "nonlethal": False}})
+        caster = {"family": 2, "power": 20, "health": 100, "max_health": 100, "modifiers": {}}
+        target = {"family": 4, "slot": 4, "health": 70, "max_health": 100, "modifiers": {}}
+        move = {"id": 321, "damage_vs_front": {"multiplier": 1.0}}
+        result = damage.estimate(catalog, caster, target, move, {"threshold": 35})
+        self.assertEqual(result["normal_hit"], {
+            "damage": {"min": 60, "max": 61}, "remaining_health": {"min": 9, "max": 10},
+            "can_defeat": False, "all_outcomes_in_trap_health": True,
+        })
+        self.assertEqual(result["critical_hit"], {
+            "damage": {"min": 70, "max": 70}, "remaining_health": {"min": 0, "max": 0},
+            "can_defeat": True, "all_outcomes_in_trap_health": False,
+        })
+        catalog.battle_pet_single_hits[321]["nonlethal"] = True
+        result = damage.estimate(catalog, caster, target, move, {"threshold": 35})
+        self.assertEqual(result["critical_hit"]["remaining_health"], {"min": 1, "max": 1})
+        self.assertTrue(result["critical_hit"]["all_outcomes_in_trap_health"])
+        move["id"] = 999
+        self.assertIsNone(damage.estimate(catalog, caster, target, move, {"threshold": 35}))
+
+    def test_reported_power_bounds_include_integer_modifier_rounding(self):
+        from wowcli.gameplay.pets import damage
+
+        for dealt in (0, 25, -50, -15):
+            with self.subTest(dealt=dealt):
+                matching = [raw_power for raw_power in range(5001)
+                            if damage._add_percent(raw_power, dealt) // 100 == 20]
+                self.assertEqual(damage._power_bounds(20, dealt), (min(matching), max(matching)))
