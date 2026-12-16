@@ -265,6 +265,10 @@ class CastControl:
         requested = int(args[0]) if args else None
         if requested is not None and not 1 <= requested <= 0xFFFFFFFF:
             raise ValueError("spell ID is out of range")
+        emit_data(world, "cast_stop_result", self.cancel(world, requested))
+
+    def cancel(self, world, requested=None, *, timeout=2.0):
+        active = self.active
         details = active.fields() if active is not None else {}
         if details:
             details["remaining_before_ms"] = details.pop("remaining_ms")
@@ -280,8 +284,8 @@ class CastControl:
             try:
                 world.send_packet(CANCEL_CAST, encode_request(active.spell_id, active.sequence))
                 sent = True
-                world.play._wait(lambda: active.outcome not in (None, "ended"), 2.0)
+                world.play._wait(lambda: active.outcome not in (None, "ended"), timeout)
                 status = active.outcome or "unconfirmed"
             finally:
                 self.stopping = None
-        emit_data(world, "cast_stop_result", dict(details, status=status, requested_spell_id=requested, request_sent=sent))
+        return dict(details, status=status, requested_spell_id=requested, request_sent=sent)

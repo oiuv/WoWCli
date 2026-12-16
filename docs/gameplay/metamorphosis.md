@@ -3,6 +3,7 @@
 Build Demonic Fury as a Demonology Warlock with attacks such as
 [Drain Life](drain-life.md). Apply your Corruption before entering demon
 form to extend it with Touch of Chaos.
+[Hellfire](hellfire.md) becomes Immolation Aura while this form is active.
 
 ```text
 cast-confirm 172 @target
