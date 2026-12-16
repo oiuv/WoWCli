@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from time import monotonic
 
 from wowcli.gameplay import dialogue_text, inventory, loot_packets as packets, master_loot
+from wowcli.gameplay.currencies import observed_balance
 from wowcli.session import emit_data, recent_events
 
 
@@ -58,8 +59,11 @@ class LootSession:
             dict(row, name=inventory.describe_item(world, 0, row["entry"], row["count"])["name"])
             for row in window["items"]
         ]
-        return {**{field: window[field] for field in ("loot_type", "personal", "area", "money_copper", "currencies")},
-                "source_guid": str(window["source_guid"]), "loot_guid": str(window["loot_guid"]), "items": items}
+        currencies = [dict(row, available=row["slot_type"] in packets.AVAILABLE,
+                           name=world.currency_wallet.name(world, row["currency_id"])) for row in window["currencies"]]
+        return {**{field: window[field] for field in ("loot_type", "personal", "area", "money_copper")},
+                "source_guid": str(window["source_guid"]), "loot_guid": str(window["loot_guid"]),
+                "items": items, "currencies": currencies}
 
     def snapshot(self, world):
         return {"windows": [self._view(world, window) for window in self.windows.values()],
@@ -157,6 +161,11 @@ def _drop(window, item):
             "slot": item["slot"], "entry": item["entry"], "count": item["count"]}
 
 
+def _loot_error(world):
+    failure = world.inventory_failure
+    return failure[0] if failure and failure[0] and failure[1] == (0, 0) else None
+
+
 def _take(world, writer_type, selections, *, timeout=5.0):
     player = world.play
     visit_token, sources = _history_sources(world, [window for window, _ in selections])
@@ -174,15 +183,11 @@ def _take(world, writer_type, selections, *, timeout=5.0):
         return {(window["loot_guid"], item["slot"]) for window, item in removed
                 if current[item["entry"]] - before[item["entry"]] == expected[item["entry"]]}
 
-    def failure():
-        error = world.inventory_failure
-        return error[0] if error and error[0] and error[1] == (0, 0) else None
-
     # A bulk request can report a failed item before later successful bag updates.
     # The failure packet has no loot GUID or slot.
-    player._wait(lambda: len(verified()) == len(selections) or (len(selections) == 1 and failure()), timeout)
+    player._wait(lambda: len(verified()) == len(selections) or (len(selections) == 1 and _loot_error(world)), timeout)
     confirmed = verified()
-    code = failure() if len(confirmed) < len(selections) else None
+    code = _loot_error(world) if len(confirmed) < len(selections) else None
     error = inventory.failure_details(code) if code is not None else None
     outcome = []
     for window, item in selections:
@@ -202,6 +207,42 @@ def _take(world, writer_type, selections, *, timeout=5.0):
         ]
         world.instance_progress.observe_loot(world, visit_token, "items", recorded)
     return outcome, error
+
+
+def _currency_drop(window, row):
+    return {"loot_guid": str(window["loot_guid"]), "source_guid": str(window["source_guid"]),
+            "slot": row["slot"], "currency_id": row["currency_id"], "count": row["count"]}
+
+
+def _take_currency(world, writer, window, row):
+    loot_guid, slot, currency_id = window["loot_guid"], row["slot"], row["currency_id"]
+    wallet = world.currency_wallet
+    result = dict(_currency_drop(window, row), name=wallet.name(world, currency_id))
+    if world.loot_state.windows.get(loot_guid) is not window or row not in window["currencies"]:
+        return dict(result, status="not_available", request_sent=False, slot_removed=False, received_count=None)
+
+    before = observed_balance(wallet, currency_id)
+    _, revision = wallet.observation(currency_id)
+    world.inventory_failure = None
+    world.send_packet(packets.STORE, packets.take_packet(writer, [(loot_guid, slot)]))
+
+    def acknowledged():
+        return slot in window["removed"] and wallet.observation(currency_id)[1] > revision
+
+    world.play._wait(lambda: acknowledged() or _loot_error(world), 5.0)
+    after, updated = wallet.observation(currency_id)
+    removed = slot in window["removed"]
+    received = after - before if removed and updated > revision and before is not None and after is not None else None
+    error = _loot_error(world)
+    if removed:
+        status = "taken" if received is not None and received > 0 else "consumed"
+    elif error:
+        status = "rejected"
+        result.update(inventory.failure_details(error))
+    else:
+        status = "unconfirmed"
+    return dict(result, status=status, request_sent=True, slot_removed=removed,
+                balance_before=before, balance_after=observed_balance(wallet, currency_id), received_count=received)
 
 
 def _money(world, money_field):
@@ -275,10 +316,13 @@ def _select(state, loot, slot):
     window = state.windows.get(loot)
     if window is None:
         raise ValueError("loot-take requires a loot GUID from an open window")
-    item = next((row for row in window["items"] if row["slot"] == slot), None)
-    if not item or not item["available"]:
-        raise ValueError("that slot has no directly available item")
-    return window, item
+    for row in window["items"]:
+        if row["slot"] == slot and row["available"]:
+            return window, row
+    for row in window["currencies"]:
+        if row["slot"] == slot and row["slot_type"] in packets.AVAILABLE:
+            return window, row
+    raise ValueError("that slot has no directly available item or currency")
 
 
 def _nearby(world, args):
@@ -348,30 +392,49 @@ def collect_all(world, writer_type, wait, money_field, *, keep_incomplete=False,
     world.play._wait(lambda: bool(state.windows) and not state.pending_windows, wait)
     windows = list(state.windows.values())
     selections, skipped = [], []
+    currency_slots, skipped_currencies = [], []
+    target_only = collection is not None and collection.policy == "target"
     for window in windows:
         for item in window["items"]:
             if not item["available"]:
                 continue
-            if collection and collection.policy == "target" and item["entry"] != collection.entry:
+            if target_only and item["entry"] != collection.entry:
                 skipped.append(_drop(window, item))
             else:
                 selections.append((window, item))
+        for row in window.get("currencies", ()):
+            if row["slot_type"] in packets.AVAILABLE:
+                if target_only:
+                    skipped_currencies.append(_currency_drop(window, row))
+                else:
+                    currency_slots.append((window, row))
+
     items, errors = _collect_items(world, writer_type, selections, collection.entry if collection else None)
+    currency_results = []
+    for window, row in currency_slots:
+        result = _take_currency(world, writer_type, window, row)
+        currency_results.append(result)
+        if result["status"] == "unconfirmed":
+            break
     money = _money(world, money_field)
     count = sum(row["status"] == "taken" for row in items)
-    received = count > 0 or money["status"] == "taken"
-    incomplete = count < len(items) or money["status"] == "unconfirmed"
+    received = count > 0 or money["status"] == "taken" or any(row["status"] == "taken" for row in currency_results)
+    retry = (count < len(items) or money["status"] == "unconfirmed"
+             or any(not row["slot_removed"] for row in currency_results))
+    incomplete = retry or any(row["received_count"] is None or row["received_count"] < row["count"]
+                              for row in currency_results)
     if incomplete:
         status = "partial" if received else "rejected" if errors else "unconfirmed"
     else:
         status = "taken" if received else "empty"
-    close_status = "open" if keep_incomplete and incomplete and state.windows else _close(
+    close_status = "open" if keep_incomplete and retry and state.windows else _close(
         world, {window["source_guid"] for window in state.windows.values()}
     )
-    result = {"status": status, "items": items, "money": money,
+    result = {"status": status, "items": items, "currencies": currency_results, "money": money,
               "inventory_errors": errors, "close_status": close_status}
     if collection:
-        result.update(loot_policy=collection.policy, collection_entry=collection.entry, skipped_items=skipped)
+        result.update(loot_policy=collection.policy, collection_entry=collection.entry, skipped_items=skipped,
+                      skipped_currencies=skipped_currencies)
     emit_data(world, "loot_all_result", result)
     world.emit("loot_all", windows=len(windows), items=count, gold=money["received_copper"])
     return result
@@ -510,8 +573,11 @@ def execute(world, writer_type, command, args, money_field):
         world.play._wait(lambda: state.response is not None and state.pending_windows == 0, 5.0)
         result = {"status": state.response or "unconfirmed", "source_guid": str(source), **state.snapshot(world)}
     elif command == "loot-take":
-        selection = _select(state, int(args[0]), int(args[1]))
-        (result,), _ = _take(world, writer_type, [selection])
+        window, row = _select(state, int(args[0]), int(args[1]))
+        if "currency_id" in row:
+            result = _take_currency(world, writer_type, window, row)
+        else:
+            (result,), _ = _take(world, writer_type, [(window, row)])
     elif command == "loot-close":
         sources = {window["source_guid"] for window in state.windows.values()}
         if args:

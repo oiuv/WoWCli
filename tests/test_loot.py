@@ -226,6 +226,56 @@ class LootTests(unittest.TestCase):
         self.assertNotIn("inventory_error", result["items"][0])
         world.loot_release.assert_not_called()
 
+    def test_currency_take_requires_that_slot_to_disappear_and_a_fresh_wallet_credit(self):
+        from wowcli.gameplay.currencies import Currency, CurrencyWallet, UPDATE
+
+        state = loot.LootSession()
+        wallet = CurrencyWallet()
+        wallet.currencies[395] = Currency(balance=3999)
+        row = {"slot": 7, "currency_id": 395, "count": 13, "slot_type": 4}
+        window = {"loot_guid": 44, "source_guid": 30, "items": [], "currencies": [row], "removed": set()}
+        state.windows[44] = window
+        world = SimpleNamespace(loot_state=state, currency_wallet=wallet, inventory_failure=None, send_packet=Mock(),
+                                emit=Mock(), client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Justice Points"}))
+
+        def wait(predicate, _timeout):
+            self.assertFalse(predicate())
+            wallet.receive(world, UPDATE, ByteReader(struct.pack("<III", 395, 0, 4000) + b"\x00"))
+            self.assertFalse(predicate())
+            window["removed"].add(7)
+            self.assertTrue(predicate())
+
+        world.play = SimpleNamespace(_wait=wait)
+        run_verb(world, None, "loot-take 44 7", strict=True)
+        data = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual(world.emit.call_args.args, ("loot_take",))
+        self.assertEqual((data["status"], data["currency_id"], data["name"]), ("taken", 395, "Justice Points"))
+        self.assertEqual((data["count"], data["received_count"], data["slot_removed"]), (13, 1, True))
+        world.send_packet.assert_called_once_with(packets.STORE, packets.take_packet(BitWriter, [(44, 7)]))
+
+    def test_currency_without_a_wallet_update_is_consumed_without_confirmed_credit(self):
+        from wowcli.gameplay.currencies import Currency, CurrencyWallet
+
+        wallet = CurrencyWallet()
+        wallet.currencies[395] = Currency(balance=4000)
+        state = loot.LootSession()
+        currency = {"slot": 7, "currency_id": 395, "count": 13, "slot_type": 4}
+        window = {"loot_guid": 44, "source_guid": 30, "items": [], "currencies": [currency], "removed": set()}
+        state.windows[44] = window
+        world = SimpleNamespace(loot_state=state, currency_wallet=wallet, inventory_failure=None,
+                                send_packet=Mock(), emit=Mock(), client_catalog=SimpleNamespace(lookup=lambda *_: None))
+
+        def wait(predicate, _timeout):
+            window["removed"].add(7)
+            self.assertFalse(predicate())
+
+        world.play = SimpleNamespace(_wait=wait)
+        run_verb(world, None, "loot-take 44 7", strict=True)
+        data = json.loads(world.emit.call_args.kwargs["data"])
+        self.assertEqual((data["status"], data["slot_removed"]), ("consumed", True))
+        self.assertIsNone(data["received_count"])
+        self.assertEqual((data["balance_before"], data["balance_after"]), (4000, 4000))
+
     def test_money_waits_for_the_actual_shared_award_instead_of_the_shown_total(self):
         state = loot.LootSession()
         state.windows[44] = {"money_copper": 9, "source_guid": 30, "loot_type": 1}

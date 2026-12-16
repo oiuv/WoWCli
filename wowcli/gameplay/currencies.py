@@ -59,6 +59,14 @@ def decode_update(reader):
     return currency_id, balance, has_week_limit, week_earned, season_earned, show_gain
 
 
+def observed_balance(wallet, currency_id):
+    # An absent currency is zero after the login snapshot. A cap-only entry
+    # still leaves the starting balance unknown.
+    if currency_id not in wallet.currencies and wallet.received:
+        return 0
+    return wallet.observation(currency_id)[0]
+
+
 class CurrencyWallet:
     def __init__(self):
         self.received = False
@@ -71,15 +79,19 @@ class CurrencyWallet:
         currency = self.currencies.get(currency_id, Currency())
         return currency.balance, self._updates.get(currency_id, 0)
 
-    def describe(self, world, currency_id):
+    def name(self, world, currency_id):
         if currency_id not in self.names:
             try:
                 item = world.client_catalog.lookup("currency", currency_id)
             except (OSError, ValueError, struct.error):
                 item = None
             self.names[currency_id] = item["name"] if item else None
+        return self.names[currency_id]
+
+    def describe(self, world, currency_id):
+        name = self.name(world, currency_id)
         currency = self.currencies[currency_id]
-        row = dict(currency._asdict(), id=currency_id, name=self.names[currency_id], **flag_values(currency.flags))
+        row = dict(currency._asdict(), id=currency_id, name=name, **flag_values(currency.flags))
         if currency_id in self.pending_flags:
             pending = self.pending_flags[currency_id]
             row["pending_flags"] = dict(flags=pending, **flag_values(pending))

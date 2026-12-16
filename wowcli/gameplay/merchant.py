@@ -3,6 +3,7 @@
 import struct
 
 from wowcli.gameplay import inventory, npc_approach
+from wowcli.gameplay.currencies import observed_balance as currency_balance
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -164,14 +165,6 @@ def spending_result(world, snapshot, bundles):
         raw = per_bundle * bundles
         verified &= raw // precision <= spent <= (raw + precision - 1) // precision
     return {"spent_materials": materials, "spent_currencies": currencies, "cost_verified": verified}
-
-
-def currency_balance(wallet, cid):
-    # After a full login snapshot an absent currency has not been earned.
-    # A cap-only row, by contrast, does not give us a starting balance.
-    if cid not in wallet.currencies and wallet.received:
-        return 0
-    return wallet.observation(cid)[0]
 
 
 def payment_preview(world, price, bundles):

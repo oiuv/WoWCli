@@ -14,7 +14,7 @@ the open windows, copper, item names, stack counts and slot numbers.
   character. The realm can divide the copper among nearby party members.
 - `loot-close [SOURCE_GUID]` closes one window by its source GUID, or closes
   all open windows when called without an argument.
-- `loot-all [SECONDS]` collects available stacks and copper. If any result
+- `loot-all [SECONDS]` collects available item stacks, currencies and copper. If any result
   needs attention, the command leaves remaining windows open for inspection or
   retry. `loot_all_result` shows the confirmed stacks, the amount received and
   `inventory_errors` for the batch. The realm sends these errors without a loot
@@ -30,6 +30,27 @@ Check the current window and carried inventory before retrying an
 through `slot_type`. Direct collection uses item slots marked
 `available: true`. The `currencies` list shows currency drops alongside the
 items and copper.
+
+## Collect currency drops
+
+Use `loot-take LOOT_GUID SLOT` with a currency slot marked `available`
+in `loot-state`. The `loot_take` event reports the offered count and the
+wallet balances before and after the request. `status=taken` means the slot
+was removed and the realm sent a positive wallet update. `received_count`
+shows the actual credited amount in the same units as `currencies`, which
+can differ from the drop count when a cap or multiplier applies.
+
+`status=consumed` means the realm removed the slot and the client observed
+no positive wallet update. An unchanged or unconfirmed balance never counts
+as a successful credit. `loot-all` shows these receipts separately under
+`currencies` and leaves unresolved slots available to inspect.
+
+On an isolated build 18414 realm, an ordinary character looted three
+Lesser Charms from one corpse, then used `loot-all` to take its items,
+copper and Justice Points. The Justice Points slot offered 13 and the
+wallet increased from 3,999 to 4,000. At the cap, a second slot was consumed
+without a wallet increase. The other drops remained collectable and the
+realm saved the resulting currency balances.
 
 ## Retry after a full bag
 
