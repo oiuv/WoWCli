@@ -54,7 +54,12 @@ def estimate(catalog, caster, target, move, trap):
     raw_min, raw_max = _power_bounds(power, dealt)
     if raw_min > raw_max:
         return None
-    result = {"target_slot": target["slot"], "base_accuracy_pct": effect["accuracy_pct"],
+    attacker_states, target_states = caster["hit_states"], target["hit_states"]
+    base_accuracy = effect["accuracy_pct"]
+    penalty = max(0, target["level"] - caster["level"]) * 2
+    hit = base_accuracy + attacker_states["accuracy_pct"] - target_states["dodge_pct"] - penalty
+    result = {"target_slot": target["slot"], "base_accuracy_pct": base_accuracy, "level_penalty_pct": penalty,
+              "hit_chance_pct": min(100, max(0, hit)) if target_states["targetable"] else 0,
               "nonlethal_effect": effect["nonlethal"]}
     for key, critical in (("normal_hit", False), ("critical_hit", True)):
         low, high = (_loss(effect["points"], raw, critical, dealt, taken, family_pct, target, effect["nonlethal"])

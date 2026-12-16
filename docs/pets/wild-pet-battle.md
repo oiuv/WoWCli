@@ -204,6 +204,25 @@ The client also emits `pet_battle_result` on settlement. A result stays
 available until another battle opens or the session ends. Check
 `pet-lineup` after a capture to see the new journal ID.
 
+## Check hit chance
+
+During a wild battle, `pet-battle-state` shows `hit_states` for each pet.
+They describe accuracy, dodge, and whether the server currently allows
+the pet to be targeted. Both front pets' supported single-hit abilities
+include `damage_estimate.hit_chance_pct`. The estimate applies observed
+accuracy and dodge changes and subtracts two percentage points for each
+level the defender is above the attacker. An untargetable defender gives
+a zero chance.
+
+The estimate describes the current front pets and their effects. The
+opponent may swap or apply a new effect before the hit. Read the next
+[round log](#read-the-battle-log) for the actual result.
+
+On the isolated 18414 realm, Rain Dance raised Steam Vent's estimated
+hit chance from 80% to 100%. It returned to 80% after the aura expired.
+The lower-level wild Rabbit's Scratch showed the 28-point level penalty,
+and the realm reported Dodge adding 100 points of dodge to the active pet.
+
 ## Check trap and forfeit rules
 
 During a battle, `pet-battle-state` reports the player's `trap_ability`

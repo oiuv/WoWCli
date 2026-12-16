@@ -127,10 +127,14 @@ class SingleHitEstimateTests(unittest.TestCase):
 
         catalog = SimpleNamespace(battle_pet_single_hits={321: {
             "points": 30, "accuracy_pct": 95, "nonlethal": False}})
-        caster = {"family": 2, "power": 20, "health": 100, "max_health": 100, "modifiers": {}}
-        target = {"family": 4, "slot": 4, "health": 70, "max_health": 100, "modifiers": {}}
+        caster = {"family": 2, "power": 20, "level": 4, "health": 100, "max_health": 100, "modifiers": {},
+                  "hit_states": {"accuracy_pct": 10, "dodge_pct": 0, "targetable": True}}
+        target = {"family": 4, "slot": 4, "level": 6, "health": 70, "max_health": 100, "modifiers": {},
+                  "hit_states": {"accuracy_pct": 0, "dodge_pct": 20, "targetable": True}}
         move = {"id": 321, "damage_vs_front": {"multiplier": 1.0}}
         result = damage.estimate(catalog, caster, target, move, {"threshold": 35})
+        self.assertEqual((result["base_accuracy_pct"], result["level_penalty_pct"], result["hit_chance_pct"]),
+                         (95, 4, 81))
         self.assertEqual(result["normal_hit"], {
             "damage": {"min": 60, "max": 61}, "remaining_health": {"min": 9, "max": 10},
             "can_defeat": False, "all_outcomes_in_trap_health": True,
@@ -143,8 +147,30 @@ class SingleHitEstimateTests(unittest.TestCase):
         result = damage.estimate(catalog, caster, target, move, {"threshold": 35})
         self.assertEqual(result["critical_hit"]["remaining_health"], {"min": 1, "max": 1})
         self.assertTrue(result["critical_hit"]["all_outcomes_in_trap_health"])
+        target["hit_states"]["targetable"] = False
+        self.assertEqual(damage.estimate(catalog, caster, target, move, None)["hit_chance_pct"], 0)
         move["id"] = 999
         self.assertIsNone(damage.estimate(catalog, caster, target, move, {"threshold": 35}))
+
+    def test_round_state_tracks_accuracy_dodge_and_untargetable_until_cleared(self):
+        from wowcli.gameplay.pets import battle_effects
+
+        pets = {0: {}}
+
+        def state(state_id, value):
+            battle_effects.apply(pets, {"type": "state", "targets": [
+                {"slot": 1, "state_id": state_id, "value": value},
+            ]})
+
+        state(41, 50)
+        state(73, 100)
+        state(29, 1)
+        self.assertEqual(battle_effects.snapshot(pets[0], {})["hit_states"],
+                         {"accuracy_pct": 50, "dodge_pct": 100, "targetable": False})
+        for state_id in (41, 73, 29):
+            state(state_id, 0)
+        self.assertEqual(battle_effects.snapshot(pets[0], {})["hit_states"],
+                         {"accuracy_pct": 0, "dodge_pct": 0, "targetable": True})
 
     def test_reported_power_bounds_include_integer_modifier_rounding(self):
         from wowcli.gameplay.pets import damage

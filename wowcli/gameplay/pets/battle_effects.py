@@ -3,6 +3,7 @@
 # Percentage states from BattlePet.h. Other state changes stay in the round log.
 MODIFIERS = {23: "damage_dealt_pct", 24: "damage_taken_pct", 25: "speed_pct",
              65: "healing_dealt_pct", 66: "healing_taken_pct"}
+HIT_STATES = {29: "untargetable", 41: "accuracy_pct", 73: "dodge_pct"}
 
 
 def apply(pets, row):
@@ -25,6 +26,9 @@ def apply(pets, row):
                 modifiers[name] = target["value"]
             else:
                 modifiers.pop(name, None)
+        elif kind == "state" and target.get("state_id") in HIT_STATES:
+            name = HIT_STATES[target["state_id"]]
+            pet.setdefault("hit_states", {})[name] = target["value"]
         elif target.get("aura_id"):
             # PetBattle::AddAura reports even a rejected application. Only flags=0
             # creates an instance. IDs are local to the target, even across swaps.
@@ -39,6 +43,9 @@ def apply(pets, row):
 
 
 def snapshot(pet, names):
+    hit = pet.get("hit_states", {})
     return {"auras": [dict(row, name=names.get(row["ability_id"]))
                       for row in pet.get("auras", {}).values()],
-            "modifiers": dict(pet.get("modifiers", {}))}
+            "modifiers": dict(pet.get("modifiers", {})),
+            "hit_states": {"accuracy_pct": hit.get("accuracy_pct", 0), "dodge_pct": hit.get("dodge_pct", 0),
+                           "targetable": not hit.get("untargetable", 0)}}

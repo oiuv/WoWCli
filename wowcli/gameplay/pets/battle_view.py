@@ -62,10 +62,12 @@ def snapshot(world):
                          speed=pet.get("speed"), abilities=abilities, **battle_effects.snapshot(pet, names)))
     families.enrich(world.client_catalog, pets)
     fronts = {pet["side"]: pet for pet in pets if pet["front"]}
-    caster, target = fronts["player"], fronts["wild"]
     trap = capture.trap_health(game)
-    for move in caster["abilities"]:
-        move["damage_estimate"] = damage.estimate(world.client_catalog, caster, target, move, trap)
+    for side, opposing_side in (("player", "wild"), ("wild", "player")):
+        caster, target = fronts[side], fronts[opposing_side]
+        for move in caster["abilities"]:
+            move["damage_estimate"] = damage.estimate(world.client_catalog, caster, target, move,
+                                                      trap if side == "player" else None)
     return {"status": "active", "wild_guid": str(game.wild_guid) if game.wild_guid else None,
             "location": game.location, "round": game.round, "input_flags": game.flags,
             "initiative": _initiative(game), "forfeit": _forfeit(game),
