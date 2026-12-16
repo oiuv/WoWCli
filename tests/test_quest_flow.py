@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_QUESTGIVER_QUEST_FAILED,
-                        SMSG_QUESTUPDATE_FAILEDTIMER, UF_PLAYER_QUEST_LOG)
+                        SMSG_QUESTUPDATE_FAILEDTIMER, UF_PLAYER_QUEST_LOG, WorldClient)
 from wowcli.gameplay import currencies, quest_acceptance, quest_progress, quest_rewards, quests, reputation
 
 
@@ -59,6 +59,33 @@ class QuestFlowTests(unittest.TestCase):
         remaining = state.history(world, ["titles=0"], {"titles": "0"})
         self.assertEqual(remaining["total_entries"], 1)
         self.assertEqual(remaining["entries"][0]["quests"], [{"quest": 42, "title": None}])
+
+    def test_reset_packet_invalidates_session_receipts_for_the_cleared_bits_only(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            world = WorldClient("localhost", 8085, b"test" * 10, "test")
+        mapping = {42: 1, 43: 1, 80: 3}
+        world.quest_progress.catalog = SimpleNamespace(quest_completion_bits=mapping,
+                                                       quest_completion_bit=mapping.get)
+        world.quest_progress.bits = bytearray([5])
+        world.emit = Mock()
+        player = world.play
+        player.quest_rewarded.update((42, 43, 80, 99))
+        player.quest_receipts.update({quest: {"quest": quest} for quest in player.quest_rewarded})
+
+        write_count = BitWriter()
+        write_count.bits(2, 22)
+        body = write_count.flush() + struct.pack("<II", 1, 2)
+        world.auto(quest_progress.CLEAR_BITS, body)
+        self.assertEqual((player.quest_status(42), player.quest_status(43)), ("none", "none"))
+        self.assertEqual((player.quest_status(80), player.quest_status(99)), ("rewarded", "rewarded"))
+        self.assertEqual(set(player.quest_receipts), {80, 99})
+        self.assertEqual(world.emit.call_args.args, ("quest_completion_reset",))
+        self.assertEqual(json.loads(world.emit.call_args.kwargs["data"]), {
+            "entries": [{"completion_bit": 1, "quest_ids": [42, 43]}, {"completion_bit": 2, "quest_ids": []}],
+            "invalidated_receipts": [42, 43],
+        })
+        world.auto(quest_progress.SET_BIT, struct.pack("<I", 1))
+        self.assertEqual(player.quest_status(42), "rewarded")
 
     def test_quest_chain_reports_the_limit_and_cycles_without_requerying(self):
         discovery = quests.QuestDiscovery(None)

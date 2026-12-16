@@ -17,6 +17,7 @@ CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, PLAYER_KILLS, AREA
 LIVE_REQUIREMENTS = {CURRENCY, MIN_REPUTATION, MAX_REPUTATION, MONEY}
 META_CONQUEST_CATEGORY = 89  # This realm omits these currencies from the wallet packets.
 OPTIONAL_OBJECTIVE = 0x04
+DAILY_QUEST, WEEKLY_QUEST = 0x1000, 0x8000
 HISTORY_PAGE_SIZE = 20
 HISTORY_MAX_PAGE = 50
 HISTORY_MAX_ID = 0xFFFFFFFF
@@ -276,15 +277,43 @@ class QuestProgress:
         count = reader.read_bits(22) if opcode == CLEAR_BITS else 1
         if count * 4 != reader.remaining():
             raise ValueError("invalid quest completion change size")
+        cleared = set()
         for _ in range(count):
             bit = reader.read_u32()
-            if self.bits is None or not 0 < bit <= len(self.bits) * 8:
+            if not bit or (self.bits is not None and bit > len(self.bits) * 8):
                 continue
-            offset, index = divmod(bit - 1, 8)
-            if opcode == SET_BIT:
-                self.bits[offset] |= 1 << index
-            else:
-                self.bits[offset] &= ~(1 << index)
+            if opcode != SET_BIT:
+                cleared.add(bit)
+            if self.bits is not None:
+                offset, index = divmod(bit - 1, 8)
+                if opcode == SET_BIT:
+                    self.bits[offset] |= 1 << index
+                else:
+                    self.bits[offset] &= ~(1 << index)
+        return cleared
+
+    def clear_rewards(self, world, bits):
+        quests_by_bit = {bit: [] for bit in sorted(bits)}
+        try:
+            mapping = self.catalog.quest_completion_bits
+        except (OSError, ValueError, struct.error):
+            mapping = {}
+        for quest, bit in mapping.items():
+            if bit in quests_by_bit:
+                quests_by_bit[bit].append(quest)
+
+        player = world.play
+        invalidated = []
+        for quests in quests_by_bit.values():
+            for quest in quests:
+                if quest in player.quest_rewarded or quest in player.quest_receipts:
+                    invalidated.append(quest)
+                player.quest_rewarded.discard(quest)
+                player.quest_receipts.pop(quest, None)
+        emit_data(world, "quest_completion_reset", {
+            "entries": [{"completion_bit": bit, "quest_ids": sorted(quests)} for bit, quests in quests_by_bit.items()],
+            "invalidated_receipts": sorted(invalidated),
+        })
 
     def completed(self, quest):
         if self.bits is None:
@@ -360,9 +389,11 @@ class QuestProgress:
         definition = world.quest_discovery.quests.get(quest, {})
         status = player.quest_status(quest)
         objectives = quest_objectives(world, definition, active, status)
+        flags = definition.get("flags", 0)
+        repeat_cycle = "daily" if flags & DAILY_QUEST else ("weekly" if flags & WEEKLY_QUEST else None)
         return {
             "quest": quest, "title": definition.get("title"), "status": status,
-            "rewarded_bit": self.completed(quest), "objectives": objectives,
+            "rewarded_bit": self.completed(quest), "repeat_cycle": repeat_cycle, "objectives": objectives,
             "slot": active["slot"] if active else None, "timer": timer_snapshot(active),
             "receipt": player.quest_receipts.get(quest),
         }

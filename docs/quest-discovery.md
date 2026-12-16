@@ -273,6 +273,17 @@ By default the client looks up titles for the page. Use `titles=0` for IDs
 only. Title lookups are limited to 50 uncached IDs per call. A partial result
 with `unmapped_set_bits` counts realm flags missing from the local mapping.
 Daily, weekly and seasonal entries follow the realm's current reset cycle.
+When the realm clears completion bits, `quest_completion_reset` reports
+the affected bits and their mapped quest IDs. `invalidated_receipts`
+lists locally observed rewards cleared for those quests. This lets
+`quest-journal QUEST_ID` reflect the new cycle during the same login.
+The journal exposes `repeat_cycle` as `daily` or `weekly` when the quest
+definition identifies that schedule.
+
+A weekly reset on the isolated 18414 realm cleared a completion bit while
+the character stayed logged in. The ordinary character claimed quest 62,
+configured as weekly for this test. After the reset the journal reported
+`none` and the same character accepted the quest again.
 
 On an isolated build 18414 realm, an ordinary level-one orc accepted
 and turned in Your Place In The World (25152) with the native quest

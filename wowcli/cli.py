@@ -1530,7 +1530,9 @@ class WorldClient:
                 log("trainer reset quote decode failed: %s" % exc)
         if op in quest_progress.REPLIES:
             try:
-                self.quest_progress.receive(op, ByteReader(body))
+                cleared = self.quest_progress.receive(op, ByteReader(body))
+                if cleared:
+                    self.quest_progress.clear_rewards(self, cleared)
             except (ValueError, IndexError, struct.error) as exc:
                 log("quest progress decode failed for 0x%04X: %s" % (op, exc))
         elif op == profession_inspection.RESPONSE:
@@ -10662,7 +10664,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv, *, cast_request=None):
         for q, v in sorted(ps.quest_log().items()):
             log("[QUEST-LOG] id=%d slot=%d status=%s counts=%s" % (q, v["slot"], ps.quest_status(q),
                                                                    [c for c in v["counts"] if c] or 0))
-        log("[QUEST-LOG] rewarded this session: %s" % (sorted(ps.quest_rewarded) or "-"))
+        log("[QUEST-LOG] current session reward receipts: %s" % (sorted(ps.quest_rewarded) or "-"))
     elif verb == "inventory":
         for b, s, g, e, c in ps.inventory():
             log("[INV] bag=%d slot=%d entry=%d count=%d guid=%d" % (b, s, e, c, g))
