@@ -40,3 +40,5 @@ The test realm kept the demon form active after Fury fell below the
 automatic exit threshold. The form and replacement auras were still
 present at 7 Fury. That behavior is tracked in
 [FEATURES.md](../../FEATURES.md#等待服务端修复).
+
+For the normal-form attack and its glyph variant, see [Shadow Bolt](shadow-bolt.md).
