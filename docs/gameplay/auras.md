@@ -167,6 +167,31 @@ Skeletal Raider and Burning Exile on a local build 18414 realm. Other
 clients confirmed that damage ended both bindings and that Banish ended
 when its aura expired.
 
+## Knock back nearby creatures
+
+```text
+typhoon preview=1
+typhoon timeout=5
+thunderstorm preview=1
+thunderstorm
+```
+
+Typhoon uses a 30-yard cone that spans 90 degrees in front of the druid.
+Thunderstorm affects enemies within 10 yards around the shaman. Preview
+shows visible creature candidates based on the caster's current position
+and facing. Obstacles and spell immunities can change which of them the
+realm hits. Use `face-target GUID` first to aim Typhoon.
+
+Both commands emit `area_knockback`. Read `cast` for the original spell
+reply. Typhoon identifies affected creatures by the newly applied daze
+aura from your character. Thunderstorm uses the hit list in its cast
+reply. Each observed creature has a separate result. `landed` includes the
+server movement destination. `movement_started` means the jump was observed before the
+deadline. `movement_unconfirmed` means the realm reported a hit and the
+client could not confirm displacement. The Glyph of Thunderstorm keeps
+the spell's damage while suppressing movement, reported as
+`glyph_suppressed` for hit creatures.
+
 ## Hunter traps
 
 ```text

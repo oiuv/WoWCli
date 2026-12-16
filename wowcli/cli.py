@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
+from wowcli.gameplay import area_knockback, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4538,6 +4538,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "paladin-hand":
         paladin_hand.execute(w, rest, *_kv_split(rest), UF_UNIT_TARGET)
         return
+    if verb in area_knockback.SPELLS:
+        area_knockback.execute(w, verb, rest, *_kv_split(rest), REACTION_FIELDS)
+        return
     if verb in grip.COMMANDS:
         grip.execute(w, verb, rest, *_kv_split(rest))
         return
@@ -5514,6 +5517,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "rune-of-power": rune_of_power.DEFAULT_TIMEOUT,
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
+                    **dict.fromkeys(area_knockback.SPELLS, area_knockback.DEFAULT_TIMEOUT),
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
                     "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,
                     "earth-totem": totems.DEFAULT_TIMEOUT, "capacitor-totem": totems.DEFAULT_TIMEOUT,
