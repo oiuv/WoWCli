@@ -86,7 +86,33 @@ rewards. NPC and world object names come from server template replies. Item obje
 come from local `Item-sparse.db2` when it is available. `creature-info ENTRY` and
 `object-info ENTRY` provide template details independently.
 
-For an active quest, `quest-poi QUEST_ID` reads the realm's markers. Use
+### Browse active quests on the map
+
+Use `quest-map` to list markers for the current quest log in one request.
+The default view shows markers on your current map. The overview retains
+each quest's status and lists the maps on which the realm reported markers.
+
+```text
+quest-map
+quest-map state=complete kind=turn-in
+quest-map map=all kind=objective
+```
+
+A marker includes its floor, objective index, and the center of the points
+reported by the realm. The distance is horizontal and is available for
+markers on your current map. Use `quest-go` to check whether the terrain
+offers a usable route. A quest with `marker_status=filtered` has markers
+outside the selected map or kind. `unconfirmed` means its marker reply
+did not arrive in the query window.
+
+On an isolated build 18414 realm, an ordinary character logged in with
+three tasks prepared in its quest log. The overview returned markers
+on both Eastern Kingdoms and Kalimdor, while the current-map view showed
+only Eastern Kingdoms markers and ordered them by horizontal distance.
+The turn-in filter matched the single-quest POI reply. Switching to a
+character with an empty log returned an empty map summary.
+
+For a single active quest, `quest-poi QUEST_ID` reads the realm's full marker coordinates. Use
 `quest-go QUEST_ID [OBJECTIVE_INDEX] [z=HEIGHT] [timeout=S]` to walk to one.
 Use the objective index from the marker reply. Omitting it selects the
 turn-in marker.

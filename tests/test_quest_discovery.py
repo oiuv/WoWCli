@@ -108,6 +108,62 @@ class QuestObservationTests(unittest.TestCase):
         self.assertEqual(decoded[40][0]["objective_index"], -1)
         self.assertEqual(decoded[40][0]["points"], [[-120, 44], [-118, 46]])
 
+    def test_quest_map_requests_all_active_ids_once_and_ranks_current_map_markers(self):
+        discovery = quests.QuestDiscovery(Mock())
+        states = {40: "complete", 41: "incomplete", 42: "incomplete"}
+        play = SimpleNamespace(me=lambda: object(), quest_log=lambda: states,
+                               quest_status=states.get)
+        world = SimpleNamespace(map_id=0, pos=(-122.0, 45.0, 1.0), play=play,
+                                send_packet=Mock(), emit=Mock())
+        discovery.prime_quests = Mock()
+        discovery.quests = {40: {"title": "Report"}, 41: {"title": "Collect"}, 42: {"title": "Search"}}
+
+        def receive(ready, _timeout):
+            self.assertFalse(ready())
+            discovery.pois.update({
+                41: [{"map": 1, "area": 22, "floor": 0, "objective_index": 0, "objective": 38, "blob": 8,
+                      "points": [[1, 2]]}],
+                42: [],
+                40: [{"map": 0, "area": 12, "floor": 2, "objective_index": -1, "objective": 0, "blob": 3,
+                      "points": [[-120, 44], [-118, 46], [-120, 44]]}],
+            })
+            self.assertTrue(ready())
+
+        play._wait = receive
+        data = discovery.execute(world, BitWriter, "quest-map", [])
+        world.send_packet.assert_called_once_with(quests.QUEST_POI_QUERY,
+                                                  bytes([0, 0, 12]) + struct.pack("<3I", 40, 41, 42))
+        current, other, empty = data["quests"]
+        marker, = current["markers"]
+        self.assertEqual((marker["center"], marker["distance_yards"], marker["point_count"]),
+                         ([-119.0, 45.0], 3.0, 2))
+        self.assertEqual((marker["kind"], marker["floor"], marker["objective_index"]), ("turn-in", 2, -1))
+        self.assertEqual((other["marker_status"], other["marker_maps"]), ("filtered", [1]))
+        self.assertEqual(empty["marker_status"], "no_markers")
+
+        all_maps = discovery.execute(world, BitWriter, "quest-map", ["map=all", "kind=objective"])
+        cross_map, = next(row["markers"] for row in all_maps["quests"] if row["quest"] == 41)
+        self.assertIsNone(cross_map["distance_yards"])
+        self.assertEqual(cross_map["objective_id"], 38)
+
+    def test_quest_map_does_not_use_stale_markers_when_part_of_the_reply_is_missing(self):
+        discovery = quests.QuestDiscovery(Mock())
+        states = {40: "complete", 41: "incomplete"}
+        play = SimpleNamespace(me=lambda: object(), quest_log=lambda: states, quest_status=states.get)
+        world = SimpleNamespace(map_id=0, pos=(0, 0, 1), play=play, send_packet=Mock(), emit=Mock())
+        discovery.prime_quests = Mock()
+        discovery.pois = {40: [], 41: []}
+
+        def partial(ready, _timeout):
+            self.assertFalse(ready())
+            discovery.pois[40] = []
+            return False
+
+        play._wait = partial
+        data = discovery.execute(world, BitWriter, "quest-map", [])
+        self.assertEqual((data["status"], data["unconfirmed_quests"]), ("partial", [41]))
+        self.assertEqual([row["marker_status"] for row in data["quests"]], ["no_markers", "unconfirmed"])
+
     def test_go_uses_the_nearer_objective_area(self):
         discovery = quests.QuestDiscovery(Mock())
         discovery.lookup_markers = Mock(return_value=[

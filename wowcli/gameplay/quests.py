@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_navigation, quest_turnins
+from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_map, quest_navigation, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
@@ -22,7 +22,7 @@ NEARBY_USAGE = "usage: quest-nearby [RADIUS] [status=available|turn-in|in-progre
 CHAIN_TIMEOUT = 12.0
 CHAIN_USAGE = "usage: quest-chain QUEST_ID [limit=1..25] [timeout=SECONDS]"
 COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go",
-            "quest-turnins", "quest-chain"}
+            "quest-turnins", "quest-chain", "quest-map"}
 
 
 def decode_giver_statuses(reader):
@@ -502,14 +502,25 @@ class QuestDiscovery:
         return {"starting_quest": start, "status": status, "stop_reason": reason,
                 "continuation_quest": quest or None, "steps": steps}
 
-    def lookup_markers(self, world, writer, quest):
-        self.pois.pop(quest, None)
+    def lookup_marker_batch(self, world, writer, quests):
+        requested = tuple(dict.fromkeys(quests))
+        if not requested:
+            return {}
+        if len(requested) > 25:
+            raise ValueError("the realm accepts at most 25 quest POI IDs")
+        for quest in requested:
+            self.pois.pop(quest, None)
         bits = writer()
-        bits.bits(1, 22)
-        world.send_packet(QUEST_POI_QUERY, bits.flush() + struct.pack("<I", quest))
-        if not world.play._wait(lambda: quest in self.pois, 4.0):
+        bits.bits(len(requested), 22)
+        world.send_packet(QUEST_POI_QUERY, bits.flush() + struct.pack(f"<{len(requested)}I", *requested))
+        world.play._wait(lambda: all(quest in self.pois for quest in requested), 4.0)
+        return {quest: self.pois[quest] for quest in requested if quest in self.pois}
+
+    def lookup_markers(self, world, writer, quest):
+        result = self.lookup_marker_batch(world, writer, (quest,))
+        if quest not in result:
             raise ValueError("quest map reply not received")
-        return self.pois[quest]
+        return result[quest]
 
     def go(self, world, writer, nav, quest, objective_index, height=None, timeout=quest_navigation.DEFAULT_TIMEOUT):
         if nav is None:
@@ -550,6 +561,8 @@ class QuestDiscovery:
             data = quest_turnins.query(world, self, args)
         elif command == "quest-chain":
             data = self.chain(world, args)
+        elif command == "quest-map":
+            data = quest_map.overview(world, self, writer, args)
         elif command == "quest-list":
             with npc_approach.dialogue_source(world, command, args) as (giver, requested, is_go, _):
                 data = self.observe_list(world, giver, is_go=is_go)

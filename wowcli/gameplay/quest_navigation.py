@@ -33,13 +33,18 @@ def arguments(args):
     return quest, objective_index, height, timeout
 
 
+def marker_geometry(marker):
+    points = list(dict.fromkeys(tuple(point) for point in marker["points"]))
+    center = tuple(sum(axis) / len(points) for axis in zip(*points)) if points else None
+    return center, points
+
+
 def _regions(markers, map_id, objective_index):
     for marker in markers:
         if marker["map"] != map_id or marker["objective_index"] != objective_index:
             continue
-        points = list(dict.fromkeys(tuple(point) for point in marker["points"]))
-        if points:
-            center = tuple(sum(axis) / len(points) for axis in zip(*points))
+        center, points = marker_geometry(marker)
+        if center is not None:
             yield marker, center, points
 
 
