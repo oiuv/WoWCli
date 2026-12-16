@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import affliction_channels, area_knockback, brimstone, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, drain_life, earth_totem, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, shadowburn, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
+from wowcli.gameplay import affliction_channels, area_knockback, brimstone, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, shadowburn, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4559,6 +4559,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "zen-meditation":
         zen_meditation.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "doom":
+        doom.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS,
+                     (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
+        return
     if verb == "soul-fire":
         soul_fire.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS)
         return
@@ -5599,7 +5603,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "drain-life": drain_life.DEFAULT_TIMEOUT,
                     **dict.fromkeys(affliction_channels.SPELLS, affliction_channels.DEFAULT_TIMEOUT),
                     "life-tap": life_tap.DEFAULT_TIMEOUT,
-                    "soul-fire": soul_fire.DEFAULT_TIMEOUT, "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
+                    "doom": doom.DEFAULT_TIMEOUT, "soul-fire": soul_fire.DEFAULT_TIMEOUT, "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
                     "ember-tap": ember_tap.DEFAULT_TIMEOUT, "fire-and-brimstone": brimstone.DEFAULT_TIMEOUT,
                     "soul-swap": soul_swap.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
@@ -5694,7 +5698,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5711,6 +5715,8 @@ def _session_budget(args_cli, steps, catalog=None):
                     default_wait = damage_shields.SACRED_WAIT
                 if verb == "hunter-mend":
                     default_wait = mend_pet.DEFAULT_OBSERVATION
+                if verb == "doom" and parts[1:2] == ["watch"]:
+                    default_wait = doom.DEFAULT_WATCH
                 if verb == "lightwell" and parts[1:2] in (["place"], ["click"]):
                     default_wait = lightwell.DEFAULT_WAIT
                 if verb == "atonement" and len(parts) >= 3 and parts[1].isdecimal():
