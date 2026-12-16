@@ -1,7 +1,8 @@
 # Fel Flame
 
 Fel Flame is an instant Shadowflame attack. Use it on an enemy you can
-see, including while you reposition on foot.
+see, including while you reposition on foot. In Metamorphosis, use
+[Void Ray](void-ray.md) for the replacement ability.
 
 ```text
 fel-flame @target preview=1

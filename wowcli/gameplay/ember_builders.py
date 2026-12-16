@@ -7,7 +7,8 @@ from wowcli.gameplay import auras, backdraft, brimstone, cast_move, directional_
 from wowcli.session import emit_data
 
 
-CONFLAGRATE, INCINERATE, IMMOLATE, FEL_FLAME = 17962, 29722, 348, 77799
+CONFLAGRATE, INCINERATE, IMMOLATE = 17962, 29722, 348
+FEL_FLAME = metamorphosis.FEL_FLAME
 GLYPH_OF_CONFLAGRATE, GLYPH_ID = 56235, 273
 SPELLS = {"conflagrate": CONFLAGRATE, "incinerate": INCINERATE, "fel-flame": FEL_FLAME}
 EMBER_POWER, EMBER_SLOT = 14, 3
@@ -53,6 +54,8 @@ def _run(world, base, token, preview, timeout, unit_start, reaction_fields, *, m
         return dict(result, status="busy_casting", activity=play.cast_control.active.fields())
     override = brimstone.spell_variant(world, base)
     spell = override["spell_id"] if override is not None else base
+    if base == FEL_FLAME and spell == metamorphosis.VOID_RAY:
+        return dict(result, status="replacement_available", replacement_spell_id=spell, command="void-ray")
     if spell not in (base, brimstone.VARIANTS.get(base)):
         return dict(result, status="unexpected_variant", override=override)
     result.update(spell_id=spell, mode="area" if spell != base else "target")

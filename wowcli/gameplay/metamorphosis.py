@@ -10,10 +10,11 @@ from wowcli.session import emit_data
 
 SPELL, OVERRIDES, FORM = 103958, 103965, 22
 SHADOW_BOLT, TOUCH_OF_CHAOS, CORRUPTION = 686, 103964, 146739
+FEL_FLAME, VOID_RAY = 77799, 115422
 FURY_SLOT, FURY_POWER, TOUCH_COST = 4, 15, 40
 BASE_ACTIONS = {
     SHADOW_BOLT: "Shadow Bolt", 172: "Corruption", 105174: "Hand of Gul'dan",
-    6353: "Soul Fire", 689: "Drain Life", 6229: "Twilight Ward", 1949: "Hellfire",
+    6353: "Soul Fire", 689: "Drain Life", 6229: "Twilight Ward", 1949: "Hellfire", FEL_FLAME: "Fel Flame",
 }
 DEFAULT_TIMEOUT = 6.0
 USAGE = ("usage: metamorphosis status | metamorphosis enter|leave [preview=1] [timeout=SECONDS] | "
