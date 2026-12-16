@@ -5,7 +5,7 @@ import time
 from collections import deque
 from typing import NamedTuple
 
-from wowcli.gameplay import spell_costs
+from wowcli.gameplay import dark_soul, spell_costs
 from wowcli.packet import PacketGuid
 
 
@@ -259,10 +259,13 @@ class CombatState:
             # The caster aura removes recovery from Taunts cast while it is active.
             return
         try:
-            if catalog.spell_charge_category(spell):
+            # Dark Soul has both a personal cooldown and a charge category.
+            if catalog.spell_charge_category(spell) and spell not in dark_soul.SPELL_IDS:
                 return
             spell_ms = catalog.spell_recovery_ms(spell) or 0
             category, category_ms = catalog.spell_category_recovery(spell) or (0, 0)
+            if spell in dark_soul.SPELL_IDS and dark_soul.archimondes_darkness(self.auras.get(guid, {}), guid):
+                spell_ms = max(0, spell_ms - dark_soul.COOLDOWN_REDUCTION_MS)
         except (OSError, ValueError, struct.error):
             return
         if not (spell_ms or category_ms) or self.blocking_cooldown(guid, spell_id=spell):

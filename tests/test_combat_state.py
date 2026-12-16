@@ -161,6 +161,28 @@ class CombatObservationTests(unittest.TestCase):
             combat.observe_spell_cast(7, cast, catalog)
             self.assertEqual(combat.cooldown_snapshot(7, spell_id=355)["estimated_spells"][0]["remaining_ms"], 8000)
 
+    def test_dark_soul_has_a_personal_cooldown_even_with_a_charge_category(self):
+        catalog = Mock()
+        catalog.spell_charge_category.return_value = 1447
+        catalog.spell_recovery_ms.return_value = 120_000
+        catalog.spell_category_recovery.return_value = None
+        cast = {"caster_guid": "7", "cast_source_guid": "7", "cast_sequence": 1,
+                "flags": 0, "spell_id": 113858}
+        talent = {"spell_id": 108505, "caster_guid": "7", "remaining_ms": None}
+
+        with patch.object(combat_state.time, "monotonic", return_value=30.0):
+            for active_talent, duration in ((False, 120_000), (True, 20_000)):
+                with self.subTest(active_talent=active_talent):
+                    combat = combat_state.CombatState()
+                    if active_talent:
+                        combat.auras[7] = {1: (30.0, talent)}
+                    combat.observe_spell_cast(7, cast, catalog)
+                    state = combat.cooldown_snapshot(7, spell_id=113858)
+                    self.assertEqual(state["estimated_spells"][0]["remaining_ms"], duration)
+
+            combat.observe_spell_cast(7, dict(cast, spell_id=2139), catalog)
+            self.assertEqual(combat.cooldown_snapshot(7, spell_id=2139)["estimated_spells"], [])
+
     def test_aura_baseline_add_remove_and_forget(self):
         combat = combat_state.CombatState()
 
