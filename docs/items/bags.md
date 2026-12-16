@@ -15,6 +15,27 @@ slot 32. The `inventory_move` event reports what the realm actually changed,
 including source and destination contents before and after. On a confirmed split,
 `destinations` lists the positions and quantities that received items.
 
+## Consolidate stacks of one item
+
+Run `item-stack 2447` to see which stacks of Peacebloom can be combined.
+Add `confirm=1` to calculate the plan from the current bags and apply it.
+The command fills larger partial stacks using smaller ones. It combines
+stacks with the same binding status and skips expiring items and items with
+special flags. It uses the backpack and equipped bags.
+
+The `item_stack` event lists source and destination GUIDs, amounts to move,
+and `planned_freed_slots`. On confirmation, `freed_slots` and
+`moved_count` count the moves verified by the realm. If a slot changes,
+the realm rejects a move, or the result is uncertain, the client stops.
+The event retains the confirmed moves so you can inspect the bags and
+preview again. `nothing_to_merge` means the selected entry has no
+compatible partial stacks to combine.
+
+On an isolated build 18414 realm, an ordinary character consolidated three
+Peacebloom stacks of 12, 9 and 5 into stacks of 20 and 6, freeing one bag slot.
+The preview left the bags untouched. Relogging preserved both stacks and
+the free slot.
+
 ## Check expiring items
 
 `inventory-state` includes `expiration_seconds` on items with a positive

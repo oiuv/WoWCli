@@ -443,7 +443,7 @@ COMMAND_HELP = {
              "mail-money MAILBOX_ENTRY|npc:ENTRY MAIL_ID", "mail-copy MAILBOX_ENTRY|npc:ENTRY MAIL_ID [confirm=1]",
              "mail-return MAILBOX_ENTRY|npc:ENTRY MAIL_ID [confirm=1]", "mail-delete MAILBOX_ENTRY|npc:ENTRY MAIL_ID [confirm=1]",
              'mail-send MAILBOX_ENTRY|npc:ENTRY RECIPIENT "SUBJECT" [body="TEXT"] [money=N] [items=BAG:SLOT,...] [cod=N]'],
-    "Bags": ["bag-space ITEM_ENTRY [count=N]",
+    "Bags": ["bag-space ITEM_ENTRY [count=N]", "item-stack ITEM_ENTRY [confirm=1]",
              "use-item-confirm BAG SLOT [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]", "item-move SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT",
              "item-split SOURCE_BAG SOURCE_SLOT DEST_BAG DEST_SLOT COUNT",
              "inventory", "use-item ITEM_ENTRY [NAME_OR_GUID|@target|@focus|on=ENTRY|on=go:ENTRY|at=X,Y,Z|self] [wait=SECONDS] [fail=ok]",

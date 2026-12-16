@@ -1,6 +1,7 @@
-"""Move and split stacks within the character's carried inventory."""
+"""Move, split and consolidate stacks within carried inventory."""
 
 import struct
+from collections import defaultdict
 from typing import NamedTuple
 
 from wowcli.gameplay import inventory
@@ -38,6 +39,115 @@ def _observe_move(source, destination, source_after, destination_after):
     if decrease > 0 and decrease == increase:
         return {"operation": "merge", "moved_count": increase}
     return None
+
+
+def _stack_moves(stacks, limit):
+    """Fill the largest partial stacks first by moving from smaller stacks."""
+    pending = sorted(stacks, key=lambda row: (-row[1].count, row[0]))
+    left, right = 0, len(pending) - 1
+    while left < right:
+        dest_pos, destination = pending[left]
+        if destination.count >= limit:
+            left += 1
+            continue
+        source_pos, source = pending[right]
+        moved = min(source.count, limit - destination.count)
+        yield source_pos, source, dest_pos, destination, moved
+        pending[left] = dest_pos, destination._replace(count=destination.count + moved)
+        if moved == source.count:
+            right -= 1
+        else:
+            pending[right] = source_pos, source._replace(count=source.count - moved)
+
+
+def _stack_position(pos, item):
+    return {"bag": pos[0], "slot": pos[1], "guid": str(item.guid), "count": item.count}
+
+
+def _stack_group(player, item, fields):
+    flags_field, expiration_field = fields
+    obj = player.objs[item.guid]
+    flags = obj.u32(flags_field)
+    if obj.u32(expiration_field):
+        return "expiring"
+    if flags & ~inventory.SOULBOUND:
+        return "special_flags"
+    return flags
+
+
+def _merge_stack(world, fields, group, source_pos, source, dest_pos, destination, moved):
+    player = world.play
+    before = _slots(player)
+    if (before.get(source_pos) != source or before.get(dest_pos) != destination
+            or any(_stack_group(player, item, fields) != group for item in (source, destination))):
+        return {"status": "inventory_changed"}
+
+    observation = None
+
+    def changed():
+        nonlocal observation
+        after = _slots(player)
+        observation = _observe_move(source, destination, after.get(source_pos), after.get(dest_pos))
+        return observation is not None
+
+    result = inventory.send_move(world, inventory.SWAP_ITEM, inventory.swap_packet(source_pos, dest_pos),
+                                 source.guid, changed, 5.0, "merged", related_guids=(destination.guid,))
+    if result["status"] == "merged" and observation != {"operation": "merge", "moved_count": moved}:
+        return {"status": "unexpected_move", **observation}
+    return result
+
+
+def consolidate(world, writer, fields, args):
+    """Preview or perform all merges for one carried item entry."""
+    if not args or not args[0].isdecimal() or args[1:] not in ([], ["confirm=1"]):
+        raise ValueError("usage: item-stack ITEM_ENTRY [confirm=1]")
+    entry = int(args[0])
+    if not 0 < entry <= 0xFFFFFFFF:
+        raise ValueError("item entry must be a positive 32-bit ID")
+    player = world.play
+    if player.me() is None:
+        raise ValueError("player state has not arrived yet")
+
+    result = {"entry": entry, "name": None, "stack_limit": None, "status": "not_carried",
+              "moves": [], "skipped": [], "planned_freed_slots": 0, "freed_slots": 0, "moved_count": 0}
+    if not any(stack.entry == entry for stack in _slots(player).values()):
+        emit_data(world, "item_stack", result)
+        return
+
+    templates = world.item_templates
+    templates.fetch(world, writer, [(0, entry)])
+    template = templates.records[entry]
+    limit = inventory.stack_limit(template.stack_size)
+    groups = defaultdict(list)
+    for pos, stack in _slots(player).items():
+        if stack.entry == entry:
+            group = _stack_group(player, stack, fields)
+            if isinstance(group, str):
+                result["skipped"].append(dict(_stack_position(pos, stack), reason=group))
+            elif stack.count < limit:
+                groups[group].append((pos, stack))
+
+    steps = []
+    for group, stacks in sorted(groups.items()):
+        steps.extend((group, *step) for step in _stack_moves(stacks, limit))
+    result.update(name=template.name, stack_limit=limit, status="nothing_to_merge")
+    for _, source_pos, source, dest_pos, destination, moved in steps:
+        result["moves"].append({"source": _stack_position(source_pos, source),
+                                "destination": _stack_position(dest_pos, destination),
+                                "count": moved, "frees_slot": moved == source.count, "status": "planned"})
+    result["planned_freed_slots"] = sum(row["frees_slot"] for row in result["moves"])
+    if steps and len(args) == 1:
+        result["status"] = "preview"
+    elif steps:
+        for step, row in zip(steps, result["moves"]):
+            row.update(_merge_stack(world, fields, *step))
+            if row["status"] != "merged":
+                result["status"] = row["status"]
+                break
+            result["status"] = "merged"
+            result["freed_slots"] += row["frees_slot"]
+            result["moved_count"] += row["count"]
+    emit_data(world, "item_stack", result)
 
 
 def _observe_split(before, after, source, count):

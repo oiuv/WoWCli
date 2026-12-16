@@ -4451,6 +4451,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "bag-space":
         bag_space.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, rest)
         return
+    if verb == "item-stack":
+        bags.consolidate(w, BitWriter, (UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_EXPIRATION), rest)
+        return
     if verb in bags.COMMANDS:
         bags.execute(w, verb, rest)
         return

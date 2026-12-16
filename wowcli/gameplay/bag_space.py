@@ -24,8 +24,7 @@ def _family(base):
 
 
 def _physical(world, template, entry, carried, bags):
-    # ItemTemplate::GetMaxStackSize uses the same sentinel for nonpositive and INT_MAX stacks.
-    stack = template.stack_size if 0 < template.stack_size < MAX_INT else MAX_INT - 1
+    stack = inventory.stack_limit(template.stack_size)
     partial = [{"bag": bag, "slot": slot, "count": count, "room": stack - count}
                for bag, slot, _, item, count in carried if item == entry and count < stack]
     space = inventory.carried_space(world.play, carried, bags)
