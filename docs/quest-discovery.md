@@ -100,8 +100,8 @@ quest-map map=all kind=objective
 
 A marker includes its floor, objective index, and the center of the points
 reported by the realm. The distance is horizontal and is available for
-markers on your current map. Use `quest-go` to check whether the terrain
-offers a usable route. A quest with `marker_status=filtered` has markers
+markers on your current map. Use `quest-go` with `preview=1` to check
+whether the terrain offers a usable route. A quest with `marker_status=filtered` has markers
 outside the selected map or kind. `unconfirmed` means its marker reply
 did not arrive in the query window.
 
@@ -113,21 +113,40 @@ The turn-in filter matched the single-quest POI reply. Switching to a
 character with an empty log returned an empty map summary.
 
 For a single active quest, `quest-poi QUEST_ID` reads the realm's full marker coordinates. Use
-`quest-go QUEST_ID [OBJECTIVE_INDEX] [z=HEIGHT] [timeout=S]` to walk to one.
-Use the objective index from the marker reply. Omitting it selects the
-turn-in marker.
+`quest-go QUEST_ID [OBJECTIVE_INDEX] [preview=1] [z=HEIGHT] [timeout=S]` to plan
+or walk to one. Use the objective index from the marker reply. Omitting it
+selects the turn-in marker.
+
+```text
+quest-go 62 preview=1
+quest-go 60 0 preview=1
+quest-go 60 0
+```
+
+A preview selects a usable point with the same planner as walking. It reports
+the selected marker, floor, destination, path length and endpoint. A route
+ending within interaction range can be usable even when the navmesh reports
+a partial path. The character stays at its current position during planning.
+Read `no_matching_marker` when the chosen objective has no point on the
+current map, or `no_reachable_surface` when the terrain offers no usable path.
 
 The client checks local `mmaps`, including stacked floors. For a marked
 objective area, it tries the center and then the supplied points when
 the center cannot be reached. It reports the chosen `marker_blob`,
 `destination` and final `position`. If you know the intended floor,
 use `z=HEIGHT` to keep candidates within four yards of that elevation.
-Use `timeout=S` to change the 180-second walking limit.
+The default timeout is 12 seconds for a preview and 180 seconds for walking,
+including the marker query and route selection. Use `timeout=S` to adjust it.
 On the isolated 18414 realm, `quest-go 76 0` reached the Jasperlode mine
 when the marker center had no mesh. The walk triggered the exploration
 credit. `quest-go 60 0` reached the underground marker in the Fargodeep
 mine from the same surface starting point. The character then looted a
 candle and received quest credit.
+
+An ordinary character on the isolated 18414 realm previewed a 25-yard route
+to the turn-in marker for quest 62, reached the same marker on foot, and then
+received `in_range` with zero distance in a new preview. A marker on another
+map and a height with no reachable terrain returned their respective statuses.
 
 Use the normal `accept`, `kill`, `collect`, and `turnin` gameplay verbs for quest actions.
 The optional quest runner can plan and carry out active kill objectives. [Quest runner](client/plugins.md#run-a-kill-quest)

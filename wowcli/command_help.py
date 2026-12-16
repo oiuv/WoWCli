@@ -22,7 +22,7 @@ COMMAND_HELP = {
                "quest-history [min-id=ID] [max-id=ID] [offset=N] [limit=1..50] [titles=0|1]",
                "quest-chain QUEST_ID [limit=1..25] [timeout=SECONDS]",
                "quest-map [map=current|all|ID] [state=all|incomplete|complete|failed] [kind=all|objective|turn-in]",
-               "quest-turnins [QUEST_ID ...]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX] [z=HEIGHT] [timeout=S]",
+               "quest-turnins [QUEST_ID ...]", "quest-poi QUEST_ID", "quest-go QUEST_ID [OBJECTIVE_INDEX] [preview=1] [z=HEIGHT] [timeout=S]",
                "quest-starters [state=all|none|incomplete|complete|failed|rewarded] [limit=1..50] [titles=0|1]",
                "quest-from-item ENTRY|ITEM_GUID [accept=QUEST_ID]", "quest-from-item BAG SLOT [accept=QUEST_ID]",
                "quest-item QUEST_ID", "quest-use QUEST_ID [NAME_OR_GUID|self|at=X,Y,Z] [timeout=SECONDS]",

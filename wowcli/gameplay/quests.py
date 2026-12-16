@@ -4,10 +4,11 @@ import math
 import struct
 import time
 
+from navpath.nav import NavError, NavTimeout
 from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_map, quest_navigation, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.packet import PacketGuid
-from wowcli.session import emit_data
+from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
 CREATURE_QUERY, CREATURE_REPLY = 0x0842, 0x048B
@@ -522,11 +523,32 @@ class QuestDiscovery:
             raise ValueError("quest map reply not received")
         return result[quest]
 
-    def go(self, world, writer, nav, quest, objective_index, height=None, timeout=quest_navigation.DEFAULT_TIMEOUT):
+    def go(self, world, writer, nav, quest, objective_index, height=None, timeout=quest_navigation.DEFAULT_TIMEOUT,
+           preview=False):
+        def failed(status, message):
+            if not preview:
+                raise ValueError(message)
+            return quest_navigation.route_result(world, quest, objective_index, preview, status=status)
+
         if nav is None:
-            raise ValueError("quest-go requires the local navigation helper")
-        markers = self.lookup_markers(world, writer, quest)
-        return quest_navigation.walk(world, nav, markers, quest, objective_index, height, timeout)
+            return failed("navigation_unavailable", "quest-go requires the local navigation helper")
+        if world.pos is None or world.map_id is None:
+            return failed("position_unavailable", "wait for the player's map and position")
+        deadline = time.monotonic() + timeout
+        try:
+            with world.action_budget(timeout):
+                reply = self.lookup_marker_batch(world, writer, (quest,))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ActionDeadlineExceeded
+                if quest not in reply:
+                    return failed("marker_reply_unconfirmed", "quest map reply not received")
+                return quest_navigation.walk(world, nav, reply[quest], quest, objective_index, height,
+                                             remaining, preview=preview)
+        except (ActionDeadlineExceeded, NavTimeout):
+            return failed("navigation_timeout", "quest navigation timed out")
+        except NavError:
+            return failed("navigation_unavailable", "quest-go could not query the local navigation helper")
 
     def describe(self, world, quest_id):
         info = self.quest(world, quest_id)

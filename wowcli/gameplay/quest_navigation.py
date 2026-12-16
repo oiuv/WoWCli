@@ -2,11 +2,14 @@
 
 import math
 
+from navpath.nav import NavTimeout
+
 from wowcli.gameplay import ground_walk
 
 
-GO_USAGE = "usage: quest-go QUEST_ID [OBJECTIVE_INDEX] [z=HEIGHT] [timeout=SECONDS]"
+GO_USAGE = "usage: quest-go QUEST_ID [OBJECTIVE_INDEX] [preview=1] [z=HEIGHT] [timeout=SECONDS]"
 DEFAULT_TIMEOUT = 180.0
+PREVIEW_TIMEOUT = 12.0
 ARRIVAL_RANGE = 4.0
 
 
@@ -16,7 +19,7 @@ def arguments(args):
         key, sep, value = token.partition("=")
         if not sep:
             positionals.append(token)
-        elif key not in {"z", "timeout"} or key in options:
+        elif key not in {"z", "timeout", "preview"} or key in options:
             raise ValueError(GO_USAGE)
         else:
             options[key] = value
@@ -27,10 +30,12 @@ def arguments(args):
     if not 0 < quest <= 0xFFFFFFFF:
         raise ValueError("quest ID is out of range")
     height = float(options["z"]) if "z" in options else None
-    timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
-    if (height is not None and not math.isfinite(height)) or not math.isfinite(timeout) or timeout <= 0:
+    preview = options.get("preview", "0")
+    timeout = float(options.get("timeout", PREVIEW_TIMEOUT if preview == "1" else DEFAULT_TIMEOUT))
+    if (preview not in ("0", "1") or (height is not None and not math.isfinite(height))
+            or not math.isfinite(timeout) or timeout <= 0):
         raise ValueError(GO_USAGE)
-    return quest, objective_index, height, timeout
+    return quest, objective_index, height, timeout, preview == "1"
 
 
 def marker_geometry(marker):
@@ -66,19 +71,43 @@ def _destination(world, navigation, regions, objective_index, height):
                 if height is not None and abs(z - height) > ARRIVAL_RANGE:
                     continue
                 target = x, y, z
+                selection = {"destination": target, "marker_blob": marker["blob"],
+                             "marker_floor": marker.get("floor"),
+                             "point_source": "center" if (x, y) == center else "boundary"}
                 if ground_walk.within_range(start, target, ARRIVAL_RANGE):
-                    return target, marker
-                route, _ = ground_walk.checked_route(world.play, start, target, ARRIVAL_RANGE, {})
+                    return dict(selection, status="in_range", path_length=0.0, waypoint_count=0, path_end=start,
+                                partial=False, gap=math.dist(start, target))
+                info = {}
+                route, status = ground_walk.checked_route(world.play, start, target, ARRIVAL_RANGE, info)
+                if status == "navigation_timeout":
+                    raise NavTimeout("navigation timed out while checking quest marker candidates")
                 if route:
-                    return target, marker
-    raise ValueError("no reachable surface at the quest marker")
+                    return dict(selection, status="route_available", waypoint_count=len(route), **info)
+    return None
 
 
-def walk(world, navigation, markers, quest, objective_index, height, timeout):
+def route_result(world, quest, objective_index, preview, **data):
+    return {"quest": quest, "objective_index": objective_index, "preview": preview,
+            "map_id": world.map_id, "position": world.pos, **data}
+
+
+def walk(world, navigation, markers, quest, objective_index, height, timeout, preview=False):
     regions = list(_regions(markers, world.map_id, objective_index))
     if not regions:
+        if preview:
+            return route_result(world, quest, objective_index, preview, status="no_matching_marker",
+                                marker_maps=sorted({marker["map"] for marker in markers
+                                                    if marker["objective_index"] == objective_index and marker["points"]}))
         raise ValueError("no matching quest marker on the current map")
-    target, marker = _destination(world, navigation, regions, objective_index, height)
+    selection = _destination(world, navigation, regions, objective_index, height)
+    if selection is None:
+        if preview:
+            return route_result(world, quest, objective_index, preview, status="no_reachable_surface")
+        raise ValueError("no reachable surface at the quest marker")
+    if preview:
+        return route_result(world, quest, objective_index, preview, **selection)
+
+    target = selection["destination"]
 
     def pathfinder(start, goal):
         return ground_walk.checked_route(world.play, start, goal, ARRIVAL_RANGE, {})
@@ -89,5 +118,5 @@ def walk(world, navigation, markers, quest, objective_index, height, timeout):
     )
     if status != "ok":
         raise ValueError(f"could not reach quest marker ({status})")
-    return {"quest": quest, "objective_index": objective_index, "marker_blob": marker["blob"],
-            "destination": target, "position": world.pos}
+    selection["status"] = "arrived"
+    return route_result(world, quest, objective_index, preview, **selection)

@@ -47,15 +47,30 @@ class QuestNavigationTests(unittest.TestCase):
             self.travel(points, 80)
         self.assertEqual(self.world.play.walk_to.call_count, 2)
 
+    def test_preview_reports_the_navigation_detour_and_never_starts_walking(self):
+        target = marker(1, [[20, 10], [40, 10], [30, 40]])
+        target["floor"] = 2
+        self.nav.height.side_effect = lambda m, x, y, all_levels: [80] if (x, y) == (20, 10) else []
+        self.world.play.nav_path.side_effect = lambda start, end: ([start, (20, 0, 80), end], "ok")
+        row = quest_navigation.walk(self.world, self.nav, [target], 76, 0, None, 12, preview=True)
+        self.assertEqual((row["status"], row["marker_blob"], row["marker_floor"], row["point_source"]),
+                         ("route_available", 1, 2, "boundary"))
+        self.assertEqual(row["path_length"], 30.0)
+        self.assertEqual(row["waypoint_count"], 3)
+        self.assertEqual(row["path_end"], row["destination"])
+        self.assertEqual(row["position"], self.world.pos)
+        self.world.play.walk_to.assert_not_called()
+
     def test_no_matching_marker_does_not_move(self):
         with self.assertRaisesRegex(ValueError, "no matching quest marker"):
             self.travel([marker(1, [[20, 30]], map_id=1), marker(2, [[20, 30]], objective=-1)])
         self.world.play.walk_to.assert_not_called()
 
     def test_parameters_are_bounded_and_turn_in_remains_the_default(self):
-        self.assertEqual(quest_navigation.arguments(["76"]), (76, -1, None, 180.0))
-        self.assertEqual(quest_navigation.arguments(["76", "0", "z=-56", "timeout=90"]), (76, 0, -56, 90))
+        self.assertEqual(quest_navigation.arguments(["76"]), (76, -1, None, 180.0, False))
+        self.assertEqual(quest_navigation.arguments(["76", "0", "z=-56", "timeout=90"]), (76, 0, -56, 90, False))
+        self.assertEqual(quest_navigation.arguments(["76", "0", "preview=1"]), (76, 0, None, 12.0, True))
         for args in ([], ["76", "z=nan"], ["76", "timeout=inf"], ["76", "timeout=0"],
-                     ["76", "z=10", "z=20"], ["0"], ["76", "altitude=76"]):
+                     ["76", "z=10", "z=20"], ["0"], ["76", "altitude=76"], ["76", "preview=other"]):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 quest_navigation.arguments(args)

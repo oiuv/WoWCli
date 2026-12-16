@@ -1,5 +1,6 @@
 import struct
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -166,16 +167,30 @@ class QuestObservationTests(unittest.TestCase):
 
     def test_go_uses_the_nearer_objective_area(self):
         discovery = quests.QuestDiscovery(Mock())
-        discovery.lookup_markers = Mock(return_value=[
+        discovery.lookup_marker_batch = Mock(return_value={40: [
             {"map": 0, "objective_index": 0, "blob": 1, "points": [[120, 100]]},
             {"map": 0, "objective_index": 0, "blob": 2, "points": [[10, 8], [12, 10]]},
-        ])
+        ]})
         play = SimpleNamespace(walk_to=Mock(return_value="ok"))
-        world = SimpleNamespace(map_id=0, pos=(9, 9, 25), play=play)
+        world = SimpleNamespace(map_id=0, pos=(9, 9, 25), play=play, action_budget=lambda _: nullcontext())
         navigation = SimpleNamespace(height=Mock(return_value=[26]))
         visited = discovery.go(world, BitWriter, navigation, 40, 0)
         navigation.height.assert_called_once_with(0, 11, 9, all_levels=True)
         self.assertEqual(visited["destination"], (11, 9, 26))
+
+    def test_quest_route_preview_reports_native_timeout_and_keeps_player_still(self):
+        discovery = quests.QuestDiscovery(Mock())
+        discovery.lookup_marker_batch = Mock(return_value={40: [
+            {"map": 0, "objective_index": 0, "blob": 1, "points": [[120, 100]]},
+        ]})
+        play = SimpleNamespace(walk_to=Mock(), nav_path=Mock(return_value=(None, "navigation_timeout")))
+        world = SimpleNamespace(map_id=0, pos=(9, 9, 25), play=play, action_budget=Mock(return_value=nullcontext()))
+        navigation = SimpleNamespace(height=Mock(return_value=[26]))
+        result = discovery.go(world, BitWriter, navigation, 40, 0, timeout=2, preview=True)
+        self.assertEqual((result["status"], result["preview"], result["position"]),
+                         ("navigation_timeout", True, world.pos))
+        world.action_budget.assert_called_once_with(2)
+        play.walk_to.assert_not_called()
 
     def test_object_response_keeps_localized_name_and_items(self):
         payload = (struct.pack("<II", 3, 100) + b"Sample Chest\x00" + bytes(6) + struct.pack("<I", 42) + bytes(31 * 4)
