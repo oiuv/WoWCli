@@ -120,6 +120,13 @@ class Knockback:
         self.play = play
         self.active = False
         self.next_at = 0.0
+        self.sequence = 0
+        self.last_movement = None
+
+    def _report(self, status, **fields):
+        data = {**self.last_movement, **fields, "status": status}
+        self.last_movement = data
+        emit_data(self.play.w, "knockback_movement", data)
 
     def _context(self):
         world = self.play.w
@@ -138,13 +145,17 @@ class Knockback:
         if launch.guid != world.char_guid or not self._available():
             return
         self.active = False
+        self.sequence += 1
+        self.last_movement = {"sequence": self.sequence, "map_id": world.map_id, "start": world.pos,
+                              "horizontal_speed": launch.horizontal, "vertical_speed": launch.vertical,
+                              "direction": (launch.cosine, launch.sine)}
         try:
             collision = flight_route.model_data(terrain) if terrain is not None else None
             target = landing(collision, world.map_id, world.pos, launch, terrain.default_data_dir()) if collision else None
         except flight_route.COLLISION_ERRORS:
             target = None
         if target is None:
-            emit_data(world, "knockback_movement", {"map_id": world.map_id, "status": "landing_unknown"})
+            self._report("landing_unknown")
             return
 
         self.origin, self.launch = world.pos, launch
@@ -158,8 +169,7 @@ class Knockback:
         self.active = True
         self.started = time.monotonic()
         self.next_at = self.started + min(self.duration, HEARTBEAT)
-        emit_data(world, "knockback_movement", {"map_id": world.map_id, "status": "started",
-                                                "start": self.origin, "expected_landing": self.destination})
+        self._report("started", expected_landing=self.destination)
 
     def tick(self):
         if not self.active:
@@ -167,7 +177,7 @@ class Knockback:
         world = self.play.w
         if self.context != self._context() or not self._available():
             self.active = False
-            emit_data(world, "knockback_movement", {"map_id": self.context[0], "status": "interrupted"})
+            self._report("interrupted")
             return
         now = time.monotonic()
         if now < self.next_at:
@@ -181,7 +191,6 @@ class Knockback:
         if landed:
             self.active = False
             self.play.pos_corrected += 1
-            emit_data(world, "knockback_movement", {"map_id": world.map_id, "status": "landed",
-                                                    "position": self.destination})
+            self._report("landed", position=self.destination)
         else:
             self.next_at = min(now + HEARTBEAT, self.started + self.duration)

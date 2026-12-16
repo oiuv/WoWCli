@@ -164,6 +164,24 @@ using `goto-path`. At the same spot a hunter faced the warrior and used
 Disengage (781). Both clients observed the 14.47-yard backward jump
 and the hunter walked back to the starting point.
 
+## Disengage as a hunter
+
+```text
+disengage preview=1
+disengage timeout=5
+```
+
+Face away from where you want to land. Preview checks the expected backward
+arc and dry landing using your extracted navigation data and the equipped
+Glyph of Disengage. If WoWCli cannot establish a clear arc or walkable
+landing, it reports the reason before sending a cast.
+
+Read `disengage_result` for the spell reply and the observed movement. A
+`landed` result includes the position sent after the realm's launch
+packet. Check `posthaste_aura` and the before and after root states when
+using Posthaste. With Narrow Escape, `rooted_enemies` lists visible
+creatures that gained your fresh web aura.
+
 ## Step off a ledge
 
 Face the lower ground and use `drop preview=1` to inspect the first

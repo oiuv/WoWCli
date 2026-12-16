@@ -32,7 +32,7 @@ def forward_track(origin, heading, path):
     return distances, points
 
 
-def blocked(world, *, allowed_move_flags=0):
+def blocked(world, *, allowed_move_flags=0, allow_root=False):
     play = world.play
     player = play.me()
     if (not player or world.pos is None or world.map_id is None
@@ -42,7 +42,7 @@ def blocked(world, *, allowed_move_flags=0):
         return "dead"
     if play.control.movement.suspended(world):
         return "movement_locked"
-    if play.rooted:
+    if play.rooted and not allow_root:
         return "rooted"
     if play.vehicle or world.on_transport or play.on_taxi() or play.flight.airborne:
         return "not_on_foot"
