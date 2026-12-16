@@ -4,7 +4,8 @@ import math
 import time
 
 from wowcli.gameplay import (
-    auras, cloak_of_shadows, damage_observation, ice_block, incanters_ward, spell_info, spirit_shell, targeting, temporal_shield,
+    auras, cloak_of_shadows, damage_observation, diffuse_magic, ice_block, incanters_ward, spell_info, spirit_shell,
+    targeting, temporal_shield,
     vampiric_blood, vampiric_embrace,
 )
 from wowcli.gameplay.combat_state import VIGILANCE
@@ -37,6 +38,7 @@ SPELLS = {
     "ice-block": ice_block.SPELL,
     "evasion": EVASION,
     "cloak-of-shadows": cloak_of_shadows.SPELL,
+    "diffuse-magic": diffuse_magic.SPELL,
     "die-by-the-sword": DIE_BY_THE_SWORD,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
@@ -48,7 +50,7 @@ LOCKOUTS = {
     ice_block.SPELL: (ice_block.HYPOTHERMIA, "hypothermia"),
 }
 SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, incanters_ward.SPELL, temporal_shield.SPELL,
-              vampiric_blood.SPELL, cloak_of_shadows.SPELL} | LOCKOUTS.keys() | ACTIVATIONS | MELEE_DEFENSES.keys()
+              vampiric_blood.SPELL, cloak_of_shadows.SPELL, diffuse_magic.SPELL} | LOCKOUTS.keys() | ACTIVATIONS | MELEE_DEFENSES.keys()
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -198,6 +200,8 @@ def _cast(world, spell, token, preview, timeout, wait):
         result.update(_divine_preview(world))
     if spell == cloak_of_shadows.SPELL:
         result.update(cloak_of_shadows.preview(world))
+    if spell == diffuse_magic.SPELL:
+        result.update(diffuse_magic.BASE_EFFECTS)
     if spell in MELEE_DEFENSES:
         result.update(_melee_defense_preview(world, spell))
     if spell == temporal_shield.SPELL:
@@ -230,6 +234,7 @@ def _cast(world, spell, token, preview, timeout, wait):
         return None
 
     before = current_aura()
+    diffuse = diffuse_magic.AuraTransfer(play, guid) if spell == diffuse_magic.SPELL else None
     cloak = spell == cloak_of_shadows.SPELL
     harmful_before = damage_observation.harmful_auras(play, guid) if lockout_rule or cloak else {}
     brief_before = auras.active_self_aura(world, cloak_of_shadows.BRIEF_IMMUNITY) if cloak else None
@@ -295,6 +300,10 @@ def _cast(world, spell, token, preview, timeout, wait):
             result["temporal_observation"] = temporal_shield.observe(world, applied, ripples_before, checkpoint,
                                                                     wait, context_status)
         return result
+    if diffuse is not None:
+        result.update(diffuse.confirm(result["aura"], started, deadline, context_status))
+        if status := context_status():
+            return dict(result, status=status)
     if spell == DIVINE_PROTECTION:
         result["reduction_pct"] = _divine_reduction(result["aura"])
     if spell in MELEE_DEFENSES:
