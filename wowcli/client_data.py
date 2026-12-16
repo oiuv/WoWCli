@@ -995,12 +995,15 @@ class ClientCatalog:
                 stages[order] = step
         return {"name": scenarios.text(scenario, 1), "stages": stages, "bonus_steps": bonus}
 
-    def quest_completion_bit(self, quest_id):
+    @cached_property
+    def quest_completion_bits(self):
         table, _ = self._table("quest-v2")
         if table.fields != 2:
             raise ValueError("expected the two-column QuestV2.dbc from build 18414")
-        row = table.records.get(quest_id)
-        return table.number(row, 1) if row is not None else None
+        return {quest: table.number(row, 1) for quest, row in table.records.items()}
+
+    def quest_completion_bit(self, quest_id):
+        return self.quest_completion_bits.get(quest_id)
 
     def talent_choices(self, class_id):
         talents, _ = self._table("talent")

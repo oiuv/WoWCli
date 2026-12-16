@@ -206,6 +206,36 @@ The journal showed `complete` with the caravan counter still at 0/1.
 the reward produced code 13 (`already_on_quest`) even though the journal
 reported `rewarded`. Read the journal to decide whether to turn in a quest.
 
+## Browse quest completion records
+
+Use `quest-history` to browse the completion bits reported by the realm for
+the current character. The client maps those bits to quest IDs with the
+extracted build 18414 `QuestV2.dbc`.
+
+```text
+quest-history
+quest-history min-id=25100 max-id=25200 limit=10
+quest-history min-id=25100 max-id=25200 offset=10 limit=10 titles=0
+```
+
+The rows are ordered by the first matching quest ID. Keep the same filters
+and use `next_offset` for the next page. Each row is one completion bit. When
+`shared` is true, its displayed quests are possible matches for a single
+shared flag. `mapped_quest_count` counts all IDs tied to that flag, including
+IDs outside the requested range.
+
+By default the client looks up titles for the page. Use `titles=0` for IDs
+only. Title lookups are limited to 50 uncached IDs per call. A partial result
+with `unmapped_set_bits` counts realm flags missing from the local mapping.
+Daily, weekly and seasonal entries follow the realm's current reset cycle.
+
+On an isolated build 18414 realm, an ordinary level-one orc accepted
+and turned in Your Place In The World (25152) with the native quest
+givers placed for the test. The history returned the title and the
+same completion bit after relogging. Switching to a second character
+with seeded completion data showed a separate history, including one
+flag shared by three quest IDs.
+
 ## Quest journal and rewards
 
 - `quest-log` prints slots, statuses, objective counts and quests rewarded

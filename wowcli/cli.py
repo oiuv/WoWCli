@@ -4925,6 +4925,10 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "quest-journal":
         w.quest_progress.journal(w, rest)
         return
+    if verb == "quest-history":
+        _, options = _kv_split(rest)
+        w.quest_progress.history(w, rest, options)
+        return
     if verb == "quest-track":
         w.quest_progress.track(w, rest)
         return

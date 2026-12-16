@@ -17,6 +17,10 @@ CURRENCY, LEARN_SPELL, MIN_REPUTATION, MAX_REPUTATION, MONEY, PLAYER_KILLS, AREA
 LIVE_REQUIREMENTS = {CURRENCY, MIN_REPUTATION, MAX_REPUTATION, MONEY}
 META_CONQUEST_CATEGORY = 89  # This realm omits these currencies from the wallet packets.
 OPTIONAL_OBJECTIVE = 0x04
+HISTORY_PAGE_SIZE = 20
+HISTORY_MAX_PAGE = 50
+HISTORY_MAX_ID = 0xFFFFFFFF
+HISTORY_USAGE = "usage: quest-history [min-id=ID] [max-id=ID] [offset=N] [limit=1..50] [titles=0|1]"
 
 
 def player_kill_credit(world, body):
@@ -181,6 +185,13 @@ def decode_initial_setup(reader):
     return bits
 
 
+def _bit_is_set(bits, bit):
+    if not bit or not 0 < bit <= len(bits) * 8:
+        return None
+    offset, index = divmod(bit - 1, 8)
+    return bool(bits[offset] & (1 << index))
+
+
 def wait_objective(world, args, options):
     usage = "usage: wait-quest QUEST_ID objective=ID [count=N] [timeout=SECONDS]"
     if len(args) != 1 or "objective" not in options or set(options) - {"count", "objective", "timeout"}:
@@ -282,10 +293,67 @@ class QuestProgress:
             bit = self.catalog.quest_completion_bit(quest)
         except (OSError, ValueError, struct.error):
             return None
-        if not bit or bit > len(self.bits) * 8:
-            return None
-        offset, index = divmod(bit - 1, 8)
-        return bool(self.bits[offset] & (1 << index))
+        return _bit_is_set(self.bits, bit)
+
+    def _history_page(self, world, first, last, offset, limit, titles):
+        result = {"status": "unavailable", "character_guid": str(world.char_guid),
+                  "min_id": first, "max_id": last, "offset": offset, "limit": limit, "next_offset": None,
+                  "total_entries": None, "unmapped_set_bits": None, "titles_requested": titles,
+                  "titles_missing": None, "entries": []}
+        if self.bits is None:
+            world.play._wait(lambda: self.bits is not None, 2.0)
+        if self.bits is None:
+            return dict(result, reason="completion_bitmap_unavailable")
+        try:
+            mapping = self.catalog.quest_completion_bits
+        except (OSError, ValueError, struct.error):
+            return dict(result, reason="quest_v2_unavailable")
+
+        bits = bytes(self.bits)
+        by_bit = {}
+        for quest, bit in mapping.items():
+            if _bit_is_set(bits, bit):
+                by_bit.setdefault(bit, []).append(quest)
+        matching = []
+        for bit, quests in by_bit.items():
+            ids = sorted(quest for quest in quests if first <= quest <= last)
+            if ids:
+                matching.append((bit, len(quests), ids))
+        matching.sort(key=lambda row: row[2][0])
+        page = matching[offset:offset + limit]
+
+        known_titles = {}
+        if titles and page:
+            discovery = world.quest_discovery
+            quest_ids = [quest for _, _, ids in page for quest in ids]
+            # A single completion bit can represent many faction or class variants.
+            missing = [quest for quest in quest_ids if quest not in discovery.quests]
+            discovery.prime_quests(world, missing[:HISTORY_MAX_PAGE])
+            known_titles = {quest: discovery.quests.get(quest, {}).get("title") for quest in quest_ids}
+        entries = [{"completion_bit": bit, "shared": count > 1, "mapped_quest_count": count,
+                    "quests": [{"quest": quest, "title": known_titles.get(quest)} for quest in ids]}
+                   for bit, count, ids in page]
+        unmapped = sum(byte.bit_count() for byte in bits) - len(by_bit)
+        next_offset = offset + limit if offset + limit < len(matching) else None
+        return dict(result, status="partial" if unmapped else "ok", total_entries=len(matching),
+                    unmapped_set_bits=unmapped, next_offset=next_offset, entries=entries,
+                    titles_missing=sum(not title for title in known_titles.values()) if titles else None)
+
+    def history(self, world, args, options):
+        if (len(args) != len(options) or options.keys() - {"min-id", "max-id", "offset", "limit", "titles"}
+                or any(not value.isdecimal() or len(value) > 10 for value in options.values())):
+            raise ValueError(HISTORY_USAGE)
+        first = int(options.get("min-id", 1))
+        last = int(options.get("max-id", HISTORY_MAX_ID))
+        offset = int(options.get("offset", 0))
+        limit = int(options.get("limit", HISTORY_PAGE_SIZE))
+        titles = options.get("titles", "1")
+        if not (0 < first <= last <= HISTORY_MAX_ID and offset <= HISTORY_MAX_ID
+                and 1 <= limit <= HISTORY_MAX_PAGE and titles in ("0", "1")):
+            raise ValueError(HISTORY_USAGE)
+        result = self._history_page(world, first, last, offset, limit, titles == "1")
+        emit_data(world, "quest_history", result)
+        return result
 
     def _entry(self, world, quest, active):
         player = world.play

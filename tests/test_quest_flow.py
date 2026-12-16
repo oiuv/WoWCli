@@ -24,6 +24,42 @@ class QuestFlowTests(unittest.TestCase):
         state.receive(quest_progress.SET_BIT, ByteReader(struct.pack("<I", 9)))
         self.assertTrue(state.completed(25152))
 
+    def test_quest_history_groups_shared_bits_and_pages_before_querying_titles(self):
+        state = quest_progress.QuestProgress(SimpleNamespace(quest_completion_bits={42: 1, 43: 1, 60: 9, 80: 3}))
+        state.bits = bytearray([0b00000011, 1])
+        world = Mock(char_guid=7)
+        world.quest_discovery.quests = {43: {"title": "Second variant"}}
+
+        page = state.history(world, ["min-id=43", "limit=1"], {"min-id": "43", "limit": "1"})
+        self.assertEqual((page["status"], page["total_entries"], page["unmapped_set_bits"]), ("partial", 2, 1))
+        self.assertEqual(page["next_offset"], 1)
+        self.assertEqual(page["entries"], [
+            {"completion_bit": 1, "shared": True, "mapped_quest_count": 2,
+             "quests": [{"quest": 43, "title": "Second variant"}]},
+        ])
+        world.quest_discovery.prime_quests.assert_called_once_with(world, [])
+
+        world.quest_discovery.prime_quests.reset_mock()
+        later = state.history(world, ["offset=1", "limit=1", "titles=0"],
+                              {"offset": "1", "limit": "1", "titles": "0"})
+        self.assertIsNone(later["next_offset"])
+        self.assertEqual(later["entries"][0]["quests"], [{"quest": 60, "title": None}])
+        world.quest_discovery.prime_quests.assert_not_called()
+
+    def test_quest_history_tracks_cleared_flags_and_distinguishes_missing_baseline(self):
+        state = quest_progress.QuestProgress(SimpleNamespace(quest_completion_bits={42: 1, 80: 3}))
+        world = Mock(char_guid=7)
+        world.play._wait.side_effect = lambda check, _: check()
+        unavailable = state.history(world, [], {})
+        self.assertEqual(unavailable["reason"], "completion_bitmap_unavailable")
+        self.assertIsNone(unavailable["total_entries"])
+
+        state.bits = bytearray([5])
+        state.receive(quest_progress.CLEAR_BIT, ByteReader(struct.pack("<I", 3)))
+        remaining = state.history(world, ["titles=0"], {"titles": "0"})
+        self.assertEqual(remaining["total_entries"], 1)
+        self.assertEqual(remaining["entries"][0]["quests"], [{"quest": 42, "title": None}])
+
     def test_wait_for_partial_progress_uses_log_and_objective_id(self):
         world = Mock()
         objective = {"id": 123, "type": 0, "storage": 1, "amount": 4, "object": 456}
