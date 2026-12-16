@@ -4,6 +4,7 @@ import struct
 
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.gameplay import equipment, inventory, item_limits, item_sets, item_upgrades, location, professions, reforging, reputation
+from wowcli.gameplay.inventory import SOULBOUND
 from wowcli.session import emit_data
 
 
@@ -18,7 +19,6 @@ BINDINGS = {0: "none", 1: "pickup", 2: "equip", 3: "use", 4: "quest"}
 QUALITY = ("poor", "common", "uncommon", "rare", "epic", "legendary", "artifact", "heirloom")
 STATS = {0: "mana", 1: "health", 3: "agility", 4: "strength", 5: "intellect", 7: "stamina",
          38: "attack_power", 45: "spell_power", **reforging.STAT_NAMES}
-SOULBOUND = 1
 
 # Item::GetSkill in the 18414 realm. Zero means no proficiency check.
 WEAPON_SKILLS = (44, 172, 45, 46, 54, 160, 229, 43, 55, 0, 136, 0, 0, 473, 0, 173, 176, 253, 226, 228, 356)
@@ -167,9 +167,11 @@ def execute(world, writer, inventory_field, dynamic_flags, skills_field, args):
                            item.guid if item else None)
     instance = None
     if item:
+        flags = item.obj.u32(dynamic_flags)
         instance = {"guid": str(item.guid), "count": item.count, "bag": item.bag, "slot": item.slot,
-                    "soulbound": bool(item.obj.u32(dynamic_flags) & SOULBOUND),
-                    "refundable": bool(item.obj.u32(dynamic_flags) & inventory.REFUNDABLE),
+                    "soulbound": bool(flags & SOULBOUND),
+                    "temporarily_tradeable": bool(flags & inventory.BOP_TRADEABLE),
+                    "refundable": bool(flags & inventory.REFUNDABLE),
                     "upgrade_id": item.obj.item_modifier(item_upgrades.UPGRADE_MODIFIER)}
     emit_data(world, "item_info", {
         "entry": entry, "name": template.name, "description": template.description,

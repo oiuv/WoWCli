@@ -8,6 +8,7 @@ from wowcli.packet import PacketGuid
 
 BACKPACK = 255
 SOULBOUND = 0x01
+BOP_TRADEABLE = 0x0100
 REFUNDABLE = 0x1000
 WRAPPED = 0x08
 PACK_SLOTS = range(23, 39)

@@ -435,7 +435,7 @@ COMMAND_HELP = {
                "whisper NAME TEXT", "reply TEXT", "whispers [NAME_OR_GUID]",
                "say TEXT", "party TEXT", "raid-chat TEXT"],
     "Trade": ["trade-open TARGET", "trade-begin PARTNER_GUID", "trade-state",
-              "trade-item TRADE_SLOT BAG SLOT", "trade-clear TRADE_SLOT", "trade-gold COPPER",
+              "trade-item TRADE_SLOT BAG SLOT [preview=1]", "trade-clear TRADE_SLOT", "trade-gold COPPER",
               "trade-enchant SPELL_ID [replace=1]",
               "trade-accept [REVISION]", "trade-unaccept", "trade-cancel"],
     "Mail": ["mail-unread", "mail-list MAILBOX_ENTRY|npc:ENTRY", "mail-mark-read MAILBOX_ENTRY|npc:ENTRY MAIL_ID",

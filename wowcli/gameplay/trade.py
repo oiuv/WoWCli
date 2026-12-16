@@ -3,7 +3,7 @@
 import struct
 from collections import Counter
 
-from wowcli.gameplay import enchantments, inventory
+from wowcli.gameplay import character_stats, enchantments, inventory
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -13,6 +13,7 @@ OPEN, BEGIN, ACCEPT, UNACCEPT, CANCEL = 0x0267, 0x1CE3, 0x144D, 0x0023, 0x1941
 SET_ITEM, CLEAR_ITEM, SET_GOLD = 0x03D5, 0x00A7, 0x14E3
 SLOT_COUNT, TRANSFER_SLOTS = 7, 6
 NONTRADED_SLOT = TRANSFER_SLOTS
+TEMPORARY_TRADE_SECONDS = 2 * 60 * 60
 CAST_DEFERRED = 29  # SPELL_FAILED_DONT_REPORT after the realm queues the spell for trade completion.
 COMMANDS = {"trade-state", "trade-open", "trade-begin", "trade-item", "trade-clear", "trade-gold",
             "trade-accept", "trade-unaccept", "trade-cancel", "trade-enchant"}
@@ -107,6 +108,15 @@ def decode_offer(reader):
 
 def _empty_offer():
     return {"money_copper": 0, "spell_id": 0, "items": []}
+
+
+def _binding(item, flags_field):
+    if item is None or flags_field is None:
+        return "unknown"
+    flags = item.u32(flags_field)
+    if not flags & inventory.SOULBOUND:
+        return "unbound"
+    return "temporarily_tradeable" if flags & inventory.BOP_TRADEABLE else "soulbound"
 
 
 def nontraded_item(offer):
@@ -214,14 +224,20 @@ class TradeSession:
                 "accept_sent": self.accept_sent, "partner_accepted": self.partner_accepted,
                 "server_status": self.last_status, "settlement": receipt}
 
-    def capture_plan(self, player, money_field):
+    def capture_plan(self, player, money_field, flags_field=None):
         me = player.me()
         if me is None:
             raise ValueError("player state has not arrived yet")
         carried = {str(guid): (entry, count) for _, _, guid, entry, count in player.inventory()}
         for row in self.own["items"]:
-            if row.get("guid") is not None and carried.get(row["guid"]) != (row["entry"], row["count"]):
+            guid = row.get("guid")
+            if guid is None:
+                continue
+            if carried.get(guid) != (row["entry"], row["count"]):
                 raise ValueError("an offered item changed in the bags. Clear its trade slot and offer it again")
+            if flags_field is not None and row["transfers"]:
+                if _binding(player.objs.get(int(guid)), flags_field) == "soulbound":
+                    raise ValueError("an offered item is now soulbound. Clear its trade slot before accepting")
 
         items = Counter()
         for direction, offer in ((1, self.partner), (-1, self.own)):
@@ -296,22 +312,45 @@ class TradeSession:
         return True
 
 
-def _set_item(world, session, seat, bag, slot):
-    item = next((row for row in world.play.inventory() if row[:2] == (bag, slot)), None)
+def _set_item(world, session, seat, bag, slot, item_fields, *, preview):
+    player = world.play
+    item = next((row for row in player.inventory() if row[:2] == (bag, slot)), None)
     if item is None or not item[3]:
         raise ValueError("the selected bag slot has no loaded item")
     _, _, guid, entry, count = item
-    for row in session.own["items"]:
-        if row.get("guid") == str(guid):
-            if row["slot"] == seat:
-                return
-            raise ValueError("that item is already offered; clear its other trade slot first")
+    flags_field, played_field = item_fields
+    obj = player.objs.get(guid)
+    binding = _binding(obj, flags_field)
+    transfers = seat < TRANSFER_SLOTS
+    selection = {"slot": seat, "bag": bag, "bag_slot": slot, "guid": str(guid), "entry": entry, "count": count,
+                 "transfers": transfers}
+    result = dict(selection, binding=binding, sent=False)
+    if transfers and binding == "soulbound":
+        return dict(result, status="blocked", reason="soulbound")
+    if transfers and binding == "temporarily_tradeable":
+        result["recipient_check"] = "realm_on_accept"
+        if preview:
+            started = obj.u32(played_field)
+            try:
+                elapsed = character_stats.played_time(world)["total_seconds"] - started
+            except ValueError:
+                elapsed = None
+            remaining = None
+            if elapsed is not None and elapsed >= 0:
+                remaining = max(0, TEMPORARY_TRADE_SECONDS - elapsed)
+            result["trade_seconds_remaining"] = remaining
+
+    current_slot = next((row["slot"] for row in session.own["items"] if row.get("guid") == str(guid)), None)
+    if current_slot is not None:
+        if current_slot == seat:
+            return dict(result, status="already_selected")
+        return dict(result, status="blocked", reason="already_offered", current_slot=current_slot)
+    if preview:
+        return dict(result, status="preview")
     world.send_packet(SET_ITEM, struct.pack("<BBB", seat, slot, bag))
-    session.own["items"] = [row for row in session.own["items"] if row["slot"] != seat] + [
-        {"slot": seat, "bag": bag, "bag_slot": slot, "guid": str(guid), "entry": entry, "count": count,
-         "transfers": seat < TRANSFER_SLOTS},
-    ]
+    session.own["items"] = [row for row in session.own["items"] if row["slot"] != seat] + [selection]
     session._offer_changed()
+    return dict(result, status="selection_sent", sent=True)
 
 
 def propose_enchant(world, session, spell, replace):
@@ -353,14 +392,16 @@ def propose_enchant(world, session, spell, replace):
         return dict(details, status="unconfirmed", revision=session.revision)
 
 
-def execute(world, encode, command, args, money_field, *, enchant_field=None):
+def execute(world, encode, command, args, money_field, *, enchant_field=None, item_fields=(None, None)):
     session = world.trade_session
     forms = {"trade-state": "", "trade-open": "TARGET", "trade-begin": "PARTNER_GUID",
-             "trade-item": "TRADE_SLOT BAG SLOT", "trade-clear": "TRADE_SLOT", "trade-gold": "COPPER",
+             "trade-item": "TRADE_SLOT BAG SLOT [preview=1]", "trade-clear": "TRADE_SLOT", "trade-gold": "COPPER",
              "trade-accept": "[REVISION]", "trade-unaccept": "", "trade-cancel": "",
              "trade-enchant": "SPELL_ID [replace=1]"}
     if command == "trade-enchant":
         valid = len(args) == 1 or len(args) == 2 and args[1] == "replace=1"
+    elif command == "trade-item":
+        valid = len(args) == 3 or len(args) == 4 and args[3] == "preview=1"
     elif command == "trade-accept":
         valid = len(args) <= 1
     else:
@@ -405,7 +446,9 @@ def execute(world, encode, command, args, money_field, *, enchant_field=None):
             if not 0 <= seat < SLOT_COUNT:
                 raise ValueError("trade slot must be between 0 and 6")
             if command == "trade-item":
-                _set_item(world, session, seat, int(args[1]), int(args[2]))
+                result = _set_item(world, session, seat, int(args[1]), int(args[2]), item_fields,
+                                   preview=len(args) == 4)
+                emit_data(world, "trade_item", result)
             elif any(row["slot"] == seat for row in session.own["items"]):
                 world.send_packet(CLEAR_ITEM, bytes((seat,)))
                 session.own["items"] = [row for row in session.own["items"] if row["slot"] != seat]
@@ -431,7 +474,7 @@ def execute(world, encode, command, args, money_field, *, enchant_field=None):
                 raise ValueError("the offer changed. Read trade-state before accepting")
             if not args and (session.own["spell_id"] or session.partner["spell_id"]):
                 raise ValueError("inspect the enchantment in trade-state and supply its revision to trade-accept")
-            plan = session.capture_plan(world.play, money_field)
+            plan = session.capture_plan(world.play, money_field, item_fields[0])
             session.record_enchant_plan(world, plan, enchant_field)
             session.plan = plan
             session.accept_sent = True

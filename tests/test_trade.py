@@ -1,11 +1,12 @@
+import json
 import struct
 from contextlib import nullcontext
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader, CMSG_CAST_SPELL, WorldClient, packed_guid
-from wowcli.gameplay import trade
+from wowcli.gameplay import inventory, trade
 
 
 class TradeTests(unittest.TestCase):
@@ -66,6 +67,48 @@ class TradeTests(unittest.TestCase):
         self.assertTrue(tracked.confirm_settlement(world, 0))
         self.assertEqual(tracked.receipt, {"status": "verified", "copper_delta": 11,
                                           "items": [{"entry": 159, "quantity_delta": -2}]})
+
+    def test_item_binding_preview_and_confirmation_keep_the_trade_open(self):
+        flags = {1: inventory.SOULBOUND, 2: 6000}
+        item = SimpleNamespace(u32=flags.get)
+        player = SimpleNamespace(inventory=lambda: [(255, 27, 81, 159, 1)], objs={81: item},
+                                 me=lambda: SimpleNamespace(u64=lambda _: 0))
+        session = trade.TradeSession()
+        session._start("open", 42)
+        world = SimpleNamespace(trade_session=session, play=player, emit=Mock(), send_packet=Mock(),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: None))
+        before = session.revision
+
+        def set_item(*args):
+            trade.execute(world, packed_guid, "trade-item", list(args), 0, item_fields=(1, 2))
+            event, state = world.emit.call_args_list[-2:]
+            self.assertEqual((event.args[0], state.args[0]), ("trade_item", "trade_state"))
+            return json.loads(event.kwargs["data"])
+
+        blocked = set_item("0", "255", "27")
+        self.assertEqual((blocked["status"], blocked["reason"], blocked["sent"]), ("blocked", "soulbound", False))
+        self.assertEqual((session.phase, session.revision), ("open", before))
+        world.send_packet.assert_not_called()
+
+        displayed = set_item("6", "255", "27")
+        self.assertTrue(displayed["sent"])
+        self.assertFalse(displayed["transfers"])
+        world.send_packet.assert_called_once_with(trade.SET_ITEM, bytes((6, 27, 255)))
+
+        session.own["items"].clear()
+        flags[1] |= inventory.BOP_TRADEABLE
+        with patch("wowcli.gameplay.trade.character_stats.played_time", return_value={"total_seconds": 9000}):
+            preview = set_item("0", "255", "27", "preview=1")
+        self.assertEqual(preview["recipient_check"], "realm_on_accept")
+        self.assertEqual((preview["status"], preview["trade_seconds_remaining"]), ("preview", 4200))
+        self.assertEqual(world.send_packet.call_count, 1)
+
+        outgoing = set_item("0", "255", "27")
+        self.assertEqual((outgoing["status"], outgoing["binding"]), ("selection_sent", "temporarily_tradeable"))
+        self.assertEqual(world.send_packet.call_count, 2)
+        flags[1] = inventory.SOULBOUND
+        with self.assertRaisesRegex(ValueError, "now soulbound"):
+            session.capture_plan(player, 0, flags_field=1)
 
     def test_trade_cast_encodes_slot_six_and_the_trade_target_mask(self):
         world = WorldClient.__new__(WorldClient)

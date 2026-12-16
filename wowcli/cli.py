@@ -5068,7 +5068,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         loot.execute(w, BitWriter, verb, rest, UF_PLAYER_COINAGE)
         return
     if verb in trade.COMMANDS:
-        trade.execute(w, packed_guid, verb, rest, UF_PLAYER_COINAGE, enchant_field=UF_ITEM_ENCHANTMENT)
+        trade.execute(w, packed_guid, verb, rest, UF_PLAYER_COINAGE, enchant_field=UF_ITEM_ENCHANTMENT,
+                      item_fields=(UF_ITEM_DYNAMIC_FLAGS, UF_ITEM_CREATE_PLAYED_TIME))
         return
     if verb == "mail-send":
         mail_send.execute(w, BitWriter, line, UF_PLAYER_COINAGE)
@@ -7185,6 +7186,7 @@ UF_ITEM_PROPERTY_SEED = UF_OBJECT_END + 0x037
 UF_ITEM_RANDOM_PROPERTIES = UF_OBJECT_END + 0x038
 UF_ITEM_DURABILITY = UF_OBJECT_END + 0x039
 UF_ITEM_MAX_DURABILITY = UF_OBJECT_END + 0x03A
+UF_ITEM_CREATE_PLAYED_TIME = UF_OBJECT_END + 0x03B
 UF_ITEM_MODIFIERS_MASK = UF_OBJECT_END + 0x03C
 UF_ITEM_END = UF_OBJECT_END + 0x03D
 UF_CONTAINER_SLOTS = UF_ITEM_END + 0x000            # 36 slot guids

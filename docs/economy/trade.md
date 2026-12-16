@@ -23,6 +23,21 @@ A `complete` phase reports the realm's completion message. The
 match the offer. It includes the copper delta and the item deltas by entry.
 `accept_sent` records the local confirmation request before completion.
 
+## Check whether an item can transfer
+
+Add `preview=1` to `trade-item TRADE_SLOT BAG SLO`T to check the item
+without changing the offer. The `trade_item` event reports its binding and
+whether the slot transfers ownership. Ordinary soulbound items are blocked
+from slots 0 to 5, leaving the trade open. Slot 6 can still display a
+soulbound item for enchanting.
+
+For a temporarily tradeable soulbound drop, the preview estimates
+`trade_seconds_remaining` from the owner's in-game played time. A null
+value means the time could not be confirmed. `recipient_check=realm_on_accept`
+means the realm checks the recipient's eligibility when the trade is accepted.
+Before sending acceptance, WoWCli also checks that selected items still
+have a transferable binding.
+
 ## Trade-slot enchanting
 
 The owner puts the gear in slot 6 with `trade-item 6 BAG SLOT`. The enchanter uses `trade-enchant SPELL_ID` to offer a learned spell. Use `replace=1` when intentionally overwriting an enchantment, including an enchantment slot whose current value the partner's offer cannot display.
@@ -52,6 +67,14 @@ seven to eleven copper after the seller's first acceptance. The previous
 revision was rejected. Both players accepted the revised offer. WoWCli
 verified the water and copper deltas on both sides, and both changes
 persisted after logging back in.
+
+### Bound items and temporary trading
+
+Two ordinary characters verified that offering a soulbound Hearthstone in
+a transfer slot left the trade open. The same Hearthstone appeared in slot 6
+and stayed with its owner. A Ravager with temporary trading enabled showed
+a countdown based on played time. After the eligible recipient accepted,
+both clients verified the inventory changes, and the server saved the new owner.
 
 ### Non-transfer slot enchanting
 
