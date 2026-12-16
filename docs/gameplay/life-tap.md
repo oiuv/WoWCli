@@ -1,5 +1,8 @@
 # Life Tap
 
+For Destruction, the passive Chaotic Energy replaces Life Tap. The command
+returns `passive_replacement` before issuing a cast request.
+
 Use Life Tap to restore mana based on your maximum health. The regular
 spell spends health. Glyph of Life Tap adds a stacking healing absorb
 instead of spending health immediately. The spell requires more than

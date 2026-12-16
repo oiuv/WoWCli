@@ -8,6 +8,7 @@ from wowcli.session import emit_data
 
 
 SPELL, GLYPH_AURA, GLYPH_ID = 1454, 63320, 760
+CHAOTIC_ENERGY = 111546
 MANA, COMPONENT_PCT = 0, 15
 DEFAULT_TIMEOUT = 5.0
 USAGE = "usage: life-tap [preview=1] [timeout=SECONDS]"
@@ -45,6 +46,8 @@ def _run(world, fields, preview, timeout):
     if (me is None or map_id is None or play.pending_worldport is not None or play.is_dead()
             or play.on_taxi() or world._mguid() != caster):
         return dict(result, status="unavailable")
+    if CHAOTIC_ENERGY in play.known_spells:
+        return dict(result, status="passive_replacement", replacement_spell_id=CHAOTIC_ENERGY)
     if SPELL not in play.known_spells:
         return dict(result, status="spell_not_learned" if play.spellbook_seen else "spellbook_unavailable")
     if play.cast_control.active is not None:
