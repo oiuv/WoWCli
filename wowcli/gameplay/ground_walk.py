@@ -54,6 +54,10 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     goal = tuple(float(v) for v in positionals[0].split(","))
     if len(goal) != 3 or not all(map(math.isfinite, goal)):
         raise ValueError("goto-path requires three finite coordinates X,Y,Z")
+    return walk(world, goal, args, options, timeout, stuck_s, verb="goto-path")
+
+
+def walk(world, goal, args, options, timeout, stuck_s, *, verb):
     radius = float(options.get("range", 1.5))
     if not math.isfinite(radius) or radius < 0:
         raise ValueError("range must be finite and nonnegative")
@@ -63,7 +67,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     play = world.play
     origin = world.map_id
     if "map" in options and origin != int(options["map"]):
-        play.stuck("goto-path", args, "wrong-map have=%s want=%s" % (origin, options["map"]))
+        play.stuck(verb, args, "wrong-map have=%s want=%s" % (origin, options["map"]))
     flags = SWIMMING if options.get("swim", "0") not in ("0", "") else 0
     if options.get("fly", "0") not in ("0", ""):
         flags |= FLYING
@@ -95,7 +99,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
     play.extra_move_flags = movement_speed.WALKING if walking else flags
     try:
         with nav.limit_deadline(deadline):
-            outcome = play.walk_to(lambda: goal, radius, "goto-path", args, timeout=timeout,
+            outcome = play.walk_to(lambda: goal, radius, verb, args, timeout=timeout,
                                    stuck_s=stuck_s, stop_on_transfer=True, require_path=ground,
                                    pathfinder=checked if ground else None)
     finally:
@@ -103,7 +107,7 @@ def execute(world, args, positionals, options, timeout, stuck_s):
 
     result = {"from_map_id": origin, "destination": goal, "map_id": world.map_id, "position": world.pos, **pace}
     if outcome == "ok":
-        play.ok("goto-path", args, "pos=%s" % play.pos_str())
+        play.ok(verb, args, "pos=%s" % play.pos_str())
         result["status"] = "arrived"
     elif outcome in ("no_path", "navigation_timeout"):
         result.update(status=outcome, **info)

@@ -5,13 +5,17 @@ import struct
 import time
 
 from navpath import water
+from wowcli.gameplay import ground_walk
 from wowcli.packet import PacketGuid
-from wowcli.session import emit_data
+from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
 PHASE_SHIFT = 0x02A2
-COMMANDS = {"location", "map-zones", "map-point"}
+COMMANDS = {"location", "map-zones", "map-point", "map-go"}
 USAGE = "usage: map-point ZONE_ID X,Y [map=ID]"
+GO_USAGE = "usage: map-go ZONE_ID X,Y [map=ID] [z=HEIGHT] [preview=1] [range=YARDS] [timeout=SECONDS]"
+GO_TIMEOUT = 180.0
+GO_PREVIEW_TIMEOUT = 12.0
 DATA_ERRORS = OSError, ValueError, struct.error
 
 
@@ -133,19 +137,29 @@ def select_chart(world, zone, map_id=None):
     return choices[map_id]
 
 
-def point(world, args):
-    if len(args) not in (2, 3) or not args[0].isdecimal():
-        raise ValueError(USAGE)
-    if len(args) == 3 and not (args[2].startswith("map=") and args[2][4:].isdecimal()):
-        raise ValueError(USAGE)
+def _pin_arguments(args, usage, extra_options=()):
+    if len(args) < 2 or not args[0].isdecimal():
+        raise ValueError(usage)
+    options = {}
+    for token in args[2:]:
+        key, sep, value = token.partition("=")
+        if not sep or key not in ("map", *extra_options) or key in options:
+            raise ValueError(usage)
+        options[key] = value
+    if "map" in options and not options["map"].isdecimal():
+        raise ValueError(usage)
     try:
         right, down = map(float, args[1].split(","))
     except ValueError:
-        raise ValueError(USAGE) from None
+        raise ValueError(usage) from None
     if not (0 <= right <= 100 and 0 <= down <= 100):
         raise ValueError("both zone percentages must be in 0..100")
+    return int(args[0]), right, down, options
+
+
+def _point(world, zone, right, down, map_id):
     catalog = world.client_catalog
-    chart = select_chart(world, int(args[0]), int(args[2][4:]) if len(args) == 3 else None)
+    chart = select_chart(world, zone, map_id)
     selected = chart["map_id"]
     x = chart["top"] + down * (chart["bottom"] - chart["top"]) / 100
     y = chart["left"] + right * (chart["right"] - chart["left"]) / 100
@@ -160,6 +174,54 @@ def point(world, args):
                 terrain_area=_terrain(catalog, selected, x, y))
 
 
+def point(world, args):
+    zone, right, down, options = _pin_arguments(args, USAGE)
+    return _point(world, zone, right, down, int(options["map"]) if "map" in options else None)
+
+
+def go(world, args):
+    zone, right, down, options = _pin_arguments(args, GO_USAGE, ("z", "preview", "range", "timeout"))
+    mode = options.get("preview", "0")
+    if mode not in ("0", "1"):
+        raise ValueError("expected preview=0 or preview=1")
+    preview = mode == "1"
+    height = float(options["z"]) if "z" in options else None
+    radius = float(options.get("range", 3))
+    timeout = float(options.get("timeout", GO_PREVIEW_TIMEOUT if preview else GO_TIMEOUT))
+    if height is not None and not math.isfinite(height):
+        raise ValueError("z must be a finite world elevation")
+    if not math.isfinite(radius) or radius < 0:
+        raise ValueError("range must be finite and nonnegative")
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be finite and positive")
+
+    pin = _point(world, zone, right, down, int(options["map"]) if "map" in options else None)
+    result = {"pin": pin, "preview": preview, "map_id": world.map_id, "position": world.pos}
+    play = world.play
+    if world.map_id is None or world.pos is None or play.pending_worldport is not None:
+        return dict(result, status="position_unavailable")
+    if pin["map_id"] != world.map_id:
+        return dict(result, status="wrong_map")
+    if play.on_taxi():
+        return dict(result, status="on_taxi")
+    if play.vehicle or play.flight.airborne or world.on_transport:
+        return dict(result, status="ground_travel_required")
+    if not preview and play.is_dead() and not play.is_ghost():
+        return dict(result, status="character_dead")
+    if height is None and pin["terrain_z"] is None:
+        return dict(result, status="terrain_unavailable")
+
+    goal = (*pin["world_xy"], pin["terrain_z"] if height is None else height)
+    result["height_source"] = "terrain" if height is None else "specified"
+    walk_options = {"range": radius, "preview": mode}
+    try:
+        with world.action_budget(timeout):
+            travel = ground_walk.walk(world, goal, args, walk_options, timeout, min(30, timeout), verb="map-go")
+    except ActionDeadlineExceeded:
+        travel = {"status": "timeout", "destination": goal, "map_id": world.map_id, "position": world.pos}
+    return {**result, **travel}
+
+
 def execute(world, verb, args):
     if verb == "location":
         if args:
@@ -167,5 +229,7 @@ def execute(world, verb, args):
         emit_data(world, "location", current(world))
     elif verb == "map-zones":
         emit_data(world, "map_zones", zones(world, args))
-    else:
+    elif verb == "map-point":
         emit_data(world, "map_point", point(world, args))
+    else:
+        emit_data(world, "map_go", go(world, args))

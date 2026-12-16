@@ -201,7 +201,7 @@ If path planning reaches its deadline, `goto_result` reports
 stops at the current position. You can issue another command in the same
 session, and the next navigation query restarts the helper if necessary.
 
-If you have a guide's zone percentages, [convert the pin to world coordinates](travel/locations.md#convert-a-guides-coordinates) first.
+If you have a guide's zone percentages, use [map-go to preview or walk to the pin](travel/locations.md#walk-to-a-guides-coordinates).
 
 To check a direct walking route before moving, use the same point and
 range with `preview=1`. This reads local navigation data without initiating

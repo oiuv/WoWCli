@@ -162,6 +162,7 @@ COMMAND_HELP = {
                   "probe-attack ENTRY at=X,Y,Z [seconds=S]", "react SECONDS map=KEY:SPELL,... [until=COND]",
                   "rest [full=F] [max=S]"],
     "Navigation": ["location", "vignettes [NAME_OR_ID]", "environment [limit=N]", "map-zones [NAME_OR_ID]", "map-point ZONE_ID X,Y [map=ID]",
+                   "map-go ZONE_ID X,Y [map=ID] [z=HEIGHT] [preview=1] [range=YARDS] [timeout=SECONDS]",
                    "exploration [ZONE_ID] [missing=1] [map=ID] [chart=ID]", "area-info AREA_ID",
                    "nearby [RADIUS] [kind=unit|player|go|area-trigger] [entry=ID] [alive=0|1] [aura=ID|without-aura=ID] [reaction=friendly|neutral|unfriendly|hostile|unknown] [limit=N] [from=player|focus]", "goto-path X,Y,Z [map=ID] [range=R] [preview=1] [timeout=S] [stuck=S] [walk=1|swim=1]",
                    "faction-select horde|alliance", "travel-route MAP_ID [X,Y,Z|checkpoint|window|throne]", "travel-to MAP_ID [X,Y,Z|checkpoint|window|throne] [timeout=SECONDS]", "transports [ENTRY]", "transport-take ENTRY MAP_ID|dock=NODE|quest=ID|npc=ENTRY|board|depart [timeout=SECONDS]",
@@ -712,7 +713,7 @@ _COMMAND_GUIDES = {
     "travel/demonic-gateway": ("demonic-gateway",),
     "travel/mage-travel": ("mage-travel",),
     "travel/environment": ("environment",),
-    "travel/locations": ("location", "vignettes", "map-zones", "map-point", "exploration", "area-info", "nearby"),
+    "travel/locations": ("location", "vignettes", "map-zones", "map-point", "map-go", "exploration", "area-info", "nearby"),
 }
 
 

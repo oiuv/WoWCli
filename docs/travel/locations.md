@@ -147,6 +147,37 @@ percentages follow world Y and vertical percentages follow world X.
 Zone names use `AreaTable.dbc`. The outdoor area and elevation use
 the extracted `maps/` tiles. See [data setup](../../README.md#prepare-navigation-data).
 
+## Walk to a guide's coordinates
+
+Use the zone ID from `map-zones` and the horizontal and vertical percentages
+from a walkthrough. Preview the route before setting off.
+
+```text
+map-go 12 42.9,65.6 preview=1
+map-go 12 42.9,65.6
+```
+
+Read `map_go` for the converted pin, world destination, and result. A
+`route_available` preview reports the path length and endpoint while the
+character stays in place. `arrived` means the character walked within
+the requested horizontal range, three yards by default, with an elevation
+difference of at most four yards. Use `range=YARDS` to adjust the horizontal range.
+
+The command uses the outdoor terrain elevation for the pin. Use `z=HEIGHT`
+if you know a different world elevation, for example for a cave or a floor
+inside a building. A missing terrain height returns `terrain_unavailable`.
+A mesh route that cannot reach the pin returns `no_path` with the reason.
+If the destination is on another map, `wrong_map` leaves the character in
+place and `pin.map_id` identifies the destination map.
+
+Preview defaults to 12 seconds. Walking defaults to 180 seconds. Use
+`timeout=SECONDS` to adjust the limit.
+
+On the isolated 18414 realm, an ordinary player in Elwynn Forest previewed
+a 24-yard route to a pin at `42.1056421,65.9478181` and walked to within
+three yards of it. A new preview reported `in_range`. Selecting a pin on
+Kalimdor returned `wrong_map` and left the character in place.
+
 ## Check exploration progress
 
 ```text

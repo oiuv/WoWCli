@@ -157,6 +157,46 @@ class LocationTests(unittest.TestCase):
         self.world.map_id = 1
         self.assertEqual(self.command("map-point 14 10,90", "map_point")["map_id"], 1)
 
+    def test_map_go_uses_the_same_pin_for_preview_and_walking(self):
+        world = self.world
+        world.play.nav_path = Mock(side_effect=lambda start, end: ([start, end], "ok"))
+        world.play.walk_to = Mock(return_value="ok")
+        world.play.ok = Mock()
+        world.play.is_dead = Mock(return_value=False)
+        world.send_packet = Mock()
+        preview = self.command("map-go 12 45,70 preview=1", "map_go")
+        self.assertEqual(preview["status"], "route_available")
+        self.assertEqual(preview["destination"], [-10, -10, 10])
+        self.assertEqual(preview["height_source"], "terrain")
+        self.assertEqual(preview["position"], [-15, -20, 10])
+        world.play.walk_to.assert_not_called()
+        world.send_packet.assert_not_called()
+
+        walked = self.command("map-go 12 45,70", "map_go")
+        self.assertEqual(walked["status"], "arrived")
+        self.assertEqual(walked["destination"], preview["destination"])
+        self.assertEqual(world.play.walk_to.call_args.args[0](), tuple(preview["destination"]))
+        self.assertEqual(world.play.walk_to.call_args.args[2], "map-go")
+
+    def test_map_go_reports_wrong_map_and_has_an_explicit_height_fallback(self):
+        world = self.world
+        world.play.walk_to = Mock()
+        world.play.nav_path = Mock(side_effect=lambda start, end: ([start, end], "ok"))
+        remote = self.command("map-go 14 45,70 map=2", "map_go")
+        self.assertEqual(remote["status"], "wrong_map")
+        self.assertEqual(remote["pin"]["map_id"], 2)
+        self.path.unlink()
+        missing = self.command("map-go 12 45,70 preview=1", "map_go")
+        self.assertEqual(missing["status"], "terrain_unavailable")
+        world.play.nav_path.assert_not_called()
+        specified = self.command("map-go 12 45,70 preview=1 z=12", "map_go")
+        self.assertEqual(specified["destination"], [-10, -10, 12])
+        self.assertEqual(specified["height_source"], "specified")
+        world.play.walk_to.assert_not_called()
+        for option in ("preview=yes", "range=-1", "timeout=0", "z=nan", "z=3 z=4", "fly=1"):
+            with self.subTest(option=option), self.assertRaises(ValueError):
+                self.command("map-go 12 45,70 " + option, "map_go")
+
     def test_missing_data_and_nonlocal_positions_do_not_invent_a_pin(self):
         self.world.zone_id = 12
         self.world.pos = (555, 555, 23)
