@@ -192,6 +192,23 @@ client could not confirm displacement. The Glyph of Thunderstorm keeps
 the spell's damage while suppressing movement, reported as
 `glyph_suppressed` for hit creatures.
 
+## Draw a patrol's attention
+
+```text
+distract at=X,Y,Z preview=1
+distract at=X,Y,Z timeout=4
+```
+
+Choose a point away from the route you want to take. Preview lists visible
+creatures within about 10 yards of the point and identifies those already
+fighting. The base cast range is 30 yards.
+
+Read `distract_result` for the cast and each creature's result. A `turned`
+row includes the creature's server-reported facing. A `turn_unconfirmed`
+row means the cast hit that creature and WoWCli could not observe it
+turning toward the point. Check `stealth_before` and `stealth_after` when
+using Distract during a stealth approach.
+
 ## Hunter traps
 
 ```text
