@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
+from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, mortal_coil, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4587,6 +4587,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         doom.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS,
                      (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
         return
+    if verb == "mortal-coil":
+        mortal_coil.execute(w, rest, *_kv_split(rest), REACTION_FIELDS)
+        return
     if verb == "shadowfury":
         shadowfury.execute(w, rest, *_kv_split(rest), REACTION_FIELDS)
         return
@@ -5643,7 +5646,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "life-tap": life_tap.DEFAULT_TIMEOUT,
                     **dict.fromkeys(ember_builders.SPELLS, ember_builders.DEFAULT_TIMEOUT),
                     "void-ray": void_ray.DEFAULT_TIMEOUT, "hellfire": hellfire.DEFAULT_TIMEOUT, "immolate": immolate.DEFAULT_TIMEOUT, "rain-of-fire": rain_of_fire.DEFAULT_TIMEOUT,
-                    "chaos-bolt": chaos_bolt.DEFAULT_TIMEOUT, "imp-swarm": imp_swarm.DEFAULT_TIMEOUT, "doom": doom.DEFAULT_TIMEOUT, "shadow-bolt": shadow_bolt.DEFAULT_TIMEOUT, "shadowfury": shadowfury.DEFAULT_TIMEOUT, "soul-fire": soul_fire.DEFAULT_TIMEOUT, "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
+                    "chaos-bolt": chaos_bolt.DEFAULT_TIMEOUT, "imp-swarm": imp_swarm.DEFAULT_TIMEOUT, "doom": doom.DEFAULT_TIMEOUT, "shadow-bolt": shadow_bolt.DEFAULT_TIMEOUT, "shadowfury": shadowfury.DEFAULT_TIMEOUT, "mortal-coil": mortal_coil.DEFAULT_TIMEOUT, "soul-fire": soul_fire.DEFAULT_TIMEOUT, "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
                     "ember-tap": ember_tap.DEFAULT_TIMEOUT, "fire-and-brimstone": brimstone.DEFAULT_TIMEOUT,
                     "soul-swap": soul_swap.DEFAULT_TIMEOUT, "seed-of-corruption": seed_of_corruption.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
