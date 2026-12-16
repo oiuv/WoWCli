@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import area_knockback, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, distract, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
+from wowcli.gameplay import area_knockback, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, distract, demonic_circle, demonic_gateway, earth_totem, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, holy_prism, intervene, leap_of_faith, lights_hammer, mage_travel, mass_dispel, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, smoke_bomb, solar_beam, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4549,6 +4549,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in ally_defense.SPELLS:
         ally_defense.execute(w, verb, rest, *_kv_split(rest))
         return
+    if verb == "touch-of-karma":
+        touch_of_karma.execute(w, rest, *_kv_split(rest), REACTION_FIELDS)
+        return
     if verb == "paladin-hand":
         paladin_hand.execute(w, rest, *_kv_split(rest), UF_UNIT_TARGET)
         return
@@ -5538,6 +5541,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     "deterrence": deterrence.DEFAULT_TIMEOUT,
+                    "touch-of-karma": touch_of_karma.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
                     "masters-call": masters_call.DEFAULT_TIMEOUT, "warlock-dismiss": warlock_summon.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
@@ -5632,7 +5636,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
