@@ -54,6 +54,24 @@ a boar. The effects had over five and fifteen seconds remaining. Each
 disappeared in under half a second. Repeating either request sent nothing.
 A warrior also removed Battle Shout with the character command.
 
+## Free an ally with Master's Call
+
+```text
+masters-call preview=1
+masters-call @party1
+masters-call TARGET_GUID timeout=5
+```
+
+Keep your hunter pet active and alive. With no target argument, the spell
+targets you. Preview shows the hunter-to-pet, hunter-to-target and
+pet-to-target distances along with the visible roots and slows. The
+nominal spell range is 40 yards.
+
+Read `masters_call` for the hunter's cast and the pet's separate
+immunity auras on itself and the target. Under each recipient,
+`removed_movement_impairments` lists effects observed before the cast
+that disappeared before their expected expiry.
+
 ## Direct a combat pet
 
 - `pet-attack target=ENTRY` sends the pet to the nearest living creature

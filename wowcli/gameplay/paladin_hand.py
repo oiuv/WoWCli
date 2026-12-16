@@ -4,7 +4,7 @@ import math
 import struct
 import time
 
-from wowcli.gameplay import damage_observation, salvation, spell_info, targeting
+from wowcli.gameplay import auras, damage_observation, salvation, spell_info, targeting
 from wowcli.session import emit_data
 
 
@@ -33,15 +33,6 @@ USAGE = ("usage: paladin-hand protection|sacrifice|freedom|salvation|purity TARG
 def _active(combat, guid):
     state = combat.snapshot(guid)
     return [aura for aura in state["auras"] if aura["remaining_ms"] != 0], state["aura_baseline_received"]
-
-
-def _movement_impairments(combat, guid, effect_masks):
-    active, baseline = _active(combat, guid)
-    return {(aura["spell_id"], aura["caster_guid"], aura["slot"]): aura for aura in active
-            if aura["flags"] & 0x10 and (
-                aura["effect_mask"] & effect_masks.get(aura["spell_id"], 0)
-                or any(effect["mechanic"] in ("root", "snare") for effect in aura.get("control_effects", ()))
-            )}, baseline
 
 
 def _sacrifice_mode(play):
@@ -126,7 +117,7 @@ def _run(world, action, token, preview, timeout, *, against=None, target_field=N
         except (OSError, ValueError, struct.error):
             effect_masks = {}
             result["movement_spell_data_available"] = False
-        movement_before, baseline = _movement_impairments(play.combat, guid, effect_masks)
+        movement_before, baseline = auras.movement_impairments(play.combat, guid, effect_masks)
         result.update(movement_impairments_before=list(movement_before.values()),
                       target_aura_baseline_received=baseline)
 
@@ -188,7 +179,7 @@ def _run(world, action, token, preview, timeout, *, against=None, target_field=N
             return False
         if spell != FREEDOM or not movement_before:
             return True
-        current, baseline = _movement_impairments(play.combat, guid, effect_masks)
+        current, baseline = auras.movement_impairments(play.combat, guid, effect_masks)
         if not baseline:
             return True
         elapsed_ms = (time.monotonic() - started) * 1000

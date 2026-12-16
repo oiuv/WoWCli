@@ -83,6 +83,7 @@ from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, a
 from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, RANGED_CLASSES, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
+from wowcli.gameplay.pets import masters_call
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
@@ -4522,6 +4523,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "transcendence":
         transcendence.execute(w, rest, *_kv_split(rest), UF_UNIT_CREATED_BY)
         return
+    if verb == "masters-call":
+        masters_call.execute(w, rest, *_kv_split(rest), UF_UNIT_SUMMON)
+        return
     if verb == "disengage":
         disengage.execute(w, rest, *_kv_split(rest), nav_module())
         return
@@ -5524,6 +5528,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
+                    "masters-call": masters_call.DEFAULT_TIMEOUT,
                     **dict.fromkeys(area_knockback.SPELLS, area_knockback.DEFAULT_TIMEOUT),
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
                     "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,

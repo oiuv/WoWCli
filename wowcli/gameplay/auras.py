@@ -60,6 +60,16 @@ def _metadata(catalog, spell):
     return record["name"] if record else None, dispel
 
 
+def movement_impairments(combat, guid, effect_masks):
+    state = combat.snapshot(guid)
+    active = [aura for aura in state["auras"] if aura["remaining_ms"] != 0]
+    return {(aura["spell_id"], aura["caster_guid"], aura["slot"]): aura for aura in active
+            if aura["flags"] & 0x10 and (
+                aura["effect_mask"] & effect_masks.get(aura["spell_id"], 0)
+                or any(effect["mechanic"] in ("root", "snare") for effect in aura.get("control_effects", ()))
+            )}, state["aura_baseline_received"]
+
+
 def observed_aura(slots, spell, caster):
     return next(((slot, stamp, aura) for slot, (stamp, aura) in slots.items()
                  if aura["spell_id"] == spell and aura["caster_guid"] == str(caster)), None)

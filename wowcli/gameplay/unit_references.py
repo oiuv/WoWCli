@@ -18,7 +18,7 @@ REFERENCES = {
 }
 # Each value identifies a positional slot or option that accepts a unit GUID.
 COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state": 0, "face-target": 0, "combat-state": 0,
-            "pet-attack-confirm": 0, "pet-move": 0, "pickpocket": 0,
+            "pet-attack-confirm": 0, "pet-move": 0, "masters-call": 0, "pickpocket": 0,
             "follow-member": 0, "taunt": 0, "war-banner": 1, "intervene": 0, "leap-of-faith": 0, "profession-inspect": 0, "pet-inspect": 0, "attack": 0, "attack-confirm": 0, "attack-state": 0,
             "auto-repeat-state": 0, "cast": 1, "cast-confirm": 1, "cast-move": 3, "pet-cast-confirm": 1, "action-cast": 1,
             "paladin-hand": 1, "guardian-spirit": 0, "pain-suppression": 0, "ironbark": 0, "vigilance": 0, "heal": 1, "atonement": 1, "void-shift": 0, "prayer-of-mending": 0, "earth-shield": 0, "renewing-mist": 0, "beacon-of-light": 0, "group-heal": 1, "ground-heal": 1, "shields": 0, "shield": 1, "use-item": 1, "use-item-confirm": 2, "quest-use": 1,

@@ -419,6 +419,7 @@ COMMAND_HELP = {
     "Combat pets": ["combat-pet [refresh]", "pet-spells [SPELL_ID|NAME]", "pet-autocast SPELL_ID on|off",
                     "pet-bar [SLOT SPELL_ID|clear]", "hunter-pets", "hunter-spec [ferocity|tenacity|cunning]",
                     "hunter-tame CREATURE_ENTRY", "hunter-call SLOT",
+                    "masters-call [TARGET] [preview=1] [timeout=SECONDS]",
                     "hunter-dismiss", "hunter-rename NAME", "hunter-mend", "hunter-revive",
                     "hunter-abandon PET_ID confirm=1", "stable-list NPC_ENTRY",
                     "stable-move NPC_ENTRY PET_ID active:N|stable:N",
