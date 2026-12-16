@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import affliction_channels, area_knockback, brimstone, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, shadowburn, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
+from wowcli.gameplay import affliction_channels, area_knockback, brimstone, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, seed_of_corruption, shadowburn, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -1893,6 +1893,7 @@ class WorldClient:
                 self.play.auto_repeat.release(self, reply)
                 self.play.death_gate.observe(self.char_guid, reply)
                 self.play.capacitor_totem.observe_spell(reply)
+                self.play.seed_of_corruption.observe_cast(self, reply)
                 if reply["spell_id"] in mirror_image.ATTACK_SPELLS:
                     self.play.mirror_image_casts.observe(self, reply, (UF_UNIT_SUMMONED_BY, UF_UNIT_CREATED_BY))
                 if self.play.windwalk_spell_observer is not None:
@@ -1988,6 +1989,7 @@ class WorldClient:
         elif op == SMSG_NEW_WORLD:
             self.unit_focus_guid = None
             self.play.reset_area_triggers()
+            self.play.seed_of_corruption.reset()
             self.instance_encounters.reset()
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
@@ -4601,6 +4603,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "havoc":
         havoc.execute(w, rest, *_kv_split(rest), REACTION_FIELDS)
         return
+    if verb == "seed-of-corruption":
+        w.play.seed_of_corruption.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS)
+        return
     if verb == "soul-swap":
         w.play.soul_swap.execute(w, rest, *_kv_split(rest), UF_UNIT_POWER, REACTION_FIELDS)
         return
@@ -5623,7 +5628,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "immolate": immolate.DEFAULT_TIMEOUT, "rain-of-fire": rain_of_fire.DEFAULT_TIMEOUT,
                     "chaos-bolt": chaos_bolt.DEFAULT_TIMEOUT, "imp-swarm": imp_swarm.DEFAULT_TIMEOUT, "doom": doom.DEFAULT_TIMEOUT, "soul-fire": soul_fire.DEFAULT_TIMEOUT, "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
                     "ember-tap": ember_tap.DEFAULT_TIMEOUT, "fire-and-brimstone": brimstone.DEFAULT_TIMEOUT,
-                    "soul-swap": soul_swap.DEFAULT_TIMEOUT,
+                    "soul-swap": soul_swap.DEFAULT_TIMEOUT, "seed-of-corruption": seed_of_corruption.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
                     **dict.fromkeys(area_knockback.SPELLS, area_knockback.DEFAULT_TIMEOUT),
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
@@ -5716,7 +5721,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5735,6 +5740,8 @@ def _session_budget(args_cli, steps, catalog=None):
                     default_wait = mend_pet.DEFAULT_OBSERVATION
                 if verb == "rain-of-fire" and parts[1:2] != ["status"]:
                     default_wait = rain_of_fire.DEFAULT_WAIT
+                if verb == "seed-of-corruption" and parts[1:2] == ["watch"]:
+                    default_wait = seed_of_corruption.DEFAULT_WATCH
                 if verb == "doom" and parts[1:2] == ["watch"]:
                     default_wait = doom.DEFAULT_WATCH
                 if verb == "imp-swarm" and parts[1:2] != ["status"]:
@@ -7454,6 +7461,7 @@ class PlayState:
         self.cast_control = cast_control.CastControl()
         self.channel_healing = channel_healing.ChannelHealing()
         self.soul_swap = soul_swap.SoulSwap()
+        self.seed_of_corruption = seed_of_corruption.SeedOfCorruption()
         self.evocation = evocation.Evocation(UF_UNIT_POWER, UF_UNIT_MAX_POWER)
         self.temporal_shield_observer = None
         self.alter_time = alter_time.AlterTime(UF_UNIT_POWER)
@@ -7974,11 +7982,14 @@ class PlayState:
             if op == combat_state.AURA_UPDATE:
                 active = [tracker for tracker in self.healing_auras.values() if tracker.profile.spell in self.known_spells]
                 temporal = self.temporal_shield_observer
-                if (active or temporal is not None or self.evocation.pending is not None
+                watches_seed = seed_of_corruption.SPELL in self.known_spells
+                if (active or watches_seed or temporal is not None or self.evocation.pending is not None
                         or self.evocation.last is not None or self.alter_time.window is not None):
                     def aura_update(guid, before, current):
                         for tracker in active:
                             tracker.observe_auras(w.char_guid, guid, before, current)
+                        if watches_seed:
+                            self.seed_of_corruption.observe_auras(w, guid, before, current)
                         if guid == w.char_guid:
                             self.evocation.observe(w)
                             self.alter_time.observe_auras(w, current)
