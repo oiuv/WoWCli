@@ -11,7 +11,8 @@ from wowcli.session import emit_data
 
 
 COMMANDS = {"gossip-open", "gossip-menu", "gossip-choose", "respec-confirm"}
-CHOOSE_USAGE = "usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT] [quest=ID [wait=SECONDS]]"
+CHOOSE_USAGE = ("usage: gossip-choose ID|text=TEXT [revision=N] [code=TEXT] [cost=COPPER]"
+                " [preview=1 | quest=ID [wait=SECONDS]]")
 RESPEC_QUOTE = 0x02AB
 MESSAGE, COMPLETE, POINT_OF_INTEREST = 0x0244, 0x034E, 0x0785
 GOSSIP_FLAG, QUESTGIVER_FLAG = 0x01, 0x02
@@ -24,6 +25,14 @@ WINDOWS = {
     services.VENDOR_LIST: "vendor", services.TRAINER_LIST: "trainer", services.TAXI_LIST: "flight_map",
     bank.SHOW_BANK: "bank", hunter.STABLE_LIST: "pet_stable", auction.HELLO: "auction_house",
 }
+
+
+def parse_cost(value):
+    if value is None:
+        return None
+    if not value.isdecimal() or not 0 <= int(value) <= 0xFFFFFFFF:
+        raise ValueError("cost must be a nonnegative amount in copper")
+    return int(value)
 
 
 def open_dialogue(world, source, is_go):
@@ -215,6 +224,54 @@ class Conversation:
             status = "unconfirmed"
         return dict(response, status=status, guid=str(guid))
 
+    def choose(self, world, writer, packed, menu, option, code, *, expected_cost=None, preview=False,
+               observe=None, wait=6.0):
+        if world.gossip is not menu:
+            raise ValueError("gossip menu changed. Read gossip-menu before choosing again.")
+        guid = menu["guid"]
+        quoted = option["money"]
+        play = world.play
+        track_payment = preview or quoted > 0 or expected_cost is not None
+        balance = play.money_copper() if track_payment else None
+        affordable = True if quoted == 0 else (balance >= quoted if balance is not None else None)
+        payment = {"quoted_copper": quoted, "expected_copper": expected_cost,
+                   "confirmation_prompt": option.get("box") or None, "balance_before_copper": balance,
+                   "affordable": affordable}
+        result = {"guid": str(guid), "option_id": option["id"], "previous_menu_id": menu["menu"],
+                  "previous_revision": self.revision, "sent": False}
+        if track_payment:
+            result["payment"] = payment
+        if preview:
+            return dict(result, status="preview")
+        if expected_cost is not None and expected_cost != quoted:
+            return dict(result, status="not_sent", reason="cost_changed")
+        if payment["affordable"] is False:
+            return dict(result, status="not_sent", reason="insufficient_money")
+
+        def send():
+            world.gossip_select(option["id"], guid, menu["menu"], code)
+
+        def wallet_changed():
+            if self.response or world.play is not play:
+                return True
+            current = play.money_copper()
+            return current is not None and current != balance
+
+        if observe is None and quoted and balance is not None:
+            observe = wallet_changed
+        response = self._request(world, writer, packed, guid, send, observe=observe, wait=wait)
+        if track_payment:
+            after = play.money_copper() if world.play is play else None
+            change = after - balance if balance is not None and after is not None else None
+            if change == -quoted:
+                status = "matched"
+            elif not change:
+                status = "unobserved"
+            else:
+                status = "different"
+            payment.update(balance_after_copper=after, observed_change_copper=change, status=status)
+        return {**result, **response, "sent": True}
+
     def execute(self, world, writer, packed, verb, line):
         args = shlex.split(line)[1:]
         if verb == "respec-confirm":
@@ -253,7 +310,7 @@ class Conversation:
         opts = {}
         for flag in flags:
             key, sep, value = flag.partition("=")
-            if not sep or key not in {"code", "revision", "quest", "wait"} or key in opts:
+            if not sep or key not in {"code", "revision", "quest", "wait", "preview", "cost"} or key in opts:
                 raise ValueError(CHOOSE_USAGE)
             opts[key] = value
         if "revision" in opts and int(opts["revision"]) != self.revision:
@@ -268,24 +325,23 @@ class Conversation:
             raise ValueError("choose an option ID or use text=TEXT")
         if len(matches) != 1:
             raise ValueError("option is missing or ambiguous. Read gossip-menu for option IDs.")
+        preview = "preview" in opts
+        if ("wait" in opts and "quest" not in opts) or (preview and (opts["preview"] != "1" or "quest" in opts)):
+            raise ValueError(CHOOSE_USAGE)
         option = matches[0]
         code = opts.get("code", "")
-        if option["coded"] != bool(code) or len(code.encode("utf-8")) > 255 or "\x00" in code:
+        if (not preview or code) and (option["coded"] != bool(code) or len(code.encode("utf-8")) > 255 or "\x00" in code):
             raise ValueError("use a code only when the option requires one, with up to 255 UTF-8 bytes")
-        guid = menu["guid"]
+        expected = parse_cost(opts.get("cost"))
 
-        def send():
-            world.gossip_select(option["id"], guid, menu["menu"], code)
+        def choose(**kwargs):
+            return self.choose(world, writer, packed, menu, option, code, expected_cost=expected,
+                               preview=preview, **kwargs)
 
-        if "quest" in opts:
-            result = self._choose_with_quest(world, writer, packed, guid, menu, send, opts)
-        else:
-            if "wait" in opts:
-                raise ValueError(CHOOSE_USAGE)
-            result = self._request(world, writer, packed, guid, send)
-        emit_data(world, "gossip_choose", dict(result, option_id=option["id"], previous_menu_id=menu["menu"]))
+        result = self._choose_with_quest(world, menu, choose, opts) if "quest" in opts else choose()
+        emit_data(world, "gossip_choose", result)
 
-    def _choose_with_quest(self, world, writer, packed, guid, menu, send, options):
+    def _choose_with_quest(self, world, menu, choose, options):
         try:
             quest = int(options["quest"])
             wait = float(options.get("wait", 2.0))
@@ -306,7 +362,7 @@ class Conversation:
         def observe():
             return world.play is not play or quest_progress.snapshot(world, quest, definition) != before
 
-        result = self._request(world, writer, packed, guid, send, observe=observe, wait=wait)
+        result = choose(observe=observe, wait=wait)
         after = quest_progress.snapshot(world, quest, definition) if world.play is play else None
         status = "session_changed" if after is None else "unchanged" if after == before else "changed"
         result["quest_progress"] = {"quest": quest, "status": status, "before": before, "after": after}

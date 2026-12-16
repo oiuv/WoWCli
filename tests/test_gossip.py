@@ -184,7 +184,7 @@ class GossipTests(unittest.TestCase):
                                 play=SimpleNamespace(objs={}, _wait=lambda done, timeout: done()))
         world.gossip_select = Mock(side_effect=lambda *args: dialogue.receive_close(world))
         dialogue.receive_menu(world, {"guid": GUID, "menu": 5, "text": 0, "quests": [],
-                                      "options": [{"id": 7, "text": "Done", "coded": False}]})
+                                      "options": [{"id": 7, "text": "Done", "coded": False, "money": 0}]})
         with self.assertRaisesRegex(ValueError, "menu changed"):
             dialogue.execute(world, BitWriter, None, "gossip-choose", "gossip-choose 7 revision=0")
         world.gossip_select.assert_not_called()
@@ -193,6 +193,42 @@ class GossipTests(unittest.TestCase):
         self.assertIsNone(world.gossip)
         result = json.loads(world.emit.call_args.kwargs["data"])
         self.assertEqual((result["status"], result["option_id"]), ("closed", 7))
+
+    def test_priced_choice_previews_guards_and_observes_a_delayed_charge(self):
+        dialogue = gossip.Conversation()
+        balance = [300]
+        play = SimpleNamespace(objs={}, money_copper=lambda: balance[0])
+        world = SimpleNamespace(gossip=None, emit=Mock(), pump=Mock(), play=play, gossip_select=Mock())
+        menu = {"guid": GUID, "menu": 5, "text": 0, "quests": [], "options": [
+            {"id": 7, "text": "Open", "coded": True, "money": 175, "box": "Pay the fee?"}]}
+        dialogue.receive_menu(world, menu)
+
+        def run(suffix):
+            dialogue.execute(world, BitWriter, None, "gossip-choose", "gossip-choose 7 " + suffix)
+            return json.loads(world.emit.call_args.kwargs["data"])
+
+        preview = run("preview=1")
+        self.assertEqual((preview["status"], preview["payment"]["quoted_copper"]), ("preview", 175))
+        self.assertEqual(preview["payment"]["confirmation_prompt"], "Pay the fee?")
+        self.assertEqual(run("cost=174 code=key")["reason"], "cost_changed")
+        balance[0] = 100
+        self.assertEqual(run("cost=175 code=key")["reason"], "insufficient_money")
+        self.assertIs(world.gossip, menu)
+        world.gossip_select.assert_not_called()
+
+        def wait(done, timeout):
+            self.assertFalse(done())
+            balance[0] = 125
+            return done()
+
+        balance[0] = 300
+        play._wait = wait
+        result = run("cost=175 code=key")
+        self.assertTrue(result["sent"])
+        self.assertEqual(result["status"], "unconfirmed")
+        self.assertEqual((result["payment"]["status"], result["payment"]["observed_change_copper"]),
+                         ("matched", -175))
+        world.gossip_select.assert_called_once_with(7, GUID, 5, "key")
 
     def test_quest_observation_can_follow_the_menu_close(self):
         for credit in (True, False):
@@ -205,7 +241,7 @@ class GossipTests(unittest.TestCase):
                 world = SimpleNamespace(gossip=None, emit=Mock(), pump=Mock(), play=play, quest_discovery=discovery)
                 world.gossip_select = Mock(side_effect=lambda *args: dialogue.receive_close(world))
                 dialogue.receive_menu(world, {"guid": GUID, "menu": 5, "text": 0, "quests": [],
-                                              "options": [{"id": 7, "text": "Clue", "coded": False}]})
+                                              "options": [{"id": 7, "text": "Clue", "coded": False, "money": 0}]})
 
                 def wait(done, timeout):
                     self.assertEqual(timeout, 3)
@@ -229,7 +265,7 @@ class GossipTests(unittest.TestCase):
         world = SimpleNamespace(gossip=None, emit=Mock(), gossip_select=Mock(),
                                 play=SimpleNamespace(objs={}, quest_log=lambda: {101: {}}))
         menu = {"guid": GUID, "menu": 5, "text": 0, "quests": [],
-                "options": [{"id": 7, "text": "Clue", "coded": False}]}
+                "options": [{"id": 7, "text": "Clue", "coded": False, "money": 0}]}
         dialogue.receive_menu(world, menu)
 
         def lookup(*_):

@@ -25,11 +25,11 @@ orb showed `0x24` with a wing unfinished and `0x20` with all four complete.
 
 | Command | Effect |
 | --- | --- |
-| `talk ENTRY [option=TEXT] [go=1] [guid=GUID] [wait=S] [timeout=S]` | Approach and open the conversation. With an option, select by text substring. Use `go=1` for a game object. |
+| `talk ENTRY [option=TEXT [cost=COPPER]] [go=1] [guid=GUID] [wait=S] [timeout=S]` | Approach and open the conversation. With an option, select by text substring. Use `go=1` for a game object. |
 | `use-go ENTRY [guid=GUID] [loot=0] [quest=ID]` | Approach a specific or nearby game object. Use `loot=0` to leave a matching loot window open. |
 | `gossip-open ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]` | Approach the visible NPC and open its conversation. Add `go=1` to use a visible game object. |
 | `gossip-menu` | Read the current conversation, including the greeting, options, and any listed quests. |
-| `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"] [quest=ID [wait=S]]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |
+| `gossip-choose ID\|text="TEXT" [revision=N] [code="TEXT"] [cost=COPPER] [preview=1 or quest=ID [wait=S]]` | Select an option by ID or unique text. Supply the code when the option is marked as coded. |
 
 Use the `revision` from the observed menu when selecting by ID in a script.
 The client rejects the choice if another menu arrived in the meantime.
@@ -49,6 +49,27 @@ arrived during the wait.
 The `gossip_menu`, `gossip_point`, and `gossip_closed` events report the
 corresponding native updates. A point has an in-game name, map ID, and
 two-dimensional world coordinates.
+
+## Check the cost of a dialogue option
+
+Run `gossip-choose OPTION_ID preview=1` to read the quoted copper amount,
+confirmation prompt and affordability without selecting the option.
+Add `cost=COPPER` to `gossip-choose` or `talk ... option="TEXT"` when
+you want the selection to proceed only if the current menu quotes that price. Use
+`cost=0` to require a free option. A changed price or known insufficient
+funds returns `not_sent` with the reason and keeps the menu open.
+
+After a choice, `gossip_choose.payment` reports the observed copper change
+separately from the dialogue result. A `matched` payment means the change
+equalled the quote. `unobserved` means a charge could not be confirmed,
+and `different` means the wallet changed by a different amount.
+These checks use the price shown in the menu.
+
+On an isolated build 18414 realm, a paid test menu quoted 175 copper
+and offered another option above the character's balance. Preview, mismatched
+price and insufficient funds all preserved the menu and wallet. Both
+`gossip-choose` and `talk` with a quoted option opened the next menu and
+reported a 175-copper deduction. A free option recorded zero change.
 
 ## Check quest progress after choosing an option
 

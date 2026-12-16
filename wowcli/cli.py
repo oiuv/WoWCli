@@ -5161,8 +5161,10 @@ def run_verb(w, args_cli, line, *, strict=False):
         battle_pet.execute(w, ByteReader, packed_guid, verb, rest)
         return
 
-    if verb in PLAY_VERBS and run_play_verb(w, args_cli, verb, rest):
-        return
+    if verb in PLAY_VERBS:
+        play_args = shlex.split(line)[1:] if verb == "talk" else rest
+        if run_play_verb(w, args_cli, verb, play_args):
+            return
     if verb in raid_roster.COMMANDS:
         raid_roster.execute(w, BitWriter, verb, rest)
         return
@@ -10389,6 +10391,9 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv, *, cast_request=None):
                                 off["quest"], int(pos[0]) if pos else 0):
             ps.stuck(verb, args, "reward-not-confirmed", off["quest"])
     elif verb == "talk":
+        cost = gossip.parse_cost(kv.get("cost"))
+        if cost is not None and "option" not in kv:
+            raise ValueError("cost requires a talk option")
         is_go = kv.get("go", "0") not in ("0", "")
         npc, _, _ = npc_approach.approach(w, verb, args, int(pos[0]), "go" if is_go else "unit", kv, timeout, stuck_s)
         ps.face(npc.position())
@@ -10420,8 +10425,11 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv, *, cast_request=None):
                     ps.ok(verb, args, "no-option-matching (optional)")
                     return True
                 ps.stuck(verb, args, "no-option-matching=%s" % kv["option"])
-            w.gossip_select(opt["id"], npc.guid, w.gossip["menu"], kv.get("code", ""))
-            w.pump(2.0)
+            result = w.conversation.choose(w, BitWriter, packed_guid, w.gossip, opt, kv.get("code", ""),
+                                           expected_cost=cost, wait=2.0)
+            session.emit_data(w, "gossip_choose", result)
+            if result["status"] == "not_sent":
+                ps.stuck(verb, args, result["reason"])
         ps.ok(verb, args, "menu=%s" % (w.gossip or {}).get("menu"))
     elif verb == "use-go":
         object_opening.execute(w, args, pos, kv, timeout, stuck_s, quest)
