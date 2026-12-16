@@ -85,12 +85,12 @@ def observe(world, applied, previous_ripples, checkpoint, wait, context_status):
             return True
         return False
 
-    play.temporal_shield_observer = observe_auras
+    play.self_aura_observer = observe_auras
     try:
         observe_auras(play.combat.auras.get(caster, {}))
         play._wait(collect, wait, step=0.05)
     finally:
-        play.temporal_shield_observer = None
+        play.self_aura_observer = None
 
     return {"observation_end": reason, "shield_ended": shield_end is not None,
             "damage_events": damage, "damage_taken": sum(hit.get("effective_amount", 0) for hit in damage),

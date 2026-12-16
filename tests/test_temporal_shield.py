@@ -34,9 +34,9 @@ class TemporalShieldTests(unittest.TestCase):
             event(hit)
             clock.return_value = 15.0
             slots[3] = (15.0, ripple)
-            play.temporal_shield_observer(slots)
+            play.self_aura_observer(slots)
             slots.pop(4)
-            play.temporal_shield_observer(slots)
+            play.self_aura_observer(slots)
             event(dict(hit, sequence=4, effective_amount=999))
             self.assertFalse(sample())
             for sequence in (5, 6, 7):
@@ -44,7 +44,7 @@ class TemporalShieldTests(unittest.TestCase):
             clock.return_value = 21.0
             self.assertTrue(sample())
 
-        play = SimpleNamespace(combat=combat, _wait=wait, temporal_shield_observer=None)
+        play = SimpleNamespace(combat=combat, _wait=wait, self_aura_observer=None)
         world = SimpleNamespace(play=play, combat_log=log, char_guid=7)
         report = shield.observe(world, applied, old_ripples, 1, 12, lambda: None)
         self.assertEqual(report["observation_end"], "recovery_complete")
@@ -52,4 +52,4 @@ class TemporalShieldTests(unittest.TestCase):
         self.assertEqual([tick["sequence"] for tick in report["healing_ticks"]], [5, 6, 7])
         self.assertEqual((report["damage_taken"], report["effective_healing"], report["overheal"]),
                          (600, 570, 30))
-        self.assertIsNone(play.temporal_shield_observer)
+        self.assertIsNone(play.self_aura_observer)

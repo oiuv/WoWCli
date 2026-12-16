@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, burning_rush, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, mortal_coil, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, sacrificial_pact, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, twilight_ward, unending_resolve, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
+from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, burning_rush, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_bargain, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, mortal_coil, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, sacrificial_pact, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, twilight_ward, unending_resolve, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4721,6 +4721,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "rogue-poisons":
         rogue_poisons.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "dark-bargain":
+        dark_bargain.execute(w, rest, *_kv_split(rest))
+        return
     if verb == "sacrificial-pact":
         sacrificial_pact.execute(w, rest, *_kv_split(rest), UF_UNIT_SUMMON)
         return
@@ -5651,6 +5654,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "unending-resolve": unending_resolve.DEFAULT_TIMEOUT,
                     "twilight-ward": twilight_ward.DEFAULT_TIMEOUT,
                     "sacrificial-pact": sacrificial_pact.DEFAULT_TIMEOUT,
+                    "dark-bargain": dark_bargain.DEFAULT_TIMEOUT,
                     "touch-of-karma": touch_of_karma.DEFAULT_TIMEOUT, "zen-meditation": zen_meditation.DEFAULT_TIMEOUT,
                     "storm-earth-fire": storm_earth_fire.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
@@ -5757,7 +5761,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption", "affliction-dots", "hellfire", "burning-rush", "unending-resolve", "twilight-ward", "sacrificial-pact"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend", "drain-life", "doom", "imp-swarm", "immolate", "rain-of-fire", "seed-of-corruption", "affliction-dots", "hellfire", "burning-rush", "unending-resolve", "twilight-ward", "sacrificial-pact", "dark-bargain"} or verb in affliction_channels.SPELLS or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -7499,7 +7503,7 @@ class PlayState:
         self.soul_swap = soul_swap.SoulSwap()
         self.seed_of_corruption = seed_of_corruption.SeedOfCorruption()
         self.evocation = evocation.Evocation(UF_UNIT_POWER, UF_UNIT_MAX_POWER)
-        self.temporal_shield_observer = None
+        self.self_aura_observer = None
         self.alter_time = alter_time.AlterTime(UF_UNIT_POWER)
         self.mirror_image_casts = mirror_image.MirrorImageCasts()
         self.rune_of_power = rune_of_power.RuneOfPower()
@@ -8017,9 +8021,9 @@ class PlayState:
             aura_update = None
             if op == combat_state.AURA_UPDATE:
                 active = [tracker for tracker in self.healing_auras.values() if tracker.profile.spell in self.known_spells]
-                temporal = self.temporal_shield_observer
+                self_observer = self.self_aura_observer
                 watches_seed = seed_of_corruption.SPELL in self.known_spells
-                if (active or watches_seed or temporal is not None or self.evocation.pending is not None
+                if (active or watches_seed or self_observer is not None or self.evocation.pending is not None
                         or self.evocation.last is not None or self.alter_time.window is not None):
                     def aura_update(guid, before, current):
                         for tracker in active:
@@ -8029,8 +8033,8 @@ class PlayState:
                         if guid == w.char_guid:
                             self.evocation.observe(w)
                             self.alter_time.observe_auras(w, current)
-                            if temporal is not None:
-                                temporal(current)
+                            if self_observer is not None:
+                                self_observer(current)
 
             power = self.combat.handle(op, ByteReader(body), lambda guid: guid == w.char_guid or guid in self.objs,
                                        on_auras=aura_update)
