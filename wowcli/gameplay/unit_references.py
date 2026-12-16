@@ -25,7 +25,7 @@ COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state
             "interrupt": 1, "spell-info": 1, "rotation-preview": 0, "threat": 0, "combat-log": 0, "auras": 0, "dispel": 1, "cleanse": 0, "mass-dispel": 0,
             "crowd-control": 0, "crowd-control-state": 0, "raid-debuff": 0, "touch-of-karma": 0,
             "death-grip": 0, "gorefiends-grasp": 0, "symbiosis": 0, "control-undead": 0, "enslave-demon": 0,
-            "ring-of-frost": "on", "solar-beam": 1, "wild-mushroom": 1, "holy-prism": 0,
+            "storm-earth-fire": 1, "ring-of-frost": "on", "solar-beam": 1, "wild-mushroom": 1, "holy-prism": 0,
             "lights-hammer": "on", "lightwell": "on", "anti-magic-zone": "on", "power-word-barrier": "on",
             "rune-of-power": "on"}
 
