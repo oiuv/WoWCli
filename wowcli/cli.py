@@ -83,7 +83,7 @@ from wowcli.gameplay import achievements, archaeology, auction, auction_buyer, a
 from wowcli.gameplay import hotfixes, rotation
 from wowcli.gameplay.rotation import CLASS_ROTATIONS, MELEE_RANGE, RANGED_CLASSES, UNIT_FLAG_STUNNED, finish_cast
 from wowcli.gameplay.pets import actions as pet_actions
-from wowcli.gameplay.pets import masters_call
+from wowcli.gameplay.pets import creature_charm, masters_call, warlock_summon
 from wowcli.gameplay.pets import battle as pet_battle
 from wowcli.gameplay.pets import battle_view as pet_battle_view
 from wowcli.gameplay.pets import care as pet_care
@@ -4523,6 +4523,13 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "transcendence":
         transcendence.execute(w, rest, *_kv_split(rest), UF_UNIT_CREATED_BY)
         return
+    if verb == "warlock-dismiss":
+        warlock_summon.execute(w, rest, *_kv_split(rest), UF_UNIT_SUMMON)
+        return
+    if verb in creature_charm.SPELLS:
+        creature_charm.execute(w, verb, rest, *_kv_split(rest), UF_UNIT_CHARM, UF_UNIT_CHARMED_BY,
+                               UF_UNIT_SUMMON, UF_UNIT_LEVEL)
+        return
     if verb == "masters-call":
         masters_call.execute(w, rest, *_kv_split(rest), UF_UNIT_SUMMON)
         return
@@ -4968,7 +4975,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
 
     if verb == "pet-attack-confirm":
-        result = pet_orders.attack(w, rest, UF_UNIT_SUMMON, UF_UNIT_TARGET)
+        result = pet_orders.attack(w, rest, UF_UNIT_TARGET)
         session.emit_data(w, "pet_attack_result", result)
         return
     if verb == "pet-cast-confirm":
@@ -5528,7 +5535,8 @@ def _session_budget(args_cli, steps, catalog=None):
                     "symbiosis": symbiosis.DEFAULT_TIMEOUT,
                     "raid-haste": raid_haste.DEFAULT_TIMEOUT, "taunt": taunt.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
-                    "masters-call": masters_call.DEFAULT_TIMEOUT,
+                    "masters-call": masters_call.DEFAULT_TIMEOUT, "warlock-dismiss": warlock_summon.DEFAULT_TIMEOUT,
+                    **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
                     **dict.fromkeys(area_knockback.SPELLS, area_knockback.DEFAULT_TIMEOUT),
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
                     "war-banner": war_banners.DEFAULT_TIMEOUT, "totem-place": totems.DEFAULT_TIMEOUT,
@@ -8484,7 +8492,7 @@ class PlayState:
         pet = me.u64(UF_UNIT_SUMMON) if me else 0
         if not pet:
             return False
-        self.pet_action(pet, 0x07000002, target)
+        self.pet_action(pet, pet_orders.ATTACK, target)
         return True
 
     def use_item_target(self, bag, slot, item_guid, target_guid=None, dest=None, *, sequence=1):

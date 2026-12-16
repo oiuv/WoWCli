@@ -74,6 +74,17 @@ class PetCastTests(unittest.TestCase):
         self.assertEqual(repeat["damage"]["target_guid"], str(self.enemy.guid))
         self.assertEqual(w.send_packet.call_count, 1)
 
+    def test_pet_attack_uses_the_controlled_creature_when_charmed(self):
+        me = self.world.play.me()
+        for offset in range(2):
+            me.fields[cli.UF_UNIT_CHARM + offset] = me.fields.pop(cli.UF_UNIT_SUMMON + offset)
+        self.world.play._wait = lambda check, timeout, step: check()
+        result = self.attack()
+        self.assertEqual(result["pet_guid"], str(self.pet.guid))
+        self.assertTrue(result["request_sent"])
+        self.world.send_packet.assert_called_once_with(
+            cli.CMSG_PET_ACTION, orders.action_packet(self.pet.guid, orders.ATTACK, self.enemy.guid, (0, 0, 0)))
+
     def test_pet_attack_protects_invalid_targets_and_detects_control_loss(self):
         for token in ("@self", "@pet"):
             self.assertEqual(self.attack(token)["status"], "invalid_target")

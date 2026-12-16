@@ -72,6 +72,25 @@ immunity auras on itself and the target. Under each recipient,
 `removed_movement_impairments` lists effects observed before the cast
 that disappeared before their expected expiry.
 
+## Control a creature temporarily
+
+```text
+control-undead @target preview=1
+control-undead @target
+control-undead status
+pet-attack-confirm TARGET_GUID
+control-undead release
+```
+
+Death knights use `control-undead` on eligible undead. Warlocks use
+`enslave-demon` on eligible demons. Use `warlock-dismiss` to dismiss an
+active summoned demon before enslaving one. The realm checks the target's
+level, line of sight and immunities when you cast.
+
+Read `creature_charm` for the creature's GUID, aura and observed control
+bar. Send attack and follow orders with the combat pet commands. Release
+uses the active temporary charm and waits for the realm to remove it.
+
 ## Direct a combat pet
 
 - `pet-attack target=ENTRY` sends the pet to the nearest living creature

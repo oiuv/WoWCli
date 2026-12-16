@@ -10,6 +10,8 @@ from wowcli.gameplay.pets import actions
 from wowcli.packet import BitWriter
 
 
+ATTACK = 0x07000002
+ABANDON = 0x07000003
 MOVE_TO = 0x07000004  # ACT_COMMAND | COMMAND_MOVE_TO
 MAP_LIMIT = 64 * (1600 / 3) / 2 - .5  # GridDefines.h, IsValidMapCoord
 ARRIVAL_YARDS = 1.5
@@ -43,7 +45,7 @@ def visible_target(world, arg):
     return unit
 
 
-def attack(world, args, summon_field, target_field):
+def attack(world, args, target_field):
     timeout = 8.
     if args and args[-1].startswith("timeout="):
         timeout = float(args[-1][8:])
@@ -52,15 +54,14 @@ def attack(world, args, summon_field, target_field):
         raise ValueError("usage: pet-attack-confirm NAME_OR_GUID|target=ENTRY [timeout=SECONDS]")
     target = visible_target(world, args[0])
     play = world.play
-    owner = play.me()
-    guid = owner.u64(summon_field) if owner else 0
+    guid = play.controlled_guid()
     result = {"pet_guid": str(guid) if guid else None, "target_guid": str(target.guid), "request_sent": False}
     if not guid:
         return dict(result, status="no_pet")
     if play.vehicle or play.controlled_guid() != guid:
         return dict(result, status="not_controlled")
     pet = play.objs.get(guid)
-    if pet is None or not pet.alive():
+    if pet is None or pet.kind != "unit" or not pet.alive():
         return dict(result, status="not_active")
     if target.guid in (guid, world.char_guid) or not target.attackable():
         return dict(result, status="invalid_target")
@@ -71,7 +72,8 @@ def attack(world, args, summon_field, target_field):
     sequence = log.sequence
     previous = play.melee.latest.get(guid)
     if not (previous and previous.active and previous.target == target.guid):
-        result["request_sent"] = play.pet_attack(target.guid)
+        play.pet_action(guid, ATTACK, target.guid)
+        result["request_sent"] = True
 
     def observed():
         nonlocal sequence
