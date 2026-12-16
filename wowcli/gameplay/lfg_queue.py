@@ -1,6 +1,6 @@
 """Character-scoped Dungeon Finder queue observations and commands."""
 
-from wowcli.gameplay import lfg_match, lfg_queue_packets as packets, lfg_vote
+from wowcli.gameplay import lfg_eligibility, lfg_match, lfg_queue_packets as packets, lfg_vote
 from wowcli.session import emit_data
 
 
@@ -151,15 +151,26 @@ class LfgQueue:
                 "last_update": update, "join_result": result, "role_check": check, **match}
 
     def _join(self, world, args):
-        selectors = [arg for arg in args if not arg.startswith("roles=")]
+        selectors = [arg for arg in args if not arg.startswith(("roles=", "preview="))]
         roles = [arg[6:] for arg in args if arg.startswith("roles=")]
-        if len(selectors) != 1 or not selectors[0].isdecimal() or len(roles) != 1:
-            raise ValueError("usage: lfg-join DUNGEON_ID roles=ROLE[,ROLE]")
+        preview = [arg[8:] for arg in args if arg.startswith("preview=")]
+        if len(selectors) != 1 or not selectors[0].isdecimal() or len(roles) != 1 or preview not in ([], ["0"], ["1"]):
+            raise ValueError("usage: lfg-join DUNGEON_ID roles=ROLE[,ROLE] [preview=1]")
         dungeon_id = int(selectors[0])
         if not 0 < dungeon_id <= 0xFFFFFFFF or not dungeon_id & 0xFFFFFF:
             raise ValueError("invalid Dungeon Finder ID")
         dungeon_id &= 0xFFFFFF
         mask = _roles(roles[0])
+        role_names = packets.role_names(mask)
+        if preview == ["1"]:
+            result = world.lfg_eligibility.preview_join(world, dungeon_id)
+            emit_data(world, "lfg_join_preview", dict(result, roles=role_names))
+            return
+        if leader := lfg_eligibility.join_leader(world):
+            emit_data(world, "lfg_join", {"status": "not_sent", "reason": "not_leader", "leader_guid": leader,
+                                         "dungeon_id": dungeon_id, "roles": role_names, "result": None,
+                                         "role_check": None})
+            return
         old_result, old_check = self.join_result, self.role_check
         world.lfg_join(dungeon_id, roles=mask)
 
@@ -171,7 +182,7 @@ class LfgQueue:
         result = self.join_result if self.join_result is not old_result else None
         check = self.role_check if choosing_roles() else None
         status = result["status"] if result else "role_check" if check else "unconfirmed"
-        emit_data(world, "lfg_join", {"status": status, "dungeon_id": dungeon_id, "roles": packets.role_names(mask),
+        emit_data(world, "lfg_join", {"status": status, "dungeon_id": dungeon_id, "roles": role_names,
                                      "result": result, "role_check": check})
 
     def _leave(self, world, args):

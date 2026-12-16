@@ -80,6 +80,48 @@ class LfgEligibilityTests(unittest.TestCase):
         self.assertEqual((lock["reason"], lock["required_item_level"], lock["current_item_level"]),
                          ("item_level_too_low", 100, 70))
 
+    def test_join_preview_keeps_missing_replies_distinct_from_empty_locks(self):
+        client = lfg.LfgEligibility()
+        group = {"guid": "500", "lfg": False, "leader_guid": "67", "members": [
+            {"guid": "67", "name": "Moonbranch"}, {"guid": "4660", "name": "Starwillow"}]}
+        world = SimpleNamespace(char_guid=67, char_name="Moonbranch", send_packet=Mock(),
+                                party=SimpleNamespace(group=group),
+                                client_catalog=SimpleNamespace(lookup=lambda *_: {"name": "Wailing Caverns"}))
+
+        def wait(condition, _):
+            client.player_info = ("67", [], [])
+            self.assertFalse(condition())
+            client.receive(lfg.PARTY_INFO, ByteReader(party_reply()))
+            self.assertTrue(condition())
+
+        world.play = SimpleNamespace(_wait=wait)
+        result = client.preview_join(world, 1)
+        self.assertEqual([call.args for call in world.send_packet.call_args_list],
+                         [(lfg.REQUEST, b"\x00\x80"), (lfg.REQUEST, b"\x00\x00")])
+        self.assertEqual(result["status"], "blocked")
+        self.assertFalse(result["listed_for_rewards"])
+        own, party_member = result["members"]
+        self.assertEqual(own["locks"], [])
+        self.assertEqual(party_member["locks"][0]["reason"], "item_level_too_low")
+
+        def missing_party(condition, _):
+            client.player_info = ("67", [], [])
+            self.assertFalse(condition())
+
+        world.play._wait = missing_party
+        result = client.preview_join(world, 1)
+        self.assertEqual(result["status"], "unconfirmed")
+        self.assertIsNone(result["members"][1]["locks"])
+
+        def leave_party(condition, _):
+            world.party.group = None
+            self.assertTrue(condition())
+
+        world.play._wait = leave_party
+        result = client.preview_join(world, 1)
+        self.assertEqual(result["status"], "roster_changed")
+        self.assertIsNone(result["members"])
+
     def test_player_requires_matching_character_reply(self):
         client = lfg.LfgEligibility()
         world = SimpleNamespace(lfg_eligibility=client, char_guid=100,

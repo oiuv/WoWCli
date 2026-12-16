@@ -180,6 +180,24 @@ def _raid_progress(catalog, options, locks, query):
     }
 
 
+def join_leader(world):
+    group = world.party.group or {}
+    leader = group.get("leader_guid")
+    # The handler treats groups already formed by the Finder differently.
+    return leader if leader and not group.get("lfg") and leader != str(world.char_guid) else None
+
+
+def _roster_signature(group):
+    if group is None:
+        return None
+    return (group["guid"], group["leader_guid"], group["lfg"],
+            frozenset(member["guid"] for member in group["members"]))
+
+
+def _entry_locks(rows, dungeon_id):
+    return None if rows is None else [row for row in rows if row["id"] == dungeon_id]
+
+
 class LfgEligibility:
     def __init__(self):
         self.player_info = None
@@ -190,6 +208,50 @@ class LfgEligibility:
             self.player_info = decode_player_info(reader)
         else:
             self.party_info = decode_party_info(reader)
+
+    def preview_join(self, world, dungeon_id):
+        own = str(world.char_guid)
+        group = world.party.group
+        roster = _roster_signature(group)
+        leader = join_leader(world)
+        metadata = _lookup(world.client_catalog, "lfg-dungeon", dungeon_id)
+        result = {"dungeon_id": dungeon_id, "name": metadata.get("name"), "map_id": metadata.get("map_id"),
+                  "difficulty_id": metadata.get("difficulty_id"), "in_party": group is not None,
+                  "leader_guid": group["leader_guid"] if group else None,
+                  "join_blocker": "not_leader" if leader else None, "listed_for_rewards": None, "members": None}
+        self.player_info = self.party_info = None
+        world.send_packet(REQUEST, b"\x00\x80")
+        if group is not None:
+            world.send_packet(REQUEST, b"\x00\x00")
+
+        def player_seen():
+            return self.player_info is not None and self.player_info[0] == own
+
+        def roster_changed():
+            return _roster_signature(world.party.group) != roster
+
+        world.play._wait(lambda: roster_changed() or (player_seen() and (group is None or self.party_info is not None)), 5)
+        if roster_changed():
+            return dict(result, status="roster_changed")
+
+        _, options, own_locks = self.player_info if player_seen() else (None, None, None)
+        if options is not None:
+            result["listed_for_rewards"] = any(row["id"] == dungeon_id for row in options)
+        members = [{"guid": own, "name": world.char_name, "self": True, "locks": _entry_locks(own_locks, dungeon_id)}]
+        party_replies = {row["guid"]: row["locks"] for row in self.party_info or []}
+        for member in group["members"] if group else ():
+            guid = member["guid"]
+            if guid != own:
+                members.append({"guid": guid, "name": member["name"], "self": False,
+                                "locks": _entry_locks(party_replies.get(guid), dungeon_id)})
+        result["members"] = members
+        if leader or any(member["locks"] for member in members):
+            status = "blocked"
+        elif (not metadata and not result["listed_for_rewards"]) or any(member["locks"] is None for member in members):
+            status = "unconfirmed"
+        else:
+            status = "no_reported_locks"
+        return dict(result, status=status)
 
     def execute(self, world, verb, args):
         query = " ".join(args).casefold()

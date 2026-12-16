@@ -194,6 +194,22 @@ class LfgQueueTests(unittest.TestCase):
         self.assertEqual(member["guid"], str(0x1234))
         self.assertEqual(member["locks"], [{"dungeon_id": 1, "code": 2, "reason": "level_too_low"}])
 
+    def test_join_previews_without_queuing_and_checks_regular_party_leader(self):
+        self.world.lfg_eligibility = SimpleNamespace(preview_join=Mock(return_value={"status": "blocked"}))
+        preview = self._command("lfg-join 1 roles=tank preview=1", "lfg_join_preview")
+        self.assertEqual(preview, {"status": "blocked", "roles": ["tank"]})
+        self.world.lfg_eligibility.preview_join.assert_called_once_with(self.world, 1)
+
+        self.world.party.group.update(leader_guid="50", lfg=False)
+        join = self._command("lfg-join 1 roles=dps", "lfg_join")
+        self.assertEqual((join["status"], join["reason"], join["leader_guid"]), ("not_sent", "not_leader", "50"))
+        self.world.lfg_join.assert_not_called()
+
+        self.world.party.group["lfg"] = True
+        self.world.play = SimpleNamespace(_wait=lambda condition, _: condition())
+        self.assertEqual(self._command("lfg-join 1 roles=dps", "lfg_join")["status"], "unconfirmed")
+        self.world.lfg_join.assert_called_once_with(1, roles=8)
+
     def test_leave_packet_uses_client_queue_id_and_packed_player(self):
         packet = packets.encode_leave(0x0807060504030201, 22)
         self.assertEqual(packet, struct.pack("<4I", 8, 0, 3, 22) + bytes.fromhex("ff 04 07 02 06 03 05 09 00"))

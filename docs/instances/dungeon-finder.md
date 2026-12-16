@@ -58,12 +58,32 @@ character then chose The Klaxxi and cleared it with `off`. Check the choice
 each session. This test covered selection only. Bonus reputation depends on
 completing an eligible first random heroic of the day.
 
+## Preview a queue request
+
+Run `lfg-join 1 roles=tank preview=1` to check the exact Dungeon Finder entry
+without joining the queue. Read the `lfg_join_preview` event for the party
+leader, a `join_blocker` such as `not_leader`, and each member's locks for the
+entry. An empty `locks` list means the realm reported no lock for that member
+and entry. A `null` value means the client has no reply for that member.
+`listed_for_rewards` indicates whether the entry appeared in the character's
+random, seasonal, or Raid Finder reward list.
+
+- `blocked` means the preview found a leadership restriction or a reported lock.
+- `no_reported_locks` means the available data showed no lock for the chosen entry.
+- `unconfirmed` means the client lacks enough data to assess the full group or entry.
+- `roster_changed` means the party changed while replies were in flight. Run the preview again.
+
+The realm applies additional checks when joining, including availability of
+dungeons within a random pool.
+
 ## Joining and tracking a queue
 
 - `lfg-join 258 roles=dps` requests a queue and waits briefly for a reply.
   Its `lfg_join` event reports `accepted`, `role_check`, `rejected`, or
   `unconfirmed`. The realm's result code and any member-specific lock reasons
-  appear in the `lfg_join_result` event and in the command result.
+  appear in the `lfg_join_result` event and in the command result. Only the
+  leader can start queueing for a regular party. Other members receive
+  `not_sent` with `reason=not_leader` and the leader's GUID.
 - `lfg-roles tank,healer` selects roles during a party role check.
   Use `lfg-roles none` to decline. Each `lfg_role_chosen` event includes the
   member's GUID, name when available, selected roles and a `mine` flag.
@@ -94,6 +114,12 @@ Keep the same session open while waiting for estimates. A newly joined queue
 may have no wait snapshot yet.
 
 ## Live check
+
+On an isolated build 18414 realm, a level 25 player previewed Wailing
+Caverns (1) alone and with a level 8 party member. The party preview showed
+`level_too_low` for the level 8 member. The non-leader saw `not_leader` in
+both the preview and the real join attempt. The previews left the queue empty.
+After the party disbanded, the level 25 player queued and left by queue ID.
 
 On an isolated build 18414 realm, a level 90 warrior and paladin tried
 Random Mists of Pandaria Heroic (462). The leader selected tank. The
