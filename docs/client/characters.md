@@ -62,6 +62,33 @@ For `not_sent` or `rejected` (exit 1), check `reason` and the realm's
 `CHAR_CREATE_ERROR` code, which does not identify a unique cause.
 For `unconfirmed` (exit 2), check the roster before trying again.
 
+## Delete a character
+
+Choose the character from the current account by name or GUID. First preview
+the roster name, level and GUID. To submit deletion, confirm using the exact
+name from the preview. The realm controls whether deletion can be recovered.
+
+```powershell
+python -m wowcli --cmd character-delete --char Valdarin
+python -m wowcli --cmd character-delete --char Valdarin --confirm-name Valdarin
+```
+
+In a play session, use `character-delete Valdarin` for a preview or
+`character-delete Valdarin confirm=Valdarin` to submit. Switch to another
+character before deleting the active one. For a confirmed request, the
+session logs out, verifies the target again at character selection, and
+restores the original character when the request finishes.
+
+Read `character_delete_result`. A `deleted` result means the selected GUID
+is absent from the refreshed roster. `rejected` reports the realm response.
+If the result is `unconfirmed`, refresh the roster before deciding whether
+to try again.
+
+On an isolated build 18414 realm, an ordinary account removed one disposable
+character from the selection screen and another from a play session. Both
+GUIDs disappeared from the roster. The play session returned to the original
+character, whose deletion request had been refused while active.
+
 ## Check race and class combinations
 
 ```powershell

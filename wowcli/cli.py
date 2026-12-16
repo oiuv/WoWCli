@@ -52,7 +52,7 @@ import zlib
 import faulthandler
 from contextlib import ExitStack, closing, contextmanager
 
-from wowcli import character_appearance, character_options, character_rename, characters, command_help, realm_notices, session
+from wowcli import character_appearance, character_delete, character_options, character_rename, characters, command_help, realm_notices, session
 from wowcli.gameplay import item_collection, quest_navigation
 from navpath import nav as navigation
 from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
@@ -4008,6 +4008,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "character-options":
         character_options.execute(w, rest)
         return
+    if verb == "character-delete":
+        character_delete.execute(w, rest)
+        return
     if verb in characters.COMMANDS:
         characters.execute(w, verb, rest)
         return
@@ -5637,6 +5640,7 @@ def _session_budget(args_cli, steps, catalog=None):
     # chain step list would be killed by the budget it is supposed to merely backstop.
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
+                    "character-delete": character_delete.BATCH_TIMEOUT,
                     "death-gate": death_gate.DEFAULT_TIMEOUT, "zen-pilgrimage": zen_pilgrimage.DEFAULT_TIMEOUT,
                     "transcendence": transcendence.DEFAULT_TIMEOUT,
                     "demonic-circle": demonic_circle.DEFAULT_TIMEOUT, "demonic-gateway": demonic_gateway.DEFAULT_TIMEOUT,
@@ -10891,10 +10895,11 @@ def main():
     session_args = ap.add_argument_group("Session and startup commands")
     session_args.add_argument(
         "--cmd", default="play", metavar="MODE",
-        choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options", "rename"],
+        choices=["test", "login", "play", "botchecks", "create", "characters", "character-name", "character-options",
+                 "character-delete", "rename"],
         help="play (default) enters the game. test checks account authentication and exits. "
              "login checks the auth and world handshakes and exits. "
-             "Other modes are characters, create, character-name, character-options, rename and botchecks.",
+             "Other modes are characters, create, character-name, character-options, character-delete, rename and botchecks.",
     )
     mode = session_args.add_mutually_exclusive_group()
     mode.add_argument("--batch", action="store_true",
@@ -10943,6 +10948,8 @@ def main():
     character.add_argument("--appearance", nargs="+", action="extend", metavar="FIELD=ID",
                            help="Appearance for --cmd create. Fields are skin, face, hair-style, hair-color and "
                                 "facial-hair. Use character-options with a race and gender to see valid IDs.")
+    character.add_argument("--confirm-name", metavar="EXACT_NAME",
+                           help="Confirm --cmd character-delete with the roster name. Omit to preview.")
     character.add_argument("--new-name", metavar="NAME",
                            help="New name for --cmd rename. Select the character with --char.")
 
@@ -10981,7 +10988,14 @@ def main():
     gm.add_argument("--soap-pass", default=_default("MOP_SOAP_PASSWORD", "soap_pass", None, local),
                     help="Password for the SOAP account.")
     args = ap.parse_args()
-    if args.cmd == "rename":
+    if args.confirm_name is not None and args.cmd != "character-delete":
+        ap.error("--confirm-name applies to --cmd character-delete")
+    if args.cmd == "character-delete":
+        try:
+            character_delete.validate(args.char, args.confirm_name)
+        except ValueError as exc:
+            ap.error(str(exc))
+    elif args.cmd == "rename":
         try:
             character_rename.validate(args.char, args.new_name)
         except ValueError as exc:
@@ -11110,8 +11124,10 @@ def _run_client(args, event_log=None):
         finally:
             w.s.close()
         return 0
-    if args.cmd in ("characters", "character-name", "character-options", "rename"):
+    if args.cmd in ("characters", "character-name", "character-options", "character-delete", "rename"):
         try:
+            if args.cmd == "character-delete":
+                return character_delete.run(w, args.char, args.confirm_name)
             if args.cmd == "character-options":
                 return character_options.run(w, args.create_race, args.create_class, args.create_gender)
             if args.cmd == "rename":

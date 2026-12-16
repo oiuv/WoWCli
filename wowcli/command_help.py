@@ -12,6 +12,7 @@ COMMAND_HELP = {
                 "wait-for [group members=N] [map=ID] [evt=KIND[,KIND...]] [timeout=S] [required=1]",
                 "characters [refresh]", "character-switch NAME_OR_GUID", "create NAME RACE CLASS [GENDER] [skin=ID face=ID hair-style=ID hair-color=ID facial-hair=ID]",
                 "character-options [race=ID] [class=ID] [gender=0|1]",
+                "character-delete NAME_OR_GUID [confirm=EXACT_NAME]",
                 "server-notices [limit=N]", "resume", "plugins", "exit",
                 "relog [wait=SECONDS]", "wait-level LEVEL [timeout=SECONDS]"],
     "Quests": ["quest-nearby [RADIUS] [status=available|turn-in|in-progress] [limit=N]", "quest-list GIVER_ENTRY [go=1] [guid=GUID] [wait=S] [timeout=S]", "quest-info QUEST_ID",
@@ -552,7 +553,7 @@ _TOPIC_GUIDES = {
 _COMMAND_GUIDES = {
     "client/realm-data": ("realm-hotfixes",),
     "client/waiting": ("wait-for",),
-    "client/characters": ("characters", "character-switch", "create", "character-options"),
+    "client/characters": ("characters", "character-switch", "create", "character-options", "character-delete"),
     "client/session-recovery": ("server-notices", "resume", "relog", "exit"),
     "gameplay/quest-dialog": ("quest-dialog",),
     "gameplay/quest-items": ("quest-from-item", "quest-item", "quest-use", "object-read", "collect"),

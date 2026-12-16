@@ -124,7 +124,7 @@ def create(world, name, race, klass, gender=0, *, appearance=None):
         if previous is not None:
             if result["status"] == "unconfirmed":
                 raise ConnectionError("creation not confirmed. Check the roster before retrying")
-            _enter(world, original)
+            enter(world, original)
             result["previous_restored"] = True
     except (OSError, ValueError, RuntimeError, struct.error) as exc:
         if previous is not None:
@@ -228,7 +228,7 @@ def choose_login(world, roster, query):
     return selected
 
 
-def _enter(world, target):
+def enter(world, target):
     world.bind_character(target)
     if not world.player_login(target["guid"]):
         raise ConnectionError("the realm did not confirm entry for the selected character")
@@ -254,7 +254,7 @@ def switch(world, chosen, *, refresh=False):
             status = "previous_restored"
         if target is None or not can_enter(target):
             return dict(result, status="character_unavailable")
-        _enter(world, target)
+        enter(world, target)
     except (OSError, ValueError, RuntimeError, struct.error) as exc:
         emit_data(world, "character_switch_result", dict(result, status="unconfirmed", error=str(exc)))
         world.s.close()
