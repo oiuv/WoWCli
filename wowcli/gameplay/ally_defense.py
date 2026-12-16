@@ -18,6 +18,9 @@ IRONBARK = 102342
 ANTI_MAGIC_SHELL = 48707
 DIVINE_PROTECTION, DIVINE_GLYPH, DIVINE_GLYPH_AURA = 498, 186, 54924
 DIVINE_SHIELD = 642
+EVASION, DIE_BY_THE_SWORD = 5277, 118038
+EVASION_GLYPH, EVASION_GLYPH_AURA = 397, 56799
+MELEE_DEFENSES = {EVASION: "DODGE", DIE_BY_THE_SWORD: "PARRY"}
 SHELL_ENERGIZE = 49088
 RUNIC_POWER = 6
 MAGIC_SCHOOLS = 0x7E
@@ -32,6 +35,8 @@ SPELLS = {
     "divine-protection": DIVINE_PROTECTION,
     "divine-shield": DIVINE_SHIELD,
     "ice-block": ice_block.SPELL,
+    "evasion": EVASION,
+    "die-by-the-sword": DIE_BY_THE_SWORD,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
     "vampiric-embrace": vampiric_embrace.SPELL,
@@ -42,7 +47,7 @@ LOCKOUTS = {
     ice_block.SPELL: (ice_block.HYPOTHERMIA, "hypothermia"),
 }
 SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, incanters_ward.SPELL, temporal_shield.SPELL,
-              vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS
+              vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS | MELEE_DEFENSES.keys()
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -125,6 +130,30 @@ def _divine_reduction(aura):
     return result
 
 
+def _melee_defense_preview(world, spell):
+    result = {"avoidance": MELEE_DEFENSES[spell], "expected_avoidance_bonus_pct": 100}
+    if spell == DIE_BY_THE_SWORD:
+        return dict(result, expected_damage_reduction_pct=20, base_duration_ms=8000)
+    layout = world.play.talent_layout
+    if auras.active_self_aura(world, EVASION_GLYPH_AURA) is not None:
+        glyph = True
+    elif layout is not None and layout.active_group is not None:
+        glyph = EVASION_GLYPH in layout.groups[layout.active_group].glyph_ids
+    else:
+        glyph = None
+    return dict(result, glyph_active=glyph, base_duration_ms=10000,
+                expected_duration_ms=10000 + 5000 * glyph if glyph is not None else None)
+
+
+def _melee_defense_amounts(aura, spell):
+    mask, amounts = aura["effect_mask"], aura["effect_amounts"]
+    observed_bonus = amounts[0] if amounts and mask & 1 else None
+    output = {"observed_avoidance_bonus_pct": observed_bonus}
+    if spell == DIE_BY_THE_SWORD:
+        output["observed_damage_reduction_pct"] = -amounts[1] if len(amounts) > 1 and mask & 2 else None
+    return output
+
+
 def _cast(world, spell, token, preview, timeout, wait):
     play, caster, map_id = world.play, world.char_guid, world.map_id
     result = {"spell_id": spell, "preview": preview, "request_sent": False}
@@ -166,6 +195,8 @@ def _cast(world, spell, token, preview, timeout, wait):
         result.update(glyph_active=vampiric_blood.glyph_active(play), health_before=vampiric_blood.health(unit))
     if spell == DIVINE_PROTECTION:
         result.update(_divine_preview(world))
+    if spell in MELEE_DEFENSES:
+        result.update(_melee_defense_preview(world, spell))
     if spell == temporal_shield.SPELL:
         result.update(temporal_shield.BASE_EFFECTS)
     lockout_rule = LOCKOUTS.get(spell)
@@ -258,6 +289,8 @@ def _cast(world, spell, token, preview, timeout, wait):
         return result
     if spell == DIVINE_PROTECTION:
         result["reduction_pct"] = _divine_reduction(result["aura"])
+    if spell in MELEE_DEFENSES:
+        result.update(_melee_defense_amounts(result["aura"], spell))
     if spell == vampiric_embrace.SPELL:
         result["combat_log_checkpoint"] = checkpoint
     elif spell == vampiric_blood.SPELL:
@@ -269,6 +302,9 @@ def _cast(world, spell, token, preview, timeout, wait):
         slot, stamp, _ = applied
         damage = damage_observation.observe_damage(world, same_session, unit, slot, stamp, wait)
         result["damage_observation"] = damage
+        if spell in MELEE_DEFENSES:
+            result["avoided_swings"] = [hit for hit in damage["direct"] if hit["method"] == "melee"
+                                        and hit.get("melee_outcome") == MELEE_DEFENSES[spell]]
         if spell == ANTI_MAGIC_SHELL and same_session():
             result["shell_observation"] = _shell_report(world, guid, checkpoint, damage)
     return result
