@@ -4,7 +4,7 @@ import math
 import time
 
 from wowcli.gameplay import (
-    auras, damage_observation, ice_block, incanters_ward, spell_info, spirit_shell, targeting, temporal_shield,
+    auras, cloak_of_shadows, damage_observation, ice_block, incanters_ward, spell_info, spirit_shell, targeting, temporal_shield,
     vampiric_blood, vampiric_embrace,
 )
 from wowcli.gameplay.combat_state import VIGILANCE
@@ -36,6 +36,7 @@ SPELLS = {
     "divine-shield": DIVINE_SHIELD,
     "ice-block": ice_block.SPELL,
     "evasion": EVASION,
+    "cloak-of-shadows": cloak_of_shadows.SPELL,
     "die-by-the-sword": DIE_BY_THE_SWORD,
     "vampiric-blood": vampiric_blood.SPELL,
     "spirit-shell": spirit_shell.ACTIVATION,
@@ -47,7 +48,7 @@ LOCKOUTS = {
     ice_block.SPELL: (ice_block.HYPOTHERMIA, "hypothermia"),
 }
 SELF_CASTS = {ANTI_MAGIC_SHELL, DIVINE_PROTECTION, incanters_ward.SPELL, temporal_shield.SPELL,
-              vampiric_blood.SPELL} | LOCKOUTS.keys() | ACTIVATIONS | MELEE_DEFENSES.keys()
+              vampiric_blood.SPELL, cloak_of_shadows.SPELL} | LOCKOUTS.keys() | ACTIVATIONS | MELEE_DEFENSES.keys()
 RESCUE_HEAL = 48153
 FRIENDLY_RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -195,6 +196,8 @@ def _cast(world, spell, token, preview, timeout, wait):
         result.update(glyph_active=vampiric_blood.glyph_active(play), health_before=vampiric_blood.health(unit))
     if spell == DIVINE_PROTECTION:
         result.update(_divine_preview(world))
+    if spell == cloak_of_shadows.SPELL:
+        result.update(cloak_of_shadows.preview(world))
     if spell in MELEE_DEFENSES:
         result.update(_melee_defense_preview(world, spell))
     if spell == temporal_shield.SPELL:
@@ -227,7 +230,9 @@ def _cast(world, spell, token, preview, timeout, wait):
         return None
 
     before = current_aura()
-    harmful_before = damage_observation.harmful_auras(play, guid) if lockout_rule else {}
+    cloak = spell == cloak_of_shadows.SPELL
+    harmful_before = damage_observation.harmful_auras(play, guid) if lockout_rule or cloak else {}
+    brief_before = auras.active_self_aura(world, cloak_of_shadows.BRIEF_IMMUNITY) if cloak else None
     glyph_before = auras.active_self_aura(world, ice_block.GLYPH_IMMUNITY) if spell == ice_block.SPELL else None
     ward_bonus_before = (auras.active_self_aura(world, incanters_ward.DAMAGE_BONUS)
                          if spell == incanters_ward.SPELL and wait else None)
@@ -264,6 +269,9 @@ def _cast(world, spell, token, preview, timeout, wait):
     if applied is None:
         return dict(result, status="aura_unconfirmed")
     result.update(status="applied", aura=auras.reported_aura(applied))
+    if cloak:
+        return cloak_of_shadows.confirm(world, result, unit, applied, brief_before, harmful_before,
+                                        started, deadline, checkpoint, wait, context_status)
     if lockout_rule:
         result["harmful_auras_removed"] = damage_observation.removed_auras(play, guid, harmful_before, started)
         if not seen:

@@ -61,11 +61,16 @@ def removed_auras(play, guid, before, started):
 
 
 def observe_immunity(world, unit, applied, checkpoint, wait, context_status):
+    return observe_spell_misses(world, unit, applied, checkpoint, wait, context_status, ("IMMUNE", "IMMUNE2"))
+
+
+def observe_spell_misses(world, unit, applied, checkpoint, wait, context_status, reasons, *, first_stamp=None):
+    """Collect reported spell outcomes while this exact aura remains active."""
     play, log = world.play, world.combat_log
     guid = str(unit.guid)
-    applied_ms = int((applied[1] - log.started) * 1000)
+    applied_ms = int(((applied[1] if first_stamp is None else first_stamp) - log.started) * 1000)
     sequence = checkpoint
-    immune = []
+    misses = []
     end_reason = "window_elapsed"
 
     def collect():
@@ -82,10 +87,10 @@ def observe_immunity(world, unit, applied, checkpoint, wait, context_status):
             return True
         for event in log.events:
             if (event["sequence"] > sequence and event["time_ms"] >= applied_ms and event["type"] == "miss"
-                    and event["target_guid"] == guid and event["reason_name"] in ("IMMUNE", "IMMUNE2")):
-                immune.append(event)
+                    and event["target_guid"] == guid and event["reason_name"] in reasons):
+                misses.append(event)
         sequence = log.sequence
         return False
 
     play._wait(collect, wait, step=0.05)
-    return {"status": "observed" if immune else "unconfirmed", "end_reason": end_reason, "events": immune}
+    return {"status": "observed" if misses else "unconfirmed", "end_reason": end_reason, "events": misses}

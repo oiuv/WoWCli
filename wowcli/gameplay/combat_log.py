@@ -442,7 +442,9 @@ class CombatLog:
 
     def observe_cast_outcomes(self, world, cast):
         for miss in cast.get("misses", ()):
-            if miss["reason"] not in (9, 11):
+            reason = miss["reason"]
+            incoming = int(miss["guid"]) == world.char_guid and int(cast["caster_guid"]) != world.char_guid
+            if reason not in (9, 11) and not (incoming and reason in (1, 2, 7, 8)):
                 continue
             detail = {"method": "spell_go", "spell_id": cast["spell_id"],
                       "cast_sequence": cast["cast_sequence"], "server_time_ms": cast["server_time_ms"]}
@@ -450,7 +452,7 @@ class CombatLog:
                 detail.update(type="reflect", reflected_result=miss["reflected_result"],
                               reflected_result_name=miss["reflected_result_name"])
             else:
-                detail.update(type="miss", reason=9, reason_name="DEFLECT")
+                detail.update(type="miss", reason=reason, reason_name=MISS_NAMES[reason])
             self.record(world, int(cast["caster_guid"]), int(miss["guid"]), detail)
 
     def damage(self, world, hit, method):
