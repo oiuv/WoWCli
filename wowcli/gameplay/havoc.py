@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import auras, reactions, spell_info, targeting
+from wowcli.gameplay import auras, brimstone, reactions, spell_info, targeting
 from wowcli.session import emit_data
 
 
@@ -102,6 +102,8 @@ def _run(world, action, spell, token, preview, timeout, reaction_fields):
 
     marked = None
     if not marking:
+        if spell in brimstone.VARIANTS and auras.active_self_aura(world, brimstone.SPELL) is not None:
+            return dict(result, status="fire_and_brimstone_active")
         cost = 3 if spell == CHAOS_BOLT else 1
         result.update(spell_name=COPY_SPELLS[spell], expected_charge_cost=cost)
         if before["charges"] is None:

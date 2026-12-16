@@ -63,7 +63,7 @@ def execute(world, writer, args):
     emit_data(world, "aura_cancel_result", result)
 
 
-def cancel(world, guid, query, send, present):
+def cancel(world, guid, query, send, present, *, timeout=3.0):
     current = _current(world, guid)
     spell = _resolve_spell(world, query, current)
 
@@ -87,7 +87,7 @@ def cancel(world, guid, query, send, present):
         else:
             send(spell)
             sent = True
-            world.play._wait(lambda: not present() or not slots(), 3.0)
+            world.play._wait(lambda: not present() or not slots(), timeout)
             after = slots()
             status = "removed" if present() and not after else "unconfirmed"
     return {"spell_id": spell, "status": status, "request_sent": sent,

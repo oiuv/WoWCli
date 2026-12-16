@@ -91,6 +91,10 @@ class ReferenceTests(unittest.TestCase):
             self.run_command("havoc strike 17877 @target timeout=6")
             self.assertEqual(havoc.call_args.args[2], ["strike", "17877", str(self.npc)])
             self.assertEqual(havoc.call_args.args[3], {"timeout": "6"})
+        with patch.object(cli.brimstone, "execute") as brimstone:
+            self.run_command("fire-and-brimstone cast 17962 @target preview=1")
+            self.assertEqual(brimstone.call_args.args[2], ["cast", "17962", str(self.npc)])
+            self.assertEqual(brimstone.call_args.args[3], {"preview": "1"})
 
     def test_pet_target_tracks_pet_selection_independently(self):
         w = self.world
