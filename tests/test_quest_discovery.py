@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import quests
+from wowcli.gameplay import quest_acceptance, quests
 
 
 class QuestObservationTests(unittest.TestCase):
@@ -57,7 +57,7 @@ class QuestObservationTests(unittest.TestCase):
                 def receive(ready, timeout):
                     if player.quest_details is None:
                         player.quest_details = {"giver_guid": "12", "quest": 5, "title": "Sample",
-                                                "flags": quests.QUEST_FLAGS_AUTO_ACCEPT}
+                                                "flags": quest_acceptance.QUEST_FLAGS_AUTO_ACCEPT}
                         self.assertTrue(ready())
                     else:
                         self.assertFalse(ready())

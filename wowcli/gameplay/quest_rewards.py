@@ -1,8 +1,8 @@
 """Quest turn-in windows and reward receipts for client build 18414."""
 
-from wowcli.gameplay import inventory, item_info, npc_approach, professions
+from wowcli.gameplay import inventory, item_info, npc_approach, professions, quest_acceptance
 from wowcli.packet import PacketGuid
-from wowcli.session import emit_data
+from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
 OFFER, REQUEST_ITEMS, RECEIPT = 0x074F, 0x0277, 0x0346
@@ -251,6 +251,35 @@ def compare_offer(world, writer, args, inventory_field, skills_field):
     emit_data(world, "quest_reward_compare", result)
 
 
+def _claim_followup(player, offer, previous_details, previous_log):
+    def fresh():
+        details = getattr(player, "quest_details", None)
+        if (details is not previous_details and quest_acceptance.matches(details, offer["giver_guid"])
+                and details["quest"] != offer["quest"]):
+            return details
+        return None
+
+    details = fresh()
+    try:
+        if details is None and offer.get("may_offer_next_quest"):
+            player._wait(fresh, 0.75)
+            details = fresh()
+        if details and details["flags"] & quest_acceptance.QUEST_FLAGS_AUTO_ACCEPT:
+            quest = details["quest"]
+            if quest not in player.quest_log():
+                player._wait(lambda: quest in player.quest_log(), 0.75)
+    except ActionDeadlineExceeded:
+        details = details or fresh()
+
+    if details is None:
+        return None
+    quest = details["quest"]
+    in_log = quest in player.quest_log()
+    return {"quest": quest, "title": details["title"], "giver_guid": details["giver_guid"],
+            "status": "accepted" if in_log else "offered", "quest_status": player.quest_status(quest),
+            "added_to_log": in_log and quest not in previous_log}
+
+
 def claim(world, quest, item, money_field):
     player = world.play
     offer = player.offer
@@ -267,7 +296,9 @@ def claim(world, quest, item, money_field):
     me = player.me()
     if me is None:
         raise ValueError("player state has not arrived yet")
-    was_active = quest in player.quest_log()
+    previous_log = set(player.quest_log())
+    was_active = quest in previous_log
+    previous_details = getattr(player, "quest_details", None)
     previous = player.quest_receipts.get(quest)
     shown_items = {row["entry"] for row in offer["items"]}
     if item:
@@ -311,7 +342,11 @@ def claim(world, quest, item, money_field):
         result["status"] = "unconfirmed"
     pending = player.offer
     result["offer_open"] = bool(pending and pending["quest"] == quest and pending["giver_guid"] == offer["giver_guid"])
-    emit_data(world, "quest_claim", result)
+    try:
+        result["followup"] = (_claim_followup(player, offer, previous_details, previous_log)
+                              if result["status"] == "rewarded" else None)
+    finally:
+        emit_data(world, "quest_claim", result)
     return result
 
 

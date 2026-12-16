@@ -10,6 +10,7 @@ REASONS = {
 }
 
 IN_LOG = ("incomplete", "complete")
+QUEST_FLAGS_AUTO_ACCEPT = 0x00080000
 
 
 def rejection(code):

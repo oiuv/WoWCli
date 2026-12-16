@@ -5644,7 +5644,7 @@ def _session_budget(args_cli, steps, catalog=None):
     # chain step list would be killed by the budget it is supposed to merely backstop.
     verb_default = {"wait-for": 30.0, "wait-for-server-pos": 60.0, "wait-file": 120.0,
                     "character-switch": 162.0,  # Logout, roster, login, and initial player state.
-                    "character-delete": character_delete.BATCH_TIMEOUT,
+                    "character-delete": character_delete.BATCH_TIMEOUT, "quest-chain": quests.CHAIN_TIMEOUT,
                     "death-gate": death_gate.DEFAULT_TIMEOUT, "zen-pilgrimage": zen_pilgrimage.DEFAULT_TIMEOUT,
                     "transcendence": transcendence.DEFAULT_TIMEOUT,
                     "demonic-circle": demonic_circle.DEFAULT_TIMEOUT, "demonic-gateway": demonic_gateway.DEFAULT_TIMEOUT,

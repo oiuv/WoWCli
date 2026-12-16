@@ -1,6 +1,8 @@
 """Quest and creature queries used by a normal 5.4.8 player session."""
 
+import math
 import struct
+import time
 
 from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_navigation, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
@@ -12,13 +14,15 @@ CREATURE_QUERY, CREATURE_REPLY = 0x0842, 0x048B
 GAME_OBJECT_QUERY, GAME_OBJECT_REPLY = 0x1461, 0x06BF
 QUEST_QUERY, QUEST_REPLY = 0x02D5, 0x0276
 QUEST_LIST = 0x02D4
-QUEST_FLAGS_AUTO_ACCEPT = 0x00080000
 QUEST_STATUS_QUERY, QUEST_STATUS_REPLY = 0x02F1, 0x06CE
 QUEST_POI_QUERY, QUEST_POI_REPLY = 0x10C2, 0x067F
 AVAILABLE, TURN_IN, IN_PROGRESS = 0x0994, 0x3648, 0x0020
 GIVER_FILTERS = {"available": AVAILABLE, "turn_in": TURN_IN, "in_progress": IN_PROGRESS}
 NEARBY_USAGE = "usage: quest-nearby [RADIUS] [status=available|turn-in|in-progress] [limit=N]"
-COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go", "quest-turnins"}
+CHAIN_TIMEOUT = 12.0
+CHAIN_USAGE = "usage: quest-chain QUEST_ID [limit=1..25] [timeout=SECONDS]"
+COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go",
+            "quest-turnins", "quest-chain"}
 
 
 def decode_giver_statuses(reader):
@@ -370,12 +374,12 @@ class QuestDiscovery:
         self.prime_givers(world, [("go", entry)])
         return self.game_objects.get(entry)
 
-    def prime_quests(self, world, quests):
+    def prime_quests(self, world, quests, *, timeout=4.0):
         missing = [quest for quest in dict.fromkeys(quests) if quest not in self.quests]
         for quest in missing:
             world.send_packet(QUEST_QUERY, struct.pack("<I", quest) + b"\x00")
         if missing:
-            world.play._wait(lambda: all(quest in self.quests for quest in missing), 4.0)
+            world.play._wait(lambda: all(quest in self.quests for quest in missing), timeout)
 
     def quest(self, world, quest):
         self.prime_quests(world, [quest])
@@ -436,7 +440,7 @@ class QuestDiscovery:
             quest = rows[0]["quest"]
             # SendPreparedQuest can add a single quest before sending its details.
             # The player's updated fields may arrive in the next world tick.
-            if quest not in before and rows[0]["flags"] & QUEST_FLAGS_AUTO_ACCEPT:
+            if quest not in before and rows[0]["flags"] & quest_acceptance.QUEST_FLAGS_AUTO_ACCEPT:
                 player._wait(lambda: quest in player.quest_log(), 1.0)
 
         observed = []
@@ -448,6 +452,55 @@ class QuestDiscovery:
             return {"window": "quest_list", "quests": observed, "greeting": menu["greeting"]}
         window = rows[0].get("window") if rows else None
         return {"window": window or "gossip", "quests": observed}
+
+    def chain(self, world, args):
+        if not args or not args[0].isdecimal() or len(args[0]) > 10:
+            raise ValueError(CHAIN_USAGE)
+        start = int(args[0])
+        options = {}
+        for token in args[1:]:
+            key, separator, value = token.partition("=")
+            if key not in ("limit", "timeout") or key in options or not separator:
+                raise ValueError(CHAIN_USAGE)
+            options[key] = value
+        try:
+            limit = int(options.get("limit", 10))
+            timeout = float(options.get("timeout", CHAIN_TIMEOUT))
+        except ValueError:
+            raise ValueError(CHAIN_USAGE) from None
+        if not (0 < start <= 0xFFFFFFFF and 1 <= limit <= 25 and math.isfinite(timeout) and timeout > 0):
+            raise ValueError(CHAIN_USAGE)
+
+        deadline = time.monotonic() + timeout
+        quest = start
+        found = {}
+        while quest and quest not in found and len(found) < limit:
+            if quest not in self.quests:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    reason = "timeout"
+                    break
+                self.prime_quests(world, (quest,), timeout=min(remaining, 4.0))
+            info = self.quests.get(quest)
+            if info is None:
+                reason = "timeout" if time.monotonic() >= deadline else "no_reply"
+                break
+            if not info["found"]:
+                reason = "quest_not_found"
+                break
+            found[quest] = info
+            quest = info["next_quest"]
+        else:
+            reason = "end_of_chain" if not quest else ("cycle" if quest in found else "limit")
+
+        active = world.play.quest_log()
+        steps = [{"quest": identifier, "title": info["title"], "min_level": info["min_level"],
+                  "quest_status": world.play.quest_status(identifier), "in_log": identifier in active,
+                  "next_quest": info["next_quest"] or None}
+                 for identifier, info in found.items()]
+        status = "complete" if reason == "end_of_chain" else ("partial" if steps else "unavailable")
+        return {"starting_quest": start, "status": status, "stop_reason": reason,
+                "continuation_quest": quest or None, "steps": steps}
 
     def lookup_markers(self, world, writer, quest):
         self.pois.pop(quest, None)
@@ -495,6 +548,8 @@ class QuestDiscovery:
             data = self.go(world, writer, navigation, *quest_navigation.arguments(args))
         elif command == "quest-turnins":
             data = quest_turnins.query(world, self, args)
+        elif command == "quest-chain":
+            data = self.chain(world, args)
         elif command == "quest-list":
             with npc_approach.dialogue_source(world, command, args) as (giver, requested, is_go, _):
                 data = self.observe_list(world, giver, is_go=is_go)

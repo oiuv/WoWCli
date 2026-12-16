@@ -236,6 +236,34 @@ same completion bit after relogging. Switching to a second character
 with seeded completion data showed a separate history, including one
 flag shared by three quest IDs.
 
+## Follow a quest chain
+
+Use `quest-chain` to follow the forward links advertised in quest query
+replies. Each step shows the title, minimum level, current quest status,
+and whether the quest is in your log.
+
+```text
+quest-chain 25152
+quest-chain 25152 limit=3 timeout=8
+```
+
+The client follows up to ten quests by default. If the query stops early,
+read `stop_reason` and `continuation_quest`. For example, after a page limit
+you can continue from the returned quest ID. The links describe the
+realm's quest definitions. Check the giver's actual dialog for availability.
+
+After a confirmed `quest-claim` or `turnin`, the `quest_claim` event includes
+`followup` when a new quest window arrives from the same giver. The follow-up
+reports `offered` when a fresh offer was seen and `accepted` when the quest
+is in the log. For an offer, use the reported quest ID to inspect the
+dialog and choose whether to accept it.
+
+An ordinary level-one orc on an isolated 18414 realm saw Your Place In The
+World (25152) link to Cutting Teeth (25126). After turning in 25152 to the
+native quest giver placed for the test, the claim reported the follow-up
+dialog and confirmed that Cutting Teeth was already in the log. Both
+quest states persisted after relogging.
+
 ## Quest journal and rewards
 
 - `quest-log` prints slots, statuses, objective counts and quests rewarded

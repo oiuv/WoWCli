@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from wowcli.cli import (BitWriter, ByteReader, PlayState, SMSG_QUESTGIVER_QUEST_FAILED,
                         SMSG_QUESTUPDATE_FAILEDTIMER, UF_PLAYER_QUEST_LOG)
-from wowcli.gameplay import currencies, quest_progress, quest_rewards, reputation
+from wowcli.gameplay import currencies, quest_acceptance, quest_progress, quest_rewards, quests, reputation
 
 
 class QuestFlowTests(unittest.TestCase):
@@ -59,6 +59,35 @@ class QuestFlowTests(unittest.TestCase):
         remaining = state.history(world, ["titles=0"], {"titles": "0"})
         self.assertEqual(remaining["total_entries"], 1)
         self.assertEqual(remaining["entries"][0]["quests"], [{"quest": 42, "title": None}])
+
+    def test_quest_chain_reports_the_limit_and_cycles_without_requerying(self):
+        discovery = quests.QuestDiscovery(None)
+        discovery.quests = {
+            42: {"found": True, "title": "First", "min_level": 1, "next_quest": 43},
+            43: {"found": True, "title": "Second", "min_level": 2, "next_quest": 42},
+        }
+        world = Mock()
+        world.play.quest_log.return_value = {43: {}}
+        world.play.quest_status.side_effect = {42: "rewarded", 43: "incomplete"}.get
+        short = discovery.execute(world, BitWriter, "quest-chain", ["42", "limit=1"])
+        self.assertEqual((short["status"], short["stop_reason"], short["continuation_quest"]), ("partial", "limit", 43))
+        self.assertEqual(short["steps"][0]["quest_status"], "rewarded")
+        cycle = discovery.execute(world, BitWriter, "quest-chain", ["42"])
+        self.assertEqual((cycle["stop_reason"], cycle["continuation_quest"]), ("cycle", 42))
+        self.assertTrue(cycle["steps"][1]["in_log"])
+        world.send_packet.assert_not_called()
+
+    def test_quest_chain_keeps_observed_steps_if_next_reply_is_missing(self):
+        discovery = quests.QuestDiscovery(None)
+        discovery.quests[42] = {"found": True, "title": "First", "min_level": 1, "next_quest": 43}
+        world = Mock()
+        world.play.quest_log.return_value = {}
+        world.play.quest_status.return_value = "none"
+        result = discovery.execute(world, BitWriter, "quest-chain", ["42", "timeout=2"])
+        self.assertEqual((result["status"], result["stop_reason"], result["continuation_quest"]),
+                         ("partial", "no_reply", 43))
+        self.assertEqual([step["quest"] for step in result["steps"]], [42])
+        world.send_packet.assert_called_once_with(quests.QUEST_QUERY, struct.pack("<IB", 43, 0))
 
     def test_wait_for_partial_progress_uses_log_and_objective_id(self):
         world = Mock()
@@ -279,6 +308,46 @@ class QuestFlowTests(unittest.TestCase):
         self.assertEqual((result["status"], result["wallet_delta"]), ("rewarded", 7))
         self.assertEqual(result["item_deltas"], [{"entry": 159, "count_delta": 2}])
         self.assertIsNone(player.offer)
+
+    def test_claim_waits_for_a_fresh_same_giver_followup_and_checks_the_log(self):
+        quest, following = 25152, 25126
+        active = {quest: {}}
+        promised = {"quest": following, "giver_guid": "17", "title": "Cutting Teeth",
+                    "flags": quest_acceptance.QUEST_FLAGS_AUTO_ACCEPT}
+        player = SimpleNamespace(
+            me=lambda: SimpleNamespace(u64=lambda _: 0), item_count=lambda _: 0, quest_log=lambda: active,
+            quest_status=lambda q: "incomplete" if q in active else "none",
+            offer={"quest": quest, "giver_guid": "17", "items": [], "choices": [], "may_offer_next_quest": True},
+            quest_details=promised, quest_receipts={},
+        )
+        world = SimpleNamespace(play=player, quest_reward=Mock(), emit=Mock())
+
+        def receipt():
+            player.quest_receipts[quest] = {"quest": quest}
+            active.clear()
+            # A dialog from a different giver is not a follow-up to this reward.
+            player.quest_details = dict(promised, giver_guid="99")
+
+        def same_giver():
+            player.quest_details = dict(promised)
+
+        def auto_accept():
+            active[following] = {}
+
+        updates = iter((receipt, same_giver, auto_accept))
+
+        def wait(predicate, _timeout):
+            self.assertFalse(predicate())
+            next(updates)()
+            return predicate()
+
+        player._wait = wait
+        result = quest_rewards.claim(world, quest, None, 0)
+        self.assertEqual(result["status"], "rewarded")
+        self.assertEqual(result["followup"], {"quest": following, "title": "Cutting Teeth", "giver_guid": "17",
+                                             "status": "accepted", "quest_status": "incomplete",
+                                             "added_to_log": True})
+        world.quest_reward.assert_called_once_with(quest, 0, 17)
 
     def test_full_inventory_claim_keeps_the_offer_available_for_retry(self):
         quest = 25152
