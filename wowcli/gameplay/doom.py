@@ -3,13 +3,12 @@
 import math
 import time
 
-from wowcli.gameplay import auras, combat_log, metamorphosis, reactions, spell_info, targeting
+from wowcli.gameplay import auras, metamorphosis, reactions, spell_info, targeting, wild_imps
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
 
 CORRUPTION, SPELL = 172, 603
-WILD_IMP, FEL_FIREBOLT, WILD_IMP_ENTRY = 104317, 104318, 55659
 FURY_COST = 60
 RANGE = {"min": 0.0, "max": 40.0}
 DEFAULT_TIMEOUT = 5.0
@@ -22,46 +21,23 @@ def _effect(world, guid):
     return observed if observed is not None and auras.reported_aura(observed)["remaining_ms"] != 0 else None
 
 
-def _owned_imps(world, owner_fields):
-    for unit in world.play.objs.values():
-        if (unit.kind == "unit" and unit.entry == WILD_IMP_ENTRY
-                and combat_log.summon_owner(world.combat_log, unit, owner_fields, (WILD_IMP,)) == world.char_guid):
-            yield unit
-
-
 def _observe(world, target, wait, same_context, owner_fields):
-    play, log = world.play, world.combat_log
+    play = world.play
     caster, guid = str(world.char_guid), str(target.guid)
-    checkpoint = log.sequence
-    ticks, summons, bolts = [], [], []
-    previously_visible = {unit.guid for unit in _owned_imps(world, owner_fields)}
-    newly_visible = {}
-    summoned_guids = set()
+    ticks = []
+    imps = wild_imps.Observation(world, owner_fields)
     stopped_at = None
     end = "window_elapsed"
 
     def collect():
-        nonlocal checkpoint, stopped_at, end
+        nonlocal stopped_at, end
         if not same_context():
             end = "session_changed"
             return True
-        for unit in _owned_imps(world, owner_fields):
-            if unit.guid not in previously_visible:
-                newly_visible.setdefault(str(unit.guid), {"guid": str(unit.guid), "entry": unit.entry})
-        for row in log.events:
-            if row["sequence"] <= checkpoint:
-                continue
-            if row["type"] == "summon" and row["source_guid"] == caster and row["spell_id"] == WILD_IMP:
-                summons.append(row)
-                summoned_guids.add(row["target_guid"])
-            if row["type"] != "damage":
-                continue
-            if (row["spell_id"] == SPELL and row["method"] == "periodic"
+        for row in imps.sample():
+            if (row["type"] == "damage" and row["spell_id"] == SPELL and row["method"] == "periodic"
                     and row["source_guid"] == caster and row["target_guid"] == guid):
                 ticks.append(row)
-            if row["spell_id"] == FEL_FIREBOLT:
-                bolts.append(row)
-        checkpoint = log.sequence
         if play.objs.get(target.guid) is not target:
             end = "target_not_visible"
         elif not target.alive():
@@ -76,11 +52,8 @@ def _observe(world, target, wait, same_context, owner_fields):
         return now - stopped_at >= 0.25
 
     play._wait(collect, wait, step=0.05)
-    imp_guids = summoned_guids | newly_visible.keys()
     return {"end_reason": end, "ticks": ticks, "critical_ticks": sum(row["critical"] for row in ticks),
-            "effective_damage": sum(row["effective_amount"] for row in ticks),
-            "wild_imp_summons": summons, "newly_visible_wild_imps": list(newly_visible.values()),
-            "wild_imp_firebolts": [row for row in bolts if row["source_guid"] in imp_guids]}
+            "effective_damage": sum(row["effective_amount"] for row in ticks), **imps.report()}
 
 
 def _run(world, token, preview, timeout, wait, watch, unit_start, reaction_fields, owner_fields):
