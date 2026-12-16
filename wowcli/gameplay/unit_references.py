@@ -24,7 +24,7 @@ COMMANDS = {"target": 0, "target-state": 0, "assist": 0, "focus": 0, "cast-state
             "paladin-hand": 1, "guardian-spirit": 0, "pain-suppression": 0, "ironbark": 0, "vigilance": 0, "heal": 1, "atonement": 1, "void-shift": 0, "prayer-of-mending": 0, "earth-shield": 0, "renewing-mist": 0, "beacon-of-light": 0, "group-heal": 1, "ground-heal": 1, "shields": 0, "shield": 1, "use-item": 1, "use-item-confirm": 2, "quest-use": 1,
             "interrupt": 1, "spell-info": 1, "rotation-preview": 0, "threat": 0, "combat-log": 0, "auras": 0, "dispel": 1, "cleanse": 0, "mass-dispel": 0,
             "crowd-control": 0, "crowd-control-state": 0, "raid-debuff": 0, "touch-of-karma": 0, "drain-life": 0,
-            "havoc": -1, "shadowburn": 0, "fire-and-brimstone": -1,
+            "havoc": -1, "shadowburn": 0, "fire-and-brimstone": -1, "soul-swap": (1, 2),
             "death-grip": 0, "gorefiends-grasp": 0, "symbiosis": 0, "control-undead": 0, "enslave-demon": 0,
             "storm-earth-fire": 1, "ring-of-frost": "on", "solar-beam": 1, "wild-mushroom": 1, "holy-prism": 0,
             "lights-hammer": "on", "lightwell": "on", "anti-magic-zone": "on", "power-word-barrier": "on",
@@ -94,17 +94,26 @@ def expand(world, target_field, summon_field, command, args):
             raise ValueError(f"expected one {prefix}TARGET for {command}")
         index = options[0]
     else:
-        prefix = ""
         if not any(arg.startswith("@") for arg in args):
             return args
         positional = [i for i, arg in enumerate(args) if "=" not in arg]
-        if not -len(positional) <= slot < len(positional):
+        slots = slot if isinstance(slot, tuple) else (slot,)
+        target_indices = {positional[i] for i in slots if -len(positional) <= i < len(positional)}
+        if not target_indices:
             raise ValueError(f"missing unit argument for {command}")
-        index = positional[slot]
+        expanded = list(args)
+        for index, arg in enumerate(args):
+            if not arg.startswith("@"):
+                continue
+            key = arg.casefold()
+            if index not in target_indices or key not in REFERENCES:
+                raise ValueError(f"invalid unit reference for {command}. Use help @target")
+            expanded[index] = str(_resolve(world, target_field, summon_field, key))
+        if command == "cast" and any(arg.startswith("item=") for arg in args):
+            raise ValueError("cast accepts either a unit or an item")
+        return expanded
     key = args[index][len(prefix):].casefold()
     if key not in REFERENCES or any(arg.startswith("@") for i, arg in enumerate(args) if i != index):
         raise ValueError(f"invalid unit reference for {command}. Use help @target")
-    if command == "cast" and any(arg.startswith("item=") for arg in args):
-        raise ValueError("cast accepts either a unit or an item")
     guid = _resolve(world, target_field, summon_field, key)
     return [*args[:index], f"{prefix}{guid}", *args[index + 1:]]

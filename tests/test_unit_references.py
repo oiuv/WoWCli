@@ -96,6 +96,15 @@ class ReferenceTests(unittest.TestCase):
             self.assertEqual(brimstone.call_args.args[2], ["cast", "17962", str(self.npc)])
             self.assertEqual(brimstone.call_args.args[3], {"preview": "1"})
 
+    def test_soul_swap_resolves_both_unit_positions(self):
+        self.world.unit_focus_guid = self.npc
+        self.world.play.soul_swap = Mock()
+        self.select(self.world.char_guid, self.pet)
+        self.run_command("soul-swap copy @focus @target preview=1")
+        execute = self.world.play.soul_swap.execute
+        self.assertEqual(execute.call_args.args[2], ["copy", str(self.npc), str(self.pet)])
+        self.assertEqual(execute.call_args.args[3], {"preview": "1"})
+
     def test_pet_target_tracks_pet_selection_independently(self):
         w = self.world
         self.select(self.pet, self.npc)
