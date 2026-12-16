@@ -11,6 +11,7 @@ For mount items, see [merchants](../economy/merchants.md).
 | `mount SPELL_ID_OR_NAME` | Summon a known mount. A name can include spaces. |
 | `mount-state` | Read the current mounted flag, mount display ID, and taxi state. |
 | `dismount` | Cancel the current mount and wait for the realm to clear the mounted flag. |
+| `mount-special` | Play the current mount's special animation for nearby players. |
 
 The mount collection joins the realm's initial and live spellbook with the
 Mounts skill line in `SkillLineAbility.dbc`. Extracted `Spell.dbc` adds names.
@@ -30,6 +31,13 @@ client sends `CMSG_MOVE_FORCE_RUN_SPEED_CHANGE_ACK`.
 Use `trainer-learn` to train riding. Buy a mount item with `buy`,
 locate it with `inventory-state`, and use it with `use-item BAG SLOT`.
 The mount appears in `mounts` when the realm adds its spell to your spellbook.
+
+Stand near another player while mounted and run `mount-special`. The rider's
+`mount_special_result` reports `sent` when the request went out. The
+realm broadcasts the animation to nearby observers. On an observer's client,
+`mount_special` carries the rider's GUID and the mount display ID if the
+rider's current model is known. The command requires a mount and is unavailable
+during taxi flight.
 
 ## Flying mounts
 
@@ -163,6 +171,11 @@ The character also crossed on foot, summoned the Golden Gryphon in Outland,
 and completed the destination flight.
 
 ## Live riding check
+
+On an isolated build 18414 realm, an ordinary character used
+`mount-special` while riding a Brown Horse. A nearby player received the
+rider's GUID and display ID 2404. Attempts on foot before mounting and after
+dismounting both returned `not_mounted`.
 
 A level 20 character walked to Eastvale Logging Camp, trained Apprentice
 Riding from Randal Hunter for 950 copper, and bought a Brown Horse Bridle

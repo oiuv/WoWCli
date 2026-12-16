@@ -1621,6 +1621,11 @@ class WorldClient:
                 self.barber.receive(op, body)
             except (ValueError, struct.error) as exc:
                 log("barbershop decode failed: %s" % exc)
+        elif op == mounts.SPECIAL_BROADCAST:
+            try:
+                mounts.receive_special(self, ByteReader(body), UF_UNIT_MOUNT_DISPLAY)
+            except (ValueError, IndexError, struct.error) as exc:
+                log("mount special animation decode failed: %s" % exc)
         elif op == emote_animations.BROADCAST:
             try:
                 self.emote_animations.receive(self, ByteReader(body))

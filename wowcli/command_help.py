@@ -186,7 +186,7 @@ COMMAND_HELP = {
                    "mage-travel use PORTAL_GUID [preview=1] [timeout=SECONDS]",
                    "step left|right|back|forward YARDS [preview=1]",
                    "jump [forward] [preview=1]", "drop [edge=YARDS] [max-drop=YARDS] [preview=1]", "movement-effects [limit=N]", "movement-force [wait=SECONDS|wait-gone=SECONDS]",
-                   "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount",
+                   "mounts [SPELL_ID_OR_NAME]", "mount-state", "mount SPELL_ID_OR_NAME", "dismount", "mount-special",
                    "fly-state", "fly-takeoff [HEIGHT] [timeout=SECONDS]", "fly-to X,Y,Z [timeout=SECONDS]",
                    "fly-land [timeout=SECONDS]", "fly-route [MAP_ID] X,Y",
                    "fly-travel [MAP_ID] X,Y [mount=SPELL_ID] [timeout=SECONDS]",

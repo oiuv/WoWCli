@@ -3,11 +3,13 @@
 import struct
 import time
 
+from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
 
-COMMANDS = {"mounts", "mount-state", "mount", "dismount"}
+COMMANDS = {"mounts", "mount-state", "mount", "dismount", "mount-special"}
 CANCEL_MOUNT_AURA = 0x10E3
+SPECIAL_REQUEST, SPECIAL_BROADCAST = 0x0082, 0x003A
 UNIT_FLAG_MOUNT = 0x08000000
 
 
@@ -18,6 +20,18 @@ def state(world, flags_field, display_field):
         "display_id": player.u32(display_field) if player is not None else None,
         "on_taxi": world.play.on_taxi(),
     }
+
+
+def receive_special(world, reader, display_field):
+    rider = PacketGuid()
+    rider.masks(reader, (5, 7, 0, 3, 2, 1, 4, 6))
+    rider.seqs(reader, (7, 2, 0, 4, 5, 6, 1, 3))
+    guid = rider.value()
+    if not guid or reader.remaining():
+        raise ValueError("invalid mount special animation")
+    unit = world.play.objs.get(guid)
+    display_id = (unit.u32(display_field) or None) if unit is not None else None
+    emit_data(world, "mount_special", {"rider_guid": str(guid), "mount_display_id": display_id})
 
 
 def flight_blocker(world):
@@ -78,7 +92,7 @@ def execute(world, verb, args, flags_field, display_field):
             ]
         emit_data(world, "mounts", result)
         return
-    if verb in ("mount-state", "dismount") and args:
+    if verb in ("mount-state", "dismount", "mount-special") and args:
         raise ValueError(f"{verb} does not take arguments")
 
     def observe():
@@ -90,6 +104,17 @@ def execute(world, verb, args, flags_field, display_field):
         return
     if current["mounted"] is None:
         raise ValueError("player state has not arrived yet")
+    if verb == "mount-special":
+        if current["on_taxi"]:
+            status = "on_taxi"
+        elif not current["mounted"]:
+            status = "not_mounted"
+        else:
+            # The realm broadcasts to nearby observers and sends no echo to the rider.
+            world.send_packet(SPECIAL_REQUEST, b"")
+            status = "sent"
+        emit_data(world, "mount_special_result", dict(current, status=status, sent=status == "sent"))
+        return
     if verb == "dismount":
         if current["on_taxi"]:
             status = "on_taxi"

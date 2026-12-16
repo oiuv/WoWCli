@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 from wowcli.client_data import ClientCatalog, ClientTable
 from wowcli.gameplay import mounts
+from wowcli.packet import ByteReader
 
 
 class MountTests(unittest.TestCase):
@@ -63,6 +64,31 @@ class MountTests(unittest.TestCase):
             "status": "dismounted", "mounted": False, "display_id": 0, "on_taxi": False,
         })
         self.world.send_packet.assert_called_once_with(mounts.CANCEL_MOUNT_AURA, b"")
+
+    def test_mount_special_sends_only_from_a_riding_character(self):
+        self.assertEqual(self.command("mount-special")["status"], "not_mounted")
+        self.fields.update({1: mounts.UNIT_FLAG_MOUNT, 2: 2404})
+        self.world.play.on_taxi = lambda: True
+        self.assertEqual(self.command("mount-special")["status"], "on_taxi")
+        self.world.send_packet.assert_not_called()
+
+        self.world.play.on_taxi = lambda: False
+        action = self.command("mount-special")
+        self.assertEqual((action["status"], action["sent"]), ("sent", True))
+        self.world.send_packet.assert_called_once_with(0x0082, b"")
+
+    def test_mount_special_observer_reads_rider_and_current_mount_model(self):
+        rider = 0x0807060504030201
+        self.fields[2] = 2404
+        self.world.play.objs = {rider: self.world.play.me()}
+        packet = bytes.fromhex("ff 09 02 00 04 07 06 03 05")
+        mounts.receive_special(self.world, ByteReader(packet), 2)
+        self.assertEqual(self.world.emit.call_args.args[0], "mount_special")
+        self.assertEqual(json.loads(self.world.emit.call_args.kwargs["data"]),
+                         {"rider_guid": str(rider), "mount_display_id": 2404})
+
+        with self.assertRaises(ValueError):
+            mounts.receive_special(self.world, ByteReader(packet + bytes(1)), 2)
 
     def test_mount_collection_matches_known_spells_in_the_mount_skill_line(self):
         rows = [(1, 777, 458), (2, 762, 33388), (3, 777, 6648), (4, 777, 458)]
