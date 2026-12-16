@@ -1174,7 +1174,7 @@ class WorldClient:
     # --- S1a: common EVT output (kept identical to headless335.py) --------
     def emit(self, kind, **fields):
         if self._wait_event is not None:
-            self._wait_event(kind)
+            self._wait_event(kind, fields)
         ms = int((time.time() - self.login_time) * 1000)
         parts = ["EVT", str(ms), kind]
         for k, v in fields.items():
@@ -5180,7 +5180,9 @@ def run_verb(w, args_cli, line, *, strict=False):
             log("verb %r: cannot resolve target %r" % (verb, arg))
         return g
 
-    if verb == "wait-for":
+    if verb == "expect-event":
+        waiting.expect(w, rest, lambda command: run_verb(w, args_cli, command, strict=True))
+    elif verb == "wait-for":
         result = waiting.execute(w, rest, *_kv_split(rest))
         if result["status"] == "timeout":
             log("wait-for %s timed out after %gs" % (result["expected"], result["timeout"]))
@@ -5738,6 +5740,14 @@ def _session_budget(args_cli, steps, catalog=None):
     transport_legs = None
     for line in steps:
         parts = line.split()
+        receipt_wait = 0.0
+        while parts and parts[0].lower() == "expect-event":
+            try:
+                _, _, timeout, line = waiting.expect_arguments(parts[1:])
+            except ValueError:
+                break
+            receipt_wait += timeout
+            parts = line.split()
         verb = parts[0] if parts else ""
         t = max(10.0, verb_default.get(verb, 10.0))
         if verb == "quest-use":
@@ -5839,7 +5849,7 @@ def _session_budget(args_cli, steps, catalog=None):
                         pass
             dist = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
             t = max(t, dist / spd + 60.0)
-        total += t + 4.0
+        total += t + receipt_wait + 4.0
     return total
 
 

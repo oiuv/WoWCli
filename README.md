@@ -350,6 +350,8 @@ includes the reason, verb, map, position and any related quest ID.
 
 Watch for `EVT ... session_ready` before sending the first command. The client echoes each
 request ID in `command_result`. A `dispatched` result means the client processed the command.
+Use [expect-event](docs/client/waiting.md#require-a-commands-result) when the next step
+depends on a particular gameplay result.
 Use `nearby` to find visible objects, sorted by distance. It reports the total number
 of matches and returns up to 20 by default. Use [`nearby 30 kind=player`](docs/travel/locations.md#identify-nearby-players)
 to look up character names. Use `face-target GUID` before a cast that requires facing.

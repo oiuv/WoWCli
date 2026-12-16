@@ -1,12 +1,104 @@
 """Wait for current world state and events observed after a command starts."""
 
+from contextlib import contextmanager
+import json
 import math
+import re
 import time
 
-from wowcli.session import emit_data
+from wowcli.session import emit_data, event_fields
 
 
 USAGE = "usage: wait-for [group members=N] [map=ID] [evt=KIND[,KIND...]] [timeout=S] [required=1]"
+EXPECT_USAGE = "usage: expect-event KIND [match=FIELD=VALUE ...] [timeout=S] -- COMMAND ..."
+EVENT_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+FIELD_PATH = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*")
+
+
+@contextmanager
+def _observe_events(world, callback):
+    previous = world._wait_event
+
+    def observe(kind, fields):
+        if previous is not None:
+            previous(kind, fields)
+        callback(kind, fields)
+
+    world._wait_event = observe
+    try:
+        yield
+    finally:
+        world._wait_event = previous
+
+
+def expect_arguments(args):
+    if "--" not in args:
+        raise ValueError(EXPECT_USAGE)
+    delimiter = args.index("--")
+    if delimiter < 1 or delimiter == len(args) - 1 or not EVENT_NAME.fullmatch(args[0]):
+        raise ValueError(EXPECT_USAGE)
+    matches = {}
+    timeout = None
+    for token in args[1:delimiter]:
+        key, _, value = token.partition("=")
+        if key == "timeout" and timeout is None:
+            timeout = float(value)
+            if not math.isfinite(timeout) or timeout < 0:
+                raise ValueError("expect-event timeout must be finite and nonnegative")
+        elif key == "match":
+            field, separator, literal = value.partition("=")
+            if not separator or not literal or not FIELD_PATH.fullmatch(field) or field in matches:
+                raise ValueError(EXPECT_USAGE)
+            try:
+                expected = json.loads(literal)
+            except json.JSONDecodeError:
+                expected = literal
+            if isinstance(expected, (dict, list)) or (isinstance(expected, float) and not math.isfinite(expected)):
+                raise ValueError("expect-event match values must be JSON scalars or plain words")
+            matches[field] = expected
+        else:
+            raise ValueError(EXPECT_USAGE)
+    return args[0], matches, 3.0 if timeout is None else timeout, " ".join(args[delimiter + 1:])
+
+
+def expect(world, args, dispatch):
+    event, matches, timeout, command = expect_arguments(args)
+    matched = False
+    observed = None
+    missing = []
+    started = time.monotonic()
+
+    def observe(kind, fields):
+        nonlocal matched, observed, missing
+        if kind != event or matched:
+            return
+        payload = event_fields(fields)
+        observed = {}
+        for path in matches:
+            value = payload
+            for part in path.split("."):
+                if not isinstance(value, dict) or part not in value:
+                    break
+                value = value[part]
+            else:
+                observed[path] = value
+        missing = [path for path in matches if path not in observed]
+        matched = not missing and all(type(observed[path]) is type(value) and observed[path] == value
+                                      for path, value in matches.items())
+
+    with _observe_events(world, observe):
+        dispatch(command)
+        if not matched and timeout:
+            world.play._wait(lambda: matched, timeout, step=0.1)
+
+    status = "matched" if matched else ("mismatch" if observed is not None else "timeout")
+    result = {"status": status, "event": event, "matches": matches,
+              "observed": observed, "missing": missing, "timeout": timeout,
+              "elapsed_ms": round((time.monotonic() - started) * 1000)}
+    emit_data(world, "expect_event_result", result)
+    if not matched:
+        world.play.stuck("expect-event", args, "event-" + status)
+    return result
 
 
 def execute(world, args, positional, options):
@@ -28,7 +120,7 @@ def execute(world, args, positional, options):
     matched = None
     cursor = len(world.events)
 
-    def observe(kind):
+    def observe(kind, fields=None):
         nonlocal matched
         if matched is None and kind in events:
             matched = kind
@@ -46,13 +138,11 @@ def execute(world, args, positional, options):
                 and (not events or matched is not None))
 
     started = time.monotonic()
-    previous = world._wait_event
     if events:
-        world._wait_event = observe
-    try:
+        with _observe_events(world, observe):
+            reached = world.play._wait(ready, timeout, step=0.1)
+    else:
         reached = world.play._wait(ready, timeout, step=0.1)
-    finally:
-        world._wait_event = previous
     required = options.get("required") == "1"
     result = {"status": "matched" if reached else "timeout", "required": required,
               "elapsed_ms": round((time.monotonic() - started) * 1000), "timeout": timeout,

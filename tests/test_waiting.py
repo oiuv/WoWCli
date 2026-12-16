@@ -38,9 +38,9 @@ class WaitingTests(unittest.TestCase):
         cli.run_verb(self.world, None, "wait-for " + args, strict=True)
         return self.receipt()
 
-    def receipt(self):
+    def receipt(self, event="wait_result"):
         row = json.loads(self.world.event_log.stream.getvalue().splitlines()[-1])
-        self.assertEqual(row["event"], "wait_result")
+        self.assertEqual(row["event"], event)
         return row["fields"]["data"]
 
     def test_wait_clips_the_final_step_and_checks_the_last_batch(self):
@@ -93,6 +93,51 @@ class WaitingTests(unittest.TestCase):
         with self.assertRaises(ConnectionError):
             self.run_wait("evt=group")
         self.assertIsNone(self.world._wait_event)
+
+    def test_expect_event_filters_fields_from_a_nested_wait(self):
+        world = self.world
+        session.emit_data(world, "quest_credit", {"quest": 62, "complete": True})
+        attempt = 0
+
+        def tick():
+            nonlocal attempt
+            attempt += 1
+            if attempt == 1:
+                session.emit_data(world, "quest_credit", {"quest": 63, "complete": True})
+            elif attempt == 2:
+                session.emit_data(world, "quest_credit", {"quest": 62, "complete": 1})
+            elif attempt == 3:
+                session.emit_data(world, "quest_credit", {"quest": 62, "complete": True})
+
+        self.on_tick = tick
+        cli.run_verb(world, None, "expect-event quest_credit match=data.quest=62 match=data.complete=true "
+                     "timeout=.4 -- wait-for evt=quest_credit timeout=.5 required=1", strict=True)
+        row = self.receipt("expect_event_result")
+        self.assertEqual((row["status"], row["observed"], len(self.steps)),
+                         ("matched", {"data.quest": 62, "data.complete": True}, 3))
+        self.assertIsNone(world._wait_event)
+
+    def test_expect_event_mismatch_and_timeout_stop_and_clear_the_observer(self):
+        with self.assertRaises(session.GameplayStopped):
+            cli.run_verb(self.world, None, "expect-event quest_credit timeout=0 -- wait 0", strict=True)
+        self.assertEqual(self.receipt("expect_event_result")["status"], "timeout")
+        self.assertIsNone(self.world._wait_event)
+
+        self.on_tick = lambda: session.emit_data(self.world, "location", {"map_id": 1})
+        with self.assertRaises(session.GameplayStopped):
+            cli.run_verb(self.world, None, "expect-event location match=data.map_id=0 timeout=0 -- wait .1",
+                         strict=True)
+        row = self.receipt("expect_event_result")
+        self.assertEqual((row["status"], row["observed"]), ("mismatch", {"data.map_id": 1}))
+        self.assertIsNone(self.world._wait_event)
+
+    def test_expect_event_batch_budget_includes_the_inner_action_and_receipt_wait(self):
+        args = Mock(max_session=0, hold=0)
+        line = "expect-event map_go match=data.status=arrived timeout=6 -- map-go 12 42,65"
+        self.assertEqual(cli._session_budget(args, [line]), 250)
+        with self.assertRaises(ValueError):
+            cli.run_verb(self.world, None, "expect-event map_go match=data.status=arrived "
+                         "match=data.status=wrong_map -- map-go 12 42,65", strict=True)
 
     def test_bad_conditions_do_not_enter_a_wait(self):
         for args in ("", "group", "map=1 map=2", "map=-1", "evt=x,", "evt=", "members=0", "members=41",

@@ -53,3 +53,35 @@ client and stopped the required step.
 
 For one quest counter, use [wait-quest](../gameplay/quest-progress.md#wait-for-one-objective).
 For boarding or leaving, use [vehicle-wait](../travel/vehicles.md).
+
+## Require a command's result
+
+Use `expect-event` when the next step depends on a particular outcome.
+The listener starts before the command, so it can see events emitted
+while the command is running.
+
+```text
+expect-event location match=data.map_id=0 timeout=0 -- location
+expect-event map_go match=data.status=arrived -- map-go 12 42.1056,65.9478
+```
+
+Match paths use the names inside the JSONL event's `fields` object.
+For example, `data.status` looks inside the structured `data` payload.
+Every `match=FIELD=VALUE` must match the same event. Values can be JSON
+strings, numbers, booleans or null. Plain words such as `arrived` match
+strings. Use `timeout=0` to check only events emitted during the command.
+The default allows up to three additional seconds after the command
+returns.
+
+Read `expect_event_result` for `matched`, `mismatch`, or `timeout`.
+A mismatch gives the observed fields and names any fields that were
+missing. A timeout means the expected event name did not arrive during
+the observation period. Both failures stop the batch step. Interactive
+mode reports the failed command and keeps the session available for the
+next request.
+
+On the isolated 18414 realm, an ordinary player confirmed a quest
+definition and a walking arrival. A cross-map pin returned `wrong_map`.
+The batch stopped with exit code 3 before its next command. An
+interactive session accepted a subsequent location query after the same
+mismatch.

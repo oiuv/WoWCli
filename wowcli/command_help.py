@@ -10,6 +10,7 @@ from wowcli.gameplay.pets import lineup
 COMMAND_HELP = {
     "Session": ["help [topics|TOPIC|COMMAND]", "help docs [WORDS [page=N]] [show=N]", "state", "wait SECONDS",
                 "wait-for [group members=N] [map=ID] [evt=KIND[,KIND...]] [timeout=S] [required=1]",
+                "expect-event KIND [match=FIELD=VALUE ...] [timeout=S] -- COMMAND ...",
                 "characters [refresh]", "character-switch NAME_OR_GUID", "create NAME RACE CLASS [GENDER] [skin=ID face=ID hair-style=ID hair-color=ID facial-hair=ID]",
                 "character-options [race=ID] [class=ID] [gender=0|1]",
                 "character-delete NAME_OR_GUID [confirm=EXACT_NAME]",
@@ -559,7 +560,7 @@ _TOPIC_GUIDES = {
 }
 _COMMAND_GUIDES = {
     "client/realm-data": ("realm-hotfixes",),
-    "client/waiting": ("wait-for",),
+    "client/waiting": ("wait-for", "expect-event"),
     "client/characters": ("characters", "character-switch", "create", "character-options", "character-delete"),
     "client/session-recovery": ("server-notices", "resume", "relog", "exit"),
     "gameplay/quest-dialog": ("quest-dialog",),
