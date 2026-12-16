@@ -97,6 +97,7 @@ class CastControlTests(unittest.TestCase):
         self.receive(cast_control.SPELL_DELAYED, DELAY)
         self.receive(cast_control.SPELL_DELAYED, DELAY)
         self.assertTrue(self.control.observe_success(PLAYER, reply))
+        self.assertEqual(reply["cast_time_ms"], 10_000)
         self.assertEqual(reply["pushback_ms"], 1000)
         self.assertFalse(self.control.observe_success(PLAYER, reply))
         self.assertEqual(self.command("cast-state")["status"], "idle")

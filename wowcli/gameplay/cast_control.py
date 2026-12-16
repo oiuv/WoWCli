@@ -179,6 +179,7 @@ class CastControl:
                 del self.units[guid]
         if (self.is_casting() and cast["caster_guid"] == str(player_guid)
                 and self.active.matches(cast["spell_id"], cast["cast_sequence"])):
+            cast["cast_time_ms"] = self.active.duration_ms
             cast["pushback_ms"] = self.active.pushback_ms
             self._finish("completed")
             return True

@@ -3,7 +3,7 @@
 import math
 import time
 
-from wowcli.gameplay import auras, casting, metamorphosis, reactions, spell_info, targeting
+from wowcli.gameplay import auras, casting, metamorphosis, molten_core, reactions, spell_info, targeting
 from wowcli.gameplay.spell_overrides import spell_override
 from wowcli.session import emit_data
 
@@ -11,7 +11,6 @@ from wowcli.session import emit_data
 HAND, GLYPH_HAND, CHAOS_WAVE = 105174, 123194, 124916
 HAND_DAMAGE, GLYPH_DAMAGE, SHADOWFLAME, WAVE_DAMAGE_AND_SLOW = 86040, 123197, 47960, 124915
 IMPACT_SPELLS = {HAND: HAND_DAMAGE, GLYPH_HAND: GLYPH_DAMAGE, CHAOS_WAVE: WAVE_DAMAGE_AND_SLOW}
-MOLTEN_CORE = (122355, 140074)
 FURY_COST = 80
 RADIUS = 6.0
 CAST_RANGE = {"min": 0.0, "max": 40.0}
@@ -56,10 +55,10 @@ def _observe(world, spell, checkpoint, started, deadline, same_context):
     damage_id = IMPACT_SPELLS[spell]
     aura_id = WAVE_DAMAGE_AND_SLOW if wave else SHADOWFLAME
     hits, debuffs = {}, {}
-    molten_core = impact_at = None
+    proc = impact_at = None
 
     def collect():
-        nonlocal molten_core, impact_at
+        nonlocal proc, impact_at
         if not same_context():
             return True
         for row in world.combat_log.events:
@@ -72,12 +71,10 @@ def _observe(world, spell, checkpoint, started, deadline, same_context):
             if effect is not None and effect[1] >= started:
                 debuffs[guid] = auras.reported_aura(effect)
 
-        if wave and molten_core is None:
-            for spell_id in MOLTEN_CORE:
-                effect = auras.active_self_aura(world, spell_id)
-                if effect is not None and effect[1] >= started:
-                    molten_core = auras.reported_aura(effect)
-                    break
+        if wave and proc is None:
+            effect = molten_core.active(world)
+            if effect is not None and effect[1] >= started:
+                proc = auras.reported_aura(effect)
         if not hits:
             return False
         now = time.monotonic()
@@ -89,7 +86,7 @@ def _observe(world, spell, checkpoint, started, deadline, same_context):
     return {
         "impacts": list(hits.values()),
         "debuffs": [{"guid": guid, "aura": aura} for guid, aura in debuffs.items()],
-        "molten_core": molten_core,
+        "molten_core": proc,
     }
 
 

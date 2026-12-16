@@ -68,7 +68,7 @@ from wowcli.gameplay import (
 from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
-from wowcli.gameplay import affliction_channels, area_knockback, brimstone, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, drain_life, earth_totem, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, shadowburn, smoke_bomb, solar_beam, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
+from wowcli.gameplay import affliction_channels, area_knockback, brimstone, capacitor_totem, cast_on, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_soul, distract, demonic_circle, demonic_gateway, drain_life, earth_totem, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, object_opening, paladin_hand, party_resurrection, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, shadowburn, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, unit_casts, unit_references, unstuck, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
 from wowcli.gameplay import vendor_exchange, vendor_purchase, vendor_refunds, vendor_sales
 from wowcli.gameplay import chess, culling, duels, joust, joust_duel, pvp_strand_siege, violet_hold, world_states
 from wowcli.gameplay import area_triggers
@@ -4559,6 +4559,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "zen-meditation":
         zen_meditation.execute(w, rest, *_kv_split(rest))
         return
+    if verb == "soul-fire":
+        soul_fire.execute(w, rest, *_kv_split(rest), UF_OBJECT_END, REACTION_FIELDS)
+        return
     if verb == "hand-of-guldan":
         hand_of_guldan.execute(w, rest, *_kv_split(rest), UF_UNIT_POWER, REACTION_FIELDS)
         return
@@ -5596,7 +5599,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "drain-life": drain_life.DEFAULT_TIMEOUT,
                     **dict.fromkeys(affliction_channels.SPELLS, affliction_channels.DEFAULT_TIMEOUT),
                     "life-tap": life_tap.DEFAULT_TIMEOUT,
-                    "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
+                    "soul-fire": soul_fire.DEFAULT_TIMEOUT, "hand-of-guldan": hand_of_guldan.DEFAULT_TIMEOUT, "metamorphosis": metamorphosis.DEFAULT_TIMEOUT, "dark-soul": dark_soul.DEFAULT_TIMEOUT, "haunt": haunt.DEFAULT_TIMEOUT, "havoc": havoc.DEFAULT_TIMEOUT, "shadowburn": shadowburn.DEFAULT_TIMEOUT,
                     "ember-tap": ember_tap.DEFAULT_TIMEOUT, "fire-and-brimstone": brimstone.DEFAULT_TIMEOUT,
                     "soul-swap": soul_swap.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
