@@ -23,7 +23,7 @@ name and slot come from the observed pet roster.
 | `hunter-call SLOT` | Call the pet in the specified active slot, numbered 1 to 5. |
 | `hunter-dismiss` | Dismiss the active hunter pet while retaining it in the roster. |
 | `hunter-rename NAME` | Rename the active pet when its rename flag is available. The realm validates the name. |
-| `hunter-mend` | Cast Mend Pet on an injured living pet and confirm the first observed health increase. |
+| `hunter-mend [preview=1] [wait=SECONDS]` | Start Mend Pet and confirm its healing or glyph cleanses. See [Mend Pet](../gameplay/mend-pet.md). |
 | `hunter-revive` | Cast Revive Pet on the active pet and confirm its living state. |
 | `hunter-abandon PET_ID confirm=1` | Permanently remove the active pet from your roster. Use the pet ID from `combat-pet`. |
 | `stable-list NPC_ENTRY` | Approach a stable master and read the current stable list. |

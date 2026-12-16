@@ -3,13 +3,14 @@
 import shlex
 import struct
 
+from wowcli.gameplay.pets import mend_pet
 from wowcli.session import emit_data
 
 
 USAGE = {"hunter-rename": "NAME", "hunter-mend": "", "hunter-revive": "", "hunter-abandon": "PET_ID confirm=1"}
 COMMANDS = USAGE.keys()
 NAME_QUERY, NAME_REPLY, RENAME, NAME_INVALID, ABANDON = 0x1C62, 0x0ABE, 0x0A32, 0x028E, 0x07D0
-MEND, REVIVE = 136, 982
+REVIVE = 982
 REPLIES = {NAME_REPLY, NAME_INVALID}
 CAN_RENAME, CAN_ABANDON = 0x01, 0x02
 NAME_ERRORS = {
@@ -136,32 +137,29 @@ class HunterPetCare:
         return {"status": "abandoned" if confirmed else "unconfirmed", "pet_id": number,
                 "pet": hunter.active(world, fields)}
 
-    def _restore(self, world, fields, pet, spell):
-        mend = spell == MEND
-        if mend and not pet["alive"]:
-            return {"status": "pet_dead", "pet": pet}
-        if mend and pet["max_health"] > 0 and pet["health"] >= pet["max_health"]:
-            return {"status": "already_healthy", "pet": pet}
-        if not mend and pet["alive"]:
+    def _revive(self, world, fields, pet):
+        if pet["alive"]:
             return {"status": "already_alive", "pet": pet}
-        if spell not in world.play.known_spells:
+        if REVIVE not in world.play.known_spells:
             raise ValueError("the requested pet spell is not learned")
 
         def restored():
             current = world.hunter_pets.active(world, fields)
             cast = world.casts.result
-            if not cast or cast["status"] != "executed" or (mend and pet["guid"] not in cast["hits"]):
+            if not cast or cast["status"] != "executed":
                 return False
             return current.get("pet_id") == pet["pet_id"] and current["alive"] and current["health"] > pet["health"]
 
-        result = world.hunter_pets.cast_pet(world, spell, None, restored, 15)
+        result = world.hunter_pets.cast_pet(world, REVIVE, None, restored, 15)
         after = world.hunter_pets.active(world, fields)
-        outcome = "healing" if mend else "revived"
-        return dict(result, status=outcome if result["status"] == "confirmed" else result["status"], pet=after,
+        return dict(result, status="revived" if result["status"] == "confirmed" else result["status"], pet=after,
                     health_before=pet["health"])
 
     def execute(self, world, pack, writer, fields, flags_field, verb, line):
         args = shlex.split(line)[1:]
+        if verb == "hunter-mend":
+            mend_pet.execute(world, args, fields)
+            return
         usage = USAGE[verb]
         if len(args) != len(usage.split()):
             raise ValueError(f"usage: {verb} {usage}".rstrip())
@@ -173,8 +171,8 @@ class HunterPetCare:
         pet = world.hunter_pets.active(world, fields)
         if pet["status"] != "active" or pet["pet_id"] is None:
             raise ValueError("the hunter needs an observed active pet")
-        if verb in {"hunter-mend", "hunter-revive"}:
-            result = self._restore(world, fields, pet, MEND if verb == "hunter-mend" else REVIVE)
+        if verb == "hunter-revive":
+            result = self._revive(world, fields, pet)
         else:
             unit = world.play.objs[int(pet["guid"])]
             flags = unit.u32(flags_field) >> 16

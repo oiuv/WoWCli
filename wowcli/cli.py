@@ -4523,9 +4523,6 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "transcendence":
         transcendence.execute(w, rest, *_kv_split(rest), UF_UNIT_CREATED_BY)
         return
-    if verb == "mend-pet":
-        mend_pet.execute(w, rest, *_kv_split(rest), UF_UNIT_SUMMON)
-        return
     if verb == "health-funnel":
         health_funnel.execute(w, rest, *_kv_split(rest), UF_UNIT_SUMMON)
         return
@@ -5558,7 +5555,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "storm-earth-fire": storm_earth_fire.DEFAULT_TIMEOUT,
                     "disengage": disengage.DEFAULT_TIMEOUT, "distract": distract.DEFAULT_TIMEOUT,
                     "masters-call": masters_call.DEFAULT_TIMEOUT, "warlock-dismiss": warlock_summon.DEFAULT_TIMEOUT,
-                    "health-funnel": health_funnel.DEFAULT_TIMEOUT, "mend-pet": mend_pet.DEFAULT_TIMEOUT,
+                    "health-funnel": health_funnel.DEFAULT_TIMEOUT, "hunter-mend": mend_pet.DEFAULT_TIMEOUT,
                     **dict.fromkeys(creature_charm.SPELLS, creature_charm.DEFAULT_TIMEOUT),
                     **dict.fromkeys(area_knockback.SPELLS, area_knockback.DEFAULT_TIMEOUT),
                     **dict.fromkeys(grip.COMMANDS, grip.DEFAULT_TIMEOUT),
@@ -5651,7 +5648,7 @@ def _session_budget(args_cli, steps, catalog=None):
             t = max(t, float(m.group(1)))
         if verb == "channel-heal" and parts[1:2] == ["wait"]:
             t = max(t, channel_healing.WAIT_TIMEOUT)
-        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "mend-pet"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
+        if verb in {"resurrect", "mass-resurrect", "res-accept", "crowd-control-state", "heal", "ground-heal", "shield", "shields", "interrupt", "totem-place", "earth-totem", "capacitor-totem", "windwalk-totem", "tremor-totem", "lights-hammer", "lightwell", "gossip-choose", "paladin-hand", "atonement", "evocation", "rune-of-power", "alter-time", "mirror-image", "frozen-orb", "touch-of-karma", "zen-meditation", "health-funnel", "hunter-mend"} or verb in ally_defense.SPELLS or verb in ground_protection.SPELLS or verb in healing_auras.SPELLS:
             _, options = _kv_split(parts[1:])
             try:
                 default_wait = ground_healing.DEFAULT_WAIT if verb == "ground-heal" else 0
@@ -5666,6 +5663,8 @@ def _session_budget(args_cli, steps, catalog=None):
                                     }.get(verb, default_wait)
                 if verb == "shield" and parts[1:2] in (["20925"], ["148039"]):
                     default_wait = damage_shields.SACRED_WAIT
+                if verb == "hunter-mend":
+                    default_wait = mend_pet.DEFAULT_OBSERVATION
                 if verb == "lightwell" and parts[1:2] in (["place"], ["click"]):
                     default_wait = lightwell.DEFAULT_WAIT
                 if verb == "atonement" and len(parts) >= 3 and parts[1].isdecimal():

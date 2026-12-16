@@ -31,3 +31,23 @@ class MendPetTests(unittest.TestCase):
         self.assertEqual(outcome["heals"], [first, final])
         self.assertEqual(outcome["effective_amount"], 1000)
         self.assertEqual(outcome["overheal"], 50)
+
+    def test_default_watch_waits_past_an_overheal_for_the_first_effective_heal(self):
+        first = {"sequence": 1, "type": "heal", "method": "periodic", "spell_id": 136, "source_guid": "4",
+                 "target_guid": "8", "effective_amount": 0, "overheal": 500, "absorbed": 0}
+        later = dict(first, sequence=2, effective_amount=400, overheal=100)
+        row = {"spell_id": 136, "caster_guid": "4", "remaining_ms": None}
+        log = SimpleNamespace(sequence=1, events=[first])
+
+        def poll(sample, seconds, step):
+            self.assertFalse(sample())
+            log.sequence = 2
+            log.events.append(later)
+            self.assertTrue(sample())
+
+        play = SimpleNamespace(combat=SimpleNamespace(auras={8: {0: (1, row)}}), _wait=poll)
+        world = SimpleNamespace(char_guid=4, play=play, combat_log=log)
+        outcome = mend_pet._watch(world, SimpleNamespace(guid=8), (0, 1, row), 0, mend_pet.DEFAULT_OBSERVATION,
+                                  lambda: None, first_heal=True)
+        self.assertEqual(outcome["end_reason"], "healing_observed")
+        self.assertEqual(outcome["heals"], [first, later])

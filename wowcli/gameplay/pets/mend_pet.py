@@ -12,7 +12,8 @@ MENDING_GLYPH, MENDING_AURA = 354, 56833
 CLEANSING_GLYPH, CLEANSING_AURA = 369, 19573
 RANGE = {"min": 0.0, "max": 45.0}
 DEFAULT_TIMEOUT = 5.0
-USAGE = "usage: mend-pet [preview=1] [timeout=SECONDS] [wait=SECONDS]"
+DEFAULT_OBSERVATION = 10.5
+USAGE = "usage: hunter-mend [preview=1] [timeout=SECONDS] [wait=SECONDS]"
 
 
 def _glyph_active(world, glyph_id, aura_id):
@@ -22,7 +23,7 @@ def _glyph_active(world, glyph_id, aura_id):
     return glyph_id in layout.groups[layout.active_group].glyph_ids if layout and layout.active_group is not None else None
 
 
-def _watch(world, pet, applied, checkpoint, wait, context_status):
+def _watch(world, pet, applied, checkpoint, wait, context_status, *, first_heal=False):
     play, log, caster = world.play, world.combat_log, world.char_guid
     source, target = str(caster), str(pet.guid)
     heals = []
@@ -40,6 +41,9 @@ def _watch(world, pet, applied, checkpoint, wait, context_status):
                     and event["spell_id"] == SPELL and event["source_guid"] == source and event["target_guid"] == target):
                 heals.append(event)
         checkpoint = log.sequence
+        if first_heal and any(event["effective_amount"] for event in heals):
+            end = "healing_observed"
+            return True
 
         current = auras.observed_aura(play.combat.auras.get(pet.guid, {}), SPELL, caster)
         if current is not None and auras.observed_change(applied, current) is not None:
@@ -57,7 +61,8 @@ def _watch(world, pet, applied, checkpoint, wait, context_status):
     return {"end_reason": end, "heals": heals, **combat_log.healing_totals(heals)}
 
 
-def _run(world, preview, timeout, wait, summon_field):
+def _run(world, preview, timeout, wait, fields):
+    summon_field = fields[0]
     play, caster, map_id = world.play, world.char_guid, world.map_id
     hunter = play.me()
     result = {"spell_id": SPELL, "preview": preview, "request_sent": False}
@@ -73,7 +78,9 @@ def _run(world, preview, timeout, wait, summon_field):
     pet = play.objs.get(guid)
     if pet is None or pet.kind != "unit" or play.controlled_guid() != guid:
         return dict(result, status="pet_unconfirmed", pet_guid=str(guid))
-    result.update(pet_guid=str(guid), pet_entry=pet.entry, pet_health_before={"current": pet.health, "max": pet.max_health})
+    result.update(pet_guid=str(guid), pet_entry=pet.entry, health_before=pet.health,
+                  pet=world.hunter_pets.active(world, fields),
+                  pet_health_before={"current": pet.health, "max": pet.max_health})
     if not pet.alive():
         return dict(result, status="pet_dead")
     if SPELL not in play.known_spells:
@@ -89,6 +96,8 @@ def _run(world, preview, timeout, wait, summon_field):
                   expected_tick_ms=2000 - 1000 * mending if mending is not None else None,
                   expected_total_pct=25 + 25 * mending if mending is not None else None,
                   range=bounds, distance_yards=round(distance, 2))
+    if pet.max_health and pet.health >= pet.max_health and not cleansing:
+        return dict(result, status="already_healthy")
     if preview:
         if bounds["status"] != "in_range":
             return dict(result, status="out_of_range")
@@ -139,19 +148,32 @@ def _run(world, preview, timeout, wait, summon_field):
         if applied is None:
             return dict(result, status="aura_unconfirmed")
         result.update(status="applied", aura=auras.reported_aura(applied))
-        if wait:
-            observed = _watch(world, pet, applied, checkpoint, wait, context_status)
+        if wait is None or wait > 0:
+            first_heal = wait is None
+            window = DEFAULT_OBSERVATION if first_heal else wait
+            observed = _watch(world, pet, applied, checkpoint, window, context_status, first_heal=first_heal)
             result["observation"] = dict(observed, dispels=list(dispels))
-            result["pet_health_after"] = {"current": pet.health, "max": pet.max_health}
+            if first_heal and observed["effective_amount"]:
+                result["status"] = "healing"
+            if context_status() is None:
+                result.update(pet=world.hunter_pets.active(world, fields),
+                              pet_health_after={"current": pet.health, "max": pet.max_health})
     return result
 
 
-def execute(world, args, positional, options, summon_field):
+def execute(world, args, fields):
+    options = {}
+    for token in args:
+        name, separator, value = token.partition("=")
+        if not separator or name not in {"preview", "timeout", "wait"} or name in options:
+            raise ValueError(USAGE)
+        options[name] = value
     preview = "preview" in options
-    if (positional or len(args) != len(options) or options.keys() - {"preview", "timeout", "wait"}
-            or options.get("preview", "1") != "1" or (preview and "wait" in options)):
+    if options.get("preview", "1") != "1" or (preview and "wait" in options):
         raise ValueError(USAGE)
-    timeout, wait = float(options.get("timeout", DEFAULT_TIMEOUT)), float(options.get("wait", 0))
-    if not all(math.isfinite(value) for value in (timeout, wait)) or timeout <= 0 or wait < 0:
+    timeout = float(options.get("timeout", DEFAULT_TIMEOUT))
+    wait = float(options["wait"]) if "wait" in options else None
+    if not math.isfinite(timeout) or timeout <= 0 or (wait is not None and (not math.isfinite(wait) or wait < 0)):
         raise ValueError(USAGE)
-    emit_data(world, "mend_pet", _run(world, preview, timeout, wait, summon_field))
+    result = _run(world, preview, timeout, wait, fields)
+    emit_data(world, "hunter_pet_result", dict(result, command="hunter-mend"))

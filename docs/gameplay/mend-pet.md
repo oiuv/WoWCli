@@ -4,15 +4,17 @@ Heal your current hunter pet over ten seconds. Glyph of Mending speeds
 up the ticks. Glyph of Mend Pet allows the ticks to cleanse harmful
 effects from the pet.
 
-    help mend-pet
-    mend-pet preview=1
-    mend-pet
-    mend-pet wait=11
+    help hunter-mend
+    hunter-mend preview=1
+    hunter-mend
+    hunter-mend wait=11
     auras @pet spell=136
 
 Preview shows the pet's health, estimated range, cooldown, and both glyph
 states. `applied` confirms that the pet received or refreshed the
-Mend Pet aura. Use `wait` to record actual healing ticks and glyph
+Mend Pet aura. The default waits for the first effective heal or until
+the aura ends. Set `wait=0` for the aura confirmation alone. Use a positive
+`wait` to record healing ticks and glyph
 dispels from that application. `effective_amount` excludes overhealing.
 Read `observation.dispels` for the effects the server reported dispelled.
 
