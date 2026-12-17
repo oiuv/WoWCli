@@ -2032,6 +2032,13 @@ class ClientCatalog:
         return table
 
     @cached_property
+    def battle_pet_collection_species(self):
+        table = self._pet_species_table
+        return {species: {"creature": table.number(row, 1), "family": table.number(row, 4),
+                          "flags": table.number(row, 6), "source_text": table.text(row, 7)}
+                for species, row in table.records.items() if table.number(row, 1)}
+
+    @cached_property
     def battle_pet_species_flags(self):
         table = self._pet_species_table
         return {species: table.number(row, 6) for species, row in table.records.items()}

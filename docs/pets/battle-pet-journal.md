@@ -80,6 +80,22 @@ through the journal and checks the resulting lineup. Empty slots from the
 original lineup are omitted. Use `show NAME`, `delete NAME` or repeat `save`
 with `replace=1` to inspect, remove or replace a preset.
 
+## Find gaps in the collection
+
+```text
+pet-collection state=missing family=critter limit=10
+pet-collection state=upgrade
+pet-collection state=blue species=55
+pet-battle-find 100 collection=upgrade
+```
+
+The collection summary compares a fresh account journal with the build 18414
+species catalog. `missing` means zero owned, `upgrade` means the best owned
+battle pet is below blue, and `blue` includes blue and higher qualities.
+The catalog source text, when present, describes original sources. Use the
+reported `next_offset` for the next page. A visible wild pet's collection
+state describes your existing copies. Its own quality is revealed in battle.
+
 ## Journal changes
 
 Run `pet-changes [limit=N]` to read recent `pet_change` notices on this

@@ -30,6 +30,20 @@ penalties. An `unconfirmed` result has no reply. The party query returns
 Use a Dungeon Finder ID with the existing queue commands, for example
 `lfg-join 258 roles=dps`. The listing commands do not join a queue.
 
+## Regroup after a failed pull
+
+Run `instance-regroup` inside the dungeon or `instance-regroup MAP_ID` after
+releasing outside. The report separates life state from proximity and shows
+which roster members are PlayerBots when confirmed by the realm. Nearby
+living members must be visible in the current instance to count as regrouped.
+Party stats can identify a member outside the dungeon even when that member is
+out of sight. Same-map stats alone leave their instance and distance unverified.
+
+Follow the suggested corpse or travel command as appropriate. After returning,
+use `bot-order follow` to call the bots over and rerun `instance-regroup`. It
+shows current boss frames and the latest observed attempt for that map in this
+session. Check the group's readiness before pulling again.
+
 ## Choose a bonus reputation faction
 
 Run `lfg-bonus` before queuing. Pick a visible faction from `choices` by

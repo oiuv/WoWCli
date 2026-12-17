@@ -97,6 +97,8 @@ from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_c
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
+from wowcli.gameplay import instance_regroup, places, quest_focus
+from wowcli.gameplay.pets import collection_gaps as pet_collection_gaps
 from wowcli.gameplay.pets import presets as pet_presets
 from wowcli.gameplay.pets import learning as pet_learning
 from wowcli.gameplay.pets import orders as pet_orders
@@ -4381,6 +4383,9 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == instance_attempts.COMMAND:
         w.instance_encounters.attempts.execute(w, rest)
         return
+    if verb == instance_regroup.COMMAND:
+        instance_regroup.execute(w, UNIT_FLAG_IN_COMBAT, rest)
+        return
     if verb == instance_preflight.COMMAND:
         fields = (UF_PLAYER_INV_SLOTS, (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY),
                   UF_PLAYER_SKILLS, UF_ITEM_SPELL_CHARGES)
@@ -5006,6 +5011,12 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == story_journal.COMMAND:
         story_journal.execute(w, line)
         return
+    if verb == quest_focus.COMMAND:
+        quest_focus.execute(w, BitWriter, args_cli, rest)
+        return
+    if verb == places.COMMAND:
+        places.execute(w, args_cli, line, lambda command: run_verb(w, args_cli, command, strict=strict))
+        return
     if verb == quest_region.COMMAND:
         quest_region.execute(w, BitWriter, UF_PLAYER_EXPLORED_ZONES, rest)
         return
@@ -5177,6 +5188,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         session.emit_data(w, "pet_changes", w.pet_changes.query(rest))
         return
 
+    if verb == pet_collection_gaps.COMMAND:
+        pet_collection_gaps.execute(w, ByteReader, rest)
+        return
     if verb == pet_presets.COMMAND:
         pet_presets.execute(w, ByteReader, packed_guid, BitWriter, args_cli, rest)
         return
@@ -11035,6 +11049,7 @@ def main():
     records.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
                          help="Enable a plugin for play. Repeat to enable more than one.")
     records.add_argument("--event-log", metavar="FILE", help="Write game events to a JSON Lines file during play.")
+    records.add_argument("--play-notes", metavar="FILE", help="Save quest focus and named places for later play sessions.")
     records.add_argument("--pet-presets", metavar="FILE", help="Store named battle-pet lineups in a reusable SQLite file.")
     records.add_argument("--story-journal", metavar="FILE", help="Save observed story dialogue in a reusable SQLite file.")
     records.add_argument("--transmog-profiles", metavar="FILE",

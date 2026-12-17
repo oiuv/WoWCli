@@ -2,7 +2,7 @@
 
 import math
 
-from wowcli.gameplay.pets import battle_request, collection, families, journal
+from wowcli.gameplay.pets import battle_request, collection, collection_gaps, families, journal
 from wowcli.gameplay.pets.battle import WILD_PET_FLAG
 from wowcli.packet import ByteReader
 
@@ -30,8 +30,8 @@ def _matches(world, entry=None, guid=None, radius=math.inf):
 def find(world, level_field, args, options):
     selection = options.get("collection")
     if (len(args) > 1 or options.keys() - {"entry", "limit", "collection"}
-            or selection not in (None, "all", "missing", "owned", "room", "full")):
-        raise ValueError("usage: pet-battle-find [RADIUS] [entry=ID] [collection=all|missing|owned|room|full] [limit=N]")
+            or selection not in (None, "all", "missing", "owned", "room", "full", "upgrade", "blue")):
+        raise ValueError("usage: pet-battle-find [RADIUS] [entry=ID] [collection=all|missing|owned|room|full|upgrade|blue] [limit=N]")
     radius = float(args[0]) if args else 100.0
     limit = int(options.get("limit", "20"))
     entry = int(options["entry"]) if "entry" in options else None
@@ -50,13 +50,17 @@ def find(world, level_field, args, options):
             species = row["species"]
             if species not in summaries:
                 summaries[species] = journal.species_summary(world.client_catalog, species, pets)
-            row["collection"] = summaries[species]
-        rows = [row for row in rows if _include(selection, row["collection"])]
+            summary = summaries[species]
+            flags = world.client_catalog.battle_pet_species_flags.get(species, 0) if summary else 0
+            row["collection"] = summary
+            row["collection_state"] = None if summary is None else collection_gaps.state(
+                summary["owned"], summary["best_quality"], not bool(flags & 0x80))
+        rows = [row for row in rows if _include(selection, row["collection"], row["collection_state"])]
     matched = len(rows) if selection else len(hits)
     return {"map": map_id, "matched": matched, "pets": _names(world, rows[:limit])}
 
 
-def _include(selection, summary):
+def _include(selection, summary, state):
     if selection == "all":
         return True
     if summary is None:
@@ -65,6 +69,8 @@ def _include(selection, summary):
         return summary["owned"] == 0
     if selection == "owned":
         return summary["owned"] > 0
+    if selection in ("upgrade", "blue"):
+        return state == selection
     left = summary["remaining"]
     if left is None:
         return False

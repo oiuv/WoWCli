@@ -10,6 +10,25 @@ map-zones Elwynn Forest
 map-point 12 42.9,65.6
 ```
 
+## Save personal places
+
+Start the client with `--play-notes FILE` and reuse the same file after login.
+
+```text
+place save "Goldshire Halt"
+place list
+place show "Goldshire Halt"
+place go "Goldshire Halt"
+place go "Goldshire Halt" confirm=1
+```
+
+Save while standing at the intended location. The record keeps the exact
+world coordinates and map for this character. The first `go` previews the
+route. `confirm=1` uses ordinary ground navigation on the same map and
+the existing travel planner across maps. Check the resulting `goto_result`
+or `travel_result` event for arrival or a route failure. Use `replace=1`
+with `save` to update a place, or `place delete NAME` to remove it.
+
 ## Minimap vignettes
 
 Run `vignettes` to list the realm's current markers for rare creatures,

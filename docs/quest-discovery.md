@@ -193,6 +193,23 @@ The report includes known follow-ups of quests turned in during this session.
 For a marked task, run its printed preview command. The optional `blob=ID`
 selects that exact marker within the quest before searching for a walkable point.
 
+### Resume a chosen quest
+
+Start play with `--play-notes FILE` and reuse the file on later logins.
+
+```text
+quest-focus set 62
+quest-focus show
+quest-focus clear
+```
+
+The file stores the selected quest ID for this character. Each report reads
+the current quest log and completion history. An incomplete quest lists live
+objective progress and same-map route previews. A complete quest also looks
+up its turn-in targets. A complete or rewarded quest may name a follow-up
+when the realm provides one. After reviewing it, use `quest-focus set` to
+choose it explicitly. Follow-up availability can depend on other prerequisites.
+
 ## Choose a particular quest giver
 
 ```text

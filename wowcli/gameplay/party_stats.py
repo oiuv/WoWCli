@@ -113,7 +113,7 @@ class MemberStats:
         if guid == self.target and (mask & FULL_PLAYER == FULL_PLAYER or not fields["status"] & 1):
             self.reply = _describe(fields)
 
-    def query(self, world, state, target):
+    def query(self, world, state, target, *, timeout=5.0):
         group = state.group
         if not group:
             raise ValueError("join a group first")
@@ -131,7 +131,7 @@ class MemberStats:
         self.target, self.reply = guid, None
         try:
             world.group_member_stats(group["slot"], guid)
-            world.play._wait(lambda: self.reply is not None or left(), 5.0)
+            world.play._wait(lambda: self.reply is not None or left(), timeout)
             if left():
                 return dict(result, status="group_changed")
             if self.reply is None:
