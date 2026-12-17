@@ -59,7 +59,7 @@ from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import appearance, barber, directional_step, emote_animations, step_packets
+from wowcli.gameplay import appearance, barber, directional_step, emote_animations, playerbots, step_packets
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
     alter_time, atonement, blink, cast_move, cold_snap, deterrence, disengage, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
@@ -4991,7 +4991,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in quests.COMMANDS:
         try:
-            w.quest_discovery.execute(w, BitWriter, verb, rest, nav_module() if verb == "quest-go" else None)
+            w.quest_discovery.execute(w, BitWriter, verb, rest, nav_module() if verb in {"quest-go", "quest-route"} else None)
         except (ValueError, IndexError, struct.error, RuntimeError) as exc:
             w.emit("quest_command_error", command=verb, reason=json.dumps(str(exc)))
             raise SystemExit(str(exc)) from None
@@ -5180,6 +5180,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         return
     if verb in summoning.COMMANDS:
         summoning.execute(w, verb, rest, *_kv_split(rest), UF_GO_CREATED_BY, UF_UNIT_TARGET)
+        return
+    if verb in playerbots.COMMANDS:
+        playerbots.execute(w, verb, rest)
         return
     if verb in party.COMMANDS:
         party.execute(w, verb, rest)
@@ -5745,7 +5748,7 @@ def _session_budget(args_cli, steps, catalog=None):
                     "goto-path": 300.0, "goto-npc": 300.0, "goto-go": 300.0, "kill": 900.0, "collect": 1200.0,
                     "accept": 300.0, "accept-go": 300.0, "turnin": 300.0, "turnin-go": 300.0, "talk": 300.0,
                     "use-go": 300.0, "use-item": 300.0, "spellclick": 300.0, "wait-quest": 60.0,
-                    "quest-go": quest_navigation.DEFAULT_TIMEOUT, "map-go": location.GO_TIMEOUT,
+                    "quest-go": quest_navigation.DEFAULT_TIMEOUT, "quest-route": 20.0, "map-go": location.GO_TIMEOUT,
                     "gather": gathering.DEFAULT_BUDGET, "fish-tackle": fish_tackle.DEFAULT_BUDGET,
                     "vehicle-wait": 60.0, "wait-map": 120.0, "wait-level": 60.0, "hold": 300.0, "follow": 1800.0,
                     "repeat": 3600.0, "retry": 600.0}

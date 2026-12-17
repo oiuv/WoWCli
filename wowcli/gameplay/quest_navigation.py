@@ -44,7 +44,7 @@ def marker_geometry(marker):
     return center, points
 
 
-def _regions(markers, map_id, objective_index):
+def marker_regions(markers, map_id, objective_index):
     for marker in markers:
         if marker["map"] != map_id or marker["objective_index"] != objective_index:
             continue
@@ -53,8 +53,7 @@ def _regions(markers, map_id, objective_index):
             yield marker, center, points
 
 
-def _destination(world, navigation, regions, objective_index, height):
-    start = world.pos
+def find_destination(world, navigation, regions, objective_index, height, start):
 
     def order(region):
         _, center, points = region
@@ -92,14 +91,14 @@ def route_result(world, quest, objective_index, preview, **data):
 
 
 def walk(world, navigation, markers, quest, objective_index, height, timeout, preview=False):
-    regions = list(_regions(markers, world.map_id, objective_index))
+    regions = list(marker_regions(markers, world.map_id, objective_index))
     if not regions:
         if preview:
             return route_result(world, quest, objective_index, preview, status="no_matching_marker",
                                 marker_maps=sorted({marker["map"] for marker in markers
                                                     if marker["objective_index"] == objective_index and marker["points"]}))
         raise ValueError("no matching quest marker on the current map")
-    selection = _destination(world, navigation, regions, objective_index, height)
+    selection = find_destination(world, navigation, regions, objective_index, height, world.pos)
     if selection is None:
         if preview:
             return route_result(world, quest, objective_index, preview, status="no_reachable_surface")

@@ -12,6 +12,28 @@
 | Set difficulty | <a name="dungeon-difficulty"></a>[Dungeons](../instances/lockouts.md#dungeon-difficulty) · <a name="raid-difficulty"></a>[Raids](../instances/lockouts.md#raid-difficulty) |
 | Manage a save | <a name="check-an-instance-exit-warning"></a>[Exit warnings](../instances/lockouts.md#check-an-instance-exit-warning) · <a name="instance-lockouts"></a>[Lockouts](../instances/lockouts.md#instance-lockouts) · <a name="read-instance-save-notices"></a>[Save notices](../instances/lockouts.md#read-instance-save-notices) · <a name="check-the-scheduled-reset"></a>[Reset schedule](../instances/lockouts.md#check-the-scheduled-reset) · <a name="reset-instances"></a>[Manual reset](../instances/lockouts.md#reset-instances) |
 
+## Recruit and direct PlayerBots
+
+On a realm with the PlayerBots module, use `bot-roster` to check which bots the
+realm recognizes and whether they are in the group. Role coverage comes from
+the group roster's assigned roles.
+
+```text
+bot-roster
+bot-recruit warrior
+bot-order follow
+bot-order stay
+bot-order who BOT_NAME
+```
+
+Recruitment waits for the bot to appear. `joined` confirms the bot was found in
+the roster and the group. `online` means the bot is online but has not joined
+your group. If you get `requested` or `unconfirmed`, check `bot-roster` before
+retrying. Use `bot-order attack` with the desired enemy selected. Use
+`bot-order pull BOT_NAME` or `bot-order who BOT_NAME` to address one bot.
+The command reports received whispers when available. A `sent` result means
+the order was sent and no reply was observed.
+
 ## Invite a player and read the roster
 
 Use `invite NAME` to invite a character. The `group_action` event reports the

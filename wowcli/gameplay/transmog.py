@@ -9,7 +9,7 @@ from wowcli.session import emit_data
 
 REQUEST = 0x06D7
 NPC_FLAG = void_storage.TRANSMOG_FLAG
-COMMANDS = {"transmog-state", "transmog-options", "transmog-item", "transmog-remove"}
+COMMANDS = {"transmog-state", "transmog-options", "transmog-item", "transmog-remove", "transmog-set"}
 APPEARANCE_MODIFIER = 1
 CANNOT_CHANGE_LOOK = 0x00400000
 CAN_USE_LOOK = 0x00800000
@@ -167,7 +167,119 @@ def apply(world, writer, target, npc, source, visible_field, quoted_price):
                 visible_entry=entry or target.obj.entry)
 
 
+SET_USAGE = "usage: transmog-set NPC_ENTRY SLOT=SOURCE_GUID|void:GUID|original [...] [confirm=1]"
+
+
+def _set_arguments(args):
+    if len(args) < 2 or not args[0].isdecimal() or not 0 < int(args[0]) <= 0xFFFFFFFF:
+        raise ValueError(SET_USAGE)
+    slots = {}
+    confirmed = False
+    for token in args[1:]:
+        slot, equal, source = token.partition("=")
+        if token == "confirm=1" and not confirmed:
+            confirmed = True
+        elif equal and slot in inventory.GEAR_NAMES and slot not in slots and source:
+            slots[slot] = source
+        else:
+            raise ValueError(SET_USAGE)
+    if not slots:
+        raise ValueError(SET_USAGE)
+    return int(args[0]), slots, confirmed
+
+
+def _set_plan(world, writer, inventory_field, slots, vault_items):
+    targets, sources, items = {}, {}, []
+    for slot, selector in slots.items():
+        target = equipped_target(world.play, inventory_field, slot)
+        source = None if selector == "original" else item_source(world, inventory_field, selector, vault_items)
+        targets[slot] = target
+        sources[slot] = source
+        if source:
+            items.extend(((target.guid, target.obj.entry), (source.guid, source.entry)))
+
+    world.item_templates.fetch(world, writer, items, appearance=True)
+    records, types = world.item_templates.records, world.item_templates.appearances
+    plan = []
+    for slot, before in targets.items():
+        target = equipped_target(world.play, inventory_field, slot)
+        source = sources[slot]
+        selector = slots[slot]
+        if target.guid != before.guid:
+            raise ValueError(f"{slot}: equipped item changed during the preview")
+        if source and source != item_source(world, inventory_field, selector, vault_items):
+            raise ValueError(f"{slot}: appearance source changed during the preview")
+        modifier = target.obj.item_modifier(APPEARANCE_MODIFIER)
+        if modifier is None:
+            raise ValueError(f"{slot}: the item's current appearance modifier has not arrived")
+        cost = 0
+        if source:
+            entry = target.obj.entry
+            if entry == source.entry or not compatible(records[entry], types[entry],
+                                                        records[source.entry], types[source.entry]):
+                raise ValueError(f"{slot}: choose a compatible source from transmog-options")
+            if source.entry != modifier:
+                cost = quote(world, records[entry], types[entry])
+        plan.append((target, source, modifier, cost))
+    return plan
+
+
+def execute_set(world, writer, encode_guid, fields, args):
+    inventory_field, visible_field, npc_flags, player_flags = fields
+    npc_entry, slots, confirmed = _set_arguments(args)
+    vault_items = world.void_storage.items or ()
+    npc = None
+    if confirmed:
+        if world.play.is_dead():
+            raise ValueError("the player must be alive to use the service")
+        npc = world.play.goto_object("transmog-set", args, npc_entry, ("unit",), 3.5, 90.0, 15.0,
+                                    pred=lambda obj: bool(obj.u32(npc_flags) & NPC_FLAG))
+        if any(selector.startswith("void:") for selector in slots.values()):
+            vault_items = world.void_storage.refresh(world, encode_guid, npc, player_flags)
+
+    plan = _set_plan(world, writer, inventory_field, slots, vault_items)
+    total = sum(cost for _, _, _, cost in plan)
+    balance = world.play.money_copper()
+    rows = []
+    for target, source, previous, cost in plan:
+        rows.append({"slot": inventory.GEAR_NAMES[target.slot], "item_guid": str(target.guid),
+                     "source_guid": str(source.guid) if source else None,
+                     "source_location": source.location if source else None,
+                     "previous_entry": previous or None, "requested_entry": source.entry if source else None,
+                     "quoted_price_copper": cost, "status": "planned" if not confirmed else "not_attempted"})
+    result = {"npc_entry": npc_entry, "preview": not confirmed, "quoted_price_copper": total,
+              "money_copper": balance, "spent_copper": 0, "slots": rows}
+    if balance is None or balance < total:
+        result["status"] = "insufficient_money" if balance is not None else "balance_unavailable"
+    elif not confirmed:
+        result["status"] = "preview"
+    else:
+        result["status"] = "confirmed"
+        for row, (target, source, previous, cost) in zip(rows, plan):
+            try:
+                current = equipped_target(world.play, inventory_field, row["slot"])
+                if current.guid != target.guid or current.obj.item_modifier(APPEARANCE_MODIFIER) != previous:
+                    raise ValueError("equipped item or appearance changed")
+                if source and source.location == "inventory":
+                    if item_source(world, inventory_field, str(source.guid), ()) != source:
+                        raise ValueError("appearance source changed")
+                receipt = apply(world, writer, current, npc, source, visible_field, cost)
+            except ValueError as exc:
+                receipt = {"status": "stopped", "reason": str(exc)}
+            row.update(receipt)
+            result["spent_copper"] += receipt.get("cost_copper", 0)
+            if row["status"] not in {"applied", "removed", "already_applied", "already_original"}:
+                result["status"] = "stopped"
+                break
+    emit_data(world, "transmog_set_result", result)
+
+
 def execute(world, writer, encode_guid, fields, command, args):
+    if command == "transmog-set":
+        if world.play.me() is None:
+            raise ValueError("the player must be in the world")
+        execute_set(world, writer, encode_guid, fields, args)
+        return
     inventory_field, visible_field, npc_flags, player_flags = fields
     usage = {"transmog-state": "SLOT", "transmog-options": "SLOT", "transmog-item": "NPC_ENTRY SLOT SOURCE_GUID|void:GUID",
              "transmog-remove": "NPC_ENTRY SLOT"}

@@ -41,7 +41,7 @@ class InstanceHistoryTests(unittest.TestCase):
         saved = reopened.visit(10, VISIT_ID)
         self.assertEqual(saved["first_recorded_at"], original["first_recorded_at"])
         self.assertEqual(saved["settlement"], RECORD["settlement"])
-        self.assertEqual(saved["loot"], {"items": [], "money": []})
+        self.assertEqual(saved["loot"], {"items": [], "money": [], "currencies": []})
         reopened.save(10, VISIT_ID, dict(RECORD, loot={
             "items": [{"entry": 2589, "count": 2}], "money": [{"received_copper": 53}],
         }))
@@ -56,6 +56,21 @@ class InstanceHistoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reopened.save(11, VISIT_ID, RECORD)
         self.assertEqual(reopened.visit(10, VISIT_ID), saved)
+
+    def test_currency_receipts_survive_reopening_and_summarize_by_currency(self):
+        journal = self._journal()
+        currencies = [
+            {"currency_id": 738, "received_count": 3, "source_guid": "500"},
+            {"currency_id": 738, "received_count": 2, "source_guid": "600"},
+            {"currency_id": 395, "received_count": 1, "source_guid": "600"},
+        ]
+        journal.save(10, VISIT_ID, dict(RECORD, loot={"items": [], "money": [], "currencies": currencies}))
+        reopened = self._journal()
+        self.assertEqual(reopened.visit(10, VISIT_ID)["loot"]["currencies"], currencies)
+        row, = reopened.recent(10, 389, 3)
+        self.assertEqual(row["looted_currencies"], [
+            {"currency_id": 395, "received_count": 1}, {"currency_id": 738, "received_count": 5},
+        ])
 
     def test_unrelated_sqlite_file_is_left_intact(self):
         with closing(sqlite3.connect(self.path)) as db:

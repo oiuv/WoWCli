@@ -155,6 +155,24 @@ When `data/dbc/AreaTrigger.dbc` is available, normal walking reports entering an
 area triggers to the realm. A quest POI indicates the area to explore. Walk through the
 actual trigger and check the quest log for progress.
 
+### Preview a route through active quests
+
+`quest-route` orders reachable objectives and ready turn-ins on your current map.
+Pass quest IDs to limit the plan, or omit them to consider the quest log. Each
+leg selects the shortest checked ground path among the remaining stops and
+starts at the preceding leg's planned endpoint.
+
+```text
+quest-route
+quest-route 76 60 limit=3 timeout=30
+```
+
+The preview leaves the character in place. It reports each leg's length,
+destination, and starting position, plus skipped markers and the number of
+stops omitted by the limit or timeout. Run `quest-go QUEST_ID OBJECTIVE_INDEX`
+to walk to one of the listed objectives. A cave or other marker with no ground
+path may need a different approach.
+
 ## Choose a particular quest giver
 
 ```text

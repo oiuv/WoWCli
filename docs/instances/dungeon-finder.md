@@ -269,14 +269,17 @@ Run `instance-visit VISIT_ID` with an ID from the list to read the boss
 defeats, Finder settlement, and confirmed items and copper collected
 from corpses and chests, items awarded through a Need or Greed roll, and
 rewards received from a personal bonus roll.
-A recorded item includes its loot source and links to the encounter when the
-client observed that boss defeat.
+A recorded item or currency drop includes its loot source and links to the
+encounter when the client observed that boss defeat. The history lists
+currency totals by ID. The visit details show each credit with its name,
+source, and quantity received. Only confirmed wallet increases count as
+currency drops. A loot slot consumed at the currency cap adds no credit.
 The copper total reflects what the character received, including their share
 when the realm splits a payout. The active `instance-progress` snapshot includes the visit ID after the
 first record has been saved.
 
 Each visit starts when the client logs in or loads an instance and receives
-its first recorded defeat or settlement. Records are scoped by address, realm
+its first recorded defeat, settlement, or loot receipt. Records are scoped by address, realm
 and character. After reconnecting, use the visit ID to review the earlier
 observations and use `instance-lockouts` for the realm's current saved progress.
 

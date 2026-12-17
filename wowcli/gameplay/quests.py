@@ -5,7 +5,7 @@ import struct
 import time
 
 from navpath.nav import NavError, NavTimeout
-from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_map, quest_navigation, quest_turnins
+from wowcli.gameplay import nearby_query, npc_approach, quest_acceptance, quest_map, quest_navigation, quest_route, quest_turnins
 from wowcli.gameplay.quest_progress import quest_objectives
 from wowcli.packet import PacketGuid
 from wowcli.session import ActionDeadlineExceeded, emit_data
@@ -23,7 +23,7 @@ NEARBY_USAGE = "usage: quest-nearby [RADIUS] [status=available|turn-in|in-progre
 CHAIN_TIMEOUT = 12.0
 CHAIN_USAGE = "usage: quest-chain QUEST_ID [limit=1..25] [timeout=SECONDS]"
 COMMANDS = {"creature-info", "object-info", "quest-nearby", "quest-list", "quest-info", "quest-poi", "quest-go",
-            "quest-turnins", "quest-chain", "quest-map"}
+            "quest-turnins", "quest-chain", "quest-map", "quest-route"}
 
 
 def decode_giver_statuses(reader):
@@ -579,6 +579,8 @@ class QuestDiscovery:
     def execute(self, world, writer, command, args, navigation=None):
         if command == "quest-go":
             data = self.go(world, writer, navigation, *quest_navigation.arguments(args))
+        elif command == "quest-route":
+            data = quest_route.preview(world, self, writer, navigation, args)
         elif command == "quest-turnins":
             data = quest_turnins.query(world, self, args)
         elif command == "quest-chain":

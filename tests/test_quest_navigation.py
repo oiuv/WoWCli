@@ -1,8 +1,9 @@
+from contextlib import nullcontext
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from wowcli.gameplay import quest_navigation
+from wowcli.gameplay import quest_navigation, quest_route
 
 
 def marker(blob, points, *, objective=0, map_id=0):
@@ -59,6 +60,31 @@ class QuestNavigationTests(unittest.TestCase):
         self.assertEqual(row["waypoint_count"], 3)
         self.assertEqual(row["path_end"], row["destination"])
         self.assertEqual(row["position"], self.world.pos)
+        self.world.play.walk_to.assert_not_called()
+
+    def test_multi_quest_preview_orders_checked_legs_without_walking(self):
+        self.world.action_budget = lambda _: nullcontext()
+        self.world.check_action_budget = Mock()
+        self.world.play.quest_status.side_effect = lambda quest: "complete"
+        self.world.play.quest_log.return_value = {10: {}, 20: {}, 30: {}}
+        self.nav.height.return_value = [80]
+        discovery = SimpleNamespace(quests={}, prime_quests=Mock(), lookup_marker_batch=Mock(return_value={
+            10: [marker(1, [[10, 0]], objective=-1)],
+            20: [marker(1, [[0, 20]], objective=-1)],
+            30: [marker(1, [[40, 0]], objective=-1, map_id=1)],
+        }))
+
+        def path(start, end):
+            if start == self.world.pos and end[:2] == (10, 0):
+                return [start, (0, -30, 80), end], "ok"
+            return [start, end], "ok"
+
+        self.world.play.nav_path.side_effect = path
+        data = quest_route.preview(self.world, discovery, None, self.nav, [])
+        a, b = data["stops"]
+        self.assertEqual((a["quest"], b["quest"]), (20, 10))
+        self.assertEqual(b["from_position"], a["path_end"])
+        self.assertEqual(data["skipped"], [{"quest": 30, "reason": "no_eligible_marker_on_map"}])
         self.world.play.walk_to.assert_not_called()
 
     def test_no_matching_marker_does_not_move(self):

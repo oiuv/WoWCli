@@ -1,7 +1,7 @@
 import struct
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from wowcli.cli import BitWriter, ByteReader
 from wowcli.gameplay import equipment, item_prices, item_templates, transmog, void_storage
@@ -46,6 +46,27 @@ class TransmogTests(unittest.TestCase):
         normal = item_templates.ItemTemplate("Shirt", (0, 0, 0), 0, 0,
                                              flags2=item_prices.NORMAL_PRICE, sell_price=700)
         self.assertEqual(item_prices.equipment_service_price(catalog, normal, kind), 10000)
+
+    def test_set_checks_combined_cost_and_stops_after_unconfirmed_slot(self):
+        player = SimpleNamespace(money_copper=Mock(return_value=10), is_dead=lambda: False,
+                                 goto_object=Mock(return_value=object()))
+        world = SimpleNamespace(play=player, void_storage=SimpleNamespace(items=()), emit=Mock())
+        targets = [
+            equipment.OwnedItem(8 + slot, SimpleNamespace(item_modifier=lambda _: 0), 255, slot, 1)
+            for slot in (4, 7)
+        ]
+        source = transmog.Source(15, 100, "inventory")
+        plan = [(target, source, 0, 6) for target in targets]
+        args = ["54442", "chest=15", "feet=15", "confirm=1"]
+        with patch.object(transmog, "_set_plan", return_value=plan), patch.object(transmog, "apply") as apply:
+            transmog.execute_set(world, None, None, (0, 0, 0, 0), args)
+            apply.assert_not_called()
+            player.money_copper.return_value = 12
+            with patch.object(transmog, "equipped_target", return_value=targets[0]), \
+                    patch.object(transmog, "item_source", return_value=source):
+                apply.return_value = {"status": "unconfirmed"}
+                transmog.execute_set(world, None, None, (0, 0, 0, 0), args)
+            apply.assert_called_once()
 
     def test_insufficient_funds_prevent_a_request(self):
         source = transmog.Source(2, 82437, "inventory")

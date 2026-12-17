@@ -1,5 +1,6 @@
 """Local history of observed instance visits, scoped to one realm and character."""
 
+from collections import Counter
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -82,7 +83,7 @@ class InstanceJournal:
     @staticmethod
     def _decode(row):
         record = json.loads(row["payload"])
-        record.setdefault("loot", {"items": [], "money": []})
+        record.setdefault("loot", {"items": [], "money": []}).setdefault("currencies", [])
         return dict(
             record, visit_id=row["visit_id"], map_id=row["map_id"],
             first_recorded_at=row["first_recorded_at"], last_recorded_at=row["last_recorded_at"],
@@ -100,11 +101,16 @@ class InstanceJournal:
         visits = []
         for row in rows:
             visit = self._decode(row)
+            currency_totals = Counter()
+            for credit in visit["loot"]["currencies"]:
+                currency_totals[credit["currency_id"]] += credit["received_count"]
             visits.append(dict(
                 {field: visit[field] for field in SUMMARY_FIELDS},
                 defeat_count=len(visit["defeats"]), settled=visit["settlement"] is not None,
                 looted_item_stacks=len(visit["loot"]["items"]),
                 looted_copper=sum(row["received_copper"] for row in visit["loot"]["money"]),
+                looted_currencies=[{"currency_id": currency, "received_count": total}
+                                   for currency, total in sorted(currency_totals.items())],
             ))
         return visits
 

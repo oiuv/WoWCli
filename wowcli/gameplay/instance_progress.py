@@ -76,7 +76,7 @@ class InstanceProgress:
         self.defeats = {}
         self.spell_watch = (None, False)
         self.settlement = None
-        self.loot = {"items": [], "money": []}
+        self.loot = {"items": [], "money": [], "currencies": []}
         self.visit_token = object()
         self.history_visit_id = None
         self.pending_history = None
@@ -184,7 +184,7 @@ class InstanceProgress:
         bosses = {row["target_guid"]: row["encounter_id"] for row in self.defeats.values() if row["target_guid"]}
         records = [
             dict(row, encounter_id=bosses.get(row.get("source_guid")))
-            if kind == "items" or row.get("source") == "bonus_roll" else row
+            if kind in {"items", "currencies"} or row.get("source") == "bonus_roll" else row
             for row in records
         ]
         self.loot[kind].extend(records)

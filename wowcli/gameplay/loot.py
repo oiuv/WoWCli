@@ -221,6 +221,7 @@ def _take_currency(world, writer, window, row):
     if world.loot_state.windows.get(loot_guid) is not window or row not in window["currencies"]:
         return dict(result, status="not_available", request_sent=False, slot_removed=False, received_count=None)
 
+    visit_token, sources = _history_sources(world, [window])
     before = observed_balance(wallet, currency_id)
     _, revision = wallet.observation(currency_id)
     world.inventory_failure = None
@@ -241,8 +242,13 @@ def _take_currency(world, writer, window, row):
         result.update(inventory.failure_details(error))
     else:
         status = "unconfirmed"
-    return dict(result, status=status, request_sent=True, slot_removed=removed,
-                balance_before=before, balance_after=observed_balance(wallet, currency_id), received_count=received)
+    result.update(status=status, request_sent=True, slot_removed=removed, balance_before=before,
+                  balance_after=observed_balance(wallet, currency_id), received_count=received)
+    if status == "taken" and window["source_guid"] in sources:
+        record = {field: result[field] for field in ("currency_id", "name", "source_guid", "loot_guid", "slot",
+                                                     "received_count")}
+        world.instance_progress.observe_loot(world, visit_token, "currencies", [record])
+    return result
 
 
 def _money(world, money_field):
