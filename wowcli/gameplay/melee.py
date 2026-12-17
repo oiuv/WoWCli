@@ -12,7 +12,7 @@ from wowcli.session import emit_data
 COMMANDS = {"attack-state", "attack-confirm", "attack-stop"}
 ATTACK_START = 0x1A9E
 SWING_ERROR = 0x11E1
-CANCEL_COMBAT = 0x0534
+CANCEL_COMBAT = 0x0E8B  # Empty personal stop in the native 18414 client.
 OPCODES = {ATTACK_START, combat_log.ATTACK_STOP, SWING_ERROR, CANCEL_COMBAT}
 ERRORS = ("NOT_IN_RANGE", "BAD_FACING", "DEAD_TARGET", "CANNOT_ATTACK")
 

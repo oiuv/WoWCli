@@ -68,7 +68,8 @@ realm's sequence of pages. Read `item_read.pages` in order. Each row has
 `id`, `next` and the original `text`, including line breaks and formatting
 tokens. A final `next` of zero completes the book. Only `status=read`
 confirms the full text. Check `pending_page` for a missing or repeated
-page or an incomplete response. Items without a page record report
+page or an incomplete response. A book request that receives no matching
+permission reply reports `unconfirmed`. Items without a page record report
 `not_readable`. Reading never consumes an item or accepts a quest.
 
 A local build 18414 test read items 889, 916 and 938 using all three

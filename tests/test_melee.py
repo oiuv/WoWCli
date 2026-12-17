@@ -73,8 +73,10 @@ class MeleeTests(unittest.TestCase):
         w = self.world
         for body in (FIRST, BACK, SECOND):
             w.auto(melee.ATTACK_START, body)
-        w.play._wait = Mock(side_effect=lambda *a, **kw: w.auto(melee.CANCEL_COMBAT, b""))
-        result = self.read("wait=1")
+        w.play._wait = Mock(side_effect=lambda *a, **kw: w.auto(0x0E8B, b""))
+        with patch.object(w.reading, "receive") as read_reply:
+            result = self.read("wait=1")
+        read_reply.assert_not_called()
         self.assertEqual((result["status"], result["attacker_guids"]), ("stopped", [str(DUMMY)]))
         self.assertGreaterEqual(result["last_cancel_age_ms"], 0)
         self.assertIsNone(result["stopped_target_guid"])

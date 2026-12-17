@@ -9,11 +9,11 @@ from wowcli.gameplay.story_journal import emit_story
 
 LETTER_ENTRY = 8383
 TEXT_QUERY, TEXT_RESULT = 0x0123, 0x1134
-READ_ITEM, READ_OK, READ_FAILED = 0x0D00, 0x0305, 0x0E8B
+READ_ITEM, READ_OK = 0x0D00, 0x0305
 PAGE_QUERY, PAGE_REPLY = 0x1022, 0x081E
 OBJECT_PAGE = 0x14AF
 UNAVAILABLE = 0x01 | 0x02 | 0x10  # In use, locked or not selectable.
-REPLIES = {TEXT_RESULT, READ_OK, READ_FAILED, PAGE_REPLY, OBJECT_PAGE}
+REPLIES = {TEXT_RESULT, READ_OK, PAGE_REPLY, OBJECT_PAGE}
 
 
 def page_request(encode, page, guid):
@@ -65,11 +65,11 @@ class Reading:
                 self.letter = False
             elif guid == self.letter_guid:
                 self.letter = text
-        elif op in (READ_OK, READ_FAILED):
+        elif op == READ_OK:
             if reader.remaining() != 8:
                 raise ValueError("invalid read-item reply")
             if reader.read_u64() == self.pending:
-                self.permission = op == READ_OK
+                self.permission = True
         elif op == OBJECT_PAGE:
             guid = PacketGuid()
             guid.masks(reader, (0, 3, 2, 6, 5, 1, 7, 4))
@@ -129,11 +129,8 @@ class Reading:
         self.pending, self.permission = guid, None
         try:
             world.send_packet(READ_ITEM, bytes((bag, slot)))
-            play._wait(lambda: self.permission is not None, 5.0)
-            if self.permission is None:
+            if not play._wait(lambda: self.permission is True, 5.0):
                 return dict(result, status="unconfirmed")
-            if not self.permission:
-                return dict(result, status="rejected")
             return dict(result, **self.read_pages(world, encode, template.first_page, guid))
         finally:
             self.pending = None

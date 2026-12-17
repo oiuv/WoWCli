@@ -55,8 +55,8 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.world.emit.call_args.args, ("item_read",))
         return json.loads(self.world.emit.call_args.kwargs["data"])
 
-    def permit(self, guid=GUID, op=reading.READ_OK):
-        self.reading.receive(op, cli.ByteReader(struct.pack("<Q", guid)))
+    def permit(self, guid=GUID):
+        self.reading.receive(reading.READ_OK, cli.ByteReader(struct.pack("<Q", guid)))
 
     def test_request_follows_permission_and_receives_multiple_pages_in_one_query(self):
         def reply(op, body):
@@ -94,11 +94,11 @@ class ReadingTests(unittest.TestCase):
             self.world.send_packet.side_effect = lambda op, data: self.reading.receive(reading.PAGE_REPLY, response)
             self.assertEqual(self.reading.read_pages(self.world, cli.packed_guid, 16, GUID)["status"], status)
 
-    def test_permission_must_match_the_selected_item_and_allow_reading(self):
+    def test_item_without_matching_permission_stays_unconfirmed(self):
         self.world.send_packet.side_effect = lambda op, body: self.permit(GUID + 1)
         self.assertEqual(self.read()["status"], "unconfirmed")
-        self.world.send_packet.side_effect = lambda op, body: self.permit(op=reading.READ_FAILED)
-        self.assertEqual(self.read()["status"], "rejected")
+        self.world.send_packet.side_effect = None
+        self.assertEqual(self.read()["status"], "unconfirmed")
         self.assertEqual(self.world.send_packet.call_count, 2)
 
     def test_refuses_ambiguous_entries_missing_items_and_changed_slots(self):
