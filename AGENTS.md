@@ -19,10 +19,10 @@ WoWCli is a command-line toolkit for AI development around World of Warcraft: Mi
 
 ## Development direction
 
-- Keep [FEATURES.md](FEATURES.md) current. Add new in-scope work when discovered, mark active work in the pending section, move verified work to the matching topic under completed work, and record native client features deferred until after the core work. Track specific client and data-tool capabilities in the list. Move work blocked by the server to the waiting-for-server-fixes subsection under pending work. Keep a short note on the observed failure and name the handler or data involved when known.
-- Use the same gameplay operations for people and AI scripts. Follow the [development priorities](FEATURES.md#开发优先级) when adding or triaging work. Prioritize the RP and PvE features ordinary players use to play, including the communication and group coordination those activities rely on.
-- Keep existing PvP commands available. Defer further PvP features, the paid storefront, social calendar extensions, and guild administration and recruitment workflows with limited direct impact on ordinary RP and PvE play.
-- Record server issues briefly in `FEATURES.md`. Wait for the operator to fix them before resuming that work or retesting. Preserve notes on deferred PvP issues under deferred work.
+- Keep [FEATURES.md](FEATURES.md) current. Add new in-scope work when discovered, mark active work under pending, and move verified work to the matching topic under completed. Use the deferred section for explicit exceptions to the four development priorities.
+- Use the same gameplay operations for people and AI scripts. Follow the [development priorities](FEATURES.md#开发优先级) in order: solo roleplay, PvE for one player with a PlayerBots party or raid, paid storefront and social features such as guild management, then PvP.
+- Schedule the first two priorities autonomously. After completing both, pause for the maintainer to decide whether to plan later work or first playtest, fix defects, and accept solo RP and group PvE. Keep existing PvP commands available.
+- Track all known open bugs under [Waiting for fixes](FEATURES.md#等待修复), regardless of gameplay priority. For server issues, record the observed failure and the handler or data involved when known. Wait for the operator to fix them before resuming affected work or retesting.
 - Prefer machine-readable output for analysis and gameplay events. Identify the client build and data source where relevant. Preserve the distinction between the action requested, the client observation, and the server result.
 - Define repeatable scenarios with a starting state, objective, and observable outcome. Use the [wild pet battle playtest](docs/pets/wild-pet-battle.md#live-check--2026-12-08) as the first end-to-end example, including a blue-quality capture verified after relogging.
 
