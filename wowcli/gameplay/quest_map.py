@@ -13,7 +13,7 @@ def _state(world, state):
     return {quest: status for quest, status in active.items() if state in ("all", status)}
 
 
-def _marker(marker, map_id, pos):
+def describe_marker(marker, map_id, pos):
     center, points = quest_navigation.marker_geometry(marker)
     if center is None:
         return None
@@ -62,7 +62,7 @@ def overview(world, discovery, writer, args):
         if quest not in active:
             continue
         title = discovery.quests.get(quest, {}).get("title")
-        markers = [_marker(blob, map_id, pos) for blob in responses.get(quest, ())]
+        markers = [describe_marker(blob, map_id, pos) for blob in responses.get(quest, ())]
         available = [marker for marker in markers if marker is not None]
         shown = [marker for marker in available if (displayed_map == "all" or displayed_map == marker["map"])
                  and kind in ("all", marker["kind"])]

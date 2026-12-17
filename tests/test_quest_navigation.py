@@ -93,9 +93,9 @@ class QuestNavigationTests(unittest.TestCase):
         self.world.play.walk_to.assert_not_called()
 
     def test_parameters_are_bounded_and_turn_in_remains_the_default(self):
-        self.assertEqual(quest_navigation.arguments(["76"]), (76, -1, None, 180.0, False))
-        self.assertEqual(quest_navigation.arguments(["76", "0", "z=-56", "timeout=90"]), (76, 0, -56, 90, False))
-        self.assertEqual(quest_navigation.arguments(["76", "0", "preview=1"]), (76, 0, None, 12.0, True))
+        self.assertEqual(quest_navigation.arguments(["76"]), (76, -1, None, 180.0, False, None))
+        self.assertEqual(quest_navigation.arguments(["76", "0", "z=-56", "timeout=90"]), (76, 0, -56, 90, False, None))
+        self.assertEqual(quest_navigation.arguments(["76", "0", "preview=1"]), (76, 0, None, 12.0, True, None))
         for args in ([], ["76", "z=nan"], ["76", "timeout=inf"], ["76", "timeout=0"],
                      ["76", "z=10", "z=20"], ["0"], ["76", "altitude=76"], ["76", "preview=other"]):
             with self.subTest(args=args), self.assertRaises(ValueError):

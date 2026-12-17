@@ -7,7 +7,7 @@ from navpath.nav import NavTimeout
 from wowcli.gameplay import ground_walk
 
 
-GO_USAGE = "usage: quest-go QUEST_ID [OBJECTIVE_INDEX] [preview=1] [z=HEIGHT] [timeout=SECONDS]"
+GO_USAGE = "usage: quest-go QUEST_ID [OBJECTIVE_INDEX] [preview=1] [z=HEIGHT] [timeout=SECONDS] [blob=ID]"
 DEFAULT_TIMEOUT = 180.0
 PREVIEW_TIMEOUT = 12.0
 ARRIVAL_RANGE = 4.0
@@ -19,7 +19,7 @@ def arguments(args):
         key, sep, value = token.partition("=")
         if not sep:
             positionals.append(token)
-        elif key not in {"z", "timeout", "preview"} or key in options:
+        elif key not in {"z", "timeout", "preview", "blob"} or key in options:
             raise ValueError(GO_USAGE)
         else:
             options[key] = value
@@ -35,7 +35,10 @@ def arguments(args):
     if (preview not in ("0", "1") or (height is not None and not math.isfinite(height))
             or not math.isfinite(timeout) or timeout <= 0):
         raise ValueError(GO_USAGE)
-    return quest, objective_index, height, timeout, preview == "1"
+    blob = int(options["blob"]) if "blob" in options else None
+    if blob is not None and not 0 <= blob <= 0xFFFFFFFF:
+        raise ValueError(GO_USAGE)
+    return quest, objective_index, height, timeout, preview == "1", blob
 
 
 def marker_geometry(marker):

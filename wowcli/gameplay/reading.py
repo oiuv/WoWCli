@@ -4,7 +4,7 @@ import struct
 
 from wowcli.gameplay import inventory
 from wowcli.packet import PacketGuid
-from wowcli.session import emit_data
+from wowcli.gameplay.story_journal import emit_story
 
 
 LETTER_ENTRY = 8383
@@ -186,4 +186,4 @@ class Reading:
     def execute(self, world, writer, encode, args):
         if len(args) not in (1, 2):
             raise ValueError("usage: item-read ENTRY|ITEM_GUID or item-read BAG SLOT")
-        emit_data(world, "item_read", self.read_item(world, writer, encode, args))
+        emit_story(world, "item_read", self.read_item(world, writer, encode, args))

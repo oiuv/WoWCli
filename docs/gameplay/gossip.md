@@ -131,6 +131,22 @@ line from a player and from a different NPC. In Heroic Deadmines the
 character observed Glubtok's opening yell and matched his fire wall
 warning. The fixture adjusted health for the phase check.
 
+## Revisit a story after logging in again
+
+Start play with `--story-journal FILE` and keep using that SQLite file on later
+logins. The journal stores the NPC dialogue you receive, actual quest windows,
+and books, signs or letters you read. Each record belongs to the active
+character on the selected realm.
+
+```text
+story-journal limit=10
+story-journal kind=quest quest=76
+story-journal kind=reading text="the library"
+```
+
+Results are newest first. Use `before=ID` with the returned `next_before`
+cursor for older entries. The journal starts collecting once enabled.
+
 ## Identify the service window
 
 Check `gossip_open` or `gossip_choose` for `status=window`. The window must

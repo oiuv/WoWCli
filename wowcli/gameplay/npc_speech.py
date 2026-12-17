@@ -4,6 +4,7 @@ from collections import deque
 import math
 import shlex
 
+from wowcli.gameplay.story_journal import emit_story
 from wowcli.session import emit_data
 
 
@@ -76,7 +77,7 @@ class SpeechHistory:
             "text": packet["message"],
         }
         self.lines.append(row)
-        emit_data(world, "npc_speech", row)
+        emit_story(world, "npc_speech", row)
 
     def execute(self, world, verb, line):
         opts, after, matches = _options(verb, line)

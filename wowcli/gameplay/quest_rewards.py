@@ -2,6 +2,7 @@
 
 from wowcli.gameplay import inventory, item_info, npc_approach, professions, quest_acceptance
 from wowcli.packet import PacketGuid
+from wowcli.gameplay.story_journal import emit_story
 from wowcli.session import ActionDeadlineExceeded, emit_data
 
 
@@ -361,4 +362,4 @@ def execute(world, command, args, money_field):
         raise ValueError("the player must be alive")
     with npc_approach.dialogue_source(world, command, args, with_quest=True) as (giver, requested, is_go, quest):
         result = open_offer(world, giver, quest, is_go)
-        emit_data(world, "quest_offer", dict(result, requested_guid=requested, giver_guid=str(giver.guid)))
+        emit_story(world, "quest_offer", dict(result, requested_guid=requested, giver_guid=str(giver.guid)))

@@ -1,9 +1,9 @@
 """Character-specific local appearance plans for the realm's transmog service."""
 
 import json
-from pathlib import Path
 import sqlite3
 
+from wowcli import local_profiles
 from wowcli.gameplay import transmog
 from wowcli.session import emit_data
 
@@ -15,24 +15,7 @@ APPLICATION_ID = 0x57435450
 
 
 def _open(path):
-    db = sqlite3.connect(Path(path).expanduser(), timeout=1.0)
-    try:
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            app_id = db.execute("PRAGMA application_id").fetchone()[0]
-            if app_id != APPLICATION_ID:
-                existing = db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
-                if app_id or existing:
-                    raise ValueError("expected a WoWCli transmog profile database or an empty file")
-                db.execute("""CREATE TABLE transmog_profiles (
-                    character TEXT NOT NULL, key TEXT NOT NULL, name TEXT NOT NULL, slots TEXT NOT NULL,
-                    PRIMARY KEY (character, key)
-                )""")
-                db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
-    except (sqlite3.Error, ValueError):
-        db.close()
-        raise
-    return db
+    return local_profiles.open_file(path, APPLICATION_ID, "transmog_profiles")
 
 
 def _character(world, cli):
@@ -56,27 +39,7 @@ def _slot_inputs(world, inventory_field, tokens):
 
 
 def _access(db, character, action, name, slots=None, replace=False):
-    if action == "list":
-        return {"status": "ok", "profiles": [
-            {"name": name, "slots": json.loads(slots)} for name, slots in db.execute(
-                "SELECT name, slots FROM transmog_profiles WHERE character=? ORDER BY key", (character,))
-        ]}
-    key = name.casefold()
-    with db:
-        if action == "save":
-            query = "INSERT INTO transmog_profiles VALUES (?, ?, ?, ?)"
-            query += (" ON CONFLICT(character, key) DO UPDATE SET name=excluded.name, slots=excluded.slots"
-                      if replace else " ON CONFLICT DO NOTHING")
-            saved = db.execute(query, (character, key, name, json.dumps(slots))).rowcount
-            return {"status": "saved" if saved else "already_exists", "name": name, "slots": slots}
-        if action == "delete":
-            deleted = db.execute("DELETE FROM transmog_profiles WHERE character=? AND key=?",
-                                 (character, key)).rowcount
-            return {"status": "deleted" if deleted else "not_found", "name": name}
-        row = db.execute("SELECT name, slots FROM transmog_profiles WHERE character=? AND key=?",
-                         (character, key)).fetchone()
-    return {"status": "ok", "name": row[0], "slots": json.loads(row[1])} if row else {
-        "status": "not_found", "name": name}
+    return local_profiles.access(db, "transmog_profiles", character, action, name, slots, replace)
 
 
 def execute(world, writer, encode_guid, fields, cli, args):

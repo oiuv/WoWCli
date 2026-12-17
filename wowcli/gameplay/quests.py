@@ -524,7 +524,7 @@ class QuestDiscovery:
         return result[quest]
 
     def go(self, world, writer, nav, quest, objective_index, height=None, timeout=quest_navigation.DEFAULT_TIMEOUT,
-           preview=False):
+           preview=False, blob=None):
         def failed(status, message):
             if not preview:
                 raise ValueError(message)
@@ -543,7 +543,10 @@ class QuestDiscovery:
                     raise ActionDeadlineExceeded
                 if quest not in reply:
                     return failed("marker_reply_unconfirmed", "quest map reply not received")
-                return quest_navigation.walk(world, nav, reply[quest], quest, objective_index, height,
+                markers = reply[quest]
+                if blob is not None:
+                    markers = [marker for marker in markers if marker["blob"] == blob]
+                return quest_navigation.walk(world, nav, markers, quest, objective_index, height,
                                              remaining, preview=preview)
         except (ActionDeadlineExceeded, NavTimeout):
             return failed("navigation_timeout", "quest navigation timed out")

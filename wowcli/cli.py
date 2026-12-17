@@ -65,7 +65,7 @@ from wowcli.gameplay import (
     alter_time, atonement, blink, cast_move, cold_snap, deterrence, disengage, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
     rune_of_power, spell_areas, spell_click, uplift, void_shift,
 )
-from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
+from wowcli.gameplay import bank_moves, environment, experience, exploration, gear_up, quest_region, glyphs, item_destroy, item_info, jumping, knockback, ledge_drop, location, reactions, movement_effects, movement_force, npc_approach, npc_speech
 from wowcli.gameplay import consumables, first_aid, hunter_traps, material_processing, rogue_poisons, spell_reflection
 from wowcli.gameplay import auras, auto_repeat, combo_points, control, cutscenes, death_gate, dispels, dispel_packets, interrupts, melee, minimap_tracking, profession_inspection, runes, spell_equipment, spell_info, threat, threat_packets, titles
 from wowcli.gameplay import affliction_channels, affliction_dots, area_knockback, brimstone, burning_rush, capacitor_totem, cast_on, chaos_bolt, combat_escape, concealment, conjured_food, crowd_control, damage_shields, dark_bargain, dark_soul, distract, demonic_circle, demonic_gateway, doom, drain_life, earth_totem, ember_builders, ember_tap, follow_member, grip, ground_healing, group_combat, group_healing, healing, healthstone, hand_of_guldan, hellfire, immolate, imp_swarm, haunt, havoc, holy_prism, intervene, leap_of_faith, life_tap, lights_hammer, mage_travel, mass_dispel, metamorphosis, mortal_coil, object_opening, paladin_hand, party_resurrection, rain_of_fire, ally_defense, raid_buffs, raid_debuffs, raid_defense, raid_haste, reading, resurrection_packets, ring_of_frost, sacrificial_pact, seed_of_corruption, shadow_bolt, shadowburn, shadowfury, smoke_bomb, solar_beam, soul_fire, soul_swap, storm_earth_fire, summoning, symbiosis, targeting, taunt, totems, touch_of_karma, transcendence, tremor_totem, twilight_ward, unending_resolve, unit_casts, unit_references, unstuck, void_ray, war_banners, wild_mushroom, windwalk_totem, zen_meditation, zen_pilgrimage
@@ -92,11 +92,12 @@ from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import changes as pet_changes
 from wowcli.gameplay.pets import companion as pet_companion
 from wowcli.gameplay import pvp_honor, pvp_inspection, pvp_record, raid_roster, waiting
-from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_attempts, instance_history, instance_preflight, scenes, transfer_abort
+from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_attempts, instance_history, instance_preflight, scenes, story_journal, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
 from wowcli.gameplay.pets import journal as battle_pet
+from wowcli.gameplay.pets import presets as pet_presets
 from wowcli.gameplay.pets import learning as pet_learning
 from wowcli.gameplay.pets import orders as pet_orders
 from wowcli.gameplay.pets import wild as wild_pets
@@ -4507,7 +4508,7 @@ def run_verb(w, args_cli, line, *, strict=False):
         w.item_sockets.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_ITEM_ENCHANTMENT, verb, rest, level_field=UF_UNIT_LEVEL)
         return
     if verb == "object-read":
-        session.emit_data(w, "object_read", w.reading.read_object(w, packed_guid, rest))
+        story_journal.emit_story(w, "object_read", w.reading.read_object(w, packed_guid, rest))
         return
     if verb == "item-read":
         w.reading.execute(w, BitWriter, packed_guid, rest)
@@ -5002,6 +5003,12 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb in quest_rewards.COMMANDS:
         quest_rewards.execute(w, verb, rest, UF_PLAYER_COINAGE)
         return
+    if verb == story_journal.COMMAND:
+        story_journal.execute(w, line)
+        return
+    if verb == quest_region.COMMAND:
+        quest_region.execute(w, BitWriter, UF_PLAYER_EXPLORED_ZONES, rest)
+        return
     if verb in quests.COMMANDS:
         try:
             w.quest_discovery.execute(w, BitWriter, verb, rest, nav_module() if verb in {"quest-go", "quest-route"} else None)
@@ -5170,6 +5177,9 @@ def run_verb(w, args_cli, line, *, strict=False):
         session.emit_data(w, "pet_changes", w.pet_changes.query(rest))
         return
 
+    if verb == pet_presets.COMMAND:
+        pet_presets.execute(w, ByteReader, packed_guid, BitWriter, args_cli, rest)
+        return
     if verb in battle_pet.COMMANDS:
         battle_pet.execute(w, ByteReader, packed_guid, verb, rest)
         return
@@ -9852,7 +9862,7 @@ class PlayState:
                     return
                 break
             if offer["status"] != "unconfirmed":
-                session.emit_data(self.w, "quest_offer", offer)
+                story_journal.emit_story(self.w, "quest_offer", offer)
                 self.stuck(verb, args, offer["status"], qid)
         err = self.quest_reward_error
         self.stuck(verb, args, "turnin-failed status=%s%s" % (
@@ -10767,6 +10777,7 @@ def relog_client(w, args_cli, wait=2.0):
     nw = WorldClient(args_cli.host, args_cli.world_port, K, args_cli.account)
     nw.event_log = w.event_log
     nw.instance_journal = w.instance_journal
+    nw.story_journal = getattr(w, "story_journal", None)
     nw.plugins = w.plugins
     nw.bf_accept = w.bf_accept
     try:
@@ -11024,6 +11035,8 @@ def main():
     records.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
                          help="Enable a plugin for play. Repeat to enable more than one.")
     records.add_argument("--event-log", metavar="FILE", help="Write game events to a JSON Lines file during play.")
+    records.add_argument("--pet-presets", metavar="FILE", help="Store named battle-pet lineups in a reusable SQLite file.")
+    records.add_argument("--story-journal", metavar="FILE", help="Save observed story dialogue in a reusable SQLite file.")
     records.add_argument("--transmog-profiles", metavar="FILE",
                          help="Store named local appearance plans for transmog-profile.")
     records.add_argument("--instance-history", metavar="FILE", help="Save instance visits in a reusable SQLite file during play.")
@@ -11114,10 +11127,11 @@ def main():
     except ValueError as exc:
         ap.error(str(exc))
     args.instance_journal = None
-    if not args.event_log and not args.instance_history:
+    args.story_journal_db = None
+    if not (args.event_log or args.instance_history or args.story_journal):
         return _run_client(args)
     if args.cmd != "play":
-        ap.error("--event-log and --instance-history require --cmd play")
+        ap.error("logging and journal options require --cmd play")
     with ExitStack() as resources:
         event_log = None
         if args.instance_history:
@@ -11128,6 +11142,14 @@ def main():
                 args.instance_journal = resources.enter_context(closing(journal))
             except (OSError, sqlite3.Error, ValueError) as exc:
                 ap.error(f"could not open instance history: {exc}")
+        if args.story_journal:
+            try:
+                journal = story_journal.StoryJournal(
+                    args.story_journal, args.host, args.auth_port, args.world_port, args.realm,
+                )
+                args.story_journal_db = resources.enter_context(closing(journal))
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                ap.error(f"could not open story journal: {exc}")
         if args.event_log:
             try:
                 stream = resources.enter_context(open(args.event_log, "x", encoding="utf-8"))
@@ -11144,6 +11166,7 @@ def _open_world(args, key, event_log):
     world = WorldClient(args.host, args.world_port, key, args.account)
     world.event_log = event_log
     world.instance_journal = getattr(args, "instance_journal", None)
+    world.story_journal = getattr(args, "story_journal_db", None)
     world.plugins = args.plugin_host
     world.bf_accept = args.bf_accept
     try:

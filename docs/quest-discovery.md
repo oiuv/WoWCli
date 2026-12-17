@@ -173,6 +173,26 @@ stops omitted by the limit or timeout. Run `quest-go QUEST_ID OBJECTIVE_INDEX`
 to walk to one of the listed objectives. A cave or other marker with no ground
 path may need a different approach.
 
+### Review a zone before leaving
+
+`quest-region` shows unfinished, failed and ready-to-turn-in quests connected to
+your current zone, along with visible turn-in targets, known follow-ups and
+unrevealed map sections. Use `quest-region ZONE_ID` to review another zone and
+add `map=MAP_ID` when selecting a different chart.
+
+```text
+quest-region
+quest-region 12
+quest-go 76 0 blob=0 preview=1
+```
+
+The command uses the quest log and the realm's zone and map markers. It lists
+quests whose region could not be determined under `unplaced_quests`. A follow-up
+indicates a link supplied by the realm, with the character's observed status.
+The report includes known follow-ups of quests turned in during this session.
+For a marked task, run its printed preview command. The optional `blob=ID`
+selects that exact marker within the quest before searching for a walkable point.
+
 ## Choose a particular quest giver
 
 ```text

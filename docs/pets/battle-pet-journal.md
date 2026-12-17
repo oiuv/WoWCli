@@ -61,6 +61,25 @@ a recently captured Squirrel replaced the second cat. After restoring
 the pair, an attempted edit during a wild battle left both slots intact.
 The realm granted the lock on login. The denial path has offline coverage.
 
+## Save a battle lineup
+
+Start play with `--pet-presets FILE` and reuse the file on later logins.
+Each preset belongs to the account's journal on the selected realm. It records
+occupied battle slots and each pet's unlocked, selected abilities.
+
+```text
+pet-preset save wildcatch
+pet-preset list
+pet-preset apply wildcatch
+pet-preset apply wildcatch confirm=1
+```
+
+The preview lists the required pets, slot availability and current health.
+With confirmation, the client applies each saved slot and ability selection
+through the journal and checks the resulting lineup. Empty slots from the
+original lineup are omitted. Use `show NAME`, `delete NAME` or repeat `save`
+with `replace=1` to inspect, remove or replace a preset.
+
 ## Journal changes
 
 Run `pet-changes [limit=N]` to read recent `pet_change` notices on this

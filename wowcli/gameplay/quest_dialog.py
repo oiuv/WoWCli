@@ -2,6 +2,7 @@
 
 from wowcli.gameplay import npc_approach, quest_acceptance
 from wowcli.packet import PacketGuid
+from wowcli.gameplay.story_journal import emit_story
 from wowcli.session import emit_data
 
 
@@ -104,7 +105,7 @@ def receive(player, reader):
     if world.quest_sharing.receive_details(world, details):
         return
     player.quest_details = details
-    emit_data(world, "quest_details", details)
+    emit_story(world, "quest_details", details)
     return details
 
 
