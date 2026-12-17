@@ -224,7 +224,7 @@ def _set_plan(world, writer, inventory_field, slots, vault_items):
     return plan
 
 
-def execute_set(world, writer, encode_guid, fields, args):
+def execute_set(world, writer, encode_guid, fields, args, *, profile_name=None):
     inventory_field, visible_field, npc_flags, player_flags = fields
     npc_entry, slots, confirmed = _set_arguments(args)
     vault_items = world.void_storage.items or ()
@@ -249,6 +249,8 @@ def execute_set(world, writer, encode_guid, fields, args):
                      "quoted_price_copper": cost, "status": "planned" if not confirmed else "not_attempted"})
     result = {"npc_entry": npc_entry, "preview": not confirmed, "quoted_price_copper": total,
               "money_copper": balance, "spent_copper": 0, "slots": rows}
+    if profile_name is not None:
+        result["profile"] = profile_name
     if balance is None or balance < total:
         result["status"] = "insufficient_money" if balance is not None else "balance_unavailable"
     elif not confirmed:

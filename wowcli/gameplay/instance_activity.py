@@ -2,6 +2,7 @@
 
 import struct
 
+from wowcli.gameplay.instance_attempts import InstanceAttempts
 from wowcli.packet import read_raw_packed_guid
 from wowcli.session import emit_data
 
@@ -57,6 +58,7 @@ class InstanceEncounters:
     def __init__(self):
         self.active = {}
         self.last_update = None
+        self.attempts = InstanceAttempts()
 
     def reset(self):
         self.active.clear()
@@ -78,6 +80,7 @@ class InstanceEncounters:
                 self.active[guid] = dict(self.active[guid], priority=event["priority"])
 
         self.last_update = event
+        self.attempts.observe_frame(world, event)
         emit_data(world, "instance_encounter", event)
 
     def execute(self, world, args):

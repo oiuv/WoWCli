@@ -144,13 +144,17 @@ def order(world, args):
             "targets": [{"name": row["name"], "guid": row["guid"]} for row in targets], "replies": observed}
 
 
+def roster_report(world):
+    roster, note = _roster(world)
+    return dict(_snapshot(world, roster), status="ok" if roster is not None else
+                ("unavailable" if note else "unconfirmed"), realm_reply=note)
+
+
 def execute(world, verb, args):
     if verb == "bot-roster":
         if args:
             raise ValueError("usage: bot-roster")
-        roster, note = _roster(world)
-        result = dict(_snapshot(world, roster), status="ok" if roster is not None else
-                      ("unavailable" if note else "unconfirmed"), realm_reply=note)
+        result = roster_report(world)
     elif verb == "bot-recruit":
         result = recruit(world, args)
     else:

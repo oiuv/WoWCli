@@ -59,7 +59,7 @@ from wowcli.session import ActionDeadlineExceeded as _ActionDeadlineExceeded
 from wowcli.factions import FACTION_BY_RACE
 from wowcli.plugins import runtime as plugins
 from wowcli.client_data import ClientCatalog
-from wowcli.gameplay import appearance, barber, directional_step, emote_animations, playerbots, step_packets
+from wowcli.gameplay import appearance, barber, directional_step, emote_animations, playerbots, step_packets, transmog_profiles
 from wowcli.gameplay import auction_notices, bag_space, item_sets, loot_method, vignettes
 from wowcli.gameplay import (
     alter_time, atonement, blink, cast_move, cold_snap, deterrence, disengage, evocation, frozen_orb, healing_auras, gifts, ground_protection, hunt, lightwell, mirror_image,
@@ -92,7 +92,7 @@ from wowcli.gameplay.pets import collection as pet_collection
 from wowcli.gameplay.pets import changes as pet_changes
 from wowcli.gameplay.pets import companion as pet_companion
 from wowcli.gameplay import pvp_honor, pvp_inspection, pvp_record, raid_roster, waiting
-from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_history, scenes, transfer_abort
+from wowcli.gameplay import battleground_packets, battleground_queue, calendar, calendar_packets, combat_rest, far_sight, game_error, instance_attempts, instance_history, instance_preflight, scenes, transfer_abort
 from wowcli.gameplay import guild_admin, guild_bank, guild_bank_packets, guild_charter, guild_charter_packets, guild_finder, guild_finder_packets, guild_members
 from wowcli.gameplay.pets import hunter as hunter_pets
 from wowcli.gameplay.pets import hunter_care
@@ -1880,6 +1880,7 @@ class WorldClient:
             try:
                 interrupt = casting.decode_interrupt_log(ByteReader(body))
                 self.interrupts.observe(interrupt)
+                self.instance_encounters.attempts.observe_interrupt(interrupt)
                 self.tortos_observations.observe_interrupt(self, interrupt)
                 session.emit_data(self, "spell_interrupt", interrupt)
             except (IndexError, struct.error, ValueError) as exc:
@@ -2000,6 +2001,7 @@ class WorldClient:
             self.unit_focus_guid = None
             self.play.reset_area_triggers()
             self.play.seed_of_corruption.reset()
+            self.instance_encounters.attempts.leave_map(self)
             self.instance_encounters.reset()
             self.instance_progress.flush_history(self)
             self.instance_progress.reset()
@@ -4375,6 +4377,14 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "culling-crates":
         w.culling.execute(w, rest)
         return
+    if verb == instance_attempts.COMMAND:
+        w.instance_encounters.attempts.execute(w, rest)
+        return
+    if verb == instance_preflight.COMMAND:
+        fields = (UF_PLAYER_INV_SLOTS, (UF_ITEM_DURABILITY, UF_ITEM_MAX_DURABILITY),
+                  UF_PLAYER_SKILLS, UF_ITEM_SPELL_CHARGES)
+        instance_preflight.execute(w, BitWriter, fields, rest)
+        return
     if verb == "instance-progress":
         w.instance_progress.execute(w, rest)
         return
@@ -4474,9 +4484,12 @@ def run_verb(w, args_cli, line, *, strict=False):
     if verb == "appearance":
         appearance.execute(w, UF_PLAYER_FLAGS, UF_UNIT_BYTES_2, rest)
         return
-    if verb in transmog.COMMANDS:
+    if verb in transmog.COMMANDS or verb == transmog_profiles.COMMAND:
         fields = (UF_PLAYER_INV_SLOTS, UF_PLAYER_VISIBLE_ITEMS, UF_UNIT_NPC_FLAGS, UF_PLAYER_FLAGS)
-        transmog.execute(w, BitWriter, packed_guid, fields, verb, rest)
+        if verb == transmog_profiles.COMMAND:
+            transmog_profiles.execute(w, BitWriter, packed_guid, fields, args_cli, rest)
+        else:
+            transmog.execute(w, BitWriter, packed_guid, fields, verb, rest)
         return
     if verb in item_upgrades.COMMANDS:
         w.item_upgrades.execute(w, BitWriter, UF_PLAYER_INV_SLOTS, UF_UNIT_NPC_FLAGS, verb, rest)
@@ -8322,6 +8335,8 @@ class PlayState:
         elif op == SMSG_SPELL_START:
             self.spell_seen_t = time.time()
             cast = casting.decode_spell_start(ByteReader(body))
+            if (encounters := getattr(w, "instance_encounters", None)) is not None:
+                encounters.attempts.observe_cast(cast)
             if w.map_id == emperor.MAP_ID:
                 w.emperor_observations.observe_start(w, cast)
             if w.map_id == unsok.MAP_ID:
@@ -8564,6 +8579,9 @@ class PlayState:
             old_focus = o.u64(far_sight.FOCUS)
             track_update = any(field in vals for field in UF_MINIMAP_TRACKING)
             old_tracking = minimap_tracking.flags(o, UF_MINIMAP_TRACKING) if track_update else None
+        if o.kind == "player" and UF_UNIT_HEALTH in vals and o.health > 0 and not vals[UF_UNIT_HEALTH]:
+            if (encounters := getattr(self.w, "instance_encounters", None)) is not None:
+                encounters.attempts.observe_death(self.w, o.guid)
         o.fields.update(vals)
         if me and (UF_UNIT_TARGET in vals or UF_UNIT_TARGET + 1 in vals):
             self.selection.observe(o.u64(UF_UNIT_TARGET))
@@ -11006,6 +11024,8 @@ def main():
     records.add_argument("--plugin", action="append", default=[], metavar="NAME_OR_MODULE",
                          help="Enable a plugin for play. Repeat to enable more than one.")
     records.add_argument("--event-log", metavar="FILE", help="Write game events to a JSON Lines file during play.")
+    records.add_argument("--transmog-profiles", metavar="FILE",
+                         help="Store named local appearance plans for transmog-profile.")
     records.add_argument("--instance-history", metavar="FILE", help="Save instance visits in a reusable SQLite file during play.")
 
     playtest = ap.add_argument_group("Playtest tools")

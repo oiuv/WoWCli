@@ -177,6 +177,22 @@ accepted a Wailing Caverns proposal and loaded map 43. The same session
 confirmed teleporting out and back in, plus the rejection received when
 requesting a transfer while solo.
 
+## Check the group before entering
+
+Run `instance-preflight MAP_ID` for the roster, assigned roles, last ready-check
+responses, PlayerBots recognized by the realm, your saved instances, equipped
+item durability, and carried combat consumables. For a Dungeon Finder entry,
+add `finder=DUNGEON_ID` for the realm-reported member restrictions.
+
+```text
+instance-preflight 389
+```
+
+Use the report to decide whom to recruit, what to repair, and which supplies
+to bring. A blank assigned role means the member has no such assignment on
+the group roster. Personal saves and Finder restrictions appear in their
+respective sections.
+
 ## Check for a replacement offer
 
 When a member leaves an unfinished run, the realm can send the leader
@@ -288,6 +304,21 @@ while completing a Random Classic Dungeon run in Ragefire Chasm. After a
 fresh client login, the character's visit still contained both observed
 defeats and the realm's settlement of 3500 copper, 3050 experience, and one
 item. A party member's query returned that member's own visit.
+
+## Review a boss attempt
+
+`encounter-attempts` lists recent boss engagements. Pick an ID and run
+`encounter-attempts ID` for the timeline of the boss's observed casts,
+interrupts and party members who went down. It retains 20 finished attempts
+during the current session. Each timeline keeps the 100 latest observations
+and reports how many older entries it omitted.
+
+An attempt starts when the realm announces an engaged boss frame. A matching
+kill log or encounter credit confirms defeat. A frame that clears without
+defeat credit is reported as `disengaged`. This can mean a reset, a phase change,
+or an outcome the client could not observe. If you leave the instance during
+the attempt, the report says `left_instance`. The optional JSON Lines event log
+captures completed snapshots.
 
 ## Boss frames and completion
 

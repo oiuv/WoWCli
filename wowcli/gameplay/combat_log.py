@@ -520,6 +520,8 @@ class CombatLog:
                 self.spell_names[spell] = item["name"] if item else None
             row["spell_name"] = self.spell_names[spell]
         self.events.append(row)
+        if row["type"] in {"kill", "instakill"} and (encounters := getattr(world, "instance_encounters", None)):
+            encounters.attempts.observe_defeat(world, row["target_guid"], row["type"])
         death = getattr(world.play, "death", None)
         if target == world.char_guid and death is not None:
             death.recap.observe_event(world, row, received)

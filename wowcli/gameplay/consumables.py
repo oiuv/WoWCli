@@ -122,6 +122,20 @@ def _use(world, picked, data, charge_field, power_field, deadline):
                 healing_events=heals, applied_auras=auras)
 
 
+def list_items(world, writer, skills_field, charge_field, category=None):
+    player = world.play
+    picked = [row for row in player.inventory() if row[3]]
+    world.item_templates.fetch(world, writer, [(guid, entry) for _, _, guid, entry, _ in picked],
+                               appearance=True, allow_missing=True)
+    timers = player.combat.cooldown_snapshot(world.char_guid)
+    rows = [describe(world, row, skills_field, charge_field, timers) for row in picked]
+    return {
+        "items": [row for row in rows if row.get("kind") and (category is None or row["kind"] == category)],
+        "unavailable_item_ids": sorted({row["item_id"] for row in rows
+                                        if row["status"] == "item_data_unavailable"}),
+    }
+
+
 def execute(world, writer, fields, verb, args, positional, options):
     skills_field, charge_field, power_field = fields
     player = world.play
@@ -131,14 +145,8 @@ def execute(world, writer, fields, verb, args, positional, options):
     if verb == "consumables":
         if options or len(args) > 1 or (args and args[0] not in CATEGORIES):
             raise ValueError("usage: consumables [potion|elixir|flask|healthstone|bandage]")
-        picked = [row for row in player.inventory() if row[3]]
-        templates.fetch(world, writer, [(guid, entry) for _, _, guid, entry, _ in picked],
-                        appearance=True, allow_missing=True)
-        timers = player.combat.cooldown_snapshot(world.char_guid)
-        rows = [describe(world, row, skills_field, charge_field, timers) for row in picked]
-        items = [row for row in rows if row.get("kind") and (not args or row["kind"] == args[0])]
-        unknown = sorted({row["item_id"] for row in rows if row["status"] == "item_data_unavailable"})
-        emit_data(world, "consumables", {"items": items, "unavailable_item_ids": unknown})
+        emit_data(world, "consumables", list_items(world, writer, skills_field, charge_field,
+                                                  args[0] if args else None))
         return
 
     if (len(positional) not in (1, 2) or len(args) != len(positional) + len(options)

@@ -172,6 +172,9 @@ class InstanceProgress:
             source=source, **details,
         )
         self.defeats[index] = record
+        encounters = getattr(world, "instance_encounters", None)
+        if encounters is not None and (boss_guid := target_guid or details.get("credit_caster_guid")):
+            encounters.attempts.observe_defeat(world, boss_guid, source)
         world.events.append(("instance_boss_defeated", encounter_id))
         emit_data(world, "instance_boss_defeated", dict(record, **self._record_history(world, context)))
 

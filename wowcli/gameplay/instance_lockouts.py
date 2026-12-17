@@ -314,12 +314,14 @@ class InstanceLockouts:
         if len(args) > 1 or (args and not args[0].isdecimal()):
             raise ValueError("usage: instance-lockouts [MAP_ID|notices]")
         map_id = int(args[0]) if args else None
+        emit_data(world, "instance_lockouts", self.query(world, map_id))
+
+    def query(self, world, map_id):
         rows = self._request(world)
         lockouts = None if rows is None else [
             _describe(world.client_catalog, row) for row in rows if map_id is None or row["map_id"] == map_id
         ]
-        emit_data(world, "instance_lockouts", {"status": "confirmed" if rows is not None else "unconfirmed",
-                                              "map_id": map_id, "lockouts": lockouts})
+        return {"status": "confirmed" if rows is not None else "unconfirmed", "map_id": map_id, "lockouts": lockouts}
 
     def command(self, world, verb, args):
         if verb == "instance-lockouts":
