@@ -6,6 +6,7 @@ import shlex
 from wowcli.gameplay import auction, bank, npc_approach, quest_dialog, quest_progress, quest_rewards, quests, respec, services
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
 from wowcli.gameplay.pets import hunter
+from wowcli.gameplay.story_journal import emit_story
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -298,7 +299,7 @@ class Conversation:
                 world.gossip = None
                 result = self._request(world, writer, packed, source.guid,
                                        lambda: open_dialogue(world, source, is_go))
-                emit_data(world, "gossip_open", dict(result, entry=source.entry, requested_guid=requested))
+                emit_story(world, "gossip_open", dict(result, entry=source.entry, requested_guid=requested))
             return
 
         menu = world.gossip
@@ -339,7 +340,7 @@ class Conversation:
                                preview=preview, **kwargs)
 
         result = self._choose_with_quest(world, menu, choose, opts) if "quest" in opts else choose()
-        emit_data(world, "gossip_choose", result)
+        emit_story(world, "gossip_choose", result)
 
     def _choose_with_quest(self, world, menu, choose, options):
         try:

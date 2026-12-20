@@ -10480,7 +10480,7 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv, *, cast_request=None):
                 ps.stuck(verb, args, "no-option-matching=%s" % kv["option"])
             result = w.conversation.choose(w, BitWriter, packed_guid, w.gossip, opt, kv.get("code", ""),
                                            expected_cost=cost, wait=2.0)
-            session.emit_data(w, "gossip_choose", result)
+            story_journal.emit_story(w, "gossip_choose", result)
             if result["status"] == "not_sent":
                 ps.stuck(verb, args, result["reason"])
         ps.ok(verb, args, "menu=%s" % (w.gossip or {}).get("menu"))

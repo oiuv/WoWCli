@@ -60,6 +60,19 @@ class RoleplayWorkflowTests(unittest.TestCase):
         self.assertEqual(world.emit.call_count, 3)
         self.assertEqual([row["data"]["status"] for row in entries], ["rewarded"])
 
+    def test_story_records_gossip_text_and_ignores_unconfirmed_windows(self):
+        world = SimpleNamespace(char_guid=108, map_id=0, zone_id=12, emit=Mock())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "story.sqlite"
+            with closing(story_journal.StoryJournal(path, "localhost", 3724, 8085, None)) as journal:
+                journal.observe(world, "gossip_choose", {"status": "unconfirmed"})
+                journal.observe(world, "gossip_open", {"menu": {"greeting": [{"variants": []}]}})
+                greeting = [{"source": "realm", "variants": ["Whaddya want?"]}]
+                journal.observe(world, "gossip_open", {"menu": {"guid": "42", "greeting": greeting}})
+                entries = journal.recent(108, {"kind": "dialogue", "text": "whaddya"})["entries"]
+                self.assertEqual(len(journal.recent(108, {"kind": "dialogue"})["entries"]), 1)
+        self.assertEqual([row["data"]["menu"]["guid"] for row in entries], ["42"])
+
     def test_missing_pet_prevents_all_slot_changes(self):
         world = SimpleNamespace()
         planned = {"name": "Solo", "slots": {

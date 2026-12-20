@@ -257,6 +257,12 @@ quest-journal 28562
 expect-event quest_list match=data.quests.0.quest=26209 -- quest-list 42308
 ```
 
+The same character accepted `26209` from Lieutenant Horatio Laine. Eight paid
+dialogue choices with one West Plains Drifter brought all four clues to `1/1`.
+After comparing the three rewards, the character claimed item `58906` and
+received one cloak, 20 silver and 1,750 XP. A subsequent login confirmed the
+rewarded quest and found the same item ID in the saved reward receipt.
+
 ## Choose a particular quest giver
 
 ```text

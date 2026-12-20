@@ -134,9 +134,10 @@ warning. The fixture adjusted health for the phase check.
 ## Revisit a story after logging in again
 
 Start play with `--story-journal FILE` and keep using that SQLite file on later
-logins. The journal stores the NPC dialogue you receive, actual quest windows, confirmed quest rewards,
-and books, signs or letters you read. Each record belongs to the active
-character on the selected realm.
+logins. The journal stores NPC speech, greetings resolved from opened gossip
+menus and their replies, actual quest windows, confirmed rewards, and books,
+signs or letters you read. Each record belongs to the active character on the
+selected realm.
 
 ```text
 story-journal limit=10

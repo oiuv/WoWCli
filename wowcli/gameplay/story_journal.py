@@ -11,7 +11,8 @@ from wowcli.session import emit_data
 
 COMMAND = "story-journal"
 USAGE = "usage: story-journal [kind=dialogue|quest|reading] [quest=ID] [text=TEXT] [before=ID] [limit=N]"
-STORY_EVENTS = {"npc_speech": "dialogue", "quest_details": "quest", "quest_offer": "quest",
+STORY_EVENTS = {"npc_speech": "dialogue", "gossip_open": "dialogue", "gossip_choose": "dialogue",
+                "quest_details": "quest", "quest_offer": "quest",
                 "quest_claim": "quest", "object_read": "reading", "item_read": "reading"}
 APPLICATION_ID = 0x5743534A
 VERSION = 1
@@ -52,8 +53,12 @@ class StoryJournal:
         if not char:
             return
         kind = STORY_EVENTS[event]
-        if kind == "reading" and not data.get("pages") or kind == "dialogue" and not data.get("text"):
+        if kind == "reading" and not data.get("pages") or event == "npc_speech" and not data.get("text"):
             return
+        if event in {"gossip_open", "gossip_choose"}:
+            greeting = (data.get("menu") or {}).get("greeting") or ()
+            if not any(line.get("variants") for line in greeting):
+                return
         quest = data.get("quest")
         if kind == "quest" and not isinstance(quest, int):
             return
