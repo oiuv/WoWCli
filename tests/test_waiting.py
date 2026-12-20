@@ -150,6 +150,22 @@ class WaitingTests(unittest.TestCase):
             cli.run_verb(self.world, None, "expect-event map_go match=data.status=arrived "
                          "match=data.status=wrong_map -- map-go 12 42,65", strict=True)
 
+    def test_batch_stops_at_invalid_commands_with_a_structured_error(self):
+        self.world.client_catalog = None
+        self.world.quest_discovery = cli.quests.QuestDiscovery(None)
+        args = Mock(max_session=10)
+        cases = (("quest-nearbi 100", "quest-nearbi"), ("wait-for bogus=1", "wait-for"),
+                 ("quest-nearby radius=100", "quest-nearby"))
+        for line, verb in cases:
+            with self.subTest(line=line):
+                with self.assertRaises(SystemExit) as stopped:
+                    cli.run_steps(self.world, args, [line, "wait 5"])
+                self.assertEqual(stopped.exception.code, 1)
+                receipt = self.receipt("script_error")
+                self.assertEqual((receipt["verb"], receipt["status"], receipt["exit_code"]), (verb, "error", 1))
+                self.assertTrue(receipt["error"])
+                self.assertFalse(self.steps)
+
     def test_bad_conditions_do_not_enter_a_wait(self):
         for args in ("", "group", "map=1 map=2", "map=-1", "evt=x,", "evt=", "members=0", "members=41",
                      "evt=foo timeout=inf", "map=0 timeout=nan", "map=1 required=yes", "ev=foo", "map=1 extra"):

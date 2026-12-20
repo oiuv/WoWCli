@@ -5933,6 +5933,12 @@ def run_steps(w, args_cli, steps):
     try:
         state["t0"], state["budget"] = t0, budget
         exec_steps(w, args_cli, expand_inline_blocks(steps), state)
+    except (ValueError, SystemExit) as exc:
+        if isinstance(exc, SystemExit) and not isinstance(exc.code, str):
+            raise
+        session.emit_data(w, "script_error", {"status": "error", "verb": _step_verb(state["line"]),
+                                              "error": str(exc), "exit_code": 1})
+        raise SystemExit(1) from None
     finally:
         wd.cancel()
 
@@ -10879,6 +10885,7 @@ def exec_steps(w, args_cli, steps, state):
     i = 0
     while i < len(steps):
         line = steps[i]
+        state["line"] = line
         verb = _step_verb(line)
         if time.time() - state["t0"] > state["budget"]:
             _session_timeout(w, state["n"] + 1, line, state["budget"])
@@ -10922,7 +10929,7 @@ def exec_steps(w, args_cli, steps, state):
             done = False
             for k in range(1, mx + 1):
                 try:
-                    run_verb(w, args_cli, inner)
+                    run_verb(w, args_cli, inner, strict=True)
                 except SystemExit as exc:
                     if exc.code != 3:
                         raise
@@ -10937,9 +10944,8 @@ def exec_steps(w, args_cli, steps, state):
                 w.play.stuck("retry", toks, "until-not-met=%s tries=%d" % (until, mx))
             log("OK retry %s tries=%d" % (inner, k))
         else:
-            state["line"] = line
             log("step: %s" % line)
-            run_verb(w, args_cli, line)
+            run_verb(w, args_cli, line, strict=True)
         w.pump(1)
         i += 1
 

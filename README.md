@@ -233,8 +233,9 @@ Tol Barad battlefield invites, `--max-session N` caps a scripted session at N se
 
 Output is line based and meant to be grepped: `LOGIN-OK`, `LOGIN-MS`, `step: ...`, one line per
 observed event, and a JSON summary of battleground world states at the end of a battleground
-session. Exit code 0 means the session ran to the end; non-zero means a login failure, a failed
-gate (`wait-for-server-pos`) or a session timeout.
+session. Exit code 0 means the session ran to the end. Invalid commands or arguments stop playback
+with a `script_error` event and exit code 1. A failed gate or a session timeout also returns a
+nonzero exit code.
 
 ## Browse commands offline
 
