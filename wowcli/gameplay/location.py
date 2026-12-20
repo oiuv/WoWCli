@@ -127,7 +127,13 @@ def current(world):
 
 
 def select_chart(world, zone, map_id=None):
-    choices = {m: chart for (z, m), chart in world.client_catalog.zone_maps.items() if z == zone}
+    try:
+        charts = world.client_catalog.zone_maps
+    except DATA_ERRORS as exc:
+        raise ValueError(
+            f"map charts unavailable ({exc}). Set WOWCLI_DATA to the parent of the extracted dbc directory."
+        ) from None
+    choices = {m: chart for (z, m), chart in charts.items() if z == zone}
     if not choices:
         raise ValueError("unknown map zone, use map-zones NAME_OR_ID")
     if map_id is None:

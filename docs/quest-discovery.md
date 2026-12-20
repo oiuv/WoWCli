@@ -179,6 +179,8 @@ path may need a different approach.
 your current zone, along with visible turn-in targets, known follow-ups and
 unrevealed map sections. Use `quest-region ZONE_ID` to review another zone and
 add `map=MAP_ID` when selecting a different chart.
+Regional reports use the extracted client map tables. Set `WOWCLI_DATA` to the
+directory containing `dbc/` if the tables are stored outside `data/`.
 
 ```text
 quest-region

@@ -125,8 +125,15 @@ class SeedOfCorruption:
         hits = set(cast["hits"]) - {str(world.char_guid)}
         damage = world.combat_log.spell_damage_since(world.char_guid, cast["spell_id"], previous,
                                                      targets=hits, method="spell")
-        later = next((entry.checkpoint for entry in self.detonations
-                      if entry.seen > detonation.seen and entry.cast["spell_id"] == cast["spell_id"]), None)
+        # Receipt order still distinguishes explosions stamped in the same clock tick.
+        later = None
+        for entry in reversed(self.detonations):
+            if entry is detonation:
+                break
+            if entry.cast["spell_id"] == cast["spell_id"]:
+                later = entry.checkpoint
+        else:
+            later = None
         if later is not None:
             damage = [row for row in damage if row["sequence"] <= later]
         corruption = []

@@ -3,13 +3,20 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 from wowcli.gameplay import quest_region, story_journal
 from wowcli.gameplay.pets import presets
 
 
 class RoleplayWorkflowTests(unittest.TestCase):
+    def test_region_reports_missing_map_data_as_a_command_error(self):
+        catalog = Mock()
+        type(catalog).zone_maps = PropertyMock(side_effect=FileNotFoundError("WorldMapArea.dbc"))
+        world = SimpleNamespace(client_catalog=catalog, map_id=0, play=SimpleNamespace(me=Mock()))
+        with self.assertRaisesRegex(ValueError, "WorldMapArea.dbc.*WOWCLI_DATA"):
+            quest_region.report(world, None, None, ["12"])
+
     def test_region_never_uses_adjacent_chart_markers(self):
         world = SimpleNamespace(map_id=0, pos=(0, 0, 0),
                                 play=SimpleNamespace(quest_status=lambda _: "complete"))

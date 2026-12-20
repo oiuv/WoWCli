@@ -1,12 +1,14 @@
 import time
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from wowcli.gameplay import seed_of_corruption as seed
 from wowcli.gameplay.combat_log import CombatLog
 
 
 class SeedOfCorruptionTests(unittest.TestCase):
+    @patch.object(seed, "time", SimpleNamespace(monotonic=lambda: 100.0))
     def test_detonation_uses_the_cast_anchor_and_its_receipt_window(self):
         planted = seed.SeedOfCorruption()
         log = CombatLog()
@@ -28,7 +30,7 @@ class SeedOfCorruptionTests(unittest.TestCase):
         self.assertEqual(report["source_target_guid"], "20")
         self.assertEqual(report["hit_guids"], ["21"])
         self.assertEqual([row["sequence"] for row in report["damage"]], [1])
-        self.assertIsNone(planted._latest(20, since=time.monotonic()))
+        self.assertIsNone(planted._latest(20, since=101.0))
 
     def test_destination_only_detonation_correlates_with_the_removed_seed(self):
         tracker = seed.SeedOfCorruption()
