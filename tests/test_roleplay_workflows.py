@@ -47,6 +47,19 @@ class RoleplayWorkflowTests(unittest.TestCase):
             with closing(story_journal.StoryJournal(path, "localhost", 3724, 8087, None)) as journal:
                 self.assertEqual(journal.recent(108, {})["entries"], [])
 
+    def test_story_preserves_only_confirmed_quest_claims(self):
+        world = SimpleNamespace(char_guid=108, map_id=0, zone_id=12, emit=Mock())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "story.sqlite"
+            with closing(story_journal.StoryJournal(path, "localhost", 3724, 8085, None)) as journal:
+                world.story_journal = journal
+                for status in ("rejected", "unconfirmed", "rewarded"):
+                    story_journal.emit_story(world, "quest_claim", {"quest": 62, "status": status})
+            with closing(story_journal.StoryJournal(path, "localhost", 3724, 8085, None)) as journal:
+                entries = journal.recent(108, {"kind": "quest", "quest": 62})["entries"]
+        self.assertEqual(world.emit.call_count, 3)
+        self.assertEqual([row["data"]["status"] for row in entries], ["rewarded"])
+
     def test_missing_pet_prevents_all_slot_changes(self):
         world = SimpleNamespace()
         planned = {"name": "Solo", "slots": {

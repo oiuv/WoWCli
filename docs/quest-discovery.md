@@ -212,6 +212,51 @@ up its turn-in targets. A complete or rewarded quest may name a follow-up
 when the realm provides one. After reviewing it, use `quest-focus set` to
 choose it explicitly. Follow-up availability can depend on other prerequisites.
 
+#### Wandering Isle playtest
+
+Start an ordinary local test character next to Master Shang Xi (`53566`) with
+*Much to Learn* (`30045`) complete in the quest log. Enable `--play-notes FILE`
+and `--story-journal FILE`. On this character, the reward window has no item
+choice.
+
+```text
+quest-focus set 30045
+expect-event quest_reward_offer match=data.quest=30045 -- quest-offer 53566 30045
+expect-event quest_claim match=data.status=rewarded -- quest-claim 30045
+quest-journal 30045
+```
+
+On the local 18414 realm, the reward receipt reported 20 XP and 10 copper, and
+the journal marked `30045` as `rewarded`. After logging back in with the same
+files, `quest-focus show` retained the quest and named the linked quest `30038`.
+`story-journal kind=quest quest=30045` retained the dialogue from the reward
+window. The NPC was still visible, but `quest-list 53566` returned an empty
+quest list. This run confirmed the turn-in and the saved history. The follow-up
+was identified by its quest template and remained unavailable in that session.
+
+#### Westfall route and reward playtest
+
+Start on foot in Elwynn Forest with *Hero's Call: Westfall!* (`28562`) complete.
+Configure the extracted client and navigation data. Enable `--story-journal FILE`
+and preview turn-in marker 0 before walking.
+
+```text
+quest-go 28562 -1 blob=0 preview=1
+expect-event quest_go match=data.status=arrived timeout=170 -- quest-go 28562 -1 blob=0 timeout=160
+expect-event quest_claim match=data.status=rewarded timeout=25 -- turnin 42308 28562 timeout=20
+```
+
+On the local 18414 realm, a level-12 character walked the 945-yard route and
+the realm awarded 840 XP. The reward result identified quest `26209` as offered
+and showed it had not yet been added to the quest log. After logging out and
+starting a new session with the same story file, check the stored receipt.
+
+```text
+expect-event story_journal match=data.entries.0.event=quest_claim match=data.entries.0.data.status=rewarded -- story-journal kind=quest quest=28562
+quest-journal 28562
+expect-event quest_list match=data.quests.0.quest=26209 -- quest-list 42308
+```
+
 ## Choose a particular quest giver
 
 ```text

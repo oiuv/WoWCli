@@ -9871,12 +9871,13 @@ class PlayState:
                                            float(kv.get("timeout", 300)), float(kv.get("stuck", 30)), quest=qid)
         for _ in range(3):
             offer = quest_rewards.open_offer(self.w, npc, qid, is_go)
+            if offer["status"] != "unconfirmed":
+                story_journal.emit_story(self.w, "quest_offer", offer)
             if offer["status"] == "offered":
                 if self.choose_reward(verb, args, npc.guid, qid, idx):
                     return
                 break
             if offer["status"] != "unconfirmed":
-                story_journal.emit_story(self.w, "quest_offer", offer)
                 self.stuck(verb, args, offer["status"], qid)
         err = self.quest_reward_error
         self.stuck(verb, args, "turnin-failed status=%s%s" % (

@@ -347,7 +347,7 @@ def claim(world, quest, item, money_field):
         result["followup"] = (_claim_followup(player, offer, previous_details, previous_log)
                               if result["status"] == "rewarded" else None)
     finally:
-        emit_data(world, "quest_claim", result)
+        emit_story(world, "quest_claim", result)
     return result
 
 

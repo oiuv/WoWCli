@@ -12,7 +12,7 @@ from wowcli.session import emit_data
 COMMAND = "story-journal"
 USAGE = "usage: story-journal [kind=dialogue|quest|reading] [quest=ID] [text=TEXT] [before=ID] [limit=N]"
 STORY_EVENTS = {"npc_speech": "dialogue", "quest_details": "quest", "quest_offer": "quest",
-                "object_read": "reading", "item_read": "reading"}
+                "quest_claim": "quest", "object_read": "reading", "item_read": "reading"}
 APPLICATION_ID = 0x5743534A
 VERSION = 1
 
@@ -56,6 +56,8 @@ class StoryJournal:
             return
         quest = data.get("quest")
         if kind == "quest" and not isinstance(quest, int):
+            return
+        if event == "quest_claim" and data.get("status") != "rewarded":
             return
         payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         try:

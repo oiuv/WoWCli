@@ -12,7 +12,7 @@ from wowcli.session import emit_data, event_fields
 USAGE = "usage: wait-for [group members=N] [map=ID] [evt=KIND[,KIND...]] [timeout=S] [required=1]"
 EXPECT_USAGE = "usage: expect-event KIND [match=FIELD=VALUE ...] [timeout=S] -- COMMAND ..."
 EVENT_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
-FIELD_PATH = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*")
+FIELD_PATH = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*(?:\.(?:[a-zA-Z_][a-zA-Z0-9_]*|0|[1-9][0-9]{0,9}))*")
 
 
 @contextmanager
@@ -77,9 +77,12 @@ def expect(world, args, dispatch):
         for path in matches:
             value = payload
             for part in path.split("."):
-                if not isinstance(value, dict) or part not in value:
+                if isinstance(value, dict) and part in value:
+                    value = value[part]
+                elif isinstance(value, list) and part.isdecimal() and int(part) < len(value):
+                    value = value[int(part)]
+                else:
                     break
-                value = value[part]
             else:
                 observed[path] = value
         missing = [path for path in matches if path not in observed]

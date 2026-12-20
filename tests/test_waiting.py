@@ -123,6 +123,17 @@ class WaitingTests(unittest.TestCase):
         self.assertEqual(self.receipt("expect_event_result")["status"], "timeout")
         self.assertIsNone(self.world._wait_event)
 
+    def test_expect_event_matches_array_entries_and_reports_missing_indexes(self):
+        self.on_tick = lambda: session.emit_data(self.world, "story_journal", {"entries": [{"event": "quest_claim"}]})
+        cli.run_verb(self.world, None, "expect-event story_journal match=data.entries.0.event=quest_claim "
+                     "timeout=0 -- wait .1", strict=True)
+        self.assertEqual(self.receipt("expect_event_result")["status"], "matched")
+        with self.assertRaises(session.GameplayStopped):
+            cli.run_verb(self.world, None, "expect-event story_journal match=data.entries.1.event=quest_claim "
+                         "timeout=0 -- wait .1", strict=True)
+        result = self.receipt("expect_event_result")
+        self.assertEqual((result["status"], result["missing"]), ("mismatch", ["data.entries.1.event"]))
+
         self.on_tick = lambda: session.emit_data(self.world, "location", {"map_id": 1})
         with self.assertRaises(session.GameplayStopped):
             cli.run_verb(self.world, None, "expect-event location match=data.map_id=0 timeout=0 -- wait .1",

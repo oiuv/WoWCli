@@ -67,6 +67,8 @@ expect-event map_go match=data.status=arrived -- map-go 12 42.1056,65.9478
 
 Match paths use the names inside the JSONL event's `fields` object.
 For example, `data.status` looks inside the structured `data` payload.
+Use zero-based indexes for arrays, such as `data.entries.0.event` for the
+first entry in a story journal result.
 Every `match=FIELD=VALUE` must match the same event. Values can be JSON
 strings, numbers, booleans or null. Plain words such as `arrived` match
 strings. Use `timeout=0` to check only events emitted during the command.
