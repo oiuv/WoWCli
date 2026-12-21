@@ -165,8 +165,10 @@ class GroupRemovalTests(unittest.TestCase):
 class GroupRoleTests(unittest.TestCase):
     def setUp(self):
         self.state = party.Party()
-        self.members = [{"guid": "10", "roles": 1}, {"guid": "20", "roles": 4}]
-        self.group = {"guid": "40", "slot": 0, "group_type": 0, "lfg": False, "members": self.members}
+        self.members = [{"guid": "10", "name": "Leader", "roles": 1, "online": True},
+                        {"guid": "20", "name": "Bot", "roles": 4, "online": True}]
+        self.group = {"guid": "40", "slot": 0, "group_type": 0, "lfg": False,
+                      "leader_guid": "10", "members": self.members}
         self.state.rosters[0] = self.group
         self.world = SimpleNamespace(char_guid=10, party=self.state, group_set_role=Mock(), emit=Mock(),
                                      play=SimpleNamespace(_wait=lambda check, _: check()))
@@ -184,6 +186,23 @@ class GroupRoleTests(unittest.TestCase):
         self.assertEqual(self.command("group-role none")["status"], "changed")
         self.assertEqual(self.world.group_set_role.call_args_list, [call(0, 3), call(0, 5), call(0, 1)])
         self.assertEqual(self.members[1]["roles"], 4)
+
+    def test_leader_assigns_a_members_role_and_waits_for_their_roster_update(self):
+        self.world.group_set_role.side_effect = lambda slot, mask, guid: self.members[1].update(roles=mask)
+        result = self.command("group-role dps target=bot")
+        self.assertEqual((result["status"], result["target_guid"]), ("changed", "20"))
+        self.assertEqual(self.command("group-role dps target=20")["status"], "unchanged")
+        self.world.group_set_role.assert_called_once_with(0, 8, 20)
+        self.assertEqual(self.members[0]["roles"], 1)
+
+    def test_target_role_needs_an_online_member_and_group_leadership(self):
+        self.assertEqual(self.command("group-role dps target=99")["status"], "member_not_found")
+        self.members[1]["online"] = False
+        self.assertEqual(self.command("group-role dps target=Bot")["status"], "member_offline")
+        self.members[1]["online"] = True
+        self.group["leader_guid"] = "20"
+        self.assertEqual(self.command("group-role dps target=Bot")["status"], "not_leader")
+        self.world.group_set_role.assert_not_called()
 
     def test_same_group_roster_required(self):
         self.assertEqual(self.command("group-role healer")["status"], "unconfirmed")

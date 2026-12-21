@@ -221,6 +221,12 @@ group-state
 group-role none
 ```
 
+The leader of an ordinary group can assign a role to an online member, including
+a PlayerBot, with `group-role healer target=BOT_NAME` or a member GUID. This
+changes the group's assigned role. The bot's combat strategy and spec are
+configured separately. A leader's assignment does not answer a role poll for
+the recipient.
+
 Use `tank`, `healer` or `dps` for your own role in an ordinary party or raid.
 `none` clears the combat role. The command preserves the leader bit, leaves
 specialization and loot preferences alone, and skips managed groups. Use

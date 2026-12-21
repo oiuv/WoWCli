@@ -3012,8 +3012,9 @@ class WorldClient:
         body = bytes([slot]) + packed_guid(guid, (7, 4, 0, 1, 3, 6, 2, 5), (3, 6, 5, 2, 1, 4, 0, 7))
         self.send_packet(CMSG_REQUEST_PARTY_MEMBER_STATS, body)
 
-    def group_set_role(self, slot, role):
-        guid = packed_guid(self.char_guid, (2, 0, 7, 4, 1, 3, 6, 5), (1, 5, 2, 6, 7, 0, 4, 3))
+    def group_set_role(self, slot, role, target_guid=None):
+        guid = packed_guid(self.char_guid if target_guid is None else target_guid,
+                           (2, 0, 7, 4, 1, 3, 6, 5), (1, 5, 2, 6, 7, 0, 4, 3))
         self.send_packet(CMSG_GROUP_SET_ROLES, struct.pack("<BI", slot, role) + guid)
 
     def group_set_leader(self, target_guid):

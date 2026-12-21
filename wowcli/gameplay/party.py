@@ -356,19 +356,32 @@ def _start_role_poll(world, state):
     return {"status": "started" if world.play._wait(observed, 5.0) else "unconfirmed"}
 
 
-def _set_role(world, state, role):
+def _set_role(world, state, role, target=None):
     group = state.group
     result = {"requested_role": role, "request_sent": False}
     if group is None:
         return dict(result, status="not_grouped")
     if group["lfg"] or group["group_type"] & 0x01:
         return dict(result, status="managed_group")
+    me = str(world.char_guid)
+    recipient = me
+    if target is not None:
+        member = next((row for row in group["members"]
+                       if target == row["guid"] or target.casefold() == row["name"].casefold()), None)
+        if member is None:
+            return dict(result, status="member_not_found")
+        recipient = member["guid"]
+        result["target_guid"] = recipient
+        if recipient != me and group["leader_guid"] != me:
+            return dict(result, status="not_leader")
+        if not member["online"]:
+            return dict(result, status="member_offline")
 
     def current_roles():
         current = state.group
         if not current or current["guid"] != group["guid"]:
             return None
-        return next((row["roles"] for row in current["members"] if row["guid"] == str(world.char_guid)), None)
+        return next((row["roles"] for row in current["members"] if row["guid"] == recipient), None)
 
     previous = current_roles()
     if previous is None:
@@ -377,15 +390,17 @@ def _set_role(world, state, role):
     mask = (previous & ~DUTY_MASK) | DUTIES[role]
     if previous == mask:
         poll = state.role_poll
-        me = str(world.char_guid)
-        if not poll or me in poll["responses"]:
+        if recipient != me or not poll or me in poll["responses"]:
             return dict(result, status="unchanged")
         # The existing roster alone cannot confirm an unchanged answer.
         world.group_set_role(group["slot"], mask)
         observed = world.play._wait(lambda: state.role_poll is not poll or me in poll["responses"], 5.0)
         answered = observed and state.role_poll is poll and poll["responses"].get(me) == mask
         return dict(result, status="answered" if answered else "unconfirmed", request_sent=True)
-    world.group_set_role(group["slot"], mask)
+    if recipient == me:
+        world.group_set_role(group["slot"], mask)
+    else:
+        world.group_set_role(group["slot"], mask, int(recipient))
     result["request_sent"] = True
     world.play._wait(lambda: current_roles() in (mask, None), 5.0)
     actual = current_roles()
@@ -511,7 +526,8 @@ def execute(world, command, args):
     elif command in {"invite", "leader", "group-member"}:
         valid = len(args) == 1
     elif command == "group-role":
-        valid = len(args) == 1 and args[0].casefold() in DUTIES
+        valid = (1 <= len(args) <= 2 and args[0].casefold() in DUTIES
+                 and (len(args) == 1 or args[1].startswith("target=") and bool(args[1][7:])))
     elif command == "raid":
         valid = not args or (len(args) == 1 and args[0].lower() in {"raid", "group"})
     elif command in {"accept", "decline", "ready"}:
@@ -541,7 +557,7 @@ def execute(world, command, args):
     elif command == "leader":
         result = _leader(world, state, args[0])
     elif command == "group-role":
-        result = _set_role(world, state, args[0].casefold())
+        result = _set_role(world, state, args[0].casefold(), args[1][7:] if len(args) == 2 else None)
     elif command == "raid":
         to_raid = not args or args[0].lower() == "raid"
         result = {"requested_raid": to_raid, "status": _convert(world, state, to_raid)}
