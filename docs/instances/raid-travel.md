@@ -32,6 +32,13 @@ nearby on map 249, and all five returned ready. The first regroup report
 stayed `recovering` while the player was still flagged in combat. Ready
 answers and the combat flag are separate observations.
 
+In a continuous play session, the same group walked to Onyxia, fought through
+her air phase and killed her. The party kill log credited the mage bot with
+the kill, and `kill 10184` reported one confirmed death. The realm reported
+an encounter mask of zero for that save. The test realm's world export lacked
+the kill-credit mapping for encounter `1084`, so the named defeat remained
+unobserved in `instance-progress`.
+
 ## Throne of Thunder Ji-Kun chamber exit
 
 After defeating Ji-Kun in map 1098, walk through the Exit Chamber spell
