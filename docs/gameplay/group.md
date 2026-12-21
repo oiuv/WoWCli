@@ -33,6 +33,17 @@ retrying. Use `bot-order attack` with the desired enemy selected. Use
 `bot-order pull BOT_NAME` or `bot-order who BOT_NAME` to address one bot.
 The command reports received whispers when available. A `sent` result means
 the order was sent and no reply was observed.
+Use `bot-order follow wait=15` to give the whole party longer to answer. The
+default observation window is two seconds. It ends early once each addressed
+bot has sent a whisper. `missing_reply_guids` lists those that did not answer
+within the window. Confirm movement or combat through the game state.
+
+On a local 18414 realm, a player leading four bots assigned healer and DPS
+roles and confirmed both assignments in the next roster. All four bots later
+answered a native ready check. During a trip through Westfall, their first
+follow responses arrived after the default observation window. After the
+player recovered their corpse, `bot-order follow wait=20` reported four
+distinct “Following” replies and an empty `missing_reply_guids` list.
 
 ## Invite a player and read the roster
 

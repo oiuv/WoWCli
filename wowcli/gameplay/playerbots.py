@@ -11,6 +11,8 @@ COMMANDS = {"bot-roster", "bot-recruit", "bot-order"}
 CLASSES = {"warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock",
            "druid", "dk", "monk"}
 ORDERS = {"follow", "stay", "attack", "pull", "who"}
+ORDER_REPLY_WAIT = 2.0
+ORDER_MAX_REPLY_WAIT = 30.0
 REJECTIONS = ("playerbot system is currently disabled", "you cannot control bots yet",
               "there is no such command", "you do not have permission", "add class failed",
               "choose the alliance or horde", "error: invalid class")
@@ -113,8 +115,14 @@ def recruit(world, args):
 
 
 def order(world, args):
-    usage = "usage: bot-order follow|stay|attack|pull|who [BOT_NAME]"
-    if not 1 <= len(args) <= 2 or args[0] not in ORDERS or (args[0] in {"pull", "who"} and len(args) != 2):
+    usage = "usage: bot-order follow|stay|attack|pull|who [BOT_NAME] [wait=SECONDS]"
+    timeout = ORDER_REPLY_WAIT
+    if len(args) >= 2 and args[-1].startswith("wait="):
+        timeout = float(args[-1][5:])
+        args = args[:-1]
+    if (not math.isfinite(timeout) or not 0 <= timeout <= ORDER_MAX_REPLY_WAIT
+            or not 1 <= len(args) <= 2 or args[0] not in ORDERS
+            or (args[0] in {"pull", "who"} and len(args) != 2)):
         raise ValueError(usage)
     command = args[0]
     roster, note = _roster(world)
@@ -129,19 +137,22 @@ def order(world, args):
         targets = [row for row in targets if row["name"].casefold() == args[1].casefold()]
     if not targets:
         return {"status": "no_matching_bot"}
-    guids = {int(row["guid"]) for row in targets}
+    guids = {row["guid"] for row in targets}
     start = world.whispers.sequence
 
     def replies():
         return [{"bot": str(guid), "text": text} for number, direction, guid, text in world.whispers.messages
-                if number > start and direction == "received" and guid in guids]
+                if number > start and direction == "received" and str(guid) in guids]
 
     channel = "whisper" if len(args) == 2 else ("raid" if group["raid"] else "party")
     world.send_chat(channel, command, target=targets[0]["name"] if channel == "whisper" else None)
-    world.play._wait(replies, 2.0)
+    if timeout:
+        world.play._wait(lambda: {row["bot"] for row in replies()} == guids, timeout)
     observed = replies()
+    responded = {row["bot"] for row in observed}
     return {"status": "reply_observed" if observed else "sent", "order": command, "channel": channel,
-            "targets": [{"name": row["name"], "guid": row["guid"]} for row in targets], "replies": observed}
+            "targets": [{"name": row["name"], "guid": row["guid"]} for row in targets], "replies": observed,
+            "missing_reply_guids": [row["guid"] for row in targets if row["guid"] not in responded]}
 
 
 def roster_report(world):

@@ -277,7 +277,7 @@ COMMAND_HELP = {
     "Archaeology": ["archaeology-state", "archaeology-survey", "archaeology-loot",
                     "archaeology-solve PROJECT_ID [keystones=N]", "archaeology-history"],
     "Group": ["bot-roster", "bot-recruit CLASS [timeout=SECONDS]",
-              "bot-order follow|stay|attack|pull|who [BOT_NAME]", "group-state [refresh]", "group-member NAME_OR_GUID", "group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]",
+              "bot-order follow|stay|attack|pull|who [BOT_NAME] [wait=SECONDS]", "group-state [refresh]", "group-member NAME_OR_GUID", "group-combat [injured] [range=YARDS] [harmful] [dispel=TYPE]",
               "follow-member NAME_OR_GUID [range=YARDS] [seconds=N]",
               "group-role tank|healer|dps|none [target=NAME_OR_GUID]", "invite NAME", "accept [INVITER]", "decline [INVITER]",
               "leader NAME_OR_GUID", "raid [raid|group]", "raid-assistant NAME_OR_GUID|@all on|off", "raid-subgroup NAME_OR_GUID 1..8",

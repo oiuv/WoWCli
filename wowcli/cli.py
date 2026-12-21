@@ -5809,6 +5809,8 @@ def _session_budget(args_cli, steps, catalog=None):
             _, opts = _kv_split(parts[1:])
             if "timeout" not in opts and item_use.approaches_object(opts):
                 t = quest_items.APPROACH_TIMEOUT
+        if verb == "bot-order" and any(arg.startswith("wait=") for arg in parts[1:]):
+            t = max(t, 3.0 + playerbots.ORDER_MAX_REPLY_WAIT)
         if verb == "halion" and len(parts) > 1 and parts[1] in halion.PORTALS:
             t = halion.TIMEOUT
         if verb == "kalecgos" and parts[1:2] == ["enter"]:

@@ -29,4 +29,26 @@ class PlayerBotsTests(TestCase):
             result = playerbots.order(world, ["who", "Botone"])
         self.assertEqual(result["status"], "sent")
         self.assertEqual(result["replies"], [])
+        self.assertEqual(result["missing_reply_guids"], ["22"])
         world.send_chat.assert_called_once_with("whisper", "who", target="Botone")
+
+    def test_party_order_waits_for_distinct_bots_within_the_requested_window(self):
+        members = [{"name": name, "online": True, "guid": guid}
+                   for name, guid in (("Botone", "22"), ("Bottwo", "23"))]
+        world = SimpleNamespace(party=SimpleNamespace(group={"members": members, "raid": False}),
+                                whispers=SimpleNamespace(sequence=0, messages=[]),
+                                send_chat=Mock(), play=SimpleNamespace())
+
+        def wait(predicate, seconds):
+            self.assertEqual(seconds, 15.0)
+            world.whispers.messages.extend([(1, "received", 22, "Following"), (2, "received", 22, "Following")])
+            self.assertFalse(predicate())
+            world.whispers.messages.append((3, "received", 23, "Following"))
+            self.assertTrue(predicate())
+
+        world.play._wait = wait
+        with patch.object(playerbots, "_roster", return_value=({"botone": {}, "bottwo": {}}, None)):
+            result = playerbots.order(world, ["follow", "wait=15"])
+        self.assertEqual(result["status"], "reply_observed")
+        self.assertEqual(result["missing_reply_guids"], [])
+        world.send_chat.assert_called_once_with("party", "follow", target=None)
