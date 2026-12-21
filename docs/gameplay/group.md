@@ -46,6 +46,10 @@ bot has sent a whisper. `missing_reply_guids` lists those that did not answer
 within the window. Confirm movement or combat through the game state.
 For `follow` and `stay`, only the realm's shortcut reply counts. Greetings
 and other unrelated whispers remain in the chat log.
+In a raid, use `bot-order stay subgroup=2 wait=15` to address the online bots
+in subgroup 2 individually. `follow` and `attack` also support a subgroup.
+In a local five-member raid roster, moving two bots to subgroup 2 restricted
+both the hold and follow orders to those two bots. Both replied to each order.
 
 On a local 18414 realm, a player leading four bots assigned healer and DPS
 roles and confirmed both assignments in the next roster. All four bots later

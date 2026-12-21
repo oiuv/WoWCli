@@ -120,7 +120,7 @@ def recruit(world, args):
 
 
 def order(world, args):
-    usage = "usage: bot-order follow|stay|attack|pull|who [BOT_NAME] [wait=SECONDS]"
+    usage = "usage: bot-order follow|stay|attack|pull|who [BOT_NAME|subgroup=1..8] [wait=SECONDS]"
     timeout = ORDER_REPLY_WAIT
     if len(args) >= 2 and args[-1].startswith("wait="):
         timeout = float(args[-1][5:])
@@ -130,16 +130,27 @@ def order(world, args):
             or (args[0] in {"pull", "who"} and len(args) != 2)):
         raise ValueError(usage)
     command = args[0]
+    recipient = args[1] if len(args) == 2 else None
+    subgroup = None
+    if recipient and recipient.startswith("subgroup="):
+        number = recipient.partition("=")[2]
+        if command not in {"follow", "stay", "attack"} or len(number) != 1 or number not in "12345678":
+            raise ValueError(usage)
+        subgroup = int(number)
     roster, note = _roster(world)
     if roster is None:
         return {"status": "unavailable" if note else "roster_unconfirmed", "realm_reply": note}
     group = world.party.group
     if not group:
         return {"status": "no_group"}
+    if subgroup is not None and not group["raid"]:
+        return {"status": "not_raid", "subgroup": subgroup}
     targets = [member for member in group["members"] if member["online"]
                and member["name"].casefold() in roster]
-    if len(args) == 2:
-        targets = [row for row in targets if row["name"].casefold() == args[1].casefold()]
+    if subgroup is not None:
+        targets = [row for row in targets if row["subgroup_number"] == subgroup]
+    elif recipient:
+        targets = [row for row in targets if row["name"].casefold() == recipient.casefold()]
     if not targets:
         return {"status": "no_matching_bot"}
     guids = {row["guid"] for row in targets}
@@ -151,15 +162,22 @@ def order(world, args):
                 if number > start and direction == "received" and str(guid) in guids
                 and (expected is None or COLORS.sub("", text).strip().casefold() in expected)]
 
-    channel = "whisper" if len(args) == 2 else ("raid" if group["raid"] else "party")
-    world.send_chat(channel, command, target=targets[0]["name"] if channel == "whisper" else None)
+    channel = "whisper" if recipient else ("raid" if group["raid"] else "party")
+    if channel == "whisper":
+        for row in targets:
+            world.send_chat(channel, command, target=row["name"])
+    else:
+        world.send_chat(channel, command, target=None)
     if timeout:
         world.play._wait(lambda: {row["bot"] for row in replies()} == guids, timeout)
     observed = replies()
     responded = {row["bot"] for row in observed}
-    return {"status": "reply_observed" if observed else "sent", "order": command, "channel": channel,
+    result = {"status": "reply_observed" if observed else "sent", "order": command, "channel": channel,
             "targets": [{"name": row["name"], "guid": row["guid"]} for row in targets], "replies": observed,
             "missing_reply_guids": [row["guid"] for row in targets if row["guid"] not in responded]}
+    if subgroup is not None:
+        result["subgroup"] = subgroup
+    return result
 
 
 def rejoin(world, args):

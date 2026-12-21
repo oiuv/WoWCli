@@ -76,3 +76,16 @@ class PlayerBotsTests(TestCase):
         self.assertEqual(result["missing_reply_guids"], [])
         self.assertEqual([row["text"] for row in result["replies"]], ["Following", "Following", "Te sigo"])
         world.send_chat.assert_called_once_with("party", "follow", target=None)
+
+    def test_raid_orders_target_only_online_bots_in_the_requested_subgroup(self):
+        members = [{"name": name, "online": online, "guid": guid, "subgroup_number": subgroup}
+                   for name, online, guid, subgroup in (
+                       ("Botone", True, "22", 2), ("Bottwo", False, "23", 2),
+                       ("Someone", True, "24", 2), ("Botthree", True, "25", 1))]
+        world = SimpleNamespace(party=SimpleNamespace(group={"members": members, "raid": True}),
+                                whispers=SimpleNamespace(sequence=0, messages=[]), send_chat=Mock())
+        with patch.object(playerbots, "_roster", return_value=({"botone": {}, "bottwo": {}, "botthree": {}}, None)):
+            result = playerbots.order(world, ["stay", "subgroup=2", "wait=0"])
+        self.assertEqual(result["subgroup"], 2)
+        self.assertEqual(result["targets"], [{"guid": "22", "name": "Botone"}])
+        world.send_chat.assert_called_once_with("whisper", "stay", target="Botone")
