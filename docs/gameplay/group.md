@@ -21,6 +21,7 @@ the group roster's assigned roles.
 ```text
 bot-roster
 bot-recruit warrior
+bot-rejoin BOT_NAME
 bot-order follow
 bot-order stay
 bot-order who BOT_NAME
@@ -33,6 +34,12 @@ retrying. Use `bot-order attack` with the desired enemy selected. Use
 `bot-order pull BOT_NAME` or `bot-order who BOT_NAME` to address one bot.
 The command reports received whispers when available. A `sent` result means
 the order was sent and no reply was observed.
+Use `bot-rejoin BOT_NAME` for an offline bot still listed in
+the same ordinary group after reconnecting. The realm controls which bots
+the player is allowed to log in. `rejoined` requires an online party member
+and a matching online bot in the realm's bot roster. Check presence separately.
+After a local Stockade test character reconnected, three named bots were
+restored to the existing group. `instance-regroup` then saw all three nearby.
 Use `bot-order follow wait=15` to give the whole party longer to answer. The
 default observation window is two seconds. It ends early once each addressed
 bot has sent a whisper. `missing_reply_guids` lists those that did not answer

@@ -6,6 +6,28 @@ from wowcli.gameplay import playerbots
 
 
 class PlayerBotsTests(TestCase):
+    def test_rejoin_requires_a_known_group_member_and_confirms_the_bot_roster(self):
+        member = {"name": "Botone", "guid": "22", "online": False}
+        group = {"guid": "5", "leader_guid": "11", "members": [member], "lfg": False, "group_type": 0}
+        world = SimpleNamespace(char_guid=11, party=SimpleNamespace(group=group),
+                                play=SimpleNamespace(_wait=lambda check, seconds: check()))
+
+        def send(*args):
+            member["online"] = True
+            return "add: Botone - ok"
+
+        with (patch.object(playerbots, "_system", side_effect=send) as request,
+              patch.object(playerbots, "_roster", return_value=({"botone": {"online": True}}, None))):
+            self.assertEqual(playerbots.rejoin(world, ["botone"])["status"], "rejoined")
+            request.assert_called_once()
+            self.assertEqual(request.call_args.args[1], ".npcbot add Botone")
+            self.assertEqual(playerbots.rejoin(world, ["Botone"])["status"], "already_online")
+            self.assertEqual(playerbots.rejoin(world, ["Other"])["status"], "member_not_found")
+        member["online"] = False
+        with (patch.object(playerbots, "_system", side_effect=send),
+              patch.object(playerbots, "_roster", return_value=({}, None))):
+            self.assertEqual(playerbots.rejoin(world, ["Botone"])["status"], "unconfirmed")
+
     def test_roster_parses_server_rows_and_rejects_unrelated_text(self):
         result = playerbots.parse_roster("Bot roster: +Botone Warrior, +Bottwo Death Knight")
         self.assertEqual(result["bottwo"], {"name": "Bottwo", "class": "Death Knight", "online": True})

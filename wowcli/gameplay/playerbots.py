@@ -7,7 +7,7 @@ import time
 from wowcli.session import emit_data
 
 
-COMMANDS = {"bot-roster", "bot-recruit", "bot-order"}
+COMMANDS = {"bot-roster", "bot-recruit", "bot-rejoin", "bot-order"}
 CLASSES = {"warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock",
            "druid", "dk", "monk"}
 ORDERS = {"follow", "stay", "attack", "pull", "who"}
@@ -162,6 +162,50 @@ def order(world, args):
             "missing_reply_guids": [row["guid"] for row in targets if row["guid"] not in responded]}
 
 
+def rejoin(world, args):
+    usage = "usage: bot-rejoin BOT_NAME [timeout=SECONDS]"
+    if not 1 <= len(args) <= 2 or not args[0].isalpha() or (len(args) == 2 and not args[1].startswith("timeout=")):
+        raise ValueError(usage)
+    timeout = float(args[1][8:]) if len(args) == 2 else 15.0
+    if not math.isfinite(timeout) or not 2 <= timeout <= 120:
+        raise ValueError("rejoin timeout must be 2 to 120 seconds")
+    group = world.party.group
+    if not group:
+        return {"status": "not_grouped", "request_sent": False}
+    result = {"name": args[0], "request_sent": False}
+    if group["lfg"] or group["group_type"] & 1:
+        return dict(result, status="managed_group")
+    key = args[0].casefold()
+    member = next((row for row in group["members"] if row["name"].casefold() == key), None)
+    if member is None:
+        return dict(result, status="member_not_found")
+    result.update(name=member["name"], guid=member["guid"])
+    if member["online"]:
+        return dict(result, status="already_online")
+
+    def current_member():
+        current = world.party.group
+        if current and current["guid"] == group["guid"]:
+            return next((row for row in current["members"] if row["guid"] == member["guid"]), None)
+        return None
+
+    deadline = time.monotonic() + timeout
+    prefix = f"add: {key} -"
+    reply = _system(world, f'.npcbot add {member["name"]}', (prefix,) + REJECTIONS, min(3.0, timeout / 2))
+    result.update(realm_reply=reply, request_sent=True)
+    if reply and reply.casefold() != f"{prefix} ok":
+        return dict(result, status="rejected")
+    world.play._wait(lambda: (current_member() or {}).get("online", True),
+                     max(0.0, deadline - time.monotonic() - 1.0))
+    roster, note = _roster(world, min(3.0, max(0.0, deadline - time.monotonic())))
+    current = current_member()
+    if current is None:
+        return dict(result, status="group_changed")
+    if current["online"] and roster and roster.get(key, {}).get("online"):
+        return dict(result, status="rejoined")
+    return dict(result, status="unconfirmed", roster_reply=note)
+
+
 def roster_report(world):
     roster, note = _roster(world)
     return dict(_snapshot(world, roster), status="ok" if roster is not None else
@@ -175,6 +219,8 @@ def execute(world, verb, args):
         result = roster_report(world)
     elif verb == "bot-recruit":
         result = recruit(world, args)
+    elif verb == "bot-rejoin":
+        result = rejoin(world, args)
     else:
         result = order(world, args)
     emit_data(world, verb.replace("-", "_"), result)
