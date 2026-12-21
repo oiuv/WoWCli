@@ -61,12 +61,18 @@ def report(world, writer, fields, args):
     roles = {role: [row["name"] for row in rows if row["online"] and role in row["role_names"]]
              for role in ROLE_NAMES}
     lockout = dict(saved, scope="self")
+    local_data = {}
+    for key, attribute in (("travel_portals", "travel_portals"), ("encounter_credits", "encounter_credit_index")):
+        try:
+            local_data[key] = bool(getattr(world.client_catalog, attribute))
+        except (OSError, ValueError, struct.error):
+            local_data[key] = False
     return {"map_id": map_id, "name": info.get("name"), "group": group, "assigned_roles": roles,
             "unassigned_members": [row["name"] for row in rows if row["online"]
                                    and not set(row["role_names"]).intersection(ROLE_NAMES)],
             "offline_members": [row["name"] for row in rows if not row["online"]],
             "ready_check": party["ready_check"], "playerbots": bots, "personal_lockouts": lockout,
-            "finder": finder, "durability": _gear(world, inventory_field, durability_fields),
+            "finder": finder, "local_data": local_data, "durability": _gear(world, inventory_field, durability_fields),
             "consumables": supplies}
 
 

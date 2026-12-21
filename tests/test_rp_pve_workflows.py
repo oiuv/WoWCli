@@ -33,7 +33,8 @@ class InstancePreflightTests(unittest.TestCase):
         group = {"members": members}
         world = SimpleNamespace(
             play=SimpleNamespace(me=lambda: object()),
-            client_catalog=SimpleNamespace(lookup=lambda kind, entry: {"instance_type": 1, "name": "Stockade"}),
+            client_catalog=SimpleNamespace(lookup=lambda kind, entry: {"instance_type": 1, "name": "Stockade"},
+                                           travel_portals=[object()], encounter_credit_index=None),
             instance_lockouts=SimpleNamespace(query=Mock(return_value={"status": "confirmed", "lockouts": []})),
             party=SimpleNamespace(group=group, snapshot=lambda: {"group": group, "ready_check": None}),
         )
@@ -47,6 +48,7 @@ class InstancePreflightTests(unittest.TestCase):
         self.assertIsNone(report["ready_check"])
         self.assertEqual(report["personal_lockouts"]["scope"], "self")
         self.assertTrue(report["playerbots"]["bots"][0]["in_group"])
+        self.assertEqual(report["local_data"], {"travel_portals": True, "encounter_credits": False})
 
 
 class InstanceAttemptsTests(unittest.TestCase):

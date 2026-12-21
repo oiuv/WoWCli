@@ -69,6 +69,16 @@ The two visible bots also sent greetings and follow acknowledgements as
 separate messages. An acknowledgement can be compared with party presence
 before starting an encounter.
 
+After a later login with the three test bots back online inside the dungeon,
+the combat log credited bots with trash kills. The player and bots fought
+Randolph Moloch together, and the client confirmed his death and player loot
+receipts. The session lacked the encounter credit export, so it could not
+attribute that kill to the named encounter in `instance-progress`.
+With the realm's encounter credit export in place, the same group defeated
+Hogger. The client matched the exact target to encounter `1144` and a new
+session read one defeat from the saved visit. The player received no Dungeon Finder settlement
+because this visit used the physical entrance.
+
 ## Choose a bonus reputation faction
 
 Run `lfg-bonus` before queuing. Pick a visible faction from `choices` by
@@ -222,6 +232,8 @@ Run `instance-preflight MAP_ID` for the roster, assigned roles, last ready-check
 responses, PlayerBots recognized by the realm, your saved instances, equipped
 item durability, and carried combat consumables. For a Dungeon Finder entry,
 add `finder=DUNGEON_ID` for the realm-reported member restrictions.
+The `local_data` section also reports whether the [portal export](../travel.md#prepare-portal-data)
+and the [encounter credit export](#boss-frames-and-completion) are loaded.
 
 ```text
 instance-preflight 389
