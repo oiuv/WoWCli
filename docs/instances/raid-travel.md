@@ -4,10 +4,33 @@
 
 Start with the [raid index](README.md) or [preview the route](../travel.md#plan-a-route). Check [portal data](../travel.md#prepare-portal-data) if a device is missing and confirm the encounter state inside your instance.
 
+[Onyxia's Lair party entry](#onyxias-lair-party-entry)
+
 - **Pandaria**  [Throne of Thunder Ji-Kun chamber exit](#throne-of-thunder-ji-kun-chamber-exit) · [Ji-Kun feather flight](#ji-kun-feather-flight) · [Siege of Orgrimmar](#siege-of-orgrimmar)
 - **Cataclysm**  [Bastion of Twilight checkpoints](#bastion-of-twilight-checkpoints) · [Firelands portals](#firelands-portals) · [Dragon Soul teleporters](#dragon-soul-teleporters)
 - **Northrend**  [Ulduar checkpoints](#ulduar-checkpoints) · [Naxxramas return portals and orbs](#naxxramas-return-portals-and-orbs) · [Icecrown Citadel checkpoints](#icecrown-citadel-checkpoints) · [Icecrown Citadel Spire passage](#icecrown-citadel-spire-passage) · [The Frozen Throne](#the-frozen-throne)
 - **Earlier raids**  [Molten Core attunement](#molten-core-attunement) · [Molten Core window](#molten-core-window) · [Karazhan shortcut to the Guardian's Library](#karazhan-shortcut-to-the-guardians-library) · [Black Temple checkpoint](#black-temple-checkpoint)
+
+## Onyxia's Lair party entry
+
+Start with a raid group near the entrance in Dustwallow Marsh. Use your
+realm's portal export and navigation data.
+
+```text
+instance-preflight 249
+bot-order follow wait=15
+expect-event travel_result match=data.status=arrived match=data.map_id=249 -- travel-to 249
+instance-regroup 249 range=50
+ready-check
+ready-check wait timeout=40
+```
+
+On the local 18414 realm, a level-90 test character was placed near the
+entrance during setup. GM mode was off before entry. One player and four
+PlayerBots crossed through trigger 2848. The player saw all four alive and
+nearby on map 249, and all five returned ready. The first regroup report
+stayed `recovering` while the player was still flagged in combat. Ready
+answers and the combat flag are separate observations.
 
 ## Throne of Thunder Ji-Kun chamber exit
 

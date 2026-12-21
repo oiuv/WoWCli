@@ -10053,6 +10053,8 @@ def run_play_verb(w, args_cli, verb, rest):
     """The real-player verbs. Returns False when the line is an old-style verb of the same name (group `accept`,
     bag/slot `use-item`, guid `spellclick`, GM `kill` without an entry) so run_verb handles it as before."""
     pos, kv = _kv_split(rest)
+    if verb == "goto-path" and "map" in kv and w.map_id != int(kv["map"]):
+        w.play.stuck(verb, rest, f'wrong-map have={w.map_id} want={kv["map"]}')
     if verb == "cast-on":
         request = cast_on.parse(rest, pos, kv)
         with npc_approach.interaction_budget(w, verb, rest, pos[1:], kv):

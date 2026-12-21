@@ -48,6 +48,16 @@ class GroundWalkTests(unittest.TestCase):
         self.world.play.nav_path.assert_not_called()
         self.world.move_forward.assert_not_called()
 
+    def test_map_mismatch_stops_before_automatic_corpse_recovery(self):
+        self.world.play.is_dead = lambda: True
+        self.world.play.corpse_run = Mock()
+        with self.assertRaises(cli.session.GameplayStopped) as caught:
+            self.walk("12,0,0 map=249")
+        self.assertEqual(caught.exception.details["reason"], "wrong-map have=571 want=249")
+        self.world.play.corpse_run.assert_not_called()
+        self.world.play.nav_path.assert_not_called()
+        self.world.move_forward.assert_not_called()
+
     def teleport(self):
         w = self.world
         w.pos = (3688, 3577, 473)
