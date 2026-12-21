@@ -37,6 +37,8 @@ Use `bot-order follow wait=15` to give the whole party longer to answer. The
 default observation window is two seconds. It ends early once each addressed
 bot has sent a whisper. `missing_reply_guids` lists those that did not answer
 within the window. Confirm movement or combat through the game state.
+For `follow` and `stay`, only the realm's shortcut reply counts. Greetings
+and other unrelated whispers remain in the chat log.
 
 On a local 18414 realm, a player leading four bots assigned healer and DPS
 roles and confirmed both assignments in the next roster. All four bots later

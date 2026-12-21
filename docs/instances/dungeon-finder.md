@@ -44,6 +44,31 @@ use `bot-order follow` to call the bots over and rerun `instance-regroup`. It
 shows current boss frames and the latest observed attempt for that map in this
 session. Check the group's readiness before pulling again.
 
+### Deadmines approach with PlayerBots
+
+On a local 18414 realm, a level-13 player and four bots were below the level
+required by the Deadmines Dungeon Finder queue. The same player's normal
+entrance remained accessible. With the realm's portal export and the local
+navigation data configured, the client planned a route through trigger 78.
+
+The player died to outdoor enemies on the first approach. The client
+reported `character_unavailable`, reached corpse reclaim range on foot, and
+observed the player alive after reclaiming. A second approach confirmed arrival
+on map 36. After entry, all four bots sent “Following”, while party stats
+reported all four still outside on map 0 and two dead. The regroup report
+correctly stayed `recovering`. A later session reported all four alive and
+still outside after a new set of follow acknowledgements. No boss was pulled.
+
+### Stockade entry and party arrival
+
+A separate level-90 fixture on the same local realm recruited three bots with
+ordinary gameplay commands and walked in through trigger 101. Two bots became
+visible at the entrance, one was reported alive outside, and a pre-existing
+offline member stayed offline. The regroup report stayed `recovering`.
+The two visible bots also sent greetings and follow acknowledgements as
+separate messages. An acknowledgement can be compared with party presence
+before starting an encounter.
+
 ## Choose a bonus reputation faction
 
 Run `lfg-bonus` before queuing. Pick a visible faction from `choices` by

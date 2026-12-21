@@ -41,9 +41,10 @@ class PlayerBotsTests(TestCase):
 
         def wait(predicate, seconds):
             self.assertEqual(seconds, 15.0)
-            world.whispers.messages.extend([(1, "received", 22, "Following"), (2, "received", 22, "Following")])
+            world.whispers.messages.extend([(1, "received", 22, "Following"), (2, "received", 22, "Following"),
+                                            (3, "received", 23, "Hello")])
             self.assertFalse(predicate())
-            world.whispers.messages.append((3, "received", 23, "Following"))
+            world.whispers.messages.append((4, "received", 23, "Te sigo"))
             self.assertTrue(predicate())
 
         world.play._wait = wait
@@ -51,4 +52,5 @@ class PlayerBotsTests(TestCase):
             result = playerbots.order(world, ["follow", "wait=15"])
         self.assertEqual(result["status"], "reply_observed")
         self.assertEqual(result["missing_reply_guids"], [])
+        self.assertEqual([row["text"] for row in result["replies"]], ["Following", "Following", "Te sigo"])
         world.send_chat.assert_called_once_with("party", "follow", target=None)

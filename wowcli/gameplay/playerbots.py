@@ -13,6 +13,11 @@ CLASSES = {"warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", 
 ORDERS = {"follow", "stay", "attack", "pull", "who"}
 ORDER_REPLY_WAIT = 2.0
 ORDER_MAX_REPLY_WAIT = 30.0
+# ChatShortcutActions and the realm's ai_playerbot_texts translations.
+SHORTCUT_REPLIES = {
+    "follow": {"following", "je suis", "te sigo", "следую"},
+    "stay": {"staying", "je reste ici", "me quedo aqui", "стою"},
+}
 REJECTIONS = ("playerbot system is currently disabled", "you cannot control bots yet",
               "there is no such command", "you do not have permission", "add class failed",
               "choose the alliance or horde", "error: invalid class")
@@ -139,10 +144,12 @@ def order(world, args):
         return {"status": "no_matching_bot"}
     guids = {row["guid"] for row in targets}
     start = world.whispers.sequence
+    expected = SHORTCUT_REPLIES.get(command)
 
     def replies():
         return [{"bot": str(guid), "text": text} for number, direction, guid, text in world.whispers.messages
-                if number > start and direction == "received" and str(guid) in guids]
+                if number > start and direction == "received" and str(guid) in guids
+                and (expected is None or COLORS.sub("", text).strip().casefold() in expected)]
 
     channel = "whisper" if len(args) == 2 else ("raid" if group["raid"] else "party")
     world.send_chat(channel, command, target=targets[0]["name"] if channel == "whisper" else None)
