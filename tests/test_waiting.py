@@ -153,9 +153,9 @@ class WaitingTests(unittest.TestCase):
     def test_batch_stops_at_invalid_commands_with_a_structured_error(self):
         self.world.client_catalog = None
         self.world.quest_discovery = cli.quests.QuestDiscovery(None)
-        args = Mock(max_session=10)
+        args = Mock(max_session=0, hold=0)
         cases = (("quest-nearbi 100", "quest-nearbi"), ("wait-for bogus=1", "wait-for"),
-                 ("quest-nearby radius=100", "quest-nearby"))
+                 ("quest-nearby radius=100", "quest-nearby"), ("walk 10,20 30,40,50", "walk"))
         for line, verb in cases:
             with self.subTest(line=line):
                 with self.assertRaises(SystemExit) as stopped:

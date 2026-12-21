@@ -5342,6 +5342,8 @@ def run_verb(w, args_cli, line, *, strict=False):
         # walk [speed=<yd/s>] x,y,z [x,y,z ...]  (speed= is optional, default 7.0; a driven vehicle can be faster)
         kvw = dict(t.split("=", 1) for t in rest if "=" in t)
         waypoints = [tuple(float(v) for v in tok.split(",")) for tok in rest if "=" not in tok]
+        if any(len(point) != 3 or not all(map(math.isfinite, point)) for point in waypoints):
+            raise ValueError("walk requires finite x,y,z waypoints")
         w.move_walk(waypoints, speed=float(kvw.get("speed", 7.0)))
     elif verb == "mover":
         # mover <npc|rawguid|off>: from now on move_stop/face/goto/walk send their MSG_MOVE_* for that guid instead
@@ -5899,8 +5901,9 @@ def _session_budget(args_cli, steps, catalog=None):
                         pts.append(tuple(float(v) for v in tok.split(",")))
                     except ValueError:
                         pass
-            dist = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-            t = max(t, dist / spd + 60.0)
+            if all(len(point) == 3 and all(map(math.isfinite, point)) for point in pts):
+                dist = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+                t = max(t, dist / spd + 60.0)
         total += t + receipt_wait + 4.0
     return total
 
@@ -10470,15 +10473,17 @@ def _run_play_verb(w, args_cli, verb, rest, pos, kv, *, cast_request=None):
                 ps.stuck(verb, args, "quest-window-only no-option=%s" % kv["option"])
             ps.ok(verb, args, "quest-window (no gossip menu)")
             return True
+        menu = w.gossip
+        w.conversation.record_talk_greeting(w, BitWriter, packed_guid, npc.entry)
         if "option" in kv:
             want = kv["option"].replace("_", " ").lower()
-            opt = next((o for o in w.gossip["options"] if want in o["text"].lower()), None)
+            opt = next((o for o in menu["options"] if want in o["text"].lower()), None)
             if opt is None:
                 if kv.get("optional", "0") == "1":
                     ps.ok(verb, args, "no-option-matching (optional)")
                     return True
                 ps.stuck(verb, args, "no-option-matching=%s" % kv["option"])
-            result = w.conversation.choose(w, BitWriter, packed_guid, w.gossip, opt, kv.get("code", ""),
+            result = w.conversation.choose(w, BitWriter, packed_guid, menu, opt, kv.get("code", ""),
                                            expected_cost=cost, wait=2.0)
             story_journal.emit_story(w, "gossip_choose", result)
             if result["status"] == "not_sent":

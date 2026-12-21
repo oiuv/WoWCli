@@ -138,6 +138,7 @@ logins. The journal stores NPC speech, greetings resolved from opened gossip
 menus and their replies, actual quest windows, confirmed rewards, and books,
 signs or letters you read. Each record belongs to the active character on the
 selected realm.
+The first menu greeting from `talk` is saved before choosing an option.
 
 ```text
 story-journal limit=10

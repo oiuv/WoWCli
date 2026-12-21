@@ -1,12 +1,15 @@
 import json
 import struct
+import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from wowcli import cli
 from wowcli.cli import BitWriter, ByteReader
-from wowcli.gameplay import auction, bank, dialogue_text, gossip, services
+from wowcli.gameplay import auction, bank, dialogue_text, gossip, services, story_journal
 from wowcli.gameplay.pets import hunter
 
 
@@ -34,6 +37,34 @@ def giver_list(guid):
 
 
 class GossipTests(unittest.TestCase):
+    def test_talk_records_the_first_menu_greeting_when_journaling(self):
+        with patch("wowcli.cli.socket.create_connection"):
+            world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")
+        world.char_guid, world.pos = 42, (0., 0., 0.)
+        world.pump, world.emit = Mock(), Mock()
+        world.play.face, world.play.walk_to = Mock(), Mock(return_value="ok")
+        actor = world.play.objs[GUID] = cli.TrackedObject(GUID, 3)
+        actor.fields[cli.UF_ENTRY], actor.pos = 68, (1., 0., 0.)
+        actor.fields[cli.UF_UNIT_NPC_FLAGS] = 1
+
+        def open_menu(guid):
+            world.gossip = {"guid": guid, "menu": 11, "text": 12, "options": [], "quests": []}
+
+        world.gossip_hello = Mock(side_effect=open_menu)
+        world.conversation.text.resolve = Mock(return_value=[{"variants": ["Hello there"]}])
+        command = f"talk 68 guid={GUID} wait=0"
+        cli.run_verb(world, None, command, strict=True)
+        world.conversation.text.resolve.assert_not_called()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "story.sqlite"
+            with closing(story_journal.StoryJournal(path, "localhost", 3724, 8085, 1)) as journal:
+                world.story_journal = journal
+                cli.run_verb(world, None, command, strict=True)
+            with closing(story_journal.StoryJournal(path, "localhost", 3724, 8085, 1)) as journal:
+                entries = journal.recent(42, {"kind": "dialogue", "text": "hello"})["entries"]
+        self.assertEqual([(row["event"], row["data"]["guid"]) for row in entries],
+                         [("gossip_open", str(GUID))])
+
     def test_talk_and_open_wait_for_a_new_decoded_list_from_the_speaker(self):
         with patch("wowcli.cli.socket.create_connection"):
             world = cli.WorldClient("localhost", 8085, b"test" * 10, "test")

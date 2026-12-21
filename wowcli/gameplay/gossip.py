@@ -6,7 +6,7 @@ import shlex
 from wowcli.gameplay import auction, bank, npc_approach, quest_dialog, quest_progress, quest_rewards, quests, respec, services
 from wowcli.gameplay.dialogue_text import DialogueText, display_text
 from wowcli.gameplay.pets import hunter
-from wowcli.gameplay.story_journal import emit_story
+from wowcli.gameplay.story_journal import StoryJournal, emit_story
 from wowcli.packet import PacketGuid
 from wowcli.session import emit_data
 
@@ -197,6 +197,13 @@ class Conversation:
         if menu is not None:
             menu["greeting"] = self.text.resolve(world, writer, packed, int(menu["guid"]), menu["text_id"])
         return menu
+
+    def record_talk_greeting(self, world, writer, packed, entry):
+        journal = getattr(world, "story_journal", None)
+        if isinstance(journal, StoryJournal):
+            menu = self._with_text(world, writer, packed, self.snapshot(world))
+            journal.observe(world, "gossip_open",
+                            {"status": "menu", "guid": menu["guid"], "entry": entry, "menu": menu})
 
     def _request(self, world, writer, packed, guid, send, *, observe=None, wait=6.0):
         self.response = {}
