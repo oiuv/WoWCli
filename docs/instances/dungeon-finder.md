@@ -232,8 +232,11 @@ Run `instance-preflight MAP_ID` for the roster, assigned roles, last ready-check
 responses, PlayerBots recognized by the realm, your saved instances, equipped
 item durability, and carried combat consumables. For a Dungeon Finder entry,
 add `finder=DUNGEON_ID` for the realm-reported member restrictions.
-The `local_data` section also reports whether the [portal export](../travel.md#prepare-portal-data)
-and the [encounter credit export](#boss-frames-and-completion) are loaded.
+The `local_data.travel_portals` field shows whether [portal data](../travel.md#prepare-portal-data)
+is available. `local_data.encounter_credits` is true when the
+[encounter credit export](#boss-frames-and-completion) and the client tables
+identify at least one kill or spell credit for the requested map. The check
+uses the map ID across all difficulties.
 
 ```text
 instance-preflight 389

@@ -29,6 +29,21 @@ def _lookup(catalog, kind, entry):
         return {}
 
 
+def _has_encounter_credits(catalog, map_id):
+    try:
+        credits = catalog.encounter_credit_index
+        if credits is None:
+            return False
+        return any(
+            (catalog.lookup("dungeon-encounter", encounter_id) or {}).get("map_id") == map_id
+            for mapping in (credits.kills, credits.spells)
+            for rows in mapping.values()
+            for encounter_id, _, _ in rows
+        )
+    except (OSError, ValueError, struct.error):
+        return False
+
+
 def _gear(world, inventory_field, durability_fields):
     rows = [row for row in repair.read_items(world, inventory_field, durability_fields) if row["slot_name"]]
     damaged = [dict(row, remaining_percent=round(100 * row["durability"] / row["max_durability"], 1))
@@ -61,12 +76,12 @@ def report(world, writer, fields, args):
     roles = {role: [row["name"] for row in rows if row["online"] and role in row["role_names"]]
              for role in ROLE_NAMES}
     lockout = dict(saved, scope="self")
-    local_data = {}
-    for key, attribute in (("travel_portals", "travel_portals"), ("encounter_credits", "encounter_credit_index")):
-        try:
-            local_data[key] = bool(getattr(world.client_catalog, attribute))
-        except (OSError, ValueError, struct.error):
-            local_data[key] = False
+    try:
+        has_portals = bool(world.client_catalog.travel_portals)
+    except (OSError, ValueError, struct.error):
+        has_portals = False
+    local_data = {"travel_portals": has_portals,
+                  "encounter_credits": _has_encounter_credits(world.client_catalog, map_id)}
     return {"map_id": map_id, "name": info.get("name"), "group": group, "assigned_roles": roles,
             "unassigned_members": [row["name"] for row in rows if row["online"]
                                    and not set(row["role_names"]).intersection(ROLE_NAMES)],

@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from wowcli import encounter_data
+from wowcli.client_data import ClientCatalog
 from wowcli.gameplay import instance_attempts, instance_preflight, transmog_profiles
 
 
@@ -49,6 +51,39 @@ class InstancePreflightTests(unittest.TestCase):
         self.assertEqual(report["personal_lockouts"]["scope"], "self")
         self.assertTrue(report["playerbots"]["bots"][0]["in_group"])
         self.assertEqual(report["local_data"], {"travel_portals": True, "encounter_credits": False})
+
+
+    def test_encounter_credits_require_a_mapping_for_the_requested_map(self):
+        def lookup(kind, entry):
+            if kind == "map":
+                return {"instance_type": 2, "name": "Test Raid"}
+            return {1144: {"map_id": 34}, 1084: {"map_id": 249}}.get(entry)
+
+        cases = (
+            ("empty export", [], False),
+            ("another dungeon", [[1144, 0, encounter_data.KILL_CREATURE, 1716, 0]], False),
+            ("unknown encounter", [[99999, 0, encounter_data.KILL_CREATURE, 10184, 0]], False),
+            ("target kill credit", [[1084, 3, encounter_data.KILL_CREATURE, 10184, 0]], True),
+            ("target spell credit", [[1084, 3, encounter_data.CAST_SPELL, 12345, 0]], True),
+        )
+        with (TemporaryDirectory() as folder,
+              patch.object(instance_preflight.consumables, "list_items", return_value={"items": []}),
+              patch.object(instance_preflight.repair, "read_items", return_value=[])):
+            path = Path(folder)
+            world = SimpleNamespace(
+                play=SimpleNamespace(me=lambda: object()),
+                instance_lockouts=SimpleNamespace(query=Mock(return_value={"status": "confirmed", "lockouts": []})),
+                party=SimpleNamespace(group=None, snapshot=lambda: {"group": None, "ready_check": None}),
+            )
+            for name, credits, expected in cases:
+                with self.subTest(name=name):
+                    (path / encounter_data.FILENAME).write_text(
+                        json.dumps({"build": encounter_data.BUILD, "credits": credits}), encoding="utf-8",
+                    )
+                    world.client_catalog = ClientCatalog(path)
+                    world.client_catalog.lookup = lookup
+                    report = instance_preflight.report(world, None, (0, (1, 2), 3, 4), ["249"])
+                    self.assertIs(report["local_data"]["encounter_credits"], expected)
 
 
 class InstanceAttemptsTests(unittest.TestCase):
